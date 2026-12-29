@@ -29,7 +29,7 @@ function S.AddSetupStep(M, sections, texts, after)
 end
 
 --- Get the page a module's step lights. Nil before the pages are made
-local function StepPage(M)
+local function GetStepPage(M)
   if M == S then
     return S.page
   end
@@ -37,15 +37,15 @@ local function StepPage(M)
 end
 
 --- List the modules in the tour's order: the Suite, then the module order
-local function SetupOrder()
+local function GetSetupOrder()
   local order = { S }
-  for _, M in ipairs(S.ModuleList()) do order[#order + 1] = M end
+  for _, M in ipairs(S.GetModuleList()) do order[#order + 1] = M end
   return order
 end
 
 --- List a step's sections that its page shows now
-local function ShownSections(step)
-  local page, shown = StepPage(step.module), {}
+local function GetShownSections(step)
+  local page, shown = GetStepPage(step.module), {}
   for _, section in ipairs(step.sections) do
     if page and Options.HasGuideUnit(page, section) then
       shown[#shown + 1] = section
@@ -57,15 +57,15 @@ end
 
 --- List the tour's steps as they are now. A module just ticked has none, since it only runs after the reload
 ---@return table[] steps { module, sections, named = every section the step names, texts }
-function S.SetupFlow()
+function S.GetSetupFlow()
   local stepOf = {}
   for _, step in ipairs(S.setupSteps) do stepOf[step.module] = step end
 
   local flow = {}
-  for _, M in ipairs(SetupOrder()) do
+  for _, M in ipairs(GetSetupOrder()) do
     local step = stepOf[M]
     local runs = M == S or (M.enabled == true and S.IsOn(M))
-    local sections = step and runs and ShownSections(step) or {}
+    local sections = step and runs and GetShownSections(step) or {}
     if #sections > 0 then
       flow[#flow + 1] = { module = M, sections = sections, named = step.sections, texts = step.texts }
     end
@@ -80,11 +80,11 @@ end
   Get the saved tour, or nil when there's none: { module, section, rerun }. They're names and never numbers, so a step
   that comes or goes doesn't shift the place. rerun is true for a tour started after the first setup.
 ]]
-local function Tour()
+local function GetTour()
   return S.db and S.db.global.tour
 end
 
-local function IndexOf(list, value)
+local function FindIndex(list, value)
   for index, entry in ipairs(list) do
     if entry == value then
       return index
@@ -93,7 +93,7 @@ local function IndexOf(list, value)
 end
 
 --- Get a module's place in the tour's order, by its name
-local function RankOf(order, name)
+local function GetModuleRank(order, name)
   for index, M in ipairs(order) do
     if M.name == name then
       return index
@@ -102,15 +102,15 @@ local function RankOf(order, name)
 end
 
 --- Get a section's place in its step. One the page hides now moves on to the next it shows
-local function SectionIndex(step, name)
-  local index = IndexOf(step.sections, name)
+local function FindSectionIndex(step, name)
+  local index = FindIndex(step.sections, name)
   if index then
     return index
   end
 
-  local rank = IndexOf(step.named, name) or 0
+  local rank = FindIndex(step.named, name) or 0
   for position, section in ipairs(step.sections) do
-    if (IndexOf(step.named, section) or 0) > rank then
+    if (FindIndex(step.named, section) or 0) > rank then
       return position
     end
   end
@@ -120,28 +120,28 @@ end
 
 --- Get the step and section the tour is on, as numbers in this flow. Nil when the tour is over
 ---@return number|nil stepIndex, number|nil sectionIndex, table flow
-local function Place()
-  local flow = S.SetupFlow()
-  local tour = Tour()
+local function FindTourPlace()
+  local flow = S.GetSetupFlow()
+  local tour = GetTour()
   if not tour or #flow == 0 then
     return nil, nil, flow
   end
 
   for index, step in ipairs(flow) do
     if step.module.name == tour.module then
-      return index, SectionIndex(step, tour.section), flow
+      return index, FindSectionIndex(step, tour.section), flow
     end
   end
 
   -- Its module left the flow, so go on to the next step still in it. Nil for a name another version saved
-  local order = SetupOrder()
-  local rank = RankOf(order, tour.module)
+  local order = GetSetupOrder()
+  local rank = GetModuleRank(order, tour.module)
   if not rank then
     return nil, nil, flow
   end
 
   for index, step in ipairs(flow) do
-    if (RankOf(order, step.module.name) or 0) > rank then
+    if (GetModuleRank(order, step.module.name) or 0) > rank then
       return index, 1, flow
     end
   end
@@ -152,7 +152,7 @@ end
 
 --- Save the place
 local function MoveTo(moduleName, section)
-  local tour = Tour()
+  local tour = GetTour()
   if not tour then
     return
   end
@@ -160,9 +160,9 @@ local function MoveTo(moduleName, section)
 end
 
 --- Get which step of the flow a page is, or nil
-local function StepIndexOf(page, flow)
+local function FindStepIndex(page, flow)
   for index, step in ipairs(flow) do
-    if StepPage(step.module) == page then
+    if GetStepPage(step.module) == page then
       return index
     end
   end
@@ -171,9 +171,9 @@ end
 --- Get a page's state: "done" (it opens again), "current", "ahead" (it can't open yet) or "off" (no step, so dimmed)
 ---@param page table
 ---@return string
-function S.GuidePageState(page)
-  local stepIndex, _, flow = Place()
-  local index = StepIndexOf(page, flow)
+function S.GetGuidePageState(page)
+  local stepIndex, _, flow = FindTourPlace()
+  local index = FindStepIndex(page, flow)
   if not index or not stepIndex then
     return "off"
   end
@@ -189,10 +189,10 @@ end
 ---@param page table
 ---@param name string
 ---@return string
-function S.GuideSectionState(page, name)
-  local stepIndex, sectionIndex, flow = Place()
-  local index = StepIndexOf(page, flow)
-  local position = index and IndexOf(flow[index].sections, name)
+function S.GetGuideSectionState(page, name)
+  local stepIndex, sectionIndex, flow = FindTourPlace()
+  local index = FindStepIndex(page, flow)
+  local position = index and FindIndex(flow[index].sections, name)
   if not (stepIndex and position) then
     return "off"
   end
@@ -210,8 +210,8 @@ end
 
 --- Check whether Continue is the last one, so it reads Finish
 ---@return boolean
-function S.GuideIsLast()
-  local stepIndex, sectionIndex, flow = Place()
+function S.IsGuideLast()
+  local stepIndex, sectionIndex, flow = FindTourPlace()
   if not stepIndex then
     return true
   end
@@ -219,15 +219,15 @@ function S.GuideIsLast()
 end
 
 --- Get the page the tour is on
-function S.GuidePage()
-  local stepIndex, _, flow = Place()
-  return stepIndex and StepPage(flow[stepIndex].module) or S.page
+function S.GetGuidePage()
+  local stepIndex, _, flow = FindTourPlace()
+  return stepIndex and GetStepPage(flow[stepIndex].module) or S.page
 end
 
 --- Get the bubble's line for the lit section
 ---@return string
-function S.GuideText()
-  local stepIndex, sectionIndex, flow = Place()
+function S.GetGuideText()
+  local stepIndex, sectionIndex, flow = FindTourPlace()
   if not stepIndex then
     return ""
   end
@@ -235,7 +235,7 @@ function S.GuideText()
   local step = flow[stepIndex]
   local text = step.texts[step.sections[sectionIndex]]
   if type(text) == "function" then
-    text = Core.SafeCall(step.module, "wording the tour's line", text)
+    text = Core.RunSafely(step.module, "wording the tour's line", text)
   end
 
   return type(text) == "string" and text or ""
@@ -252,27 +252,27 @@ local RELOAD_ASK = "Ready to finish? RoboTools will:\n\n%s\n\nYour UI will reloa
 
 -- What the window and the pages ask
 local guide = {
-  PageState = function(page) return S.GuidePageState(page) end,
-  SectionState = function(page, name)
-    return S.GuideSectionState(page, name)
+  GetPageState = function(page) return S.GetGuidePageState(page) end,
+  GetSectionState = function(page, name)
+    return S.GetGuideSectionState(page, name)
   end,
-  CurrentPage = function() return S.GuidePage() end,
-  IsLast = function() return S.GuideIsLast() end,
-  Text = function() return S.GuideText() end,
-  Continue = function() S.GuideContinue() end,
+  GetCurrentPage = function() return S.GetGuidePage() end,
+  IsLast = function() return S.IsGuideLast() end,
+  GetText = function() return S.GetGuideText() end,
+  Continue = function() S.ContinueGuide() end,
   Skip = function() S.SkipTour() end,
 }
 
 --- Check whether the tour runs
 ---@return boolean
 function S.IsGuided()
-  return Options.Guide() == guide
+  return Options.GetGuide() == guide
 end
 
 --- End the tour. What saved on the way stays, and what still waited for Finish is dropped
 local function EndTour()
   S.db.global.tour = nil
-  S.SetupOver()
+  S.EndSetup()
   S.CloseSetup()
 end
 
@@ -299,10 +299,10 @@ function S.FinishTour()
 end
 
 --- Go on to the next step and open its page
-local function NextStep(stepIndex, flow)
+local function GoToNextStep(stepIndex, flow)
   local nextStep = flow[stepIndex + 1]
   MoveTo(nextStep.module.name, nextStep.sections[1])
-  local page = StepPage(nextStep.module)
+  local page = GetStepPage(nextStep.module)
   if page then
     page:Open()
   end
@@ -316,9 +316,9 @@ local function Finish()
     return S:Print(COMBAT_LINE)
   end
 
-  local draft = S.SetupDraft()
-  S.FreshenSetupDraft(draft)
-  local plan = S.SetupPlan(draft)
+  local draft = S.GetSetupDraft()
+  S.RefreshSetupDraft(draft)
+  local plan = S.PlanSetup(draft)
   if plan.reload then
     UI.ShowConfirm(RELOAD_POPUP, "- " .. table.concat(plan.lines, "\n- "))
     return
@@ -328,12 +328,12 @@ local function Finish()
   S.FinishTour()
 end
 
-UI.Confirm(RELOAD_POPUP, RELOAD_ASK, function()
+UI.CreateConfirm(RELOAD_POPUP, RELOAD_ASK, function()
   -- The window closes on the way, and that isn't the player ending the tour
   S.guideReloading = true
 
   -- The place is forgotten in the same click, so the game comes back with the tour over
-  local result = S.RunSetup(S.SetupDraft(), function()
+  local result = S.RunSetup(S.GetSetupDraft(), function()
     S.db.global.tour = nil
   end)
 
@@ -351,8 +351,8 @@ UI.Confirm(RELOAD_POPUP, RELOAD_ASK, function()
 end, { accept = "Finish and reload", module = S, context = "finishing the tour" })
 
 --- Go on to the next section, or the next step's first. After the last one, it's Finish
-function S.GuideContinue()
-  local stepIndex, sectionIndex, flow = Place()
+function S.ContinueGuide()
+  local stepIndex, sectionIndex, flow = FindTourPlace()
   if not stepIndex then
     return S.FinishTour()
   end
@@ -366,19 +366,19 @@ function S.GuideContinue()
   end
 
   if flow[stepIndex + 1] then
-    return NextStep(stepIndex, flow)
+    return GoToNextStep(stepIndex, flow)
   end
 
   Finish()
 end
 
 --- Follow a module switched on or off while the tour runs, since its step comes or goes
-function S.TourModulesChanged()
+function S.OnTourModulesChanged()
   if not S.IsGuided() then
     return
   end
 
-  if not Place() then
+  if not FindTourPlace() then
     return S.FinishTour()
   end
 
@@ -392,19 +392,19 @@ function S.BeginGuide()
     return true
   end
 
-  if not Tour() then
-    local flow = S.SetupFlow()
+  if not GetTour() then
+    local flow = S.GetSetupFlow()
     if not flow[1] then
       return false
     end
 
     S.db.global.tour =
-      { module = flow[1].module.name, section = flow[1].sections[1], rerun = not S.SetupPending() or nil }
+      { module = flow[1].module.name, section = flow[1].sections[1], rerun = not S.IsSetupPending() or nil }
   end
 
-  if not Place() then
+  if not FindTourPlace() then
     S.db.global.tour = nil
-    S.SetupOver()
+    S.EndSetup()
     return false
   end
 
@@ -417,22 +417,22 @@ end
 --- Begin the tour, or pick it up again, and open the window on its page
 local function OpenTour()
   if S.BeginGuide() then
-    Options.OpenWindow(S.GuidePage())
+    Options.OpenWindow(S.GetGuidePage())
   else
     Options.OpenWindow(S.page)
   end
 end
 
 -- Only for a new player. Skip tour or Esc ends the setup with no tour. Neither answer writes anything to TSM
-UI.Confirm(WELCOME_POPUP, WELCOME_TEXT, OpenTour, {
+UI.CreateConfirm(WELCOME_POPUP, WELCOME_TEXT, OpenTour, {
   title = "Welcome to RoboTools",
   accept = "Yes",
   cancel = "Skip tour",
   module = S,
   context = "answering the welcome",
   onCancel = function()
-    S.SetupOver()
-    if not Options.ShownPageName() then
+    S.EndSetup()
+    if not Options.GetShownPageName() then
       Options.OpenWindow(S.page)
     end
   end,
@@ -440,12 +440,12 @@ UI.Confirm(WELCOME_POPUP, WELCOME_TEXT, OpenTour, {
 
 --- Run /rts setup. A new player gets the welcome popup first, and a tour that was begun carries on
 function S.StartGuide()
-  if S.IsGuided() or Tour() or not S.SetupPending() then
+  if S.IsGuided() or GetTour() or not S.IsSetupPending() then
     return OpenTour()
   end
 
   -- The window's starter below asks as it opens. With the window up already, ask here
-  if Options.ShownPageName() then
+  if Options.GetShownPageName() then
     return UI.ShowConfirm(WELCOME_POPUP)
   end
 
@@ -454,9 +454,9 @@ end
 
 -- A begun tour carries on, however the window opened. A new player gets the welcome, but not when our reload opened it
 Options.SetGuideStarter(function()
-  if Tour() then
+  if GetTour() then
     S.BeginGuide()
-  elseif S.SetupPending() and not S.reopening then
+  elseif S.IsSetupPending() and not S.reopening then
     UI.ShowConfirm(WELCOME_POPUP)
   end
 end)
@@ -468,7 +468,7 @@ end
 
 -- A new player's tour waits for the window to open again, and our own reload closing it doesn't count
 Options.OnWindowClosed(function()
-  local tour = Tour()
+  local tour = GetTour()
   if tour and tour.rerun and S.IsGuided() and not S.guideReloading then
     S.EndTourWithWindow()
   end

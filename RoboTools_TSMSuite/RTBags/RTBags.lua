@@ -16,7 +16,7 @@ local TSM = Core.TSM
     still claim their items
   global.boxOrder: { box key, ... }, or nil for the default. "*groups*" stands for the player's own groups
   global.layoutBefore: the layout from before schema 3. Nothing reads it
-  global.autoSort: "open" (when the bags open) or "button". Read it with M.SortMode
+  global.autoSort: "open" (when the bags open) or "button". Read it with M.GetSortMode
   global.tidy: false when the real bags aren't tidied
   global.point, global.bankPoint: { point, x, y, the screen's point }, where a window was dragged
   global.collapsed, global.bankCollapsed: { [box or section key] = true for folded, false for open }
@@ -194,12 +194,12 @@ local M = Core:NewModule("RTBags", {
 ns.RTBags = M
 
 --- Name a bag slot as text, "0:5" for bag 0, slot 5. Every list of squares holds these
-function M.SlotKey(bag, slot)
+function M.GetSlotKey(bag, slot)
   return bag .. ":" .. slot
 end
 
 --- Split a slot key into its bag and slot. A bag can be negative (the old bank, the keyring)
-function M.BagAndSlot(slotKey)
+function M.SplitSlotKey(slotKey)
   local bag, slot = slotKey:match("^(-?%d+):(%d+)$")
   return tonumber(bag), tonumber(slot)
 end
@@ -208,7 +208,7 @@ M.SORT_MODES = { "open", "button" }
 M.SORT_LABELS = { open = "When the bags open", button = "Only with the Sort button" }
 
 --- Get the auto-sort setting, "open" when what's saved is unknown
-function M.SortMode()
+function M.GetSortMode()
   return M.SORT_LABELS[M.db.global.autoSort] and M.db.global.autoSort or "open"
 end
 
@@ -231,7 +231,7 @@ M.OTHER_BAG_ADDONS = {
 local ELVUI = "ElvUI"
 
 --- Check whether ElvUI's own bags are on. Yes when its settings can't be read
-local function ElvUIBagsOn()
+local function IsElvUIBagsOn()
   local engine = type(ElvUI) == "table" and ElvUI[1]
   local saved = type(engine) == "table" and type(engine.private) == "table" and engine.private.bags
   if type(saved) ~= "table" or saved.enable == nil then
@@ -242,9 +242,9 @@ local function ElvUIBagsOn()
 end
 
 --- Get the name of another bag addon that's on
-function M.OtherBagAddon()
+function M.GetOtherBagAddon()
   for _, name in ipairs(M.OTHER_BAG_ADDONS) do
-    if Core.IsAddOnLoaded(name) and (name ~= ELVUI or ElvUIBagsOn()) then
+    if Core.IsAddOnLoaded(name) and (name ~= ELVUI or IsElvUIBagsOn()) then
       return name
     end
   end
@@ -256,8 +256,8 @@ function M.CanTurnOff(name)
 end
 
 --- Tell a player whose bags didn't change which addon has them, and what to do
-function M.OtherBagAddonNote()
-  local other = M.otherAddon or M.OtherBagAddon()
+function M.GetOtherBagAddonNote()
+  local other = M.otherAddon or M.GetOtherBagAddon()
   if not other then
     return nil
   end
@@ -269,7 +269,7 @@ function M.OtherBagAddonNote()
   return ("%s is on. To use RT Bags, turn %s off."):format(other, other)
 end
 
-M.spec.statusNote = M.OtherBagAddonNote -- shown in the Suite page's module list
+M.spec.statusNote = M.GetOtherBagAddonNote -- shown in the Suite page's module list
 
 --- Check whether to ask about turning that addon off: RT Bags can, and the player didn't choose to keep it
 ---@param name string|nil

@@ -50,13 +50,13 @@ local RESIZE_MIN_COLUMNS = 8
 local WIDTH_BASE = 2 * PAD + 2 * UNIT_PAD - SLOT_GAP
 
 --- Get the nearest whole column count for a window's width
-function M.ColumnsFor(width)
+function M.GetColumns(width)
   local columns = math.floor((width - WIDTH_BASE) / CELL + 0.5)
   return math.max(columns, RESIZE_MIN_COLUMNS)
 end
 
 --- Get how far a shape is from the target. Twice too wide is as far as twice too tall
-local function ShapeMiss(width, height)
+local function CalculateShapeMiss(width, height)
   return math.abs(math.log(width / height / TARGET_ASPECT))
 end
 
@@ -76,7 +76,7 @@ function M.PickColumns(slotCount, heightFor, maxHeight)
       fits = height <= maxHeight,
       height = height,
       inRange = aspect >= ASPECT_MIN and aspect <= ASPECT_MAX,
-      miss = ShapeMiss(width, shownHeight),
+      miss = CalculateShapeMiss(width, shownHeight),
       -- Empty squares in the last row
       openSpots = (columns - slotCount % columns) % columns,
     }
@@ -105,16 +105,16 @@ end
 
 --- Call an item button's method, or below a global function, only where this client has it
 local function CallMethod(object, method, ...)
-  local fn = object and object[method]
-  if type(fn) == "function" then
-    return fn(object, ...)
+  local callback = object and object[method]
+  if type(callback) == "function" then
+    return callback(object, ...)
   end
 end
 
 local function CallGlobal(name, ...)
-  local fn = _G[name]
-  if type(fn) == "function" then
-    return fn(...)
+  local callback = _G[name]
+  if type(callback) == "function" then
+    return callback(...)
   end
 end
 
@@ -127,14 +127,14 @@ local function ShowQuality(button, quality, item, isBound)
   end
 end
 
-local SlotKey = M.SlotKey -- "bag:slot" for a bag slot
+local GetSlotKey = M.GetSlotKey -- "bag:slot" for a bag slot
 
 --- Item buttons: Blizzard's own. Our fields start with "rt" to miss the game's, all but bag, slot, key, slotKey, area
 
 --- Paint a slot's square in the theme's colors, the outline 1px around the fill
 local function PaintSlot(square)
-  square.rtEdge:SetColorTexture(Theme.Color("border"))
-  square.rtFill:SetColorTexture(Theme.Color("box"))
+  square.rtEdge:SetColorTexture(Theme.GetColor("border"))
+  square.rtFill:SetColorTexture(Theme.GetColor("box"))
 end
 
 --- Give a frame the slot square
@@ -165,11 +165,11 @@ local BAG_SLOT_AREA = "bagslot"
 local BUTTON_AREAS = { "top", "all" } -- a bag slot can have a button in each
 
 --- Name a slot's button in its window, a different one in Full Inventory
-local function ButtonKey(area, slotKey)
+local function GetButtonKey(area, slotKey)
   return area == "all" and ("a:" .. slotKey) or slotKey
 end
 
-M.ButtonKey = ButtonKey
+M.GetButtonKey = GetButtonKey
 
 local DEFAULT_GLOW_ATLAS = "bags-glow-white" -- the game's glow for an item with no quality color
 
@@ -219,11 +219,11 @@ local UNUSABLE_GLOW_ALPHA, UNUSABLE_TINT_ALPHA = 0.9, 0.3
 
 --- Fill a button from its bag slot. An empty slot of a special bag shows that bag's icon, faint
 local function RefreshButton(button)
-  local info = Core.Bags.SlotAt(button.bag, button.slot) -- nil for an empty slot
+  local info = Core.Bags.GetSlot(button.bag, button.slot) -- nil for an empty slot
   local isSpecialEmpty = not info and not button.rtBank and M.specialBags[button.bag]
   local isOpenBagSlot = not info and button.area == BAG_SLOT_AREA
   if isSpecialEmpty then
-    button.rtBagIcon:SetTexture(M.BagIcon(button.bag))
+    button.rtBagIcon:SetTexture(M.GetBagIcon(button.bag))
   elseif isOpenBagSlot then
     button.rtBagIcon:SetTexture(M.BAG_ICON)
   end
@@ -232,9 +232,9 @@ local function RefreshButton(button)
   button.rtSpecialEmpty = isSpecialEmpty and true or false
   CallGlobal("ClearItemButtonOverlay", button)
   SetNewGlow(button, info ~= nil and M.IsNewItem(button.bag, button.slot), info and info.quality)
-  local isUnusable = info ~= nil and M.UnusableMarkOn() and M.IsUnusable(button.bag, button.slot, info.link)
+  local isUnusable = info ~= nil and M.IsUnusableMarkOn() and M.IsUnusable(button.bag, button.slot, info.link)
   if isUnusable then
-    local r, g, b = Theme.RGB("negative")
+    local r, g, b = Theme.GetRGB("negative")
     local marks = button.rtUnusable
     if marks.SetBackdropBorderColor then
       marks:SetBackdropBorderColor(r, g, b)
@@ -308,7 +308,7 @@ local function ShowMarks(button)
   SetNewGlow(button, button.rtNewGlow)
   button.rtUnusable:SetShown((button.rtIsUnusable and isLit) and true or false)
   if button.rtSetMark then
-    button.rtSetMark.chip:SetColorTexture(Theme.Color("background"))
+    button.rtSetMark.chip:SetColorTexture(Theme.GetColor("background"))
     button.rtSetMark:SetShown((button.rtInSet and isLit) and true or false)
   end
 
@@ -319,17 +319,17 @@ end
 
 --- Gold
 
-local MoneyColumns, AddColumnLine = Core.Item.MoneyColumns, Core.Tooltip.AddColumnLine
+local GetMoneyColumns, AddColumnLine = Core.Item.GetMoneyColumns, Core.Tooltip.AddColumnLine
 
 --- List every character's gold in the tooltip, yours in gold, then the total
-local function GoldTooltip(tooltip)
-  local realmFaction, characters, total = M.Gold()
-  tooltip:AddLine("Gold on " .. realmFaction, Theme.Color("accent"))
+local function FillGoldTooltip(tooltip)
+  local realmFaction, characters, total = M.GetCharacterGold()
+  tooltip:AddLine("Gold on " .. realmFaction, Theme.GetColor("accent"))
   for _, character in ipairs(characters) do
-    AddColumnLine(tooltip, character.name, MoneyColumns(character.copper), character.isPlayer and "accent" or nil)
+    AddColumnLine(tooltip, character.name, GetMoneyColumns(character.copper), character.isPlayer and "accent" or nil)
   end
 
-  AddColumnLine(tooltip, "Total", MoneyColumns(total), "accent")
+  AddColumnLine(tooltip, "Total", GetMoneyColumns(total), "accent")
 end
 
 --- A view: one window (bags or bank) with its own buttons, order, folds and size
@@ -357,11 +357,11 @@ function View:SetColumns(columns)
 end
 
 --- Get the frame a bag's buttons sit in. Blizzard's item buttons read their bag from their parent's ID
-function View:Holder(bag)
+function View:GetHolder(bag)
   local holder = self.holders[bag]
   if not holder then
     -- The bank's bag slots sit in the bag row, every other square in the part that scrolls
-    local parent = bag == Core.Bags.BankBagContainer() and self.win.bagRow or self.win.child
+    local parent = bag == Core.Bags.GetBankBagContainer() and self.window.bagRow or self.window.child
     holder = CreateFrame("Frame", nil, parent)
     holder:SetID(bag)
     holder:SetAllPoints(parent)
@@ -442,15 +442,15 @@ local function AddBagSlotTip(button)
 end
 
 --- Get the item button for a bag slot in one area of the window, made the first time it's needed
-function View:Button(area, bag, slot)
-  local slotKey = SlotKey(bag, slot)
-  local key = ButtonKey(area, slotKey)
+function View:GetButton(area, bag, slot)
+  local slotKey = GetSlotKey(bag, slot)
+  local key = GetButtonKey(area, slotKey)
   local button = self.buttons[key]
   if button then
     return button
   end
 
-  button = CreateFrame("ItemButton", nil, self:Holder(bag), "ContainerFrameItemButtonTemplate")
+  button = CreateFrame("ItemButton", nil, self:GetHolder(bag), "ContainerFrameItemButtonTemplate")
   button:SetID(slot)
   button:SetSize(SLOT_SIZE, SLOT_SIZE)
   button.bag, button.slot, button.key, button.slotKey, button.area = bag, slot, key, slotKey, area
@@ -475,7 +475,7 @@ function View:Button(area, bag, slot)
       end
 
       for _, twinArea in ipairs(BUTTON_AREAS) do
-        local twin = view.buttons[ButtonKey(twinArea, hovered.slotKey)]
+        local twin = view.buttons[GetButtonKey(twinArea, hovered.slotKey)]
         if twin then
           SetNewGlow(twin, false)
         end
@@ -490,7 +490,7 @@ function View:Button(area, bag, slot)
       UI.SetHoveredItem(item and item.itemString and {
         itemString = item.itemString,
         link = item.link,
-        boxPaths = function() return M.TreePathsOf(item) end,
+        boxPaths = function() return M.GetTreePaths(item) end,
       } or nil)
     end)
   )
@@ -506,7 +506,7 @@ function View:Button(area, bag, slot)
 
   -- What the bags know about this slot, for the dev tooltip
   UI.AddDevInfo(button, "bag item", M, function(hovered)
-    return M.ItemDevFields(view.scan, hovered)
+    return M.GetItemDevFields(view.scan, hovered)
   end)
 
   self.buttons[key] = button
@@ -537,21 +537,21 @@ function View:CreateAllButtons()
     return false
   end
 
-  if not self.win then
+  if not self.window then
     self:CreateWindow()
   end
 
   local Bags = Core.Bags
   local made = 0
-  for _, bag in ipairs(self.spec.bank and Bags.BankIDs() or Bags.BagIDs()) do
-    for slot = 1, Bags.SlotCount(bag) do
+  for _, bag in ipairs(self.spec.bank and Bags.GetBankIDs() or Bags.GetBagIDs()) do
+    for slot = 1, Bags.CountSlots(bag) do
       for _, area in ipairs(BUTTON_AREAS) do
-        if self.buttons[ButtonKey(area, SlotKey(bag, slot))] == nil then
+        if self.buttons[GetButtonKey(area, GetSlotKey(bag, slot))] == nil then
           if made >= M.BUTTONS_PER_FRAME and C_Timer then
             return self:CreateRestNextFrame()
           end
 
-          self:Button(area, bag, slot):Hide() -- shown when the window lays it out
+          self:GetButton(area, bag, slot):Hide() -- shown when the window lays it out
           made = made + 1
         end
       end
@@ -581,10 +581,10 @@ end
 
 --- Light a square or darken it: dark for a search miss, or for an item showing above
 function View:Look(button, item)
-  local searchText = self.win.searchText or ""
+  local searchText = self.window.searchText or ""
   local isLit
   if searchText ~= "" then
-    isLit = item ~= nil and M.MatchesSearch(item, searchText)
+    isLit = item ~= nil and M.DoesMatchSearch(item, searchText)
   else
     isLit = not button.rtShownAbove
   end
@@ -598,7 +598,7 @@ function View:Look(button, item)
   local outline = button.rtOutline
   if searchText ~= "" and isLit then
     if outline.SetBackdropBorderColor then
-      outline:SetBackdropBorderColor(Theme.Color("accent"))
+      outline:SetBackdropBorderColor(Theme.GetColor("accent"))
     end
 
     outline:Show()
@@ -607,17 +607,17 @@ function View:Look(button, item)
   end
 
   button.rtMatch = isLit
-  button.rtInSet = item ~= nil and item.inSet and M.SetMarkOn() or false
+  button.rtInSet = item ~= nil and item.inSet and M.IsSetMarkOn() or false
   ShowMarks(button)
 end
 
 --- Put the core's Sync and Cancel in the middle of the bottom row, while the Group Picker is shut
 function View:CreateSyncNow()
-  local win = self.win
-  local holder = CreateFrame("Frame", nil, win.foot)
-  holder:SetPoint("CENTER", win.foot, "CENTER", 0, 0)
+  local window = self.window
+  local holder = CreateFrame("Frame", nil, window.foot)
+  holder:SetPoint("CENTER", window.foot, "CENTER", 0, 0)
   holder:SetSize(2 * (SYNC_NOW_WIDTH + Theme.SIZE.gap), ROW_HEIGHT)
-  UI.SyncFooter(holder, {
+  UI.BuildSyncFooter(holder, {
     module = M,
     layout = "row",
     buttonWidth = SYNC_NOW_WIDTH,
@@ -627,7 +627,7 @@ function View:CreateSyncNow()
       return not (groupPanel and groupPanel.isOpen and groupPanel.isOpen())
     end,
   })
-  win.syncFooter, win.syncNow, win.syncCancel = holder, holder.confirm, holder.cancel
+  window.syncFooter, window.syncNow, window.syncCancel = holder, holder.confirm, holder.cancel
   UI.OnGroupPanelChanged(holder.Draw) -- draws what's known, without asking again
 end
 
@@ -639,7 +639,7 @@ M.windowParts = {
   AddHintIcon = AddHintIcon,
   SetNewGlow = SetNewGlow,
   RefreshButton = RefreshButton,
-  GoldTooltip = GoldTooltip,
+  FillGoldTooltip = FillGoldTooltip,
   ShowQuality = ShowQuality,
   CallGlobal = CallGlobal,
   slotSize = SLOT_SIZE,

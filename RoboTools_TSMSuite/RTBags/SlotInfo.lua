@@ -58,28 +58,29 @@ end
 
 --- The switches for the marks on the squares. Nothing saved means on
 
-function M.NewItemGlowOn()
+function M.IsNewItemGlowOn()
   return M.db.global.newItemGlow ~= false
 end
 
-function M.UnusableMarkOn()
+function M.IsUnusableMarkOn()
   return M.db.global.unusableMark ~= false
 end
 
-function M.DimShownAboveOn()
+function M.IsDimShownAboveOn()
   return M.db.global.dimShownAbove ~= false
 end
 
-function M.SetMarkOn()
+function M.IsSetMarkOn()
   return M.db.global.setMark ~= false
 end
 
 function M.IsNewItem(bag, slot)
-  return M.NewItemGlowOn() and C_NewItems and C_NewItems.IsNewItem and C_NewItems.IsNewItem(bag, slot) and true or false
+  return M.IsNewItemGlowOn() and C_NewItems and C_NewItems.IsNewItem and C_NewItems.IsNewItem(bag, slot) and true
+    or false
 end
 
 --- Get the inventory slot a bag is worn in, or nil for the backpack and anything else
-function M.BagInventorySlot(bag)
+function M.GetBagInventorySlot(bag)
   if bag < 1 or not C_Container.ContainerIDToInventoryID then
     return nil
   end
@@ -90,9 +91,9 @@ end
 M.BAG_ICON = "Interface\\Icons\\INV_Misc_Bag_08"
 
 --- Get a bag's own icon, or a plain one
-function M.BagIcon(bag)
+function M.GetBagIcon(bag)
   -- The icon of a bag you wear is its inventory slot's texture
-  local inventorySlot = M.BagInventorySlot(bag)
+  local inventorySlot = M.GetBagInventorySlot(bag)
   local icon = inventorySlot and GetInventoryItemTexture and GetInventoryItemTexture("player", inventorySlot)
   return icon or M.BAG_ICON
 end
@@ -103,10 +104,10 @@ M.SET_ICON = Core.Config.KIND_ICONS.equipment
 --- The bags you wear
 
 --- List the bag slots you wear bags in, open ones too, the reagent bag's last
-function M.EquippedBags()
+function M.GetEquippedBags()
   local bags = {}
-  for _, bag in ipairs(Core.Bags.BagIDs()) do
-    if M.BagInventorySlot(bag) then
+  for _, bag in ipairs(Core.Bags.GetBagIDs()) do
+    if M.GetBagInventorySlot(bag) then
       bags[#bags + 1] = bag
     end
   end
@@ -118,24 +119,24 @@ M.BACKPACK = 0 -- the backpack's bag number
 M.BACKPACK_ICON = "Interface\\Buttons\\Button-Backpack-Up" -- the game's own picture of it
 
 --- List the bag row's squares in the order of the game's own bag bar, the backpack last
-function M.BagBarOrder()
-  local bags, order = M.EquippedBags(), {}
+function M.GetBagBarOrder()
+  local bags, order = M.GetEquippedBags(), {}
   for index = #bags, 1, -1 do order[#order + 1] = bags[index] end
   order[#order + 1] = M.BACKPACK
   return order
 end
 
 --- Get the bag in a bag slot, or nil for an open one
-function M.EquippedBag(bag)
-  local inventorySlot, itemID = M.BagInventorySlot(bag), Core.Bags.BagItemID(bag)
+function M.GetEquippedBag(bag)
+  local inventorySlot, itemID = M.GetBagInventorySlot(bag), Core.Bags.GetBagItemID(bag)
   if not (inventorySlot and itemID) then
     return nil
   end
 
-  local info = Core.Item.Info(itemID)
+  local info = Core.Item.GetInfo(itemID)
   return {
     itemID = itemID,
-    icon = M.BagIcon(bag),
+    icon = M.GetBagIcon(bag),
     quality = info and info.quality, -- nil until the game has loaded the item
     isLocked = IsInventoryItemLocked ~= nil and IsInventoryItemLocked(inventorySlot) and true or false,
   }
@@ -153,14 +154,14 @@ function M.DropOnBag(bag)
     return
   end
 
-  local inventorySlot = M.BagInventorySlot(bag)
+  local inventorySlot = M.GetBagInventorySlot(bag)
   if inventorySlot and PutItemInBag then
     PutItemInBag(inventorySlot)
   end
 end
 
 function M.PickUpBag(bag)
-  local inventorySlot = M.BagInventorySlot(bag)
+  local inventorySlot = M.GetBagInventorySlot(bag)
   if inventorySlot and PickupBagFromSlot then
     PickupBagFromSlot(inventorySlot)
   end
@@ -177,13 +178,13 @@ function M.ClickBag(bag)
 end
 
 --- Name a bag for the free-slots hover
-local function BagName(bag, index, isBank)
+local function GetBagName(bag, index, isBank)
   if index == 1 then
     return isBank and "Bank" or "Backpack"
   end
 
-  local itemID = Core.Bags.BagItemID(bag)
-  local info = itemID and Core.Item.Info(itemID)
+  local itemID = Core.Bags.GetBagItemID(bag)
+  local info = itemID and Core.Item.GetInfo(itemID)
   if info and info.name then
     return info.name
   end
@@ -192,7 +193,7 @@ local function BagName(bag, index, isBank)
 end
 
 --- Count every bag's free and total slots: a row for each bag in order, then both totals
-function M.SlotCounts(where)
+function M.CountSlots(where)
   local read = Core.Bags.Read(where)
   local filled = {} -- [bag] = its slots with an item in them
   for _, entry in ipairs(read.entries) do
@@ -203,7 +204,7 @@ function M.SlotCounts(where)
   for index, bagInfo in ipairs(read.bags) do
     if bagInfo.size > 0 and not bagInfo.isKeyring then
       local free = bagInfo.size - (filled[bagInfo.id] or 0)
-      rows[#rows + 1] = { name = BagName(bagInfo.id, index, where == "bank"), free = free, size = bagInfo.size }
+      rows[#rows + 1] = { name = GetBagName(bagInfo.id, index, where == "bank"), free = free, size = bagInfo.size }
       totalFree, totalSize = totalFree + free, totalSize + bagInfo.size
     end
   end
@@ -214,19 +215,19 @@ end
 --- Gold
 
 -- Copper as text with coin icons
-M.MoneyText = Core.Item.MoneyText
+M.WriteMoney = Core.Item.GetMoneyText
 
 --- Get this character's gold as text
-function M.Money()
-  return M.MoneyText(GetMoney and GetMoney() or 0)
+function M.GetMoneyText()
+  return M.WriteMoney(GetMoney and GetMoney() or 0)
 end
 
 --- List the gold of every character on this realm and faction, richest first, and the total
-function M.Gold()
-  local realmFaction, myName = Core.RealmFaction(), Core.PlayerFullName()
+function M.GetCharacterGold()
+  local realmFaction, myName = Core.GetRealmFaction(), Core.GetPlayerFullName()
   local myCopperNow = GetMoney and GetMoney() or nil
   local characters, foundMe = {}, false
-  for _, character in ipairs(TSM.CharacterGold(realmFaction)) do
+  for _, character in ipairs(TSM.GetCharacterGold(realmFaction)) do
     if character.name == myName then
       foundMe = true
       characters[#characters + 1] = { name = myName, copper = myCopperNow or character.copper, isPlayer = true }
@@ -254,12 +255,12 @@ end
 --- Bank tabs. Blizzard's own secure script does the buying
 
 --- Get the game's ID for this character's own bank, or nil on old clients
-function M.BankType()
+function M.GetBankType()
   return Enum and Enum.BankType and Enum.BankType.Character
 end
 
 function M.CanBuyBankTab()
-  local bankType = M.BankType()
+  local bankType = M.GetBankType()
   if not (bankType and C_Bank and C_Bank.CanPurchaseBankTab) then
     return false
   end
@@ -272,8 +273,8 @@ function M.CanBuyBankTab()
 end
 
 --- Get what the next bank tab costs in copper, or nil when the client doesn't say
-function M.BankTabCost()
-  local bankType = M.BankType()
+function M.GetBankTabCost()
+  local bankType = M.GetBankType()
   if not (bankType and C_Bank) then
     return nil
   end
@@ -293,16 +294,16 @@ end
 local FIRST_BANK_BAG_TAB = 2 -- tab 1 is the bank itself
 
 --- List the bank bag slots you bought, as slot keys. The game keeps tab N's bag in slot N of its own container
-function M.BankBagSlots()
+function M.GetBankBagSlots()
   local slotKeys = {}
-  local bankType, container = M.BankType(), Core.Bags.BankBagContainer()
+  local bankType, container = M.GetBankType(), Core.Bags.GetBankBagContainer()
   if not (bankType and container and C_Bank.FetchPurchasedBankTabData) then
     return slotKeys
   end
 
   local boughtTabs = C_Bank.FetchPurchasedBankTabData(bankType)
   for tab = FIRST_BANK_BAG_TAB, type(boughtTabs) == "table" and #boughtTabs or 0 do
-    slotKeys[#slotKeys + 1] = M.SlotKey(container, tab)
+    slotKeys[#slotKeys + 1] = M.GetSlotKey(container, tab)
   end
 
   return slotKeys

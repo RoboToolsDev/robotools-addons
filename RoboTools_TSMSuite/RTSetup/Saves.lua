@@ -4,9 +4,9 @@ local _, ns = ...
 local Core, M = ns.Core, ns.RTSetup
 local TSM, Backups = Core.TSM, Core.Backups
 local SETUP = Backups.SETUP
-local SetupPart = TSM.SetupPart
+local GetSetupPart = TSM.GetSetupPart
 local PreparePreferredProfile, Skip = M.setupParts.PreparePreferredProfile, M.setupParts.Skip
-local SourcesToRemove = M.setupParts.SourcesToRemove
+local GetSourcesToRemove = M.setupParts.GetSourcesToRemove
 
 --- Backups, kept on the core's setup shelf (Core.Backups)
 
@@ -14,7 +14,7 @@ local SourcesToRemove = M.setupParts.SourcesToRemove
 local WHY_WAITING = "your older backups couldn't move to their own saved table yet"
 
 --- Get the time in UTC, like "2026-12-01 18:13:45 UTC", for a backup's name and a snapshot's date
-function M.Stamp()
+function M.GetTimestamp()
   return date and (date("!%Y-%m-%d %H:%M:%S") .. " UTC") or "?"
 end
 
@@ -22,29 +22,29 @@ end
 function M.Capture(profile)
   local snapshot = {
     format = M.FORMAT,
-    date = M.Stamp(),
-    tsmVersion = M.TSMVersion(),
-    tsmDBVersion = M.DBVersion(),
+    date = M.GetTimestamp(),
+    tsmVersion = M.GetTSMVersion(),
+    tsmDBVersion = M.GetDBVersion(),
     fields = { settings = {} },
   }
   for _, field in ipairs(M.FIELDS) do
-    local value = SetupPart(field, profile)
+    local value = GetSetupPart(field, profile)
     if value ~= nil then
       snapshot.fields[field] = Core.Copy(value)
     end
   end
 
   for setting in pairs(M.SETTING_NAMES) do
-    local value = SetupPart(setting)
+    local value = GetSetupPart(setting)
     if value ~= nil then
       snapshot.fields.settings[setting] = type(value) == "table" and Core.Copy(value) or value
     end
   end
 
-  local items, name = snapshot.fields.items, profile or M.Profile()
+  local items, name = snapshot.fields.items, profile or M.GetProfile()
   if items and name then
     -- TSM's table has a waiting move already, but nobody confirmed it: put the item back where it was
-    for item, move in pairs(TSM.WaitingMovesIn(name)) do
+    for item, move in pairs(TSM.GetWaitingMovesIn(name)) do
       items[item] = move.from or nil
     end
   end
@@ -53,17 +53,17 @@ function M.Capture(profile)
 end
 
 --- Make a new backup for the shelf, or return nil and why. No setting of ours is in it
-local function CaptureBackup(kind, opts)
+local function CaptureBackup(kind, options)
   if not TSM.HasSavedData() then
     return nil, "TSM isn't loaded"
   end
 
   Core.ProfileMatch.Run() -- a TSM profile renamed just now: group data goes by its name
-  local save = M.Capture(opts.profile)
+  local save = M.Capture(options.profile)
   save.label = save.date
-  save.auto = opts.auto and true or nil
+  save.auto = options.auto and true or nil
   save.kind = kind
-  save.profile = opts.profile or M.Profile()
+  save.profile = options.profile or M.GetProfile()
   if save.profile then
     -- Not in M.Capture, since what that takes goes into share strings too
     save.groupData = Core.ProfileData.Capture(save.profile)
@@ -86,7 +86,7 @@ Backups.AddShelf(SETUP, {
     end
 
     -- A new backup would take a number the waiting ones already have
-    if Backups.Waiting(M.db.global) then
+    if Backups.IsWaiting(M.db.global) then
       return false, WHY_WAITING
     end
 
@@ -111,8 +111,8 @@ end
 
 --- Get the backups, newest first. It's the shelf's own list: read it, never change it
 ---@return table[]
-function M.Saves()
-  return Backups.List(SETUP)
+function M.GetSaves()
+  return Backups.GetList(SETUP)
 end
 
 --- Back up now. Returns the backup, or nil and why
@@ -121,8 +121,8 @@ function M.Save(auto, kind, profile)
 end
 
 --- Get where a backup sits in the list right now. The list shifts, so a popup holds the backup, not its spot
-function M.SaveIndex(save)
-  return Backups.Index(SETUP, save)
+function M.FindSaveIndex(save)
+  return Backups.FindIndex(SETUP, save)
 end
 
 function M.Delete(index)
@@ -134,15 +134,15 @@ function M.Rename(index, label)
 end
 
 --- Get the newest backup's TSM version when TSM was updated since, else nil
-function M.TSMChangedSince()
-  local newest = M.Saves()[1]
-  if newest and newest.tsmVersion and newest.tsmVersion ~= M.TSMVersion() then
+function M.GetTSMVersionBefore()
+  local newest = M.GetSaves()[1]
+  if newest and newest.tsmVersion and newest.tsmVersion ~= M.GetTSMVersion() then
     return newest.tsmVersion
   end
 end
 
 --- Write when a backup was made, on the player's own clock. A date that isn't one of our stamps shows as it is
-function M.BackupWhen(save)
+function M.GetBackupWhen(save)
   local stamp = tostring(save.date)
   local year, month, day, hour, minute, second = stamp:match("^(%d+)%-(%d+)%-(%d+) (%d+):(%d+):(%d+) UTC$")
   if not (year and date and time) then
@@ -165,24 +165,24 @@ function M.BackupWhen(save)
 end
 
 --- Write a backup's name as the list shows it: its number, or the name it was given, and when it was made
-function M.BackupName(save, index)
-  local when = M.BackupWhen(save)
+function M.GetBackupName(save, index)
+  local when = M.GetBackupWhen(save)
   if save.label ~= nil and save.label ~= save.date then
     return ("%s - %s"):format(tostring(save.label), when)
   end
-  return ("Backup %02d - %s"):format(tonumber(save.number) or index or M.SaveIndex(save) or 0, when)
+  return ("Backup %02d - %s"):format(tonumber(save.number) or index or M.FindSaveIndex(save) or 0, when)
 end
 
 --- Find the newest backup that matches TSM right now. It reads all of TSM's setup, so call it once a redraw
-function M.ActiveSaveIndex()
-  local saves = M.Saves()
+function M.FindActiveSaveIndex()
+  local saves = M.GetSaves()
   if #saves == 0 or not TSM.HasSavedData() then
     return nil
   end
 
   local now = M.Capture().fields
   for index, save in ipairs(saves) do
-    if type(save.fields) == "table" and M.Same(save.fields, now) then
+    if type(save.fields) == "table" and M.IsSame(save.fields, now) then
       return index
     end
   end
@@ -192,7 +192,7 @@ end
 
 --- Write a snapshot into TSM by its plan. merge adds and replaces, without it every part becomes what was saved
 local function Write(snapshot, merge, report, profile, mode)
-  local plan = M.Plan(snapshot, merge, profile, mode)
+  local plan = M.PlanWrite(snapshot, merge, profile, mode)
   M.WritePlan(plan, report)
   return plan
 end
@@ -201,20 +201,20 @@ end
 local function WriteShortListAfter(snapshot, report, listed)
   local sources = snapshot.fields.sources or {}
   local removed, stillFree = {}, {}
-  for _, name in ipairs(SourcesToRemove({})) do stillFree[name] = true end
+  for _, name in ipairs(GetSourcesToRemove({})) do stillFree[name] = true end
   for _, name in ipairs(listed) do
     -- Only if nothing in TSM names it, now that the write is in
     if stillFree[name] then
-      local ok, whyNot = TSM.RemoveCustomSource(name)
+      local ok, reason = TSM.RemoveCustomSource(name)
       if ok then
         removed[#removed + 1] = name
       else
-        Skip(report, name, whyNot)
+        Skip(report, name, reason)
       end
     end
   end
 
-  local now, kept = TSM.CustomSourceStrings(), {}
+  local now, kept = TSM.GetCustomSourceStrings(), {}
   for name, text in pairs(sources) do
     if now[name] ~= nil and now[name] ~= text then
       kept[#kept + 1] = name
@@ -223,21 +223,21 @@ local function WriteShortListAfter(snapshot, report, listed)
 
   table.sort(kept)
   report.removed, report.keptSources = removed, kept
-  Core.Prices.NoteWritten(sources, snapshot.levers or Core.Levers.Values())
+  Core.Prices.NoteWritten(sources, snapshot.levers or Core.Levers.GetValues())
 end
 
 --- Cancel the group moves that wait for Sync. Left waiting, they'd be written or undone over what we write
 local function CancelWaitingMoves()
   Core.ProfileMatch.Run() -- a TSM profile renamed just now: the moves go by its name
-  if TSM.WaitingCount() > 0 then
+  if TSM.CountWaiting() > 0 then
     TSM.CancelWaiting()
   end
 end
 
 --- Write that the waiting group moves get cancelled, for the asks
 ---@return string
-function M.WaitingNote()
-  local count = TSM.WaitingCount()
+function M.GetWaitingNote()
+  local count = TSM.CountWaiting()
   if count == 0 then
     return ""
   end
@@ -264,38 +264,38 @@ local STOPPED = Backups.WHY_STOPPED
 
 --- Check that TSM's data is what this version expects, and that a backup can be kept
 local function CanWrite()
-  local ok, why = M.Check()
+  local ok, reason = M.Check()
   if not ok then
-    return false, why
+    return false, reason
   end
 
-  local ready, whyNot = Backups.Ready(SETUP)
+  local ready, refusal = Backups.IsReady(SETUP)
   if not ready then
-    return false, ("RoboTools can't keep a backup right now (%s)."):format(tostring(whyNot))
+    return false, ("RoboTools can't keep a backup right now (%s)."):format(tostring(refusal))
   end
 
   return true
 end
 
 --- Check whether an Apply would go ahead, without changing anything. No snapshot means the Preferred settings
----@return boolean ok, string|nil why
+---@return boolean ok, string|nil reason
 function M.CanApply(snapshot, mode)
-  if not M.UpgradeSnapshot(snapshot or M.Preferred()) then
+  if not M.UpgradeSnapshot(snapshot or M.GetPreferred()) then
     return false, CANT_READ_SETUP
   end
 
-  local ok, why = CanWrite()
+  local ok, reason = CanWrite()
   if not ok then
-    return false, why
+    return false, reason
   end
 
   if snapshot == nil then
-    local plan = M.ApplyPlan(mode == M.MODE_ADD and M.MODE_ADD or M.MODE_FRESH)
+    local plan = M.GetApplyPlan(mode == M.MODE_ADD and M.MODE_ADD or M.MODE_FRESH)
     if plan.rules == M.MODE_ADD then
       -- Our groups have to fit the profile they go into, or the one it's copied from
-      local shape, whyNot = Core.DNSGroup.PlanInto(plan.basis)
+      local shape, refusal = Core.DNSGroup.PlanBuild(plan.basis)
       if not shape then
-        return false, whyNot
+        return false, refusal
       end
     end
   end
@@ -304,9 +304,9 @@ function M.CanApply(snapshot, mode)
 end
 
 --- Check whether a Restore would go ahead, without changing anything
----@return boolean ok, string|nil why
+---@return boolean ok, string|nil reason
 function M.CanRestore(index)
-  local save = M.Saves()[index]
+  local save = M.GetSaves()[index]
   if not (save and M.UpgradeSnapshot(save)) then
     return false, CANT_READ_SAVE
   end
@@ -314,11 +314,11 @@ function M.CanRestore(index)
 end
 
 --- Check whether Update TSM would write anything, without changing anything
----@return boolean ok, string|nil why
+---@return boolean ok, string|nil reason
 function M.CanWriteLevers()
-  local ok, why = CanWrite()
+  local ok, reason = CanWrite()
   if not ok then
-    return false, why
+    return false, reason
   end
 
   local plan = M.PlanLeverWrite()
@@ -341,37 +341,37 @@ end
 function M.WriteInReload(did, label, write)
   -- Looks replaced on every path, but it stays when write() stops on an error
   M.db.global.report = { what = "refused", did = did, label = label, why = STOPPED }
-  local ok, why = write()
+  local ok, reason = write()
   if ok then
     return true
   end
 
-  M.db.global.report = { what = "refused", did = did, label = label, why = tostring(why) }
+  M.db.global.report = { what = "refused", did = did, label = label, why = tostring(reason) }
   return false
 end
 
 --[[
   Back up TSM, then write a setup into it. Returns true, or false and why. The caller reloads.
-  No snapshot means the Preferred settings, into our TSM profile by the choice's plan (M.ApplyPlan).
+  No snapshot means the Preferred settings, into our TSM profile by the choice's plan (M.GetApplyPlan).
   An imported setup goes into the active profile. Every character then moves to the profile, once.
 ]]
 function M.Apply(snapshot, mode)
   Core.ProfileMatch.Run() -- a TSM profile renamed or deleted just now
-  local ok, why = M.CanApply(snapshot, mode)
+  local ok, reason = M.CanApply(snapshot, mode)
   if not ok then
-    return false, why
+    return false, reason
   end
 
   local isPreferred = snapshot == nil
   mode = isPreferred and (mode == M.MODE_ADD and M.MODE_ADD or M.MODE_FRESH) or nil
-  local plan = isPreferred and M.ApplyPlan(mode) or {}
+  local plan = isPreferred and M.GetApplyPlan(mode) or {}
   local profile, rules = plan.profile, plan.rules
   -- The old TSM knobs a player tuned become levers first, so the sources are made from them
   if isPreferred then
     Core.Prices.ImportOldLevers()
   end
 
-  snapshot = M.UpgradeSnapshot(snapshot or M.Preferred())
+  snapshot = M.UpgradeSnapshot(snapshot or M.GetPreferred())
   if not snapshot then
     return false, CANT_READ_SETUP
   end
@@ -380,21 +380,21 @@ function M.Apply(snapshot, mode)
   CancelWaitingMoves()
   -- Back up the profile that's about to change, which may not be the one this character is on
   local existing = isPreferred and not plan.copyFrom and TSM.HasProfile(profile)
-  return Backups.Before(
+  return Backups.RunWithBackup(
     SETUP,
     nil,
     { auto = true, profile = existing and profile or nil, context = "applying a setup to TSM" },
     function()
       if isPreferred and (plan.copyFrom or rules == M.MODE_FRESH) then
-        local prepared, whyNot
+        local prepared, refusal
         if plan.copyFrom then
-          prepared, whyNot = Core.DNSGroup.CopyProfile(plan.copyFrom, profile)
+          prepared, refusal = Core.DNSGroup.CopyProfile(plan.copyFrom, profile)
         else
-          prepared, whyNot = PreparePreferredProfile()
+          prepared, refusal = PreparePreferredProfile()
         end
 
         if not prepared then
-          return false, whyNot
+          return false, refusal
         end
       end
 
@@ -405,11 +405,11 @@ function M.Apply(snapshot, mode)
       if isPreferred then
         WriteShortListAfter(snapshot, report, written.removed)
         -- Our own groups go in with the same reload
-        local shaped, whyNot = Core.DNSGroup.BuildInto(profile)
+        local shaped, refusal = Core.DNSGroup.BuildInto(profile)
         if shaped then
           report.renamed = shaped.renamed
         else
-          Skip(report, "RoboTools' groups", whyNot)
+          Skip(report, "RoboTools' groups", refusal)
         end
 
         M.db.global.applied =
@@ -418,7 +418,7 @@ function M.Apply(snapshot, mode)
         Core.Sync.MarkSyncing(profile)
       end
 
-      M.SetAccountProfile(profile or M.Profile())
+      M.SetAccountProfile(profile or M.GetProfile())
       M.db.global.report = report
       return true
     end
@@ -427,15 +427,15 @@ end
 
 --- Write the levers' custom sources into TSM, and nothing else, after a backup. The caller reloads
 function M.WriteLevers()
-  local ok, why = M.CanWriteLevers()
+  local ok, reason = M.CanWriteLevers()
   if not ok then
-    return false, why
+    return false, reason
   end
 
   local plan = M.PlanLeverWrite()
   CancelWaitingMoves()
   -- Not marked auto: AdoptAccountProfile reads an automatic backup as an Apply's
-  return Backups.Before(SETUP, nil, { context = "updating TSM with your levers" }, function()
+  return Backups.RunWithBackup(SETUP, nil, { context = "updating TSM with your levers" }, function()
     local report = { what = "updated", skipped = {} }
     local snapshot = { fields = plan.fields, levers = plan.levers }
     Write(snapshot, true, report)
@@ -459,23 +459,23 @@ ns.Suite.SetLeverWriter(M, {
       return M.WriteLevers()
     end)
   end,
-  waitingNote = M.WaitingNote,
+  waitingNote = M.GetWaitingNote,
 })
 
 --- Put back what RoboTools kept for a backup's groups, only when TSM has those groups again
 local function PutBackGroupData(save, groupsBefore, report)
-  local profile = M.Profile()
+  local profile = M.GetProfile()
   if type(save.groupData) == "table" then
-    local isBack, why = false, "the groups didn't go back"
-    if Core.Same(TSM.ProfileTable("groups", profile), save.fields.groups) then
-      isBack, why = Core.ProfileData.PutBack(profile, save.groupData)
+    local isBack, reason = false, "the groups didn't go back"
+    if Core.IsSame(TSM.GetProfileTable("groups", profile), save.fields.groups) then
+      isBack, reason = Core.ProfileData.PutBack(profile, save.groupData)
     end
 
     if isBack then
       return
     end
 
-    Skip(report, "RoboTools' own marks on your groups", why or STOPPED)
+    Skip(report, "RoboTools' own marks on your groups", reason or STOPPED)
   end
 
   -- A group whose operations just changed isn't marked as given by us anymore
@@ -484,19 +484,19 @@ end
 
 --- Back up TSM, then put a backup's setup back exactly. Returns true, or false and why. The caller reloads
 function M.Restore(index)
-  local ok, why = M.CanRestore(index)
+  local ok, reason = M.CanRestore(index)
   if not ok then
-    return false, why
+    return false, reason
   end
 
   -- Hold the backup, not its spot: the one made first shifts the list
-  local save = M.Saves()[index]
+  local save = M.GetSaves()[index]
   local snapshot = M.UpgradeSnapshot(save)
-  local label = M.BackupName(save) -- the name the list shows
+  local label = M.GetBackupName(save) -- the name the list shows
   CancelWaitingMoves()
-  return Backups.Before(SETUP, nil, { auto = true, context = "restoring a TSM backup" }, function()
+  return Backups.RunWithBackup(SETUP, nil, { auto = true, context = "restoring a TSM backup" }, function()
     local report = { what = "restored", label = label, skipped = {} }
-    local groupsBefore = Core.Copy(TSM.ProfileTable("groups"))
+    local groupsBefore = Core.Copy(TSM.GetProfileTable("groups"))
     Write(snapshot, false, report)
     PutBackGroupData(save, groupsBefore, report)
     M.db.global.report = report
@@ -507,8 +507,8 @@ end
 --- Get the TSM profile a backup was made on, when this character is on another one now
 ---@return string|nil profile
 ---@return boolean|nil isThere whether TSM still has it
-function M.BackupFromOtherProfile(save)
-  local profile, current = type(save) == "table" and save.profile, M.Profile()
+function M.GetBackupFromOtherProfile(save)
+  local profile, current = type(save) == "table" and save.profile, M.GetProfile()
   if type(profile) == "string" and current and profile ~= current then
     return profile, TSM.HasProfile(profile)
   end
@@ -525,14 +525,14 @@ function M.TakeReportLine()
   M.db.global.report = nil
   local line
   if report.what == "refused" then
-    local why = tostring(report.why):gsub("%.$", "")
+    local reason = tostring(report.why):gsub("%.$", "")
     if report.did == "restored" then
-      return ('Couldn\'t restore "%s": %s.'):format(tostring(report.label), why)
+      return ('Couldn\'t restore "%s": %s.'):format(tostring(report.label), reason)
     elseif report.did == "updated" then
-      return ("Couldn't update TSM with your levers: %s."):format(why)
+      return ("Couldn't update TSM with your levers: %s."):format(reason)
     end
 
-    return ("Couldn't apply %s: %s."):format(tostring(report.label), why)
+    return ("Couldn't apply %s: %s."):format(tostring(report.label), reason)
   elseif report.what == "restored" then
     line = ('Restored "%s".'):format(tostring(report.label))
   elseif report.what == "updated" then
@@ -553,7 +553,7 @@ function M.TakeReportLine()
   if type(report.renamed) == "table" and #report.renamed > 0 then
     local names = {}
     for _, path in ipairs(report.renamed) do
-      names[#names + 1] = Core.FileSystem.Name(tostring(path))
+      names[#names + 1] = Core.FileSystem.GetName(tostring(path))
     end
 
     line = line .. (" Beside your own groups of the same name: %s."):format(table.concat(names, ", "))
@@ -574,8 +574,8 @@ function M.TakeReportLine()
   if type(report.skipped) == "table" and #report.skipped > 0 then
     local parts = {}
     for _, skipped in ipairs(report.skipped) do
-      local name, why = skipped[1], skipped[2]
-      parts[#parts + 1] = ("%s (%s)"):format(tostring(name), tostring(why))
+      local name, reason = skipped[1], skipped[2]
+      parts[#parts + 1] = ("%s (%s)"):format(tostring(name), tostring(reason))
     end
 
     line = line .. " Skipped: " .. table.concat(parts, ", ") .. "."

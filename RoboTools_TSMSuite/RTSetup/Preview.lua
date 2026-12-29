@@ -1,4 +1,4 @@
--- RT Setup: what an Apply would change, in words. The counts are M.Preview's
+-- RT Setup: what an Apply would change, in words. The counts are M.PreviewChanges's
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTSetup
@@ -6,33 +6,33 @@ local Options, UI = Core.Options, Core.UI
 
 -- Color codes for the text, read as each line is written, so a theme switched in TSM shows
 
-local function Gold()
-  return Options.Code("key")
+local function GetGoldCode()
+  return Options.GetCode("key")
 end
 
-local function Dim()
-  return Options.Code("dim")
+local function GetDimCode()
+  return Options.GetCode("dim")
 end
 
-local function ErrorRed()
-  return Options.Code("bad")
+local function GetErrorCode()
+  return Options.GetCode("bad")
 end
 
-local function Good()
-  return Options.Code("good")
+local function GetGoodCode()
+  return Options.GetCode("good")
 end
 
 local MAX_NAMES = 3 -- replaced names shown before "+N more"
 
 --- Write "1 group" or "3 groups". many is the plural when it isn't just the word and an s
-local function Plural(count, one, many)
+local function WritePlural(count, one, many)
   return ("%d %s"):format(count, count == 1 and one or (many or one .. "s"))
 end
 
-M.Plural = Plural
+M.WritePlural = WritePlural
 
 --- List the first names, then "+N more"
-local function Names(names)
+local function WriteNames(names)
   local shown = {}
   for index = 1, math.min(#names, MAX_NAMES) do shown[index] = names[index] end
   local text = table.concat(shown, ", ")
@@ -44,7 +44,7 @@ local function Names(names)
 end
 
 --- Name TSM's own tooltip blocks an Apply turns off, and say whether TSM's other values on that switch go too
-local function BlocksOff(changes)
+local function GetBlocksOff(changes)
   local off = changes.blocksOff
   if not (off.crafting or off.disenchant) then
     return nil, false
@@ -59,8 +59,8 @@ end
 local SHARED_SWITCH = "Mill, Prospect, Transform and Vendor Trade hide too" -- TSM's other values on that switch
 
 --- Write the preview's line about the tooltip blocks that go off, or nil when none does
-local function BlocksOffLine(changes, shared)
-  local what, isShared = BlocksOff(changes)
+local function GetBlocksOffLine(changes, shared)
+  local what, isShared = GetBlocksOff(changes)
   if not what then
     return nil
   end
@@ -78,19 +78,19 @@ local function BlocksOffLine(changes, shared)
     .. what
     .. " off"
     .. shared
-    .. (#notes > 0 and Dim() .. " (" .. table.concat(notes, "; ") .. ")|r" or "")
+    .. (#notes > 0 and GetDimCode() .. " (" .. table.concat(notes, "; ") .. ")|r" or "")
 end
 
 --- Write the sentence about the tooltip blocks a choice turns off, for its short texts and the tour's ask
 ---@param mode string|nil
 ---@return string
-function M.BlocksOffNote(mode)
-  local changes = M.Check() and M.PreferredPreview(mode)
+function M.GetBlocksOffNote(mode)
+  local changes = M.Check() and M.GetPreferredPreview(mode)
   if not changes then
     return ""
   end
 
-  local what, isShared = BlocksOff(changes)
+  local what, isShared = GetBlocksOff(changes)
   if not what then
     return ""
   end
@@ -109,13 +109,13 @@ local DESTROY_FILTER = "TSM's Destroying window follows the Suggest"
 --- Write which TSM settings a choice changes, for its short texts and the tour's ask
 ---@param mode string|nil
 ---@return string
-function M.TSMSettingsNote(mode)
-  local note = M.BlocksOffNote(mode)
+function M.GetTSMSettingsNote(mode)
+  local note = M.GetBlocksOffNote(mode)
   if not M.Check() then
     return note
   end
 
-  local changes, plan = M.PreferredPreview(mode)
+  local changes, plan = M.GetPreferredPreview(mode)
   -- Start fresh's own text says settings already
   if not (changes and changes.destroyFilter and plan.rules == M.MODE_ADD) then
     return note
@@ -127,14 +127,14 @@ end
 --- Get why a setup can't be applied, or nil when it can. No snapshot means the Preferred settings
 ---@param snapshot table|nil
 ---@return string|nil
-function M.CantApplyWhy(snapshot)
-  if not M.UpgradeSnapshot(snapshot or M.Preferred()) then
+function M.GetCantApplyReason(snapshot)
+  if not M.UpgradeSnapshot(snapshot or M.GetPreferred()) then
     return "This setup can't be read by this version."
   end
 
-  local ok, why = M.Check()
+  local ok, reason = M.Check()
   if not ok then
-    return tostring(why)
+    return tostring(reason)
   end
 
   return nil
@@ -145,7 +145,7 @@ local WONT_FIT_SHOWN = 2 -- names shown before "and N more"
 --- List the parts a write skips, for a one-line note
 ---@param names string[]
 ---@return string
-function M.SkippedNames(names)
+function M.GetSkippedNames(names)
   local shown = {}
   for index = 1, math.min(#names, WONT_FIT_SHOWN) do
     shown[index] = names[index]
@@ -161,12 +161,12 @@ end
 
 --- Write what a preview says when there's nothing to change, and where to switch to our profile if it isn't in use
 ---@param isPreferred boolean|nil
----@param changes table|nil M.Preview's, for the items that wait
+---@param changes table|nil M.PreviewChanges's, for the items that wait
 ---@return string
-function M.AppliedLine(isPreferred, changes)
-  if isPreferred and (M.AccountProfile() or M.Profile()) ~= M.TargetProfile() then
+function M.WriteAppliedLine(isPreferred, changes)
+  if isPreferred and (M.GetAccountProfile() or M.GetProfile()) ~= M.GetTargetProfile() then
     return ('Already applied: TSM profile "%s" has them. To use it, pick it in "Every character uses".'):format(
-      M.TargetProfile()
+      M.GetTargetProfile()
     )
   end
 
@@ -174,7 +174,7 @@ function M.AppliedLine(isPreferred, changes)
   local waiting = changes and changes.shape.items or 0
   if waiting > 0 then
     return ("Already applied. The next Apply also moves %s from your bags into RoboTools' groups."):format(
-      Plural(waiting, "item")
+      WritePlural(waiting, "item")
     )
   end
 
@@ -182,14 +182,14 @@ function M.AppliedLine(isPreferred, changes)
 end
 
 --- Write the preview when it needs no counts: nothing to change, or a brand-new TSM. Else nil
-local function PlainPreview(changes, isPreferred, plan, mode)
+local function WritePlainPreview(changes, isPreferred, plan, mode)
   -- A Keep that adds nothing still makes the copy, so it's never "Already applied"
   if changes.total == 0 and not plan.copyFrom then
-    return Good() .. M.AppliedLine(isPreferred, changes) .. "|r"
+    return GetGoodCode() .. M.WriteAppliedLine(isPreferred, changes) .. "|r"
   end
 
   if isPreferred and M.IsCleanTSM() then
-    local alsoSets = M.TSMSettingsNote(mode)
+    local alsoSets = M.GetTSMSettingsNote(mode)
     if alsoSets ~= "" then
       alsoSets = " " .. alsoSets
     end
@@ -212,7 +212,7 @@ end
 
 --- Add the preview's last lines: what stays, whether every character moves, and where to restore
 local function AddClosingLines(lines, closing, isPreferred, plan, short, isSettingChanged)
-  local moves = isPreferred and M.AccountProfile() ~= plan.profile
+  local moves = isPreferred and M.GetAccountProfile() ~= plan.profile
   if plan.rules == M.MODE_ADD then
     local stays = plan.copyFrom
         and ('Your profile "%s" isn\'t changed, and the copy keeps your groups, items and operations.'):format(
@@ -220,7 +220,7 @@ local function AddClosingLines(lines, closing, isPreferred, plan, short, isSetti
         )
       or isSettingChanged and "Your groups, items, operations and other settings stay."
       or "Your groups, items, operations and settings stay."
-    closing[#closing + 1] = Dim()
+    closing[#closing + 1] = GetDimCode()
       .. stays
       .. (moves and (' Every character moves to "%s".'):format(plan.profile) or "")
       .. (short and " Restore anytime in RoboTools settings." or "")
@@ -230,37 +230,37 @@ local function AddClosingLines(lines, closing, isPreferred, plan, short, isSetti
       lines[#lines + 1] = ('- Every character moves to the "%s" profile'):format(plan.profile)
     end
 
-    closing[#closing + 1] = Dim() .. "Restore anytime in RoboTools settings.|r"
+    closing[#closing + 1] = GetDimCode() .. "Restore anytime in RoboTools settings.|r"
   elseif isPreferred then
-    lines[#lines + 1] = Dim()
+    lines[#lines + 1] = GetDimCode()
       .. (
         'The groups and operations go into a TSM profile of their own, "%s", and '
         .. "every character moves to it. Your old profile keeps its groups. Your other sources stay."
       ):format(plan.profile)
       .. "|r"
   else
-    lines[#lines + 1] = Dim() .. "Your other sources, groups and operations stay.|r"
+    lines[#lines + 1] = GetDimCode() .. "Your other sources, groups and operations stay.|r"
   end
 end
 
 --- Write what applying a setup changes, as a list. No snapshot means the Preferred settings, by the choice in mode
-function M.PreviewText(snapshot, short, mode)
-  local why = M.CantApplyWhy(snapshot)
-  if why then
-    return ErrorRed() .. why .. "|r"
+function M.WritePreview(snapshot, short, mode)
+  local reason = M.GetCantApplyReason(snapshot)
+  if reason then
+    return GetErrorCode() .. reason .. "|r"
   end
 
-  local setup = M.UpgradeSnapshot(snapshot or M.Preferred())
+  local setup = M.UpgradeSnapshot(snapshot or M.GetPreferred())
   local isPreferred = snapshot == nil
   local changes, plan
   if isPreferred then
-    changes, plan = M.PreferredPreview(mode)
+    changes, plan = M.GetPreferredPreview(mode)
   else
-    changes, plan = M.Preview(setup), {}
+    changes, plan = M.PreviewChanges(setup), {}
   end
 
   local isAdd = plan.rules == M.MODE_ADD
-  local plainAnswer = PlainPreview(changes, isPreferred, plan, mode)
+  local plainAnswer = WritePlainPreview(changes, isPreferred, plan, mode)
   if plainAnswer then
     return plainAnswer
   end
@@ -276,55 +276,58 @@ function M.PreviewText(snapshot, short, mode)
     header = ('Will add to your TSM profile "%s":'):format(plan.profile)
   end
 
-  local lines = { Gold() .. header .. "|r" }
+  local lines = { GetGoldCode() .. header .. "|r" }
   --- Add a line like "- 3 groups (detail)", unless the count is 0
   local function AddLine(count, what, detail)
     if count == 0 then
       return
     end
-    lines[#lines + 1] = "- " .. Plural(count, what) .. (detail and (Dim() .. " (" .. detail .. ")|r") or "")
+    lines[#lines + 1] = "- " .. WritePlural(count, what) .. (detail and (GetDimCode() .. " (" .. detail .. ")|r") or "")
   end
 
   --- Write "2 replace yours: a, b", or nil when nothing is replaced
-  local function ReplacedDetail(replaced)
+  local function GetReplacedDetail(replaced)
     if #replaced == 0 then
       return nil
     end
-    return ("%d replace%s yours: %s"):format(#replaced, #replaced == 1 and "s" or "", Names(replaced))
+    return ("%d replace%s yours: %s"):format(#replaced, #replaced == 1 and "s" or "", WriteNames(replaced))
   end
 
   local sources, groups, items, operations = changes.sources, changes.groups, changes.items, changes.operations
   -- Custom sources and TSM settings are one set for every profile, and the setup's box says so
   local shared = short and " for every profile" or ""
-  local function SharedLine(count, one, detail)
+  local function GetSharedLine(count, one, detail)
     if count == 0 then
       return
     end
-    lines[#lines + 1] = "- " .. Plural(count, one) .. shared .. (detail and (Dim() .. " (" .. detail .. ")|r") or "")
+    lines[#lines + 1] = "- "
+      .. WritePlural(count, one)
+      .. shared
+      .. (detail and (GetDimCode() .. " (" .. detail .. ")|r") or "")
   end
 
-  SharedLine(sources.new + sources.updated + #sources.replaced, "custom source", ReplacedDetail(sources.replaced))
+  GetSharedLine(sources.new + sources.updated + #sources.replaced, "custom source", GetReplacedDetail(sources.replaced))
   -- Our old sources that nothing reads go. A same-named one of the player's stays, and TSM reads it
   if #sources.removed > 0 then
     lines[#lines + 1] = "- "
-      .. Plural(#sources.removed, "old RoboTools custom source")
+      .. WritePlural(#sources.removed, "old RoboTools custom source")
       .. " taken out"
       .. shared
-      .. Dim()
+      .. GetDimCode()
       .. " (nothing uses "
       .. (#sources.removed == 1 and "it" or "them")
       .. ": "
-      .. Names(sources.removed)
+      .. WriteNames(sources.removed)
       .. ")|r"
   end
 
   if #sources.kept > 0 then
     lines[#lines + 1] = "- "
-      .. Plural(#sources.kept, "custom source")
+      .. WritePlural(#sources.kept, "custom source")
       .. " of yours kept"
-      .. Dim()
+      .. GetDimCode()
       .. " (same name as ours, TSM reads yours: "
-      .. Names(sources.kept)
+      .. WriteNames(sources.kept)
       .. ")|r"
   end
 
@@ -333,21 +336,21 @@ function M.PreviewText(snapshot, short, mode)
     local shape = changes.shape
     local renamed = {}
     for _, path in ipairs(shape.renamed) do
-      renamed[#renamed + 1] = Core.FileSystem.Name(path)
+      renamed[#renamed + 1] = Core.FileSystem.GetName(path)
     end
 
     AddLine(
       groups.new + shape.made,
       "new group",
-      #renamed > 0 and ('%d beside yours as "%s": %s'):format(#renamed, UI.RT_TAG, Names(renamed)) or nil
+      #renamed > 0 and ('%d beside yours as "%s": %s'):format(#renamed, UI.RT_TAG, WriteNames(renamed)) or nil
     )
     AddLine(shape.taken, "group", "yours, empty with our name: used for ours")
     AddLine(groups.changed, "group", "Base Group: RoboTools' Auctioning operation replaces TSM's default one")
     if changes.doNotSell > 0 then
       lines[#lines + 1] = "- "
-        .. Plural(changes.doNotSell, "group")
+        .. WritePlural(changes.doNotSell, "group")
         .. " of yours stay Do Not Sell"
-        .. Dim()
+        .. GetDimCode()
         .. " (they have no operations, so Base Group's new one won't reach them)|r"
     end
 
@@ -359,11 +362,11 @@ function M.PreviewText(snapshot, short, mode)
   end
 
   -- Operations are one set for every profile too, when TSM stores them globally
-  local OperationsLine = short and M.IsSharedPart("operations") and SharedLine or AddLine
-  OperationsLine(operations.new + #operations.replaced, "operation", ReplacedDetail(operations.replaced))
+  local OperationsLine = short and M.IsSharedPart("operations") and GetSharedLine or AddLine
+  OperationsLine(operations.new + #operations.replaced, "operation", GetReplacedDetail(operations.replaced))
   if isAdd then
     -- The player-wins rules write only these settings
-    lines[#lines + 1] = BlocksOffLine(changes, shared)
+    lines[#lines + 1] = GetBlocksOffLine(changes, shared)
     if changes.destroyFilter then
       lines[#lines + 1] = "- " .. DESTROY_FILTER .. shared
     end
@@ -371,11 +374,11 @@ function M.PreviewText(snapshot, short, mode)
     AddLine(changes.gathering and 1 or 0, "setting", "gathering order")
     -- The formats of our sources go with the sources, so they're listed only when nothing else changes
     local isOnlyFormats = changes.formats > 0 and changes.formats == changes.total
-    SharedLine(isOnlyFormats and 1 or 0, "setting", "custom source formats")
+    GetSharedLine(isOnlyFormats and 1 or 0, "setting", "custom source formats")
   elseif short then
     -- The gathering order gets its own line, since TSM keeps it per profile
-    local settingNames = M.SettingNames(changes)
-    SharedLine(#settingNames, "setting", #settingNames > 0 and Names(settingNames) or nil)
+    local settingNames = M.GetSettingNames(changes)
+    GetSharedLine(#settingNames, "setting", #settingNames > 0 and WriteNames(settingNames) or nil)
     AddLine(changes.gathering and 1 or 0, "setting", "gathering order")
   else
     -- The gathering order and the source formats each count as one setting

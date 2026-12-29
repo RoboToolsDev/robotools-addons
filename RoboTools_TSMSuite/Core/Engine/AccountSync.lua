@@ -6,7 +6,8 @@
 --
 --[[
   A module names what crosses in its spec (Core:NewModule). A key it doesn't name stays on its own account:
-    crosses = { { "global.levers.*", check = fn }, { "profiles.*.targets", check = fn, counts = fn, saves = fn } }
+    crosses = { { "global.levers.*", check = callback }, { "profiles.*.targets", check = callback, counts = callback,
+    saves = callback } }
   The path goes down from db.saved. A * (one at most) makes every key there a setting of its own. What the path ends at
   is one setting, whole: a list in order is never mixed from two accounts' edits
   check(value, key): true when a value from another account can be this setting's. A line without it takes none
@@ -37,8 +38,8 @@ local LOOK_SECONDS = 1 -- between two looks for a changed setting
 local OWNER = "Linked Accounts" -- what an error here is logged under
 local ANY_KEY, NO_KEY = "*", "" -- a path's "every key here", and the key of a setting whose path has none
 
-local getStore -- fn() -> the saved table above, or nil while there is none
-local setStore -- fn(table or nil): puts another one in its place
+local getStore -- callback() -> the saved table above, or nil while there is none
+local setStore -- callback(table or nil): puts another one in its place
 
 --- Take where the link and its stamps are saved from the Suite, once as it loads
 ---@param get fun(): table|nil
@@ -49,7 +50,7 @@ end
 
 --- Get the saved link, also one with no other account in it
 ---@return table|nil
-function AccountSync.Saved()
+function AccountSync.GetSavedLink()
   local saved = getStore and getStore()
   return type(saved) == "table" and saved.id ~= nil and saved or nil
 end
@@ -62,14 +63,14 @@ end
 
 --- Get why the link ended by itself (AccountSync.ENDED), until this account is linked again
 ---@return string|nil
-function AccountSync.EndedWhy()
+function AccountSync.GetEndedReason()
   local saved = getStore and getStore()
   return type(saved) == "table" and saved.ended or nil
 end
 
 --- Get the saved link while it has another account in it and this one isn't leaving
-local function Link()
-  local saved = AccountSync.Saved()
+local function GetLink()
+  local saved = AccountSync.GetSavedLink()
   if not saved or saved.leaving or type(saved.members) ~= "table" then
     return nil
   end
@@ -83,7 +84,7 @@ end
 
 ---@return boolean
 function AccountSync.IsLinked()
-  return Link() ~= nil
+  return GetLink() ~= nil
 end
 
 --- The settings that cross
@@ -93,7 +94,7 @@ local settingsOf = {}
 
 ---@param M RoboTools.Module
 ---@return table[]
-function AccountSync.SettingsOf(M)
+function AccountSync.GetSettings(M)
   if settingsOf[M] then
     return settingsOf[M]
   end
@@ -116,9 +117,9 @@ end
 
 --- Get what a line of crosses holds now, by the key its * stands for. Tables in it can be the module's own
 ---@param M RoboTools.Module
----@param setting table one of SettingsOf's
+---@param setting table one of GetSettings's
 ---@return table<string, any>
-function AccountSync.ValuesOf(M, setting)
+function AccountSync.GetValues(M, setting)
   local values = {}
   local function Walk(saved, depth, key)
     local part = setting.parts[depth]
@@ -151,12 +152,12 @@ end
 
 --- Noticing a change
 
--- [module name][path] = what ValuesOf gave at the last look, copied. nil while the settings aren't watched
+-- [module name][path] = what GetValues gave at the last look, copied. nil while the settings aren't watched
 local lastLook
 local skipped = {} -- [setting] = true: comparing it failed, so it isn't watched again this session
 
 --- Get target[key], made when it isn't a table yet
-local function Under(target, key)
+local function EnsureTable(target, key)
   if type(target[key]) ~= "table" then
     target[key] = {}
   end
@@ -173,7 +174,7 @@ end
 ---@param M RoboTools.Module
 ---@param setting table
 ---@return table<string, any>|nil
-function AccountSync.Seen(M, setting)
+function AccountSync.GetSeen(M, setting)
   return lastLook and not skipped[setting] and lastLook[M.name] and lastLook[M.name][setting.path] or nil
 end
 
@@ -182,13 +183,13 @@ end
 ---@param M RoboTools.Module
 ---@param setting table
 ---@return table
-function AccountSync.StampsFor(link, M, setting)
-  return Under(Under(Under(link, "stamps"), M.name), setting.path)
+function AccountSync.GetStamps(link, M, setting)
+  return EnsureTable(EnsureTable(EnsureTable(link, "stamps"), M.name), setting.path)
 end
 
 --- Stamp a setting as changed now, by this account
-local function Stamp(link, M, setting, key, isGone)
-  local stamps = AccountSync.StampsFor(link, M, setting)
+local function StampSetting(link, M, setting, key, isGone)
+  local stamps = AccountSync.GetStamps(link, M, setting)
   local before = type(stamps[key]) == "table" and tonumber(stamps[key].at) or 0
   -- Always later than the stamp it had, so two changes in one second keep their order, also with one that just came in
   stamps[key] = { at = math.max(GetServerTime(), before + 1), account = link.id, gone = isGone or nil }
@@ -196,24 +197,24 @@ end
 
 --- Add what changed in a line of crosses since the last look to changes, and remember how it is now
 local function LookAt(link, M, setting, changes)
-  local before, now = Under(Under(lastLook, M.name), setting.path), AccountSync.ValuesOf(M, setting)
-  local function Changed(key, value)
+  local before, now = EnsureTable(EnsureTable(lastLook, M.name), setting.path), AccountSync.GetValues(M, setting)
+  local function NoteChanged(key, value)
     before[key] = type(value) == "table" and Core.Copy(value) or value
     if link then
-      Stamp(link, M, setting, key, value == nil)
+      StampSetting(link, M, setting, key, value == nil)
     end
     changes[#changes + 1] = { M = M, setting = setting, key = key }
   end
 
   for key, value in pairs(now) do
-    if not Core.Same(value, before[key]) then
-      Changed(key, value)
+    if not Core.IsSame(value, before[key]) then
+      NoteChanged(key, value)
     end
   end
 
   for key in pairs(before) do
     if now[key] == nil then
-      Changed(key, nil)
+      NoteChanged(key, nil)
     end
   end
 
@@ -221,23 +222,23 @@ local function LookAt(link, M, setting, changes)
 end
 
 --- List what changed in every setting that crosses, and stamp it. Without a link it's only remembered
-local function Look(link)
+local function FindChanges(link)
   local changes = {}
-  for _, M in ipairs(Core.ModulesOnOwnSettings()) do
-    for _, setting in ipairs(AccountSync.SettingsOf(M)) do
+  for _, M in ipairs(Core.GetModulesOnOwnSettings()) do
+    for _, setting in ipairs(AccountSync.GetSettings(M)) do
       -- One that fails (a damaged saved file) is left alone from then on, so no stamp the player didn't make
       if
         not skipped[setting]
-        and not Core.SafeCall(OWNER, "noticing the settings you changed", LookAt, link, M, setting, changes)
+        and not Core.RunSafely(OWNER, "noticing the settings you changed", LookAt, link, M, setting, changes)
       then
         skipped[setting] = true
-        AccountSync.Settings.Changed()
+        AccountSync.Settings.ForgetEntries()
       end
     end
   end
 
   if #changes > 0 then
-    AccountSync.Settings.Changed()
+    AccountSync.Settings.ForgetEntries()
   end
 
   return changes
@@ -249,13 +250,13 @@ function AccountSync.NoteChanges()
     return
   end
 
-  local link = Link()
+  local link = GetLink()
   -- Unlinked meanwhile
   if not link then
     return AccountSync.StopWatching()
   end
 
-  local changes = Look(link)
+  local changes = FindChanges(link)
   if #changes == 0 then
     return
   end
@@ -276,8 +277,8 @@ local function KeepLooking()
     Core.Guard(OWNER, "noticing the settings you changed", function()
       lookWaits = false
       -- Caught here, so an error never ends the watch
-      Core.SafeCall(OWNER, "noticing the settings you changed", AccountSync.NoteChanges)
-      Core.SafeCall(OWNER, "taking the settings from your other account", AccountSync.Sharing.LandWaiting)
+      Core.RunSafely(OWNER, "noticing the settings you changed", AccountSync.NoteChanges)
+      Core.RunSafely(OWNER, "taking the settings from your other account", AccountSync.Sharing.LandWaiting)
       if lastLook then
         KeepLooking()
       end
@@ -287,19 +288,19 @@ end
 
 --- Watch the settings from how they are now. Call it once login is through, and when this account gets linked
 function AccountSync.Watch()
-  local link = Link()
+  local link = GetLink()
   if lastLook or not link then
     return
   end
 
   -- Only remembered: what an upgrade or the login changed is no change of the player's
   lastLook = {}
-  Look(nil)
+  FindChanges(nil)
   if link.isNew and not link.stamps then
     AccountSync.Settings.GiveUpAll(link)
   end
 
-  AccountSync.Sharing.Started()
+  AccountSync.Sharing.OnStarted()
   KeepLooking()
   -- What changed in the last second has no stamp yet
   Core.RegisterEvent(AccountSync, "PLAYER_LOGOUT", function()
@@ -311,7 +312,7 @@ end
 --- End the watch. What changes until the next Watch is nobody's change
 function AccountSync.StopWatching()
   lastLook = nil
-  AccountSync.Settings.Changed()
+  AccountSync.Settings.ForgetEntries()
 end
 
 --[[
@@ -319,11 +320,11 @@ end
   write after login has to go through here, or it counts as the player's change and can win on every linked account
 ]]
 ---@param write fun()
-function AccountSync.ByItself(write)
+function AccountSync.RunByItself(write)
   -- What the player changed just before this still gets one
   AccountSync.NoteChanges()
   write()
-  if lastLook and #Look(nil) > 0 then
+  if lastLook and #FindChanges(nil) > 0 then
     AccountSync.Sharing.PassOn()
   end
 end

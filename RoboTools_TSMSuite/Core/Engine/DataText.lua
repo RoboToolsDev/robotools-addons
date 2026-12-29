@@ -18,7 +18,7 @@ local ADLER_MODULUS = 65521
 --- Get an Adler-32 style checksum as 8 hex digits, to catch a cut off or mangled text. No lock: anyone can make one
 ---@param text string
 ---@return string
-function DataText.Checksum(text)
+function DataText.CalculateChecksum(text)
   local byteSum, sumOfSums = 1, 0
   for position = 1, #text do
     byteSum = (byteSum + text:byte(position)) % ADLER_MODULUS
@@ -34,7 +34,7 @@ local HASH_MODULUS, HASH_STEP = 4294967291, 1000003
 --- Get a text's hash as 8 hex digits, to compare values. Unlike the checksum, short texts use its whole range too
 ---@param text string
 ---@return string
-function DataText.Hash(text)
+function DataText.CalculateHash(text)
   local hash = #text
   for position = 1, #text do
     hash = (hash * HASH_STEP + text:byte(position)) % HASH_MODULUS
@@ -43,7 +43,7 @@ function DataText.Hash(text)
 end
 
 --- Add a value's text to pieces: s<length>:<bytes>  n<number>;  T / F  { key value key value ... }
-local function Serialize(value, pieces)
+local function SerializeValue(value, pieces)
   local valueType = type(value)
   if valueType == "string" then
     pieces[#pieces + 1] = "s" .. #value .. ":" .. value
@@ -69,8 +69,8 @@ local function Serialize(value, pieces)
     end)
 
     for _, key in ipairs(keys) do
-      Serialize(key, pieces)
-      Serialize(value[key], pieces)
+      SerializeValue(key, pieces)
+      SerializeValue(value[key], pieces)
     end
 
     pieces[#pieces + 1] = "}"
@@ -82,14 +82,14 @@ end
 ---@return string
 function DataText.Serialize(value)
   local pieces = {}
-  Serialize(value, pieces)
+  SerializeValue(value, pieces)
   return table.concat(pieces)
 end
 
 --- Read what Serialize wrote, or return nil and why for anything else
 ---@param text string
 ---@return any value nil when it isn't ours
----@return string|nil why
+---@return string|nil reason
 function DataText.Deserialize(text)
   local position, textLength = 1, #text -- the next character to read
   local function ReadValue(depth)

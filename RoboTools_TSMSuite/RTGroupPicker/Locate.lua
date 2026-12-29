@@ -6,16 +6,16 @@
 local _, ns = ...
 local Core, M = ns.Core, ns.RTGroupPicker
 local UI = Core.UI
-local PanelIsOpen = M.pickerParts.PanelIsOpen
+local IsPanelOpen = M.pickerParts.IsPanelOpen
 
 local REST_SECONDS = 0.5 -- how long the mouse rests on an item before its row glows
 
 --- Find where an item is in the tree, nearest first: its group, then the groups above that
-local function SpotOf(itemString, boxPaths)
-  local group = M.CurrentGroup(itemString)
+local function FindSpot(itemString, boxPaths)
+  local group = M.GetCurrentGroup(itemString)
   local paths
   if group then
-    paths = M.GroupsAbove(group)
+    paths = M.GetGroupsAbove(group)
     table.insert(paths, 1, group)
   end
 
@@ -26,7 +26,7 @@ end
 ---@param itemString string
 function M.LocateMoved(itemString)
   local tree = M.panel.tree
-  tree:Locate(function() return SpotOf(itemString) end)
+  tree:Locate(function() return FindSpot(itemString) end)
   tree:LetGoSoon()
 end
 
@@ -36,7 +36,7 @@ local restingOn
 --- Start the wait when the mouse goes onto a bag item, and drop the glow when it leaves one
 local function OnHover(item)
   restingOn = item
-  if not PanelIsOpen() then
+  if not IsPanelOpen() then
     return
   end
 
@@ -48,16 +48,18 @@ local function OnHover(item)
     REST_SECONDS,
     Core.Guard(M, "finding a bag item's group", function()
       -- The mouse moved on, the sidebar shut, or something is being dragged, which lights rows its own way
-      if restingOn ~= item or not PanelIsOpen() then
+      if restingOn ~= item or not IsPanelOpen() then
         return
       end
 
       local tree = M.panel.tree
-      if tree.dragged or Core.Item.CursorLink() then
+      if tree.dragged or Core.Item.GetCursorLink() then
         return
       end
 
-      tree:Locate(function() return SpotOf(item.itemString, item.boxPaths) end)
+      tree:Locate(function()
+        return FindSpot(item.itemString, item.boxPaths)
+      end)
     end)
   )
 end

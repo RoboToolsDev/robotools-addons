@@ -27,11 +27,11 @@ local REFRESH_SECONDS = 1 -- how often the open page looks how the accounts stan
 local LOOK_SECONDS = 20 -- how often it asks whether the other accounts are still in the game
 
 local UNLINK_POPUP = "ROBOTOOLS_SUITE_UNLINK_ACCOUNT"
-UI.Confirm(UNLINK_POPUP, "Unlink %s?\n\nIt keeps its settings, but changes no longer cross.", function(_, id)
+UI.CreateConfirm(UNLINK_POPUP, "Unlink %s?\n\nIt keeps its settings, but changes no longer cross.", function(_, id)
   AccountSync.Unlink(id)
 
   -- Linking asked for this unlink, so its note goes
-  local _, state = AccountSync.Linking()
+  local _, state = AccountSync.GetLinking()
   if state == AccountSync.LINKING.TWO_LINKS then
     AccountSync.StopLinking()
   end
@@ -46,7 +46,7 @@ end, { accept = "Unlink", module = S, context = "unlinking an account" })
 ---@return string text
 ---@return "good"|"warn"|"bad" state
 ---@return string tip
-local function StatusOf(account)
+local function GetAccountStatus(account)
   if account.isBarred then
     return "Not connected",
       "bad",
@@ -67,19 +67,19 @@ local function StatusOf(account)
 end
 
 --- Write an account's line: how it stands, then its characters, but for one it already named
-local function LineOf(account, text, state)
-  local CharacterKey = Core.Messages.CharacterKey
+local function WriteAccountLine(account, text, state)
+  local GetCharacterKey = Core.Messages.GetCharacterKey
   local isNamed = account.character and text:find(account.character, 1, true)
-  local named = isNamed and CharacterKey(account.character)
+  local named = isNamed and GetCharacterKey(account.character)
 
   local names = {}
   for _, name in ipairs(account.characters) do
-    if CharacterKey(name) ~= named then
+    if GetCharacterKey(name) ~= named then
       names[#names + 1] = name
     end
   end
 
-  local line = Options.Code(state) .. text .. "|r"
+  local line = Options.GetCode(state) .. text .. "|r"
   return #names > 0 and line .. "  |  " .. table.concat(names, ", ") or line
 end
 
@@ -102,7 +102,7 @@ local LINKING_LINES = {
 --- Linked accounts
 
 --- Get a row of the list, made on the first ask: the line, and the trash can that unlinks
-local function AccountRow(list, index)
+local function GetAccountRow(list, index)
   local row = list.rows[index]
   if row then
     return row
@@ -111,7 +111,7 @@ local function AccountRow(list, index)
   row = CreateFrame("Frame", nil, list)
   row:SetSize(ROW_WIDTH, ROW_HEIGHT)
   row:SetPoint("TOPLEFT", list, "TOPLEFT", 0, -(index - 1) * ROW_HEIGHT)
-  row.unlink = UI.IconButton(row, Core.Theme.SIZE.button, "delete", nil, nil, S)
+  row.unlink = UI.CreateIconButton(row, Core.Theme.SIZE.button, "delete", nil, nil, S)
   row.unlink:SetPoint("RIGHT", row, "RIGHT", 0, 0)
   UI.SetDevName(row.unlink, "Unlink account")
   row.unlink:SetScript(
@@ -122,7 +122,7 @@ local function AccountRow(list, index)
   )
   Options.AddTip(row.unlink, nil, "Unlink this account.", S)
 
-  row.text = Core.Theme.Text(row:CreateFontString(nil, "ARTWORK"), "text")
+  row.text = Core.Theme.StyleText(row:CreateFontString(nil, "ARTWORK"), "text")
   row.text:SetPoint("LEFT", row, "LEFT", 0, 0)
   row.text:SetPoint("RIGHT", row.unlink, "LEFT", -BUTTON_GAP, 0)
   row.text:SetJustifyH("LEFT")
@@ -145,8 +145,8 @@ local function AccountRow(list, index)
 end
 
 local function AddAccounts(page, anchor)
-  local endedNote = page:Note(anchor)
-  local emptyLine = page:Note(endedNote)
+  local endedNote = page:AddNote(anchor)
+  local emptyLine = page:AddNote(endedNote)
   local list = CreateFrame("Frame", nil, page.panel)
   list:SetPoint("TOPLEFT", emptyLine, "BOTTOMLEFT", 0, -4)
   list.rows = {}
@@ -155,15 +155,15 @@ local function AddAccounts(page, anchor)
   --- Show every linked account. Gives what it shows, as one text
   function page.RefreshAccounts()
     local shown, count = {}, 0
-    for _, account in ipairs(AccountSync.Accounts()) do
+    for _, account in ipairs(AccountSync.GetAccounts()) do
       if not account.isThis then
         count = count + 1
-        local row = AccountRow(list, count)
-        local text, state, tip = StatusOf(account)
+        local row = GetAccountRow(list, count)
+        local text, state, tip = GetAccountStatus(account)
         local tipBefore, charactersBefore = row.tip, row.characters
         row.id, row.name, row.tip = account.id, account.character or account.characters[#account.characters], tip
         row.characters = table.concat(account.characters, ", ")
-        row.text:SetText(LineOf(account, text, state))
+        row.text:SetText(WriteAccountLine(account, text, state))
         row:Show()
         -- The mouse may be on it, and its hover would go on saying how it stood before
         if row.tip ~= tipBefore or row.characters ~= charactersBefore then
@@ -176,7 +176,7 @@ local function AddAccounts(page, anchor)
 
     for index = count + 1, #list.rows do list.rows[index]:Hide() end
     list:SetSize(ROW_WIDTH, math.max(1, count * ROW_HEIGHT))
-    local ended = count == 0 and S.LINK_ENDED_LINES[AccountSync.EndedWhy()] or ""
+    local ended = count == 0 and S.LINK_ENDED_LINES[AccountSync.GetEndedReason()] or ""
     endedNote:Set(ended, "warn")
     emptyLine:Set(count == 0 and ended == "" and NO_ACCOUNTS or "")
     return table.concat(shown, "\n") .. ended
@@ -198,8 +198,8 @@ local function AddButtons(page, box, note)
   question:SetPoint("TOPLEFT", box, "TOPLEFT", 0, 0)
   question:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", 0, 0)
 
-  local function Button(text, width, context, onClick)
-    local button = Options.SmallButton(row, text, width)
+  local function CreateButton(text, width, context, onClick)
+    local button = Options.CreateSmallButton(row, text, width)
     button:SetScript(
       "OnClick",
       Core.Guard(S, context, function()
@@ -214,9 +214,9 @@ local function AddButtons(page, box, note)
     return function() AccountSync.StartFrom(mine) end
   end
 
-  local thisButton = Button("", CHOICE_WIDTH, "starting from this account's settings", Pick(true))
-  local otherButton = Button("", CHOICE_WIDTH, "starting from the other account's settings", Pick(false))
-  local cancelButton = Button(CANCEL_BUTTON, CANCEL_WIDTH, "stopping to link an account", AccountSync.StopLinking)
+  local thisButton = CreateButton("", CHOICE_WIDTH, "starting from this account's settings", Pick(true))
+  local otherButton = CreateButton("", CHOICE_WIDTH, "starting from the other account's settings", Pick(false))
+  local cancelButton = CreateButton(CANCEL_BUTTON, CANCEL_WIDTH, "stopping to link an account", AccountSync.StopLinking)
   thisButton:SetPoint("TOPLEFT", row, "TOPLEFT", 0, -BUTTONS_ABOVE)
   otherButton:SetPoint("LEFT", thisButton, "RIGHT", BUTTON_GAP, 0)
   page.thisButton, page.otherButton, page.cancelButton = thisButton, otherButton, cancelButton
@@ -248,24 +248,24 @@ local function AddButtons(page, box, note)
 end
 
 local function AddLinking(page, anchor)
-  local box = UI.TextBox(page.panel, BOX_WIDTH, nil, S)
+  local box = UI.CreateTextBox(page.panel, BOX_WIDTH, nil, S)
   UI.SetDevName(box, "Character to link")
   box:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10)
   box:SetMaxLetters(MAX_NAME)
   UI.SetHint(box, HINT)
-  local linkButton = Options.SmallButton(page.panel, LINK_BUTTON, LINK_WIDTH)
+  local linkButton = Options.CreateSmallButton(page.panel, LINK_BUTTON, LINK_WIDTH)
   linkButton:SetPoint("LEFT", box, "RIGHT", BUTTON_GAP, 0)
   Options.AddTip(box, nil, LINK_TIP, S)
   Options.AddTip(linkButton, nil, LINK_TIP, S)
 
-  local bothSidesLine = page:Note(box, nil, nil, -8)
-  local replacesLine = page:Note(bothSidesLine)
-  local note = page:Note(replacesLine, nil, nil, -8)
+  local bothSidesLine = page:AddNote(box, nil, nil, -8)
+  local replacesLine = page:AddNote(bothSidesLine)
+  local note = page:AddNote(replacesLine, nil, nil, -8)
   local buttons = AddButtons(page, box, note)
 
   local isOwnName = false
   --- Link the typed character. Only Enter and the button do, never a click elsewhere: linking can replace settings
-  local function LinkTyped()
+  local function LinkTypedCharacter()
     local name = strtrim((gsub(box:GetText() or "", "|", "")))
     if name == "" then
       return
@@ -281,16 +281,16 @@ local function AddLinking(page, anchor)
     page:Reload()
   end
 
-  box:SetScript("OnEnterPressed", Core.Guard(S, "linking an account", LinkTyped))
+  box:SetScript("OnEnterPressed", Core.Guard(S, "linking an account", LinkTypedCharacter))
   box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
   box:SetScript("OnEditFocusGained", function() isOwnName = false end)
-  linkButton:SetScript("OnClick", Core.Guard(S, "linking an account", LinkTyped))
+  linkButton:SetScript("OnClick", Core.Guard(S, "linking an account", LinkTypedCharacter))
   page.linkBox, page.linkButton, page.linkNote = box, linkButton, note
   page.bothSidesLine, page.replacesLine = bothSidesLine, replacesLine
 
   --- Show how the linking goes. Gives what it shows, as one text
   function page.RefreshLinking()
-    local character, state = AccountSync.Linking()
+    local character, state = AccountSync.GetLinking()
     local line = LINKING_LINES[state]
     -- While it asks which settings to keep, neither account is linked yet, so the question says it all
     local isAsked = state == LINKING.CHOOSE or state == LINKING.CHOOSE_THERE
@@ -299,14 +299,14 @@ local function AddLinking(page, anchor)
     if isOwnName then
       note:Set(OWN_NAME, "bad")
     elseif line then
-      local names = { other = character, this = Core.CharacterKey() }
+      local names = { other = character, this = Core.GetCharacterKey() }
       note:Set((line[1]:gsub("{(%a+)}", names)), line[2])
     else
       note:Set("")
     end
 
     local isChoosing, canCancel = state == LINKING.CHOOSE and not isOwnName, line ~= nil and not isOwnName
-    buttons.Place(isChoosing, canCancel, Core.CharacterKey(), character)
+    buttons.Place(isChoosing, canCancel, Core.GetCharacterKey(), character)
     return ("%s %s %s %s"):format(
       tostring(character),
       tostring(state),
@@ -323,8 +323,8 @@ end
 ---@param anchor RoboTools.Anchor
 ---@return RoboTools.Anchor
 function S.AddLinkedAccounts(page, anchor)
-  anchor = page:Header(anchor, HEADER)
-  anchor = page:Text(anchor, WHAT_IT_DOES)
+  anchor = page:AddHeader(anchor, HEADER)
+  anchor = page:AddText(anchor, WHAT_IT_DOES)
   anchor = AddAccounts(page, anchor)
   anchor = AddLinking(page, anchor)
 
@@ -333,7 +333,7 @@ function S.AddLinkedAccounts(page, anchor)
   local function Refresh()
     local now = page.RefreshAccounts() .. "\n" .. page.RefreshLinking()
     if now ~= shown then
-      page:Relayout()
+      page:LayoutAgain()
     end
 
     shown = now
@@ -347,13 +347,13 @@ function S.AddLinkedAccounts(page, anchor)
     wasAsking = isAsking
   end
 
-  page:Loader(Refresh)
+  page:AddLoader(Refresh)
   -- Nothing tells the page when an account comes, goes or answers, so it looks while it's open
   local lookAt = 0
   page.accountWatch = CreateFrame("Frame", nil, page.outer)
   UI.Throttle(page.accountWatch, REFRESH_SECONDS, function()
-    if Core.Now() >= lookAt then
-      lookAt = Core.Now() + LOOK_SECONDS
+    if Core.GetNow() >= lookAt then
+      lookAt = Core.GetNow() + LOOK_SECONDS
       AccountSync.LookNow()
     end
     Refresh()

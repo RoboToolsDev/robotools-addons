@@ -3,7 +3,7 @@
 local _, ns = ...
 local Core = ns.Core
 local Options = Core.Options
-local Page, Safe = Options.Page, Options.Safe
+local Page, RunSafely = Options.Page, Options.RunSafely
 
 --- Reload every page that's open, after a change more than one of them can show
 local function ReloadOpenPages()
@@ -20,19 +20,19 @@ Core.AccountSync.OnArrived(ReloadOpenPages) -- settings that came in from anothe
 --- Show every row's saved value, then fit the page to them on the next frame, once it's laid out
 function Page:Reload()
   for _, row in ipairs(self.rows) do
-    Safe(self, "showing its options", row.Load)
+    RunSafely(self, "showing its options", row.Load)
   end
 
   -- After the rows, which show and hide headers
-  Safe(self, "showing the setup's steps", Options.RefreshGuide, self)
-  self:Relayout()
+  RunSafely(self, "showing the setup's steps", Options.RefreshGuide, self)
+  self:LayoutAgain()
 end
 
 --- Fit the page and its boxes again on the next frame, for a page that moved something
-function Page:Relayout()
+function Page:LayoutAgain()
   if C_Timer then
     C_Timer.After(0, function()
-      Safe(self, "laying out its options", self.FitHeight, self)
+      RunSafely(self, "laying out its options", self.FitHeight, self)
     end)
   end
 end
@@ -40,7 +40,7 @@ end
 --- Get how tall a frame can be before the page scrolls, or nil until laid out. Ask from page.beforeFit
 ---@param frame Frame
 ---@return number|nil
-function Page:RoomBelow(frame)
+function Page:GetRoomBelow(frame)
   local panelTop, frameTop, viewHeight = self.panel:GetTop(), frame:GetTop(), self.scroll:GetHeight()
   if type(panelTop) ~= "number" or type(frameTop) ~= "number" or type(viewHeight) ~= "number" or viewHeight <= 0 then
     return nil
@@ -76,11 +76,11 @@ function Page:ScrollToShow(top, bottom)
   end
 end
 
---- Scroll to a row just added, on the next frame. Call it after Page:Relayout, so the page is laid out by then
+--- Scroll to a row just added, on the next frame. Call it after Page:LayoutAgain, so the page is laid out by then
 ---@param row Frame
 function Page:ScrollToRow(row)
   C_Timer.After(0, function()
-    Safe(self, "scrolling to a new row", function()
+    RunSafely(self, "scrolling to a new row", function()
       local panelTop, top, bottom = self.panel:GetTop(), row:GetTop(), row:GetBottom()
       if type(panelTop) == "number" and type(top) == "number" and type(bottom) == "number" then
         self:ScrollToShow(panelTop - top, panelTop - bottom)
@@ -100,6 +100,6 @@ end
 
 --- Add a row that only refreshes something when the page loads
 ---@param load fun()
-function Page:Loader(load)
+function Page:AddLoader(load)
   self.rows[#self.rows + 1] = { Load = load }
 end

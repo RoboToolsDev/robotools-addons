@@ -22,7 +22,7 @@ local TSM = Core.TSM
 ]]
 
 --- Make one line of the block. hideZero is true unless false is passed
-local function Line(source, label, format, on, hideZero, color)
+local function BuildLine(source, label, format, on, hideZero, color)
   return { source = source, label = label, format = format, on = on, hideZero = hideZero ~= false, color = color }
 end
 
@@ -37,27 +37,27 @@ local BLOCK_LABELS = { ["rt:crafting"] = "Crafting Cost", ["rt:disenchant"] = "D
 
 -- The default lines. A value TSM has a source of its own for is read from that one, never from a custom copy of it
 local DEFAULT_LINES = {
-  Line("vendorbuy", "Vendor Buy", "gold", true, true, LINE_COLORS.vendorBuy),
-  Line(NET_SOURCES.vendorSell, "Vendor Sell", "gold", true, true, LINE_COLORS.vendorSell),
-  Line("dbminbuyout", "Min Buyout", "gold", true),
-  Line("mktavgprice", "Market Avg", "trend", true),
-  Line("dbnumauctions", "Current Listings", "number", true),
-  Line("dbregionsoldperday", "Avg Sold Per Day", "number", true),
-  Line("saleratepct", "Sale Rate", "percent", true),
-  Line(SUGGEST_SOURCE, Core.Config.SUGGEST_NAME, SUGGEST_FORMAT, true),
-  Line("rt:crafting", BLOCK_LABELS["rt:crafting"], "block", true),
-  Line("rt:disenchant", BLOCK_LABELS["rt:disenchant"], "block", true),
-  Line("dbmarket", "Market Value", "trend", false),
-  Line("predictedsaleprice", "Predicted Sale", "gold", false),
-  Line(NET_SOURCES.ahNet, "AH Net", "gold", false),
-  Line(NET_SOURCES.deNet, "DE Net", "gold", false),
-  Line(NET_SOURCES.vendorNet, "Vendor Net", "gold", false),
-  Line("craftvalue", "Craft Value", "gold", false),
-  Line("matcostestimate", "Mat Cost", "gold", false),
-  Line("minpostprice", "Min Post", "gold", false),
-  Line("normalpostprice", "Normal Post", "gold", false),
-  Line("maxpostprice", "Max Post", "gold", false),
-  Line("dbregionsaleavg", "Region Sale Avg", "gold", false),
+  BuildLine("vendorbuy", "Vendor Buy", "gold", true, true, LINE_COLORS.vendorBuy),
+  BuildLine(NET_SOURCES.vendorSell, "Vendor Sell", "gold", true, true, LINE_COLORS.vendorSell),
+  BuildLine("dbminbuyout", "Min Buyout", "gold", true),
+  BuildLine("mktavgprice", "Market Avg", "trend", true),
+  BuildLine("dbnumauctions", "Current Listings", "number", true),
+  BuildLine("dbregionsoldperday", "Avg Sold Per Day", "number", true),
+  BuildLine("saleratepct", "Sale Rate", "percent", true),
+  BuildLine(SUGGEST_SOURCE, Core.Config.SUGGEST_NAME, SUGGEST_FORMAT, true),
+  BuildLine("rt:crafting", BLOCK_LABELS["rt:crafting"], "block", true),
+  BuildLine("rt:disenchant", BLOCK_LABELS["rt:disenchant"], "block", true),
+  BuildLine("dbmarket", "Market Value", "trend", false),
+  BuildLine("predictedsaleprice", "Predicted Sale", "gold", false),
+  BuildLine(NET_SOURCES.ahNet, "AH Net", "gold", false),
+  BuildLine(NET_SOURCES.deNet, "DE Net", "gold", false),
+  BuildLine(NET_SOURCES.vendorNet, "Vendor Net", "gold", false),
+  BuildLine("craftvalue", "Craft Value", "gold", false),
+  BuildLine("matcostestimate", "Mat Cost", "gold", false),
+  BuildLine("minpostprice", "Min Post", "gold", false),
+  BuildLine("normalpostprice", "Normal Post", "gold", false),
+  BuildLine("maxpostprice", "Max Post", "gold", false),
+  BuildLine("dbregionsaleavg", "Region Sale Avg", "gold", false),
 }
 
 --- Checks on what a linked account sends (crosses, below)
@@ -131,7 +131,7 @@ local M = Core:NewModule("RTTooltip", {
 
       local kept, firstSpot, firstSpotOn = {}, nil, nil
       for _, line in ipairs(lines) do
-        if Flags.KeyOf(line.source) then
+        if Flags.GetSourceKey(line.source) then
           firstSpot = firstSpot or #kept + 1
           if line.on then
             firstSpotOn = firstSpotOn or #kept + 1
@@ -181,7 +181,7 @@ function M.IsSuggest(source)
 end
 
 --- Get the lines in use: the player's own, or the defaults until they edit them
-function M.Lines()
+function M.GetLines()
   return M.db.global.lines or DEFAULT_LINES
 end
 
@@ -209,26 +209,26 @@ function M.CopyLines(lines)
   return copy
 end
 
-local function SameColor(a, b)
+local function IsSameColor(a, b)
   if a == nil or b == nil then
     return a == b
   end
   return a[1] == b[1] and a[2] == b[2] and a[3] == b[3]
 end
 
-M.SameColor = SameColor
+M.IsSameColor = IsSameColor
 
 --- Check whether two lines show the same thing, on or off aside
-local function SameLine(a, b)
+local function IsSameLine(a, b)
   return a.source == b.source
     and a.label == b.label
     and a.format == b.format
     and (a.hideZero and true) == (b.hideZero and true)
-    and SameColor(a.color, b.color)
+    and IsSameColor(a.color, b.color)
 end
 
 --- Check whether two lists have the same on lines in the same order, and the same off lines in any order
-function M.SameLines(linesA, linesB)
+function M.HasSameLines(linesA, linesB)
   --- Split a list into its on lines in order, and its off lines by source name
   local function Split(lines)
     local shown, hiddenBySource = {}, {}
@@ -250,13 +250,13 @@ function M.SameLines(linesA, linesB)
   end
 
   for index, line in ipairs(shownA) do
-    if not SameLine(line, shownB[index]) then
+    if not IsSameLine(line, shownB[index]) then
       return false
     end
   end
 
   for source, line in pairs(hiddenA) do
-    if not hiddenB[source] or not SameLine(line, hiddenB[source]) then
+    if not hiddenB[source] or not IsSameLine(line, hiddenB[source]) then
       return false
     end
   end
@@ -272,8 +272,8 @@ end
 
 --- Save a list of lines. One that matches the defaults is saved as nil, so later default changes reach it
 function M.SaveLines(lines)
-  M.db.global.lines = not M.SameLines(lines, DEFAULT_LINES) and M.CopyLines(lines) or nil
-  M.SettingsChanged()
+  M.db.global.lines = not M.HasSameLines(lines, DEFAULT_LINES) and M.CopyLines(lines) or nil
+  M.OnSettingsChanged()
 end
 
 M.FORMATS = { "gold", "trend", "percent", "number", "flag" }
@@ -289,12 +289,12 @@ local TREND_REFERENCE = {
 }
 
 --- Check whether TSM itself shows a trend for a source
-function M.TSMHasTrend(source)
+function M.HasTSMTrend(source)
   return TREND_REFERENCE[strtrim(source or ""):lower()] ~= nil
 end
 
 --- Get the source a Gold + trend line compares to
-function M.TrendReference(source)
+function M.GetTrendReference(source)
   return TREND_REFERENCE[strtrim(source or ""):lower()] or "dbhistorical"
 end
 
@@ -319,7 +319,7 @@ end)
 local CACHE_SECONDS = 1 -- an item's values are reused this long, since tooltips redraw several times a second
 M.HEADING = "Pricing Info" -- until the player renames it
 
-function M.Heading()
+function M.GetHeading()
   local heading = M.db.global.heading
   return type(heading) == "string" and heading ~= "" and heading or M.HEADING
 end
@@ -329,7 +329,7 @@ function M.IsHeadingOn()
   return not M.db.global.headingOff
 end
 
---- Save what the page's editor has: the heading as a line (M.TopHeader), and the lines
+--- Save what the page's editor has: the heading as a line (M.BuildTopHeader), and the lines
 function M.SaveLook(top, lines)
   local saved, heading = M.db.global, top.label
   saved.heading = (heading and heading ~= "" and heading ~= M.HEADING) and heading or nil
@@ -347,7 +347,7 @@ local TSM_FORMATS = { gold = "gold", number = "number", pct = "percent" }
 local NUMBER_NAME_PARTS = { "num", "rate", "sold", "quality", "level" }
 
 --- Guess the format a built-in source starts with from its name
-local function BuiltInFormat(sourceName)
+local function GuessBuiltInFormat(sourceName)
   for _, part in ipairs(NUMBER_NAME_PARTS) do
     if sourceName:find(part) then
       return "number"
@@ -358,11 +358,11 @@ local function BuiltInFormat(sourceName)
 end
 
 --- List the sources a player can add to the tooltip
-function M.AllSources()
+function M.GetAllSources()
   local sources, builtIn = {}, {}
   local listed = {}
-  for name, tsmFormat in pairs(TSM.CustomSources()) do
-    if not Flags.KeyOf(name) then
+  for name, tsmFormat in pairs(TSM.GetCustomSources()) do
+    if not Flags.GetSourceKey(name) then
       sources[#sources + 1] = { key = name, custom = true, format = TSM_FORMATS[tsmFormat] or "gold" }
     end
 
@@ -370,21 +370,21 @@ function M.AllSources()
   end
 
   -- The default logic's names TSM doesn't keep. The Suite has their values, so they can be lines too
-  for name, format in pairs(Core.Prices.Formats()) do
-    if not listed[name] and not Flags.KeyOf(name) then
+  for name, format in pairs(Core.Prices.GetFormats()) do
+    if not listed[name] and not Flags.GetSourceKey(name) then
       sources[#sources + 1] = { key = name, custom = true, format = TSM_FORMATS[format] or "gold" }
     end
   end
 
-  for _, tsmSource in ipairs(Core.Prices.SourceList()) do
+  for _, tsmSource in ipairs(Core.Prices.GetSourceList()) do
     local key = tsmSource.key:lower()
-    builtIn[#builtIn + 1] = { key = key, label = tsmSource.label, custom = false, format = BuiltInFormat(key) }
+    builtIn[#builtIn + 1] = { key = key, label = tsmSource.label, custom = false, format = GuessBuiltInFormat(key) }
   end
 
   local byKey = function(a, b) return a.key < b.key end
   table.sort(sources, byKey)
   table.sort(builtIn, byKey)
-  for index, block in ipairs(M.BlockSources()) do
+  for index, block in ipairs(M.GetBlockSources()) do
     table.insert(sources, index, block)
   end
 
@@ -430,7 +430,7 @@ for _, line in ipairs(DEFAULT_LINES) do
 end
 
 --- Get a source's readable name
-function M.SourceName(source)
+function M.GetSourceName(source)
   if source.label then
     return source.label:match("^.- %- (.+)$") or source.label
   end
@@ -439,13 +439,13 @@ end
 
 --- Make a new line for a source, with its readable name
 function M.NewLine(source)
-  local label = M.SourceName(source)
-  local format = M.TSMHasTrend(source.key) and "trend" or source.format or "gold"
-  return Line(source.key, label, format, true)
+  local label = M.GetSourceName(source)
+  local format = M.HasTSMTrend(source.key) and "trend" or source.format or "gold"
+  return BuildLine(source.key, label, format, true)
 end
 
 --- Work out TSM's market trend the way its AuctionDB tooltip does: the % above or below the reference, rounded half up
-function M.Trend(value, reference)
+function M.CalculateTrend(value, reference)
   if type(value) ~= "number" or type(reference) ~= "number" or reference == 0 then
     return nil
   end
@@ -454,7 +454,7 @@ end
 
 M.INFO_SOURCES["rt:tsmgroup"] = {
   label = "TSM Group",
-  text = function(item) return M.GroupText(item) end,
+  text = function(item) return M.GetGroupText(item) end,
 }
 
 --- Values for one item
@@ -465,7 +465,7 @@ local cache = { item = nil, time = 0, lines = nil }
 local validity = {}
 
 --- Forget the item's values. Call this after the line list or a line changes
-function M.SettingsChanged()
+function M.OnSettingsChanged()
   cache.item, cache.lines = nil, nil
   validity = {}
 
@@ -481,8 +481,8 @@ local function IsValid(source)
 end
 
 --- Check whether a line's source has values right now
-function M.SourceExists(source)
-  if M.INFO_SOURCES[strtrim(source or ""):lower()] or M.BlockOf(source) or M.SectionOf(source) then
+function M.DoesSourceExist(source)
+  if M.INFO_SOURCES[strtrim(source or ""):lower()] or M.GetSourceBlock(source) or M.GetSourceSection(source) then
     return true
   end
 
@@ -495,13 +495,13 @@ end
 
 --- Get what every line that's on has for the item, in tooltip order
 function M.BuildLines(itemString)
-  local now = Core.Now()
+  local now = Core.GetNow()
   if cache.item == itemString and cache.lines and now - cache.time < CACHE_SECONDS then
     return cache.lines
   end
 
   local priced = {}
-  for _, line in ipairs(M.Lines()) do
+  for _, line in ipairs(M.GetLines()) do
     local source = strtrim(line.source or "")
     local isSuggest = M.IsSuggest(source)
     if isSuggest and line.on then
@@ -516,13 +516,13 @@ function M.BuildLines(itemString)
       end
     end
 
-    local kind = M.BlockOf(source)
+    local kind = M.GetSourceBlock(source)
     local block = kind and line.on and M.ReadBlock(kind, itemString)
     if block then
       priced[#priced + 1] = { line = line, source = source, block = block }
     end
 
-    local section = M.SectionOf(source)
+    local section = M.GetSourceSection(source)
     if section and line.on then
       priced[#priced + 1] = { line = line, source = source, section = section.kind }
     end
@@ -530,11 +530,11 @@ function M.BuildLines(itemString)
     -- The default logic's names always work, since the Suite has a value for the ones TSM doesn't
     local isPrice = not (info or kind or section or isSuggest) and source ~= ""
     if line.on and isPrice and (Core.Prices.IsFormula(source) or IsValid(source)) then
-      local value, reference = Core.Prices.Value(source, itemString, IsValid), nil
-      local referenceSource = line.format == "trend" and M.TrendReference(source)
+      local value, reference = Core.Prices.GetValue(source, itemString, IsValid), nil
+      local referenceSource = line.format == "trend" and M.GetTrendReference(source)
       if referenceSource and value then
         -- false, never nil: FormatValue shows a dash for false, and only the price for nil
-        reference = IsValid(referenceSource) and Core.Prices.Provided(referenceSource, itemString) or false
+        reference = IsValid(referenceSource) and Core.Prices.GetProvidedValue(referenceSource, itemString) or false
       end
 
       if type(value) == "number" then
@@ -554,23 +554,23 @@ end
 ---@param isBound boolean|nil
 ---@param isWorn boolean|nil
 ---@return table
-function M.SuggestForCopy(itemString, link, entry, isBound, isWorn)
+function M.GetSuggestForCopy(itemString, link, entry, isBound, isWorn)
   if entry then
-    return (Core.Bags.SuggestOf(entry, itemString))
+    return (Core.Bags.GetSuggest(entry, itemString))
   end
-  return Core.Suggest.For(itemString, Core.Item.SlotFacts(link, nil, nil, isBound, nil, nil, isWorn))
+  return Core.Suggest.GetItemSuggest(itemString, Core.Item.GetSlotFacts(link, nil, nil, isBound, nil, nil, isWorn))
 end
 
 --- Get TSM's item string for a link
-function M.ItemString(link)
-  return TSM.ItemString(link)
+function M.GetItemString(link)
+  return TSM.GetItemString(link)
 end
 
 --- Get the Group line's text: the item's group ("Sell > Mats"), or "Ungrouped"
 ---@param itemString string
 ---@return string
-function M.GroupText(itemString)
-  local path = Core.FileSystem.FolderOf(itemString)
+function M.GetGroupText(itemString)
+  local path = Core.FileSystem.GetItemFolder(itemString)
   return path and TSM.FormatGroup(path) or "Ungrouped"
 end
 

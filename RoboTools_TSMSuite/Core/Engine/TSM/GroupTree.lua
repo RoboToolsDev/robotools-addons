@@ -1,4 +1,4 @@
--- TSM's groups as a tree of nodes, for anything that draws or walks them (UI.GroupTree draws it)
+-- TSM's groups as a tree of nodes, for anything that draws or walks them (UI.CreateGroupTree draws it)
 
 local _, ns = ...
 local Core = ns.Core
@@ -8,7 +8,7 @@ local TSM = Core.TSM
 ---@param path string
 ---@return string
 function TSM.FormatGroup(path)
-  return table.concat(TSM.PlainLevels(path), " > ")
+  return table.concat(TSM.GetPlainLevels(path), " > ")
 end
 
 --[[
@@ -17,9 +17,9 @@ end
 ]]
 ---@param paths string[]|nil
 ---@return table[] nodes the top-level groups
-function TSM.GroupTree(paths)
+function TSM.BuildGroupTree(paths)
   local root, byPath = { children = {} }, {}
-  local given = paths or TSM.GroupPaths()
+  local given = paths or TSM.GetGroupPaths()
   paths = {}
   for _, path in ipairs(given) do
     if type(path) == "string" and not byPath[path] then
@@ -30,32 +30,32 @@ function TSM.GroupTree(paths)
 
   Core.SortNames(paths)
   --- Get the node for a path. The first ask makes it, and the ones above it
-  local function Node(path)
+  local function GetNode(path)
     if byPath[path] then
       return byPath[path]
     end
 
-    local levels = TSM.GroupLevels(path)
+    local levels = TSM.SplitGroupPath(path)
     local node = {
-      name = Core.Order.PlainName(levels[#levels] or path),
+      name = Core.Order.GetPlainName(levels[#levels] or path),
       level = levels[#levels] or path,
       path = path,
       children = {},
     }
     byPath[path] = node
     local parentPath = #levels > 1 and table.concat(levels, TSM.GROUP_SEPARATOR, 1, #levels - 1) or nil
-    local parent = parentPath and Node(parentPath) or root
+    local parent = parentPath and GetNode(parentPath) or root
     parent.children[#parent.children + 1] = node
     return node
   end
 
-  for _, path in ipairs(paths) do Node(path) end
+  for _, path in ipairs(paths) do GetNode(path) end
 
   --- Sort a level. A new group with no number goes last, in the order made, where Sync's reload will number it
   local function Sort(node)
     local made = {}
     for _, child in ipairs(node.children) do
-      made[child] = not Core.Order.NumberOf(child.level) and TSM.WaitingGroupPlace(child.path) or nil
+      made[child] = not Core.Order.GetNumber(child.level) and TSM.GetWaitingGroupPlace(child.path) or nil
     end
 
     table.sort(node.children, function(a, b)
@@ -79,11 +79,11 @@ function TSM.GroupTree(paths)
 end
 
 --- List the rows a group list shows: the open part of the tree, or while searching every match, with its full path
----@param tree table[] from TSM.GroupTree
+---@param tree table[] from TSM.BuildGroupTree
 ---@param collapsed table<string, boolean> group paths whose subgroups are folded away
 ---@param filter string|nil the search text
 ---@return { node: table, depth: number, label: string }[]
-function TSM.GroupRows(tree, collapsed, filter)
+function TSM.GetGroupRows(tree, collapsed, filter)
   local rows = {}
   filter = strtrim(filter or ""):lower()
   local function Walk(nodes, depth)
@@ -112,20 +112,20 @@ end
   Pick the groups that start folded: all with subgroups, but for the top `openLevels` levels (0 when left out).
   A branch that holds `current`, or an item that waits for Sync, starts open.
 ]]
----@param tree table[] from TSM.GroupTree
+---@param tree table[] from TSM.BuildGroupTree
 ---@param current string|nil a group path
 ---@param openLevels number|nil
 ---@return table<string, boolean>
-function TSM.CollapsedGroups(tree, current, openLevels)
+function TSM.GetCollapsedGroups(tree, current, openLevels)
   local collapsed = {}
   --- Check whether a branch holds an item whose move waits for Sync
-  local function HoldsWaiting(node)
+  local function DoesHoldWaiting(node)
     for _, child in ipairs(node.children) do
       if child.isFile then
         if child.synced == false then
           return true
         end
-      elseif HoldsWaiting(child) then
+      elseif DoesHoldWaiting(child) then
         return true
       end
     end
@@ -140,7 +140,7 @@ function TSM.CollapsedGroups(tree, current, openLevels)
         local holdsItems = node.children[1].isFile
         local startsOpen = (depth < (openLevels or 0) and not holdsItems)
           or TSM.IsUnder(current, node.path)
-          or HoldsWaiting(node)
+          or DoesHoldWaiting(node)
         if not startsOpen then
           collapsed[node.path] = true
         end

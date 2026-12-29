@@ -4,8 +4,8 @@ local _, ns = ...
 local Core, M = ns.Core, ns.RTBags
 local UI = Core.UI
 local RefreshButton, BUTTON_AREAS = M.windowParts.RefreshButton, M.windowParts.buttonAreas
-local Money = M.Money
-local SlotKey, ButtonKey = M.SlotKey, M.ButtonKey
+local GetMoneyText = M.GetMoneyText
+local GetSlotKey, GetButtonKey = M.GetSlotKey, M.GetButtonKey
 
 -- The login line while another bag addon has the bags
 local OTHER_ADDON_LINE = "RT Bags is off because %s is on. Type /rts bags to use RT Bags instead."
@@ -63,7 +63,7 @@ function M.Refresh(sort, fit)
 end
 
 function M.SetSearch(text)
-  if M.bags.win then
+  if M.bags.window then
     M.bags:SetSearch(text)
   end
 end
@@ -82,7 +82,7 @@ end
 -- Never shown, so Blizzard's bag and bank windows inside it can't show either
 local hiddenParent
 
-local function HiddenParent()
+local function GetHiddenParent()
   if not hiddenParent then
     hiddenParent = CreateFrame("Frame")
     hiddenParent:Hide()
@@ -96,12 +96,12 @@ local function HideDefaultBags()
   for index = 1, BLIZZARD_BAG_FRAMES do
     local bagFrame = _G["ContainerFrame" .. index]
     if bagFrame and bagFrame.SetParent then
-      bagFrame:SetParent(HiddenParent())
+      bagFrame:SetParent(GetHiddenParent())
     end
   end
 
   if ContainerFrameCombinedBags and ContainerFrameCombinedBags.SetParent then
-    ContainerFrameCombinedBags:SetParent(HiddenParent())
+    ContainerFrameCombinedBags:SetParent(GetHiddenParent())
   end
 end
 
@@ -122,7 +122,7 @@ local function HideDefaultBank()
   end
 
   BankFrame:Hide()
-  BankFrame:SetParent(HiddenParent())
+  BankFrame:SetParent(GetHiddenParent())
 end
 
 local press -- { at, wasOpen, toggled }
@@ -135,7 +135,7 @@ local function RequestBags(request)
   end
 
   -- Blizzard's bag functions call each other in one press, in any order, so go by how ours were when it began
-  local now = Core.Now()
+  local now = Core.GetNow()
   if not press or press.at ~= now then
     press = { at = now, wasOpen = M.bags:IsOpen() }
   end
@@ -162,18 +162,18 @@ local function ToggleOnce()
 end
 
 --- Check whether this comes from inside OpenAllBags or CloseAllBags, which have hooks of their own
-local function FromAllBags()
+local function IsFromAllBags()
   local stack = debugstack and debugstack() or ""
   return stack:find("OpenAllBags", 1, true) or stack:find("CloseAllBags", 1, true)
 end
 
 --- Run a function on every shown button of a bag slot: it can have one in a section and one in Full Inventory
-local function EachButton(bag, slot, fn)
+local function ForEachButton(bag, slot, callback)
   for _, view in pairs(M.views) do
     for _, area in ipairs(BUTTON_AREAS) do
-      local button = view.buttons[ButtonKey(area, SlotKey(bag, slot))]
+      local button = view.buttons[GetButtonKey(area, GetSlotKey(bag, slot))]
       if button and button:IsShown() then
-        fn(button)
+        callback(button)
       end
     end
   end
@@ -187,28 +187,28 @@ ns.Suite.AddDebugCommand("bags", M, "bag report (reset: forget bags that refused
     return
   end
 
-  UI.OpenCopyWindow("RT Bags: bag report", M.BagReport())
+  UI.OpenCopyWindow("RT Bags: bag report", M.BuildBagReport())
 end)
 
 --- Start up, in the parts M.EnableBags runs top to bottom
 
 --- Update everything that shows which sections are on
-local function SectionsChanged()
+local function OnSectionsChanged()
   M.RefreshAll(true)
-  UI.GroupToggleChanged()
+  UI.TellGroupToggleChanged()
 end
 
 --- Update the bags window and every group tree after a fold
-local function FoldsChanged()
+local function OnFoldsChanged()
   M.bags:Refresh(false)
-  UI.FoldsChanged()
+  UI.TellFoldsChanged()
 end
 
 --- Offer the other windows what the bags have, through the core
 local function OfferSections()
   -- Set only now, so they do nothing while another bag addon has the bags
-  M.SectionsChanged = SectionsChanged
-  M.FoldsChanged = FoldsChanged
+  M.OnSectionsChanged = OnSectionsChanged
+  M.OnFoldsChanged = OnFoldsChanged
 
   -- A group folds here and in the group trees at once
   UI.SetFolds(M.FOLDS)
@@ -227,21 +227,21 @@ local function TakeOverBagKeys()
   end
 
   ToggleAllBags = Core.Guard(M, "opening your bags", ToggleOnce)
-  local function Hook(name, fn)
+  local function Hook(name, callback)
     if type(_G[name]) ~= "function" or not hooksecurefunc then
       return
     end
-    hooksecurefunc(name, Core.Guard(M, "opening your bags", fn))
+    hooksecurefunc(name, Core.Guard(M, "opening your bags", callback))
   end
 
   Hook("ToggleBackpack", function()
-    if not FromAllBags() then
+    if not IsFromAllBags() then
       ToggleOnce()
     end
   end)
 
   Hook("ToggleBag", function()
-    if not FromAllBags() then
+    if not IsFromAllBags() then
       ToggleOnce()
     end
   end)
@@ -251,7 +251,7 @@ local function TakeOverBagKeys()
   Hook("CloseAllBags", function() RequestBags("shut") end)
 
   Hook("OpenBackpack", function()
-    if not FromAllBags() then
+    if not IsFromAllBags() then
       RequestBags("open")
     end
   end)
@@ -276,10 +276,10 @@ local function ListenForBank()
   M:RegisterEvent("BANKFRAME_OPENED", function()
     M.atBank = true
     if C_Timer then
-      -- Blizzard's window needs a frame to set itself up. SafeCall, so bankSettling ends even if this fails
+      -- Blizzard's window needs a frame to set itself up. RunSafely, so bankSettling ends even if this fails
       bankSettling = not bankHidden
       C_Timer.After(0, function()
-        Core.SafeCall(M, "putting away Blizzard's bank window", HideDefaultBank)
+        Core.RunSafely(M, "putting away Blizzard's bank window", HideDefaultBank)
         bankSettling = false
       end)
     end
@@ -295,7 +295,7 @@ local function ListenForBank()
     M.bags:Close()
   end, "closing your bank")
 
-  local function BankChanged()
+  local function OnBankChanged()
     if M.IsTidying("bank") then
       M.bank.dirty = true -- it redraws once, when its Sort is done
     elseif M.bank:IsOpen() then
@@ -303,10 +303,10 @@ local function ListenForBank()
     end
   end
 
-  M:RegisterEvent("BANK_TABS_CHANGED", BankChanged, "updating your bank tabs")
-  M:RegisterEvent("PLAYERBANKSLOTS_CHANGED", BankChanged, "updating your bank")
+  M:RegisterEvent("BANK_TABS_CHANGED", OnBankChanged, "updating your bank tabs")
+  M:RegisterEvent("PLAYERBANKSLOTS_CHANGED", OnBankChanged, "updating your bank")
   M:RegisterEvent("BAG_CONTAINER_UPDATE", function()
-    BankChanged()
+    OnBankChanged()
     M.bags:RefreshBagRow()
   end, "updating your windows after a bag went in or out")
 end
@@ -326,18 +326,18 @@ local function ListenForBags()
       end
     end
 
-    M.BagsChanged()
-    M.TidyCheck()
+    M.OnBagsChanged()
+    M.ContinueTidy()
   end))
 
   M:RegisterEvent("ITEM_LOCK_CHANGED", function(_, bag, slot)
     if bag and slot then
-      EachButton(bag, slot, RefreshButton)
+      ForEachButton(bag, slot, RefreshButton)
     else
       M.bags:RefreshBagRow() -- a bag picked up from the bag row turns grey
     end
 
-    M.TidyCheck() -- a Sort's moves are done once their items unlock
+    M.ContinueTidy() -- a Sort's moves are done once their items unlock
   end, "updating a bag slot")
 
   M:RegisterEvent("UI_ERROR_MESSAGE", function()
@@ -390,7 +390,7 @@ local function ListenForCharacter()
   M:RegisterEvent("PLAYER_MONEY", function()
     for _, view in pairs(M.views) do
       if view:IsOpen() then
-        view.win.money:SetText(Money())
+        view.window.money:SetText(GetMoneyText())
         view:RefreshTopRow()
       end
     end
@@ -398,14 +398,14 @@ local function ListenForCharacter()
 end
 
 function M.EnableBags()
-  M.otherAddon = M.OtherBagAddon()
+  M.otherAddon = M.GetOtherBagAddon()
   if M.otherAddon then
     -- One login line names it, never a popup, unless the player chose to keep it
     local other = M.otherAddon
     ns.Suite.AddLoginLine(M, "naming the other bag add-on", function()
       -- ElvUI's bags have a setting of their own
       if not M.CanTurnOff(other) then
-        return M.OtherBagAddonNote()
+        return M.GetOtherBagAddonNote()
       end
 
       if M.ShouldAskToTurnOff(other) then

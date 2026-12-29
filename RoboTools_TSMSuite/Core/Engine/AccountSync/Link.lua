@@ -16,7 +16,7 @@ local Members = AccountSync.Members
 local Messages = Core.Messages
 local Meeting = AccountSync.Meeting
 
--- How linking stands (AccountSync.Linking)
+-- How linking stands (AccountSync.GetLinking)
 AccountSync.LINKING = {
   WAITING = "waiting", -- this account's name isn't typed on the other one yet
   OFFLINE = "offline", -- no such character in the game now
@@ -39,7 +39,7 @@ local LINK, HOST, WELCOME = "link", "host", "welcome"
 local linking
 
 local function IsPartner(character)
-  return linking ~= nil and not linking.isDone and linking.key == Messages.CharacterKey(character)
+  return linking ~= nil and not linking.isDone and linking.key == Messages.GetCharacterKey(character)
 end
 
 local function Finish(state)
@@ -51,7 +51,7 @@ end
 ---@return boolean
 function AccountSync.IsTyped(character)
   -- Also once linking is over: it may still ask whether its last message arrived
-  return linking ~= nil and linking.key == Messages.CharacterKey(character)
+  return linking ~= nil and linking.key == Messages.GetCharacterKey(character)
 end
 
 --- Finish linking when this character is met as a linked account, also when its last answer got lost
@@ -62,11 +62,11 @@ function AccountSync.NoteMet(character)
   end
 end
 
-local Decide
+local DecideNextStep
 
 --- Tell the other account how we stand
 local function Tell()
-  local this, link = linking, AccountSync.Saved()
+  local this, link = linking, AccountSync.GetSavedLink()
   if link and link.leaving then
     link = nil
   end
@@ -78,7 +78,7 @@ local function Tell()
     id = link and link.id,
     isLinked = AccountSync.IsLinked(),
     knowsYou = link ~= nil and Members.HasCharacter(link.members[link.id], this.character),
-  }, function(ok, why)
+  }, function(ok, reason)
     -- What we said before may still be on its way: only the answer to the last one counts
     if linking ~= this or this.isDone or this.tellNumber ~= number then
       return
@@ -86,9 +86,9 @@ local function Tell()
 
     if ok then
       this.isTold = true
-      Decide()
+      DecideNextStep()
     elseif not this.theirs then
-      this.state = why == Messages.OFFLINE and LINKING.OFFLINE or LINKING.WAITING
+      this.state = reason == Messages.OFFLINE and LINKING.OFFLINE or LINKING.WAITING
     else
       this.state = LINKING.FAILED
     end
@@ -96,8 +96,8 @@ local function Tell()
 end
 
 --- Send our list to the account that joins, starting a link when there is none yet
-local function Host()
-  local this, link = linking, AccountSync.Saved()
+local function SendHostList()
+  local this, link = linking, AccountSync.GetSavedLink()
   if this.isHosting then
     return
   end
@@ -105,12 +105,12 @@ local function Host()
   if not link or link.leaving then
     Meeting.Forget()
     link = { id = Members.NewID(), key = Members.NewID(), keyAt = GetServerTime(), members = {}, removed = {} }
-    Members.Add(link, link.id, Core.CharacterKey())
+    Members.Add(link, link.id, Core.GetCharacterKey())
     Meeting.NoteOwnCharacters(link)
     AccountSync.Save(link)
   end
 
-  local welcome = Members.ListOf(link)
+  local welcome = Members.GetList(link)
   welcome.from, welcome.isNew = link.id, link.isNew
   this.isHosting, this.state = true, LINKING.JOINING
   Messages.Send(this.character, WELCOME, welcome, function(ok)
@@ -138,8 +138,8 @@ local function SettleCopy(link, theirs)
 end
 
 --- Decide what happens next, once each knows how the other stands
-function Decide()
-  local this, link = linking, AccountSync.Saved()
+function DecideNextStep()
+  local this, link = linking, AccountSync.GetSavedLink()
   local theirs = this.theirs
   if not theirs or not this.isTold or this.isHosting then
     return
@@ -161,14 +161,14 @@ function Decide()
 
     -- Linked to each other already. The player typed both names, so it gets our list whatever its character and key are
     Finish(LINKING.LINKED)
-    Meeting.Meet(link, theirs.id, this.character)
+    Meeting.MeetAccount(link, theirs.id, this.character)
     Meeting.SendList(link, theirs.id, this.character)
   elseif isLinked then
-    Host()
+    SendHostList()
   elseif theirs.isLinked then
     this.state = LINKING.JOINING
   else
-    local mine, other = Messages.CharacterKey(Core.CharacterKey()), this.key
+    local mine, other = Messages.GetCharacterKey(Core.GetCharacterKey()), this.key
     local isLast = this.at > theirs.at or (this.at == theirs.at and mine > other)
     this.state = isLast and LINKING.CHOOSE or LINKING.CHOOSE_THERE
   end
@@ -203,7 +203,7 @@ local function OnLink(data, character)
   if isTypedAgain or (isFirst and not linking.isTold) then
     Tell()
   else
-    Decide()
+    DecideNextStep()
   end
 
   return true
@@ -213,7 +213,7 @@ local function OnHost(_, character)
   if not IsPartner(character) or not linking.theirs or AccountSync.IsLinked() then
     return
   end
-  Host()
+  SendHostList()
   return true
 end
 
@@ -228,13 +228,13 @@ local function OnWelcome(data, character)
     return
   end
 
-  local old = AccountSync.Saved()
+  local old = AccountSync.GetSavedLink()
   AccountSync.StopWatching()
   Meeting.Forget()
   -- Let in by one that is new itself, our settings count for even less than that one's
   local hostNew = type(data.isNew) == "number" and data.isNew or 0
   link.id, link.isNew = Members.NewID(), math.max(1, math.min(math.floor(hostNew) + 1, AccountSync.Settings.MOST_NEW))
-  Members.Add(link, link.id, Core.CharacterKey(), data.from)
+  Members.Add(link, link.id, Core.GetCharacterKey(), data.from)
   -- Of an older link of ours only the unlinked accounts are kept: they stay out
   if old then
     for id, removedAt in pairs(type(old.removed) == "table" and old.removed or {}) do
@@ -248,7 +248,7 @@ local function OnWelcome(data, character)
   Meeting.NoteOwnCharacters(link)
   AccountSync.Save(link)
   Finish(LINKING.LINKED)
-  Meeting.ListChanged(link)
+  Meeting.OnListChanged(link)
   return true
 end
 
@@ -272,13 +272,13 @@ end
 ---@return boolean
 function AccountSync.LinkTo(character)
   character = strtrim(character)
-  if character == "" or Meeting.IsSame(character, Core.CharacterKey()) then
+  if character == "" or Meeting.IsSame(character, Core.GetCharacterKey()) then
     return false
   end
 
   linking = {
     character = SpellName(character),
-    key = Messages.CharacterKey(character),
+    key = Messages.GetCharacterKey(character),
     at = GetServerTime(),
     state = LINKING.WAITING,
     tellNumber = 0,
@@ -296,7 +296,7 @@ function AccountSync.StartFrom(mine)
   end
 
   if mine then
-    return Host()
+    return SendHostList()
   end
 
   local this = linking
@@ -316,7 +316,7 @@ end
 --- Get the character typed and how linking stands, or nil when nothing was typed
 ---@return string|nil character
 ---@return string|nil state
-function AccountSync.Linking()
+function AccountSync.GetLinking()
   if linking then
     return linking.character, linking.state
   end

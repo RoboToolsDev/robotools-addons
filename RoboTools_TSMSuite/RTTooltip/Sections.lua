@@ -18,7 +18,7 @@ M.SECTION_SOURCES = { "rt:header", "rt:divider" }
 --- Get which of M.SECTIONS a line's source names
 ---@param source string|nil
 ---@return table|nil
-function M.SectionOf(source)
+function M.GetSourceSection(source)
   return M.SECTIONS[strtrim(source or ""):lower()]
 end
 
@@ -35,7 +35,7 @@ end
 ---@param color number[]|nil
 ---@param isOn boolean
 ---@return table line
-function M.TopHeader(heading, color, isOn)
+function M.BuildTopHeader(heading, color, isOn)
   local line = M.NewSection("rt:header")
   line.label, line.color, line.on = heading, color, isOn
   return line
@@ -46,20 +46,20 @@ M.HEADING_SOURCE = "rt:heading"
 
 ---@param heading string
 ---@return table source
-function M.HeadingSource(heading)
+function M.GetHeadingSource(heading)
   return { key = M.HEADING_SOURCE, name = heading, variable = "rtheading", custom = false }
 end
 
 ---@param line table
 ---@return boolean
 function M.IsHeader(line)
-  local section = M.SectionOf(line.source)
+  local section = M.GetSourceSection(line.source)
   return section ~= nil and section.kind == "header"
 end
 
 ---@param lines table[]
 ---@return table[]
-function M.ShownLines(lines)
+function M.GetShownLines(lines)
   local shown = {}
   for _, line in ipairs(lines) do
     if line.on then
@@ -74,7 +74,7 @@ end
 ---@param shown table[]
 ---@param line table
 ---@return table[]
-function M.MovesWith(shown, line)
+function M.GetLinesToMove(shown, line)
   local moving = {}
   for _, other in ipairs(shown) do
     if other == line then
@@ -99,8 +99,8 @@ end
 ---@param line table
 ---@param slot number
 ---@return number
-function M.LandingSlot(shown, line, slot)
-  if not M.IsHeader(line) or #M.MovesWith(shown, line) < 2 then
+function M.FindLandingSlot(shown, line, slot)
+  if not M.IsHeader(line) or #M.GetLinesToMove(shown, line) < 2 then
     return slot
   end
 
@@ -117,7 +117,7 @@ end
 --- Pick the rows to draw. A header with nothing under it is left out, and so is a divider with nothing on one side
 ---@param rows table[]
 ---@return table[]
-function M.RowsToDraw(rows)
+function M.GetRowsToDraw(rows)
   -- isFilled[a header's row] = something shows under it
   local isFilled, header = {}, nil
   for _, row in ipairs(rows) do

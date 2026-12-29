@@ -72,7 +72,7 @@ local RefreshRightPass -- set below
 
 --- Check if a spell waits for its target, like Disenchant on the cursor
 ---@return boolean
-function UI.SpellWaits()
+function UI.IsSpellWaiting()
   return SpellIsTargeting ~= nil and SpellIsTargeting() and true or false
 end
 
@@ -98,7 +98,7 @@ end
 --- Let the right button through the windows while a spell waits. As combat starts, it's always taken back
 ---@param combatStarts boolean|nil
 function RefreshRightPass(combatStarts)
-  local passes = not combatStarts and UI.SpellWaits()
+  local passes = not combatStarts and UI.IsSpellWaiting()
   if passes == rightPasses then
     return
   end
@@ -152,7 +152,7 @@ function UI.AddWindowMouse(frame, module)
   SetUpOutOfCombat(frame, SetUpWindow)
 end
 
-local waitingForMouseUp = 0 -- how many UI.AfterMouseUp calls still have to run
+local waitingForMouseUp = 0 -- how many UI.RunAfterMouseUp calls still have to run
 
 --[[
   Run something now, or just after a held mouse button is let go. A text box loses its focus on a click's press, and
@@ -161,11 +161,11 @@ local waitingForMouseUp = 0 -- how many UI.AfterMouseUp calls still have to run
 ---@param run fun()
 ---@param module RoboTools.Module|nil whose code it is, for error messages
 ---@param context string what it does, for error messages
-function UI.AfterMouseUp(run, module, context)
+function UI.RunAfterMouseUp(run, module, context)
   local guarded = Core.Guard(module, context, run)
-  local function WhenUp()
+  local function RunWhenUp()
     if IsMouseButtonDown and IsMouseButtonDown() then
-      C_Timer.After(0, WhenUp)
+      C_Timer.After(0, RunWhenUp)
     else
       -- One frame more: nothing says the release's click comes before that frame's timers
       C_Timer.After(0, function()
@@ -177,7 +177,7 @@ function UI.AfterMouseUp(run, module, context)
 
   if IsMouseButtonDown and IsMouseButtonDown() and C_Timer then
     waitingForMouseUp = waitingForMouseUp + 1
-    C_Timer.After(0, WhenUp)
+    C_Timer.After(0, RunWhenUp)
   else
     guarded()
   end

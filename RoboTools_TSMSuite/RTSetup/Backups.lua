@@ -19,21 +19,21 @@ local SETUP_PARTS = "your TSM custom sources, groups, operations and settings."
 local WONT_FIT_TIP = "This TSM keeps these another way, so Restore leaves yours as they are:"
 
 --- Write the line under a backup from another TSM version: what Restore skips, and the whole list of it for the hover
-local function OtherVersionLine(save)
-  if not (save.tsmVersion and save.tsmVersion ~= M.TSMVersion()) then
+local function GetOtherVersionLine(save)
+  if not (save.tsmVersion and save.tsmVersion ~= M.GetTSMVersion()) then
     return "", {}
   end
 
-  local names = M.WontFit(save)
+  local names = M.GetWontFit(save)
   if #names == 0 then
     return "", names
   end
 
-  return ("Other TSM version (%s): %s skipped."):format(tostring(save.tsmVersion), M.SkippedNames(names)), names
+  return ("Other TSM version (%s): %s skipped."):format(tostring(save.tsmVersion), M.GetSkippedNames(names)), names
 end
 
-local function Saves()
-  return M.Saves()
+local function GetSaves()
+  return M.GetSaves()
 end
 
 -- What Restore's ask says a backup puts back
@@ -46,35 +46,35 @@ local RESTORE_GONE_PROFILE = '\n\nMade on TSM profile "%s", which TSM doesn\'t h
   .. '"%s", the profile you\'re on now.'
 
 --- Write what Restore's ask says: what goes back, into which profile, and how many group moves it cancels
-local function RestoreNote(save)
-  local otherProfile, isThere = M.BackupFromOtherProfile(save)
+local function GetRestoreNote(save)
+  local otherProfile, isThere = M.GetBackupFromOtherProfile(save)
   local otherLine = otherProfile
-      and (isThere and RESTORE_OTHER_PROFILE or RESTORE_GONE_PROFILE):format(otherProfile, tostring(M.Profile()))
+      and (isThere and RESTORE_OTHER_PROFILE or RESTORE_GONE_PROFILE):format(otherProfile, tostring(M.GetProfile()))
     or ""
-  return RESTORE_ASK .. otherLine .. M.WaitingNote()
+  return RESTORE_ASK .. otherLine .. M.GetWaitingNote()
 end
 
 --- Ask about the picked backup, by the popup's name. note(save) writes the ask's second line
 local function AskAboutBackup(page, popup, note)
-  local save = Saves()[page.backupIndex]
+  local save = GetSaves()[page.backupIndex]
   if save then
-    UI.ShowConfirm(popup, M.BackupName(save, page.backupIndex), note and note(save) or M.WaitingNote(), save)
+    UI.ShowConfirm(popup, M.GetBackupName(save, page.backupIndex), note and note(save) or M.GetWaitingNote(), save)
   end
 end
 
 --- Show the setup as text in a copy window, or say why there's none
 local function ExportSetup()
-  local text, why = M.Export()
+  local text, reason = M.Export()
   if not text then
-    M:Print(why)
+    M:Print(reason)
     return
   end
 
-  UI.OpenCopyWindow(("Your TSM setup (%s)"):format(M.Profile() or "TSM"), text)
+  UI.OpenCopyWindow(("Your TSM setup (%s)"):format(M.GetProfile() or "TSM"), text)
 end
 
 --- List More's entries, the two ways to share a setup
-local function MoreEntries()
+local function GetMoreEntries()
   return {
     {
       label = "Export a setup",
@@ -91,14 +91,14 @@ end
 
 --- Add the header, the backups dropdown with its buttons, and Back up now
 local function AddBackupList(page, anchor)
-  local header = page:Header(anchor, BACKUPS)
+  local header = page:AddHeader(anchor, BACKUPS)
   page.backupLabel = header
-  page.savesNote = page:Note(header, "", nil, -8)
+  page.savesNote = page:AddNote(header, "", nil, -8)
   page.backupIndex = 1 -- a new backup lands at 1
-  local backupDropdown, refreshBackupDropdown = Options.Dropdown(page.panel, BACKUP_LIST_WIDTH, "", function()
+  local backupDropdown, refreshBackupDropdown = Options.CreateDropdown(page.panel, BACKUP_LIST_WIDTH, "", function()
     local entries = {}
-    for index, save in ipairs(Saves()) do
-      entries[index] = { text = M.BackupName(save, index), value = index }
+    for index, save in ipairs(GetSaves()) do
+      entries[index] = { text = M.GetBackupName(save, index), value = index }
     end
 
     return Options.MarkActive(entries, function(index)
@@ -111,25 +111,25 @@ local function AddBackupList(page, anchor)
   end)
 
   backupDropdown:SetPoint("TOPLEFT", page.savesNote, "BOTTOMLEFT", 0, -8)
-  local restoreButton = Options.SmallButton(page.panel, "Restore", RESTORE_WIDTH)
+  local restoreButton = Options.CreateSmallButton(page.panel, "Restore", RESTORE_WIDTH)
   restoreButton:SetPoint("LEFT", backupDropdown, "RIGHT", 8, 0)
   restoreButton:SetScript(
     "OnClick",
     Core.Guard(M, "asking about a TSM backup", function()
       -- A Restore that would be refused says so now: after the ask it reloads first
-      if not Saves()[page.backupIndex] then
+      if not GetSaves()[page.backupIndex] then
         return
       end
 
-      local ok, why = M.CanRestore(page.backupIndex)
+      local ok, reason = M.CanRestore(page.backupIndex)
       if not ok then
-        return M:Print(why)
+        return M:Print(reason)
       end
 
-      AskAboutBackup(page, "ROBOTOOLS_RTSETUP_RESTORE", RestoreNote)
+      AskAboutBackup(page, "ROBOTOOLS_RTSETUP_RESTORE", GetRestoreNote)
     end)
   )
-  local renameButton = Options.SmallButton(page.panel, "Rename", RENAME_WIDTH)
+  local renameButton = Options.CreateSmallButton(page.panel, "Rename", RENAME_WIDTH)
   renameButton:SetPoint("LEFT", restoreButton, "RIGHT", 8, 0)
   renameButton:SetScript(
     "OnClick",
@@ -137,7 +137,7 @@ local function AddBackupList(page, anchor)
       AskAboutBackup(page, "ROBOTOOLS_RTSETUP_RENAME")
     end)
   )
-  local deleteButton = Options.SmallButton(page.panel, "Delete", DELETE_WIDTH)
+  local deleteButton = Options.CreateSmallButton(page.panel, "Delete", DELETE_WIDTH)
   deleteButton:SetPoint("LEFT", renameButton, "RIGHT", 8, 0)
   deleteButton:SetScript(
     "OnClick",
@@ -145,33 +145,34 @@ local function AddBackupList(page, anchor)
       AskAboutBackup(page, "ROBOTOOLS_RTSETUP_DELETE")
     end)
   )
-  local versionLine = Options.Note(page.panel)
+  local versionLine = Options.CreateNote(page.panel)
   versionLine:SetPoint("TOPLEFT", backupDropdown, "BOTTOMLEFT", 0, -6)
-  page.backupLineTip = page:TipOver(versionLine.text, nil, function()
+  page.backupLineTip = page:AddTextTip(versionLine.text, nil, function()
     return WONT_FIT_TIP .. "\n" .. table.concat(page.backupWontFit or {}, "\n")
   end, nil, true)
 
-  local backupButton = Options.SmallButton(page.panel, "Back up now", BACK_UP_WIDTH)
+  local backupButton = Options.CreateSmallButton(page.panel, "Back up now", BACK_UP_WIDTH)
   Options.AddTip(backupButton, nil, "Creates a saved backup of: " .. SETUP_PARTS, M)
   backupButton:SetScript(
     "OnClick",
     Core.Guard(M, "backing up your TSM setup", function()
-      local ok, why = M.Check()
+      local ok, reason = M.Check()
       if not ok then
-        M:Print(why)
+        M:Print(reason)
         return
       end
 
-      local made, whyNot = M.Save()
+      local made, refusal = M.Save()
       if not made then
-        return M:Print(("Couldn't back up your TSM setup: %s."):format(tostring(whyNot)))
+        return M:Print(("Couldn't back up your TSM setup: %s."):format(tostring(refusal)))
       end
 
       page.backupIndex = 1 -- the one just made
       page:Reload()
     end)
   )
-  local moreButton = Options.MenuButton(page.panel, "More", MORE_WIDTH, MoreEntries, M, "using the backups' More menu")
+  local moreButton =
+    Options.CreateMenuButton(page.panel, "More", MORE_WIDTH, GetMoreEntries, M, "using the backups' More menu")
   moreButton:SetPoint("LEFT", backupButton, "RIGHT", 8, 0)
   page.backupPick, page.backupLine = backupDropdown, versionLine
   page.restoreButton, page.renameButton, page.deleteButton = restoreButton, renameButton, deleteButton
@@ -179,20 +180,22 @@ local function AddBackupList(page, anchor)
 end
 
 --- List what shows only while there's a backup to act on
-local function PickedParts(page)
+local function GetPickedParts(page)
   return { page.backupPick, page.restoreButton, page.renameButton, page.deleteButton }
 end
 
 --- Redraw the picked backup, and put Back up now under the last thing shown
 local function RefreshPickedBackup(page)
-  local saves = Saves()
+  local saves = GetSaves()
   page.backupIndex = math.max(1, math.min(page.backupIndex, #saves))
   local save = saves[page.backupIndex]
   local hasBackup = save ~= nil
-  for _, region in ipairs(PickedParts(page)) do region:SetShown(hasBackup) end
+  for _, region in ipairs(GetPickedParts(page)) do
+    region:SetShown(hasBackup)
+  end
   local versionLine, wontFit = "", {}
   if save then
-    versionLine, wontFit = OtherVersionLine(save)
+    versionLine, wontFit = GetOtherVersionLine(save)
   end
 
   page.backupWontFit = wontFit
@@ -214,7 +217,7 @@ local function HideWhileGuided(page, above)
 
   page.moreButton:SetShown(shown and M.SHARING_SHOWN)
   if not shown then
-    for _, region in ipairs(PickedParts(page)) do region:Hide() end
+    for _, region in ipairs(GetPickedParts(page)) do region:Hide() end
     page.backupLine:Hide()
     page.backupLineTip:Hide()
   end
@@ -226,21 +229,21 @@ end
 --- Add TSM Backups to the Suite's page, and return where it ends
 local function AddBackupSection(page, anchor)
   AddBackupList(page, anchor)
-  page.backupsEnd = page:Marker(page.backupButton)
+  page.backupsEnd = page:AddMarker(page.backupButton)
   page.backupsEnd.rtAnchorOnly = true -- no height of its own, so a hidden section keeps no room
   function page.PickBackup(index)
     page.backupIndex = index
     RefreshPickedBackup(page)
   end
 
-  function page.PickedBackup() return page.backupIndex end
-  page:Loader(function()
+  function page.GetPickedBackup() return page.backupIndex end
+  page:AddLoader(function()
     -- A warning while TSM changed since the last backup, else a plain line when there's none yet
-    local versionAtLastBackup = M.TSMChangedSince()
-    local none = #Saves() == 0 and NO_BACKUPS or nil
+    local versionAtLastBackup = M.GetTSMVersionBefore()
+    local none = #GetSaves() == 0 and NO_BACKUPS or nil
     if versionAtLastBackup then
       local text = ("TSM updated to %s since your last backup (%s)."):format(
-        tostring(M.TSMVersion()),
+        tostring(M.GetTSMVersion()),
         versionAtLastBackup
       )
       page.savesNote:Set(none and (text .. "\n" .. none) or text, "warn")
@@ -248,7 +251,7 @@ local function AddBackupSection(page, anchor)
       page.savesNote:Set(none or "")
     end
 
-    page.activeBackup = M.ActiveSaveIndex()
+    page.activeBackup = M.FindActiveSaveIndex()
     RefreshPickedBackup(page)
     HideWhileGuided(page, anchor)
   end)

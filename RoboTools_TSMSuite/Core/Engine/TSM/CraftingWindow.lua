@@ -11,8 +11,8 @@ local MAX_PARENT_STEPS = 4 -- how far up from the frame under the mouse a queue 
 local QUEUE_COUNT_TEXT = "^%d+ / (%d+)$" -- a queue line's "can craft / queued" text (the recipe list has none)
 
 --- Strip a text of its color, icon and link codes. Empty for one the game keeps secret, since any frame can be there
-local function PlainText(text)
-  text = Core.Readable(text)
+local function GetPlainText(text)
+  text = Core.GetReadable(text)
   if type(text) ~= "string" then
     return ""
   end
@@ -23,7 +23,7 @@ local function PlainText(text)
 end
 
 --- Get the shown texts on a frame, plain
-local function FrameTexts(frame)
+local function GetFrameTexts(frame)
   local texts = {}
   if type(frame) ~= "table" or not frame.GetRegions then
     return texts
@@ -31,8 +31,8 @@ local function FrameTexts(frame)
 
   for _, region in ipairs({ frame:GetRegions() }) do
     local isText = type(region) == "table" and region.GetObjectType and region:GetObjectType() == "FontString"
-    if isText and Core.Readable(region:IsShown()) then
-      texts[#texts + 1] = PlainText(region:GetText())
+    if isText and Core.GetReadable(region:IsShown()) then
+      texts[#texts + 1] = GetPlainText(region:GetText())
     end
   end
 
@@ -40,13 +40,13 @@ local function FrameTexts(frame)
 end
 
 --- Get the name TSM shows on a queued craft's line: the item's name, or the recipe's for an enchant
-local function CraftName(craft)
-  local name = craft.item and TSM.ItemName(craft.item)
+local function GetCraftName(craft)
+  local name = craft.item and TSM.GetItemName(craft.item)
   if name then
     return name
   end
 
-  local spellID = TSM.RecipeSpellID(craft.recipe)
+  local spellID = TSM.GetRecipeSpellID(craft.recipe)
   local info = spellID and C_TradeSkillUI and C_TradeSkillUI.GetRecipeInfo and C_TradeSkillUI.GetRecipeInfo(spellID)
   return (type(info) == "table" and info.name)
     or (spellID and C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(spellID))
@@ -74,7 +74,7 @@ local function MatchCraft(texts, queue)
 end
 
 --- Get the frames under the mouse, topmost first
-local function FramesUnderMouse()
+local function GetFramesUnderMouse()
   if GetMouseFoci then
     return GetMouseFoci() or {}
   end
@@ -82,7 +82,7 @@ local function FramesUnderMouse()
 end
 
 --- Describe a frame in a few words, for the RT Mat Link probe
-local function Describe(frame, texts)
+local function DescribeFrame(frame, texts)
   local name = frame.GetName and frame:GetName()
   local kind = frame.GetObjectType and frame:GetObjectType() or "?"
   return ("%s%s: %s"):format(tostring(kind), name and (" " .. name) or "", table.concat(texts, " | "))
@@ -91,23 +91,23 @@ end
 --- Find the line of TSM's crafting queue under the mouse and its queued craft. describe also lists what it looked at
 ---@param describe boolean|nil
 ---@return Frame|nil row, table|nil craft, string[]|nil seen
-function TSM.QueueRowAt(describe)
-  local queue, seen = TSM.Queue(), describe and {} or nil
+function TSM.FindQueueRow(describe)
+  local queue, seen = TSM.GetQueue(), describe and {} or nil
   if #queue == 0 then
     return nil, nil, seen
   end
 
-  for _, craft in ipairs(queue) do craft.name = CraftName(craft) end
-  for _, focus in ipairs(FramesUnderMouse()) do
+  for _, craft in ipairs(queue) do craft.name = GetCraftName(craft) end
+  for _, focus in ipairs(GetFramesUnderMouse()) do
     local frame = focus
     for _ = 1, MAX_PARENT_STEPS do
       if type(frame) ~= "table" then
         break
       end
 
-      local texts = FrameTexts(frame)
+      local texts = GetFrameTexts(frame)
       if seen then
-        seen[#seen + 1] = Describe(frame, texts)
+        seen[#seen + 1] = DescribeFrame(frame, texts)
       end
 
       local craft = MatchCraft(texts, queue)

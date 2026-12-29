@@ -7,5 +7,5 @@
 local _, ns = ...
 local Core = ns.Core
 
-local EquipmentList = Core.FlagList.New("equipment list")
+local EquipmentList = Core.FlagList.NewList("equipment list")
 Core.EquipmentList = EquipmentList

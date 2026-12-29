@@ -32,7 +32,7 @@ local function TurnOffAndReload(name)
 end
 
 -- The page's Turn off button asks first
-Core.UI.Confirm(
+Core.UI.CreateConfirm(
   TURN_OFF_POPUP,
   "Turn off %s for all your characters and reload?\n\nRT Bags takes over "
     .. "your bags. You can turn it back on in the AddOns list.",
@@ -43,21 +43,21 @@ Core.UI.Confirm(
 local NOTE_WIDTH = 460 -- the note under RT Bags' box on the setup panel
 
 --- Get the other bag addon the tour turns off as it finishes, or nil
-local function OtherAddonToTurnOff()
-  local name = M.otherAddon or M.OtherBagAddon()
+local function GetAddonToTurnOff()
+  local name = M.otherAddon or M.GetOtherBagAddon()
   return name and M.ShouldAskToTurnOff(name) and name or nil
 end
 
 --- Write what the note says, or nil when there's nothing to say
-local function SetupNote()
-  local name = OtherAddonToTurnOff()
+local function GetSetupNote()
+  local name = GetAddonToTurnOff()
   if name then
     return ("%s goes off when the tour finishes so RT Bags can take your bags. Untick RT Bags to keep it."):format(name)
   end
 
-  local other = M.otherAddon or M.OtherBagAddon()
+  local other = M.otherAddon or M.GetOtherBagAddon()
   if other and not M.CanTurnOff(other) then
-    return M.OtherBagAddonNote()
+    return M.GetOtherBagAddonNote()
   end
 end
 
@@ -67,23 +67,23 @@ S.AddSetupRow(M, {
   order = 1,
   underModule = true,
   --- The value isn't used: apply asks the game again
-  fill = function() return OtherAddonToTurnOff() or false end,
+  fill = function() return GetAddonToTurnOff() or false end,
   plan = function()
-    local name = OtherAddonToTurnOff()
+    local name = GetAddonToTurnOff()
     if name then
       return { reload = true, line = ("Turn off %s for all your characters."):format(name) }
     end
   end,
   apply = function()
-    local name = OtherAddonToTurnOff()
+    local name = GetAddonToTurnOff()
     if name and not M.TurnOffOtherBagAddon(name) then
       return ("%s: %s"):format(name, COULD_NOT_TURN_OFF)
     end
   end,
-  shown = function() return SetupNote() ~= nil end,
+  shown = function() return GetSetupNote() ~= nil end,
   build = function(parent)
-    local note = Options.Note(parent, NOTE_WIDTH)
-    function note.Refresh() note:Set(SetupNote(), "warn") end
+    local note = Options.CreateNote(parent, NOTE_WIDTH)
+    function note.Refresh() note:Set(GetSetupNote(), "warn") end
     return note
   end,
 })
@@ -92,15 +92,15 @@ S.AddSetupRow(M, {
 
 --- Add the module's line, and with another bag addon on, why nothing happens and a button that turns it off
 local function AddOtherAddonNote(page)
-  local description = page:Text(page.title, Options.ModuleLine(M), nil, -8)
-  local status = page:Note(description, "", nil, -8)
+  local description = page:AddText(page.title, Options.GetModuleLine(M), nil, -8)
+  local status = page:AddNote(description, "", nil, -8)
   page.status = status
-  local turnOff = Options.SmallButton(page.panel, "", TURN_OFF_WIDTH)
+  local turnOff = Options.CreateSmallButton(page.panel, "", TURN_OFF_WIDTH)
   turnOff:SetPoint("TOPLEFT", status, "BOTTOMLEFT", 0, -6)
   turnOff:SetScript(
     "OnClick",
     Core.Guard(M, "asking to turn off another bag addon", function()
-      local other = M.otherAddon or M.OtherBagAddon()
+      local other = M.otherAddon or M.GetOtherBagAddon()
       if M.CanTurnOff(other) then
         Core.UI.ShowConfirm(TURN_OFF_POPUP, other, nil, other)
       end
@@ -114,9 +114,9 @@ local function AddOtherAddonNote(page)
     M
   )
   page.turnOff = turnOff
-  page:Loader(function()
-    local other = M.otherAddon or M.OtherBagAddon()
-    local note = M.OtherBagAddonNote()
+  page:AddLoader(function()
+    local other = M.otherAddon or M.GetOtherBagAddon()
+    local note = M.GetOtherBagAddonNote()
     status:Set(note, "bad")
     -- Not while the tour runs: its Finish turns the addon off
     local canTurnOff = M.CanTurnOff(other) and not S.IsGuided()
@@ -132,9 +132,9 @@ end
 
 --- Add when the bags sort, whether that tidies the real bags too, and a box for each mark on the squares
 local function AddLookSection(page, anchor)
-  anchor = page:Header(anchor, Options.LOOK_AND_FEEL, -10)
-  local sortLabel = page:Text(anchor, "Sort", "text", -6)
-  page:TipOver(sortLabel, nil, SORT_TIP)
+  anchor = page:AddHeader(anchor, Options.LOOK_AND_FEEL, -10)
+  local sortLabel = page:AddText(anchor, "Sort", "text", -6)
+  page:AddTextTip(sortLabel, nil, SORT_TIP)
   page.sortLabel = sortLabel
   -- The dropdown shows each mode's label and hands back its key
   local sortModes = {}
@@ -144,7 +144,7 @@ local function AddLookSection(page, anchor)
 
   local sortDropdown, refreshSortDropdown
   local function PickSort(mode)
-    Core.SafeCall(M, "saving when your bags sort", function()
+    Core.RunSafely(M, "saving when your bags sort", function()
       if M.SORT_LABELS[mode] then
         M.db.global.autoSort = mode
       end
@@ -152,22 +152,22 @@ local function AddLookSection(page, anchor)
     end)
   end
 
-  sortDropdown, refreshSortDropdown = Options.Dropdown(page.panel, SORT_WIDTH, "Sort", function()
+  sortDropdown, refreshSortDropdown = Options.CreateDropdown(page.panel, SORT_WIDTH, "Sort", function()
     return sortModes
   end, function(mode)
-    return M.SortMode() == mode
+    return M.GetSortMode() == mode
   end, PickSort)
 
   sortDropdown:SetPoint("TOPLEFT", sortLabel, "BOTTOMLEFT", 0, -4)
   Options.AddTip(sortDropdown, nil, SORT_TIP, M)
   page.sortDropdown, page.PickSort = sortDropdown, PickSort
-  page:Loader(refreshSortDropdown)
-  local afterSort = page:Marker(sortLabel, 0, -34) -- under the dropdown
+  page:AddLoader(refreshSortDropdown)
+  local afterSort = page:AddMarker(sortLabel, 0, -34) -- under the dropdown
 
-  anchor = page:CheckRow(
+  anchor = page:AddCheckRow(
     afterSort,
     "Also tidy your real WoW bags",
-    function() return M.TidyOn() end,
+    function() return M.IsTidyOn() end,
     function(on) -- nothing saved means on
       if on then
         M.db.global.tidy = nil
@@ -186,7 +186,7 @@ local function AddLookSection(page, anchor)
 
   --- Add the box for one of our marks on the squares
   local function MarkRow(after, label, setting, IsOn, toggles, text)
-    return page:CheckRow(after, label, IsOn, function(on) -- nothing saved means on
+    return page:AddCheckRow(after, label, IsOn, function(on) -- nothing saved means on
       if on then
         M.db.global[setting] = nil
       else
@@ -201,7 +201,7 @@ local function AddLookSection(page, anchor)
     anchor,
     "Highlight newly looted items",
     "newItemGlow",
-    M.NewItemGlowOn,
+    M.IsNewItemGlowOn,
     "the new loot highlight",
     "New loot glows until you hover it or close your bags."
   )
@@ -210,7 +210,7 @@ local function AddLookSection(page, anchor)
     anchor,
     "Highlight items you can't use",
     "unusableMark",
-    M.UnusableMarkOn,
+    M.IsUnusableMarkOn,
     "the can't-use highlight",
     "Items you can't use get a red edge and glow."
   )
@@ -219,7 +219,7 @@ local function AddLookSection(page, anchor)
     anchor,
     "Dim items whose group is open",
     "dimShownAbove",
-    M.DimShownAboveOn,
+    M.IsDimShownAboveOn,
     "the dimming in Full Inventory",
     "In Full Inventory, items already showing in an open group above are dimmed."
   )
@@ -228,7 +228,7 @@ local function AddLookSection(page, anchor)
     anchor,
     "Mark Equipment items",
     "setMark",
-    M.SetMarkOn,
+    M.IsSetMarkOn,
     "the Equipment mark",
     "A small shield marks the items you keep as Equipment, like gear from your equipment sets."
   )
@@ -238,8 +238,8 @@ end
 
 --- Add Item Groups: every box the bags can show, as a tree in their order. A row's checkbox is its eye
 local function AddSectionsTree(page, anchor)
-  anchor = page:Header(anchor, ITEM_GROUPS)
-  page:TipOver(
+  anchor = page:AddHeader(anchor, ITEM_GROUPS)
+  page:AddTextTip(
     anchor,
     ITEM_GROUPS,
     "Everything your bags show, in their order. Tick a row to show it in your "
@@ -250,10 +250,10 @@ local function AddSectionsTree(page, anchor)
   local reading = false -- the page itself is reading the groups, so it needs no reload for them
   local opened = false -- the first load opens the tree shut, later ones keep what's open
   local tree
-  tree = Core.UI.GroupTree(page.panel, {
+  tree = Core.UI.CreateGroupTree(page.panel, {
     width = SECTIONS_WIDTH,
     module = M,
-    model = Core.FileSystem.TreeModel(),
+    model = Core.FileSystem.GetTreeModel(),
     noSearch = true,
     fitRows = true,
     listName = "Item Groups list",
@@ -265,7 +265,7 @@ local function AddSectionsTree(page, anchor)
     context = "showing the bags' sections",
     onPlaceGroup = function(path, beside, below)
       if M.PlaceGroup(path, beside, below) then
-        M.SectionsChanged()
+        M.OnSectionsChanged()
         tree:Reload()
       end
     end,
@@ -273,11 +273,11 @@ local function AddSectionsTree(page, anchor)
       return M.CanPlaceGroup(path, beside, below)
     end,
     --- The page is as tall as the tree needs, so it follows a group opening or shutting
-    onLayout = function() page:Relayout() end,
+    onLayout = function() page:LayoutAgain() end,
   })
   tree:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -6)
   page.sectionsTree = tree
-  page:Loader(function()
+  page:AddLoader(function()
     reading = true
     if opened then
       tree:Reload()
@@ -290,7 +290,7 @@ local function AddSectionsTree(page, anchor)
   end)
 
   --- Reload the page when a group moves, so its rows follow the order waiting for Sync
-  function M.GroupsMoved()
+  function M.OnGroupsMoved()
     if reading or not (page.panel and page.panel:IsVisible()) then
       return
     end

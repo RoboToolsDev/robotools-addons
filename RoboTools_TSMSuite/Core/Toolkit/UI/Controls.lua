@@ -20,12 +20,12 @@ function UI.SetIcon(texture, name, role)
   texture:SetSize(SIZE.icon, SIZE.icon)
   texture.icon = name
   iconRoles[texture] = role or "text"
-  texture:SetVertexColor(Theme.RGB(iconRoles[texture]))
+  texture:SetVertexColor(Theme.GetRGB(iconRoles[texture]))
 end
 
 Theme.OnRefresh(function()
   for texture, role in pairs(iconRoles) do
-    texture:SetVertexColor(Theme.RGB(role))
+    texture:SetVertexColor(Theme.GetRGB(role))
   end
 end)
 
@@ -37,7 +37,7 @@ end)
 ---@param height number|nil
 ---@param module RoboTools.Module|nil its owner, for the dev tooltip
 ---@return EditBox
-function UI.TextBox(parent, width, height, module)
+function UI.CreateTextBox(parent, width, height, module)
   local box = CreateFrame("EditBox", nil, parent, UI.BACKDROP_TEMPLATE)
   if width then
     box:SetWidth(width)
@@ -45,14 +45,14 @@ function UI.TextBox(parent, width, height, module)
 
   box:SetHeight(height or SIZE.button)
   box:SetAutoFocus(false)
-  UI.InputBox(box)
-  local font = Theme.Font("text")
+  UI.AddInputBox(box)
+  local font = Theme.GetFont("text")
   if font then
     box:SetFontObject(font)
   end
 
   local function Paint()
-    box:SetTextColor(Theme.RGB(box.rtTextRole or "text"))
+    box:SetTextColor(Theme.GetRGB(box.rtTextRole or "text"))
   end
 
   Theme.OnRefresh(Paint)
@@ -73,7 +73,7 @@ end
 ---@param inset number|nil
 function UI.SetHint(box, text, inset)
   if not box.hint then
-    box.hint = Theme.Text(box:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim", { italic = true })
+    box.hint = Theme.StyleText(box:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim", { italic = true })
     box.hint:SetJustifyH("LEFT")
     function box.RefreshHint()
       box.hint:SetShown((box:GetText() or "") == "")
@@ -95,7 +95,7 @@ UI.CHECKBOX_SIZE = SIZE.icon + 4 -- TSM's check mark sits in it
 ---@param size number|nil defaults to UI.CHECKBOX_SIZE
 ---@param module RoboTools.Module|nil its owner, for the dev tooltip
 ---@return CheckButton
-function UI.Checkbox(parent, size, module)
+function UI.CreateCheckbox(parent, size, module)
   local checkbox = CreateFrame("CheckButton", nil, parent, UI.BACKDROP_TEMPLATE)
   checkbox:SetSize(size or UI.CHECKBOX_SIZE, size or UI.CHECKBOX_SIZE)
   local mark = checkbox:CreateTexture(nil, "ARTWORK")
@@ -104,7 +104,7 @@ function UI.Checkbox(parent, size, module)
   checkbox:SetCheckedTexture(mark) -- the game shows it only while the box is checked
   checkbox.mark = mark
   local function Paint(hovered)
-    UI.Box(checkbox, 1, hovered and checkbox:IsEnabled() and "boxHigh" or "box", "border")
+    UI.AddBox(checkbox, 1, hovered and checkbox:IsEnabled() and "boxHigh" or "box", "border")
   end
 
   checkbox:SetScript("OnEnter", function() Paint(true) end)
@@ -131,7 +131,7 @@ local SLIDER_THUMB_WIDTH, SLIDER_THUMB_HEIGHT = 8, 14
 ---@param step number
 ---@param module RoboTools.Module|nil its owner, for the dev tooltip
 ---@return Slider
-function UI.Slider(parent, width, minValue, maxValue, step, module)
+function UI.CreateSlider(parent, width, minValue, maxValue, step, module)
   local slider = CreateFrame("Slider", nil, parent)
   slider:SetOrientation("HORIZONTAL")
   slider:SetSize(width, SLIDER_HEIGHT)
@@ -146,8 +146,8 @@ function UI.Slider(parent, width, minValue, maxValue, step, module)
   slider:SetThumbTexture(thumb)
 
   local function Paint(hovered)
-    track:SetColorTexture(Theme.Color("border"))
-    thumb:SetColorTexture(Theme.Color(hovered and "accent" or "outline"))
+    track:SetColorTexture(Theme.GetColor("border"))
+    thumb:SetColorTexture(Theme.GetColor(hovered and "accent" or "outline"))
   end
 
   slider:SetScript("OnEnter", function() Paint(true) end)
@@ -178,17 +178,17 @@ end
 local SEARCH_INSET = SIZE.icon + 10 -- the text starts right of the icon and ends left of the x
 --[[
   Make a search box: TSM's icon, a hint while it's empty, and an x that clears it
-  opts.hint: "Search" unless given
-  opts.onChange(text): runs after typing or the x, but not after box:SetSearch(text)
+  options.hint: "Search" unless given
+  options.onChange(text): runs after typing or the x, but not after box:SetSearch(text)
   Set the box's OnEscapePressed yourself, or Esc won't leave it
-  opts.module, opts.context: for error messages
+  options.module, options.context: for error messages
 ]]
 ---@param parent Frame
----@param opts table|nil
+---@param options table|nil
 ---@return EditBox
-function UI.SearchBox(parent, opts)
-  opts = opts or {}
-  local box = UI.TextBox(parent, nil, SIZE.tsmRow, opts.module)
+function UI.CreateSearchBox(parent, options)
+  options = options or {}
+  local box = UI.CreateTextBox(parent, nil, SIZE.tsmRow, options.module)
   box:SetTextInsets(SEARCH_INSET, SEARCH_INSET, 0, 0)
 
   box.icon = box:CreateTexture(nil, "ARTWORK")
@@ -212,11 +212,11 @@ function UI.SearchBox(parent, opts)
     clear:SetShown(not empty)
   end
 
-  local function Changed()
-    if not opts.onChange then
+  local function OnTextChanged()
+    if not options.onChange then
       return
     end
-    Core.SafeCall(opts.module, opts.context or "searching", opts.onChange, box:GetText() or "")
+    Core.RunSafely(options.module, options.context or "searching", options.onChange, box:GetText() or "")
   end
 
   function box:SetSearch(text)
@@ -227,22 +227,22 @@ function UI.SearchBox(parent, opts)
   box:SetScript("OnTextChanged", function(_, typedByPlayer) -- false when our own SetText changed it
     ShowHintOrClear()
     if typedByPlayer then
-      Changed()
+      OnTextChanged()
     end
   end)
 
-  UI.SetHint(box, opts.hint or "Search", SEARCH_INSET) -- after the script above, which would replace the hint's
+  UI.SetHint(box, options.hint or "Search", SEARCH_INSET) -- after the script above, which would replace the hint's
   box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
   clear:SetScript("OnClick", function()
     box:SetSearch("")
-    Changed()
+    OnTextChanged()
   end)
 
-  UI.AddDevInfo(box, "search box", opts.module, function()
+  UI.AddDevInfo(box, "search box", options.module, function()
     return { { "Typed", tostring(box:GetText() or ""):sub(1, DEV_TEXT_MAX) }, { "Hint", tostring(box.hint:GetText()) } }
-  end, opts.hint or "Search")
+  end, options.hint or "Search")
 
-  UI.AddDevInfo(clear, "search clear button", opts.module, nil, "Clear search")
+  UI.AddDevInfo(clear, "search clear button", options.module, nil, "Clear search")
   return box
 end
 
@@ -254,7 +254,7 @@ local SCROLLBAR_GRAB_MARGIN = 6 -- px either side of the thumb that still take t
 ---@param bar Slider
 ---@param grabOffset number
 local function FollowCursor(bar, grabOffset)
-  local below = UI.CursorBelowTop(bar)
+  local below = UI.GetCursorBelowTop(bar)
   local _, range = bar:GetMinMaxValues()
   local thumbHeight, barHeight = bar.thumb:GetHeight(), bar:GetHeight()
   if not (below and type(range) == "number" and type(thumbHeight) == "number" and type(barHeight) == "number") then
@@ -274,7 +274,7 @@ end
 ---@param grab Frame the frame over the bar that takes the mouse
 ---@param bar Slider
 function UI.StartScrollDrag(grab, bar)
-  local below = UI.CursorBelowTop(bar)
+  local below = UI.GetCursorBelowTop(bar)
   local _, range = bar:GetMinMaxValues()
   local thumbHeight, barHeight, value = bar.thumb:GetHeight(), bar:GetHeight(), bar:GetValue()
 
@@ -317,7 +317,7 @@ function UI.StopScrollDrag(grab, bar, paint)
 end
 
 --- Show the scrollbar when the list is taller than its room, with a thumb as long as the share of it in view
----@param scroll ScrollFrame one made by UI.ScrollList
+---@param scroll ScrollFrame one made by UI.CreateScrollList
 function UI.FitScrollBar(scroll)
   local bar, viewHeight = scroll.ScrollBar, scroll:GetHeight()
   -- Not laid out yet, so OnSizeChanged checks again
@@ -350,7 +350,7 @@ end
 ---@param width number
 ---@param module RoboTools.Module|nil its owner, for the dev tooltip
 ---@return ScrollFrame scroll, Frame child
-function UI.ScrollList(parent, width, module)
+function UI.CreateScrollList(parent, width, module)
   local scroll = CreateFrame("ScrollFrame", nil, parent)
   local child = CreateFrame("Frame", nil, scroll)
   child:SetSize(width, 1)
@@ -369,7 +369,7 @@ function UI.ScrollList(parent, width, module)
   bar.thumb = thumb
 
   local function Paint(hovered)
-    thumb:SetColorTexture(Theme.Color(hovered and "textDim" or "outline"))
+    thumb:SetColorTexture(Theme.GetColor(hovered and "textDim" or "outline"))
   end
 
   bar:SetScript("OnValueChanged", function(_, scrolled)
@@ -396,7 +396,7 @@ function UI.ScrollList(parent, width, module)
   grab:SetHitRectInsets(-SCROLLBAR_GRAB_MARGIN, -SCROLLBAR_GRAB_MARGIN, 0, 0) -- easier to grab than 4px
   grab:EnableMouse(true)
 
-  grab.drag = UI.CursorDrag({
+  grab.drag = UI.CreateCursorDrag({
     driver = grab,
     onMove = function(grabOffset) FollowCursor(bar, grabOffset) end,
   })
@@ -459,24 +459,24 @@ local ROW_ICON_SIZE, ROW_ACTION_SIZE = 16, 18 -- a list row's item icon, and its
 
 --[[
   Make a list row: an icon, a text cut to fit, and a count on the right
-  opts.action, opts.actionTip(button): a + or - button on the left (row.action), and its tip
-  opts.inset: how far in from the edges the icon and the count are
-  opts.highlight: true for a hover fill
-  opts.module: for error messages
+  options.action, options.actionTip(button): a + or - button on the left (row.action), and its tip
+  options.inset: how far in from the edges the icon and the count are
+  options.highlight: true for a hover fill
+  options.module: for error messages
   For the mouse coming and going, set row.onEnter and row.onLeave: SetScript would drop the hover fill
 ]]
 ---@param parent Frame
 ---@param width number
 ---@param height number
----@param opts table|nil
+---@param options table|nil
 ---@return Button
-function UI.ListRow(parent, width, height, opts)
-  opts = opts or {}
-  local inset = opts.inset or 0
+function UI.CreateListRow(parent, width, height, options)
+  options = options or {}
+  local inset = options.inset or 0
   local row = CreateFrame("Button", nil, parent)
   row:SetSize(width, height)
-  if opts.highlight then
-    UI.HoverFill(row)
+  if options.highlight then
+    UI.AddHoverFill(row)
   end
 
   row:SetScript("OnEnter", function(self)
@@ -501,8 +501,8 @@ function UI.ListRow(parent, width, height, opts)
 
   row.icon = row:CreateTexture(nil, "ARTWORK")
   row.icon:SetSize(ROW_ICON_SIZE, ROW_ICON_SIZE)
-  if opts.action then
-    row.action = UI.GlyphButton(row, ROW_ACTION_SIZE, opts.actionTip, opts.module)
+  if options.action then
+    row.action = UI.CreateGlyphButton(row, ROW_ACTION_SIZE, options.actionTip, options.module)
     row.action.row = row
     row.action:SetPoint("LEFT", 0, 0)
     row.icon:SetPoint("LEFT", row.action, "RIGHT", 2, 0)
@@ -510,15 +510,18 @@ function UI.ListRow(parent, width, height, opts)
     row.icon:SetPoint("LEFT", inset, 0)
   end
 
-  row.count = Theme.Text(row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "number")
+  row.count = Theme.StyleText(row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "number")
   row.count:SetPoint("RIGHT", row, "RIGHT", -inset, 0)
-  row.text = Theme.Text(row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
+  row.text = Theme.StyleText(row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
   row.text:SetPoint("LEFT", row.icon, "RIGHT", 4, 0)
   row.text:SetPoint("RIGHT", row.count, "LEFT", -4, 0)
   row.text:SetJustifyH("LEFT")
   row.text:SetWordWrap(false)
-  UI.AddTip(row, { kind = "reveal", reveals = row.text, module = opts.module, context = "showing a row's full text" })
-  UI.AddDevInfo(row, "list row", opts.module, function()
+  UI.AddTip(
+    row,
+    { kind = "reveal", reveals = row.text, module = options.module, context = "showing a row's full text" }
+  )
+  UI.AddDevInfo(row, "list row", options.module, function()
     return { { "Text", row.text:GetText() or "" }, { "Count", row.count:GetText() or "" } }
   end)
 

@@ -11,7 +11,7 @@ local LINGER_SECONDS = 8 -- how long it still glows after tree:LetGoSoon()
 
 --- Find the nearest row for an item: its own, a variant's (TSM lists the base item), else a group's it is in
 local function FindRow(tree, spot)
-  local ranks, itemKey = {}, Core.Item.Key(spot.itemString)
+  local ranks, itemKey = {}, Core.Item.GetKey(spot.itemString)
   for rank, path in ipairs(spot.paths or {}) do
     ranks[path] = ranks[path] or rank
   end
@@ -23,7 +23,7 @@ local function FindRow(tree, spot)
       rank = ranks[node.path]
     elseif node.itemString == spot.itemString then
       return index
-    elseif itemKey and ranks[node.path] == 1 and Core.Item.Key(node.itemString) == itemKey then
+    elseif itemKey and ranks[node.path] == 1 and Core.Item.GetKey(node.itemString) == itemKey then
       rank = 0
     end
 
@@ -36,7 +36,7 @@ local function FindRow(tree, spot)
 end
 
 --- Get the frame that glows. It takes no mouse, so the row under it keeps its hover, clicks and drags
-local function Glow(tree)
+local function GetGlow(tree)
   if tree.glow then
     return tree.glow
   end
@@ -61,10 +61,10 @@ function LocateMethods:PlaceGlow()
     return
   end
 
-  local spot = Core.SafeCall(self.opts.module, "finding an item in your groups", locating.where)
+  local spot = Core.RunSafely(self.options.module, "finding an item in your groups", locating.where)
   local index = type(spot) == "table" and FindRow(self, spot) or nil
   self.glowIndex = index
-  local glow = Glow(self)
+  local glow = GetGlow(self)
   if not index then
     if glow.pulse then
       glow.pulse:Stop()
@@ -96,7 +96,7 @@ function LocateMethods:PlaceGlow()
     return
   end
 
-  local r, g, b = Theme.Color("accent")
+  local r, g, b = Theme.GetColor("accent")
   glow.fill:SetColorTexture(r, g, b, Theme.GLOW.fillAlpha)
   glow:PaintEdge()
   glow:Show()
@@ -140,7 +140,7 @@ function LocateMethods:LetGoSoon(restart)
   locating.leaving = leaving
   C_Timer.After(
     LINGER_SECONDS,
-    Core.Guard(self.opts.module, "letting go of an item's glow", function()
+    Core.Guard(self.options.module, "letting go of an item's glow", function()
       if self.locating == locating and locating.leaving == leaving then
         self:StopLocating()
       end
@@ -163,7 +163,7 @@ function LocateMethods:StopLocating()
 end
 
 --- Give a group tree its glow
----@param tree Frame a UI.GroupTree
+---@param tree Frame a UI.CreateGroupTree
 function UI.AddGroupTreeLocate(tree)
   UI.AddMethods(tree, LocateMethods)
 end

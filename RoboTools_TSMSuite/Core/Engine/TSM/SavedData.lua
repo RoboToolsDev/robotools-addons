@@ -15,7 +15,7 @@ local WHY_MISSING, WHY_OTHER_KIND = "this TSM doesn't have it", "this TSM keeps 
 ---@param value any
 ---@return boolean
 function TSM.AddSavedKey(key, value)
-  local db = TSM.DB()
+  local db = TSM.GetDB()
   if not db or type(key) ~= "string" or rawget(db, key) ~= nil then
     return false
   end
@@ -28,20 +28,20 @@ end
   Write a copy of a value at a key TSM already has, if it's the same kind of value as what's there.
   With merge, entries are added and replaced and none removed. Without it, the old value is gone.
 ]]
----@param key string a full key (TSM.GlobalKey, TSM.ProfileKey)
+---@param key string a full key (TSM.GetGlobalKey, TSM.GetProfileKey)
 ---@param value any
 ---@param merge boolean|nil
----@return boolean ok, string|nil why
+---@return boolean ok, string|nil reason
 function TSM.WriteSaved(key, value, merge)
-  local db = TSM.DB()
+  local db = TSM.GetDB()
   if not db then
     return false, TSM.WHY_NO_TSM
   end
 
   local current = db[key]
-  local whyNot = TSM.WriteRefusal(current, value, merge)
-  if whyNot then
-    return false, whyNot
+  local reason = TSM.GetWriteRefusal(current, value, merge)
+  if reason then
+    return false, reason
   end
 
   if merge then
@@ -60,8 +60,8 @@ end
 ---@param current any
 ---@param value any
 ---@param merge boolean|nil
----@return string|nil whyNot
-function TSM.WriteRefusal(current, value, merge)
+---@return string|nil reason
+function TSM.GetWriteRefusal(current, value, merge)
   if merge then
     return type(current) ~= "table" and WHY_OTHER_KIND or nil
   end
@@ -78,22 +78,22 @@ end
 --- Add operations to the ones saved at a key, replacing those of the same name. Gives the modules TSM has no place for
 ---@param key string a full key
 ---@param operationsByModule table<string, table<string, table>>
----@return string[]|nil skippedModules, string|nil why
+---@return string[]|nil skippedModules, string|nil reason
 function TSM.MergeOperations(key, operationsByModule)
-  local db = TSM.DB()
+  local db = TSM.GetDB()
   if not db then
     return nil, TSM.WHY_NO_TSM
   end
 
   local saved = db[key]
-  local whyNot = TSM.WriteRefusal(saved, operationsByModule, true)
-  if whyNot then
-    return nil, whyNot
+  local reason = TSM.GetWriteRefusal(saved, operationsByModule, true)
+  if reason then
+    return nil, reason
   end
 
   local skippedModules = {}
   for module, operations in pairs(operationsByModule) do
-    if not TSM.KeepsOperationsFor(saved, module) then
+    if not TSM.CanKeepOperations(saved, module) then
       skippedModules[#skippedModules + 1] = module
     else
       for name, operation in pairs(operations) do
@@ -109,7 +109,7 @@ end
 ---@param saved table|nil
 ---@param module string
 ---@return boolean
-function TSM.KeepsOperationsFor(saved, module)
+function TSM.CanKeepOperations(saved, module)
   return type(saved) == "table" and type(saved[module]) == "table"
 end
 
@@ -118,9 +118,9 @@ end
   load. Don't switch to it before that, or it runs without settings. True when it's there already.
 ]]
 ---@param name string
----@return boolean ok, string|nil why
+---@return boolean ok, string|nil reason
 function TSM.CreateProfile(name)
-  local db = TSM.DB()
+  local db = TSM.GetDB()
   if not db then
     return false, TSM.WHY_NO_TSM
   end
@@ -131,7 +131,7 @@ function TSM.CreateProfile(name)
   end
 
   -- The profile TSM is on is there, whatever its list looks like
-  if name == TSM.Profile() then
+  if name == TSM.GetProfile() then
     return true
   end
 
@@ -153,7 +153,7 @@ function TSM.CreateProfile(name)
 
   profiles[#profiles + 1] = name
   -- So it's never read as one the player renamed
-  Core.ProfileMatch.Made(name)
+  Core.ProfileMatch.NoteMade(name)
   return true
 end
 
@@ -163,9 +163,9 @@ end
 ]]
 ---@param from string the TSM profile to copy
 ---@param to string the new profile's name
----@return boolean ok, string|nil why
+---@return boolean ok, string|nil reason
 function TSM.CopyProfile(from, to)
-  local db = TSM.DB()
+  local db = TSM.GetDB()
   if not db then
     return false, TSM.WHY_NO_TSM
   end
@@ -178,9 +178,9 @@ function TSM.CopyProfile(from, to)
     return false, ('TSM already has a profile named "%s".'):format(tostring(to))
   end
 
-  local ok, why = TSM.CreateProfile(to)
+  local ok, reason = TSM.CreateProfile(to)
   if not ok then
-    return false, why
+    return false, reason
   end
 
   -- A plain compare, since a profile's name can hold pattern characters
@@ -198,8 +198,8 @@ function TSM.CopyProfile(from, to)
 end
 
 --- Get TSM's two custom source tables (texts, formats), or nil, nil + why
-local function CustomSourceTables()
-  local sources, formats = TSM.Global("customSources"), TSM.Global("customFormats")
+local function GetCustomSourceTables()
+  local sources, formats = TSM.GetGlobal("customSources"), TSM.GetGlobal("customFormats")
   if type(sources) ~= "table" or type(formats) ~= "table" then
     -- stylua: ignore
     return nil, nil, (
@@ -215,11 +215,11 @@ local WHY_NAME = "TSM names can only use letters." -- Lang.IsTSMName has the rul
 
 --- Check whether TSM would take a write to all these sources. Ask before writing, so it can't stop half way
 ---@param names string[]
----@return boolean ok, string|nil why
+---@return boolean ok, string|nil reason
 function TSM.CanWriteCustomSources(names)
-  local sources, _, why = CustomSourceTables()
+  local sources, _, reason = GetCustomSourceTables()
   if not sources then
-    return false, why
+    return false, reason
   end
 
   for _, name in ipairs(names) do
@@ -235,7 +235,7 @@ end
 ---@param name string lowercase letters only, TSM's rule for a source's name
 ---@param text string the TSM price string
 ---@param format string|nil
----@return boolean ok, string|nil why
+---@return boolean ok, string|nil reason
 function TSM.SetCustomSource(name, text, format)
   if not Core.Logic.Lang.IsTSMName(name) then
     return false, WHY_NAME
@@ -245,9 +245,9 @@ function TSM.SetCustomSource(name, text, format)
     return false, "There's nothing to save."
   end
 
-  local sources, formats, why = CustomSourceTables()
+  local sources, formats, reason = GetCustomSourceTables()
   if not sources then
-    return false, why
+    return false, reason
   end
 
   sources[name] = text
@@ -260,15 +260,15 @@ end
   have a backup, and reload after.
 ]]
 ---@param name string
----@return boolean ok, string|nil why
+---@return boolean ok, string|nil reason
 function TSM.RemoveCustomSource(name)
-  local sources, formats, why = CustomSourceTables()
+  local sources, formats, reason = GetCustomSourceTables()
   if not sources then
-    return false, why
+    return false, reason
   end
 
   sources[name], formats[name] = nil, nil
-  local tooltips = TSM.Global("customTooltips")
+  local tooltips = TSM.GetGlobal("customTooltips")
   if type(tooltips) == "table" then
     tooltips[name] = nil
   end

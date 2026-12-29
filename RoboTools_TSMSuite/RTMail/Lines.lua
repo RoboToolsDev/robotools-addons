@@ -8,7 +8,7 @@ local Core, M = ns.Core, ns.RTMail
 ---@return table[]
 function M.CopyTargets(rows)
   local copy = {}
-  for _, row in ipairs(rows or Core.MailTargets.Rows()) do
+  for _, row in ipairs(rows or Core.MailTargets.GetRows()) do
     if not Core.MailTargets.IsBlank(row) then
       local picks = {}
       for _, pick in ipairs(row.picks or {}) do
@@ -27,7 +27,7 @@ end
 ---@param rows table[]
 ---@param slot integer
 ---@return table[]
-function M.WithoutLine(rows, slot)
+function M.CopyWithoutLine(rows, slot)
   local kept = {}
 
   for index, row in ipairs(rows) do
@@ -44,14 +44,14 @@ end
 --- Check whether another line already has a pick, since a group sits on one line only
 ---@param lines table[] the lines (saved or a draft)
 ---@param slot integer the line asking
----@param pick table the pick ({ group = path } or { role = job }; Core.MailTargets.PickOfGroup)
+---@param pick table the pick ({ group = path } or { role = job }; Core.MailTargets.BuildGroupPick)
 ---@return boolean
-function M.PickOnOtherLine(lines, slot, pick)
-  local wanted = Core.MailTargets.PickId(pick)
+function M.IsPickOnOtherLine(lines, slot, pick)
+  local wanted = Core.MailTargets.GetPickID(pick)
   for index, line in ipairs(lines or {}) do
     if index ~= slot then
       for _, other in ipairs(line.picks or {}) do
-        if Core.MailTargets.PickId(other) == wanted then
+        if Core.MailTargets.GetPickID(other) == wanted then
           return true
         end
       end
@@ -64,22 +64,26 @@ end
 --- Work out how each side of a line reads: "good", "bad", or nil when it's half filled in or TSM can't say
 ---@param line table|nil { name, picks }
 ---@return table
-function M.LineState(line)
+function M.GetLineState(line)
   local state, picks = { badGroups = {} }, line and line.picks or {}
 
   -- No groups at all means TSM isn't there yet, so there's nothing to call bad
-  local paths = M.GroupChoices()
+  local paths = M.GetGroupChoices()
   if #paths > 0 then
-    -- By GroupKey, since a group TSM numbered after it was picked still mails
+    -- By GetGroupKey, since a group TSM numbered after it was picked still mails
     local known = {}
     for _, choice in ipairs(paths) do
-      known[Core.MailTargets.GroupKey(choice.path)] = true
+      known[Core.MailTargets.GetGroupKey(choice.path)] = true
     end
 
     for _, pick in ipairs(picks) do
       -- A Suggest group's pick is never bad: it's saved by its job, and works before RoboTools' groups are built
-      if pick.group and not Core.MailTargets.PickRole(pick) and not known[Core.MailTargets.GroupKey(pick.group)] then
-        state.badGroups[#state.badGroups + 1] = Core.MailTargets.PickLabel(pick)
+      if
+        pick.group
+        and not Core.MailTargets.GetPickRole(pick)
+        and not known[Core.MailTargets.GetGroupKey(pick.group)]
+      then
+        state.badGroups[#state.badGroups + 1] = Core.MailTargets.GetPickLabel(pick)
       end
     end
   end

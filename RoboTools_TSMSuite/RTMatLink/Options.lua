@@ -9,22 +9,22 @@ function M.CreateOptions()
   local page = Options.NewPage(M, { parent = S.page })
   M.optionsPage = page
 
-  local anchor = page:Text(page.title, Options.ModuleLine(M), nil, -8)
+  local anchor = page:AddText(page.title, Options.GetModuleLine(M), nil, -8)
 
   -- From the player's TSM theme, so it's read as the page is built
-  local GOLD = Options.Code("key")
-  anchor = page:HowToUse(anchor, {
+  local GOLD = Options.GetCode("key")
+  anchor = page:AddHowToUse(anchor, {
     "Open a profession in " .. GOLD .. "TSM's Crafting window|r.",
     GOLD .. "Shift-click|r a line in TSM's crafting queue: mats for the queued amount.",
     GOLD .. "Shift-click|r a recipe: mats for one craft.",
     "Check the chat box, then press " .. GOLD .. "Enter|r.",
   })
 
-  anchor = page:Header(anchor, "Settings")
-  page:CheckRow(
+  anchor = page:AddHeader(anchor, "Settings")
+  page:AddCheckRow(
     anchor,
     "Shift-click links mats instead of the recipe",
-    function() return M.LinkMatsOn() end,
+    function() return M.IsLinkMatsOn() end,
     function(on)
       -- On is how it starts, so nothing is saved for it
       if on then

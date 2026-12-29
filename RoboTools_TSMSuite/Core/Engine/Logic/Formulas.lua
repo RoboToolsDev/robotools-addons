@@ -2,7 +2,7 @@
   The default logic's formulas, the one home of the math behind the Suggest and TSM's post prices, as TSM custom
   strings. A lever is written "rtvar<name>" (Levers.lua). The Suite works them out itself. TSM gets only the names in
   SHORT_LIST, everything else typed into them (Generate.lua). rtvendor and rtdisenchant never go to TSM: the tooltip
-  reads them from here. The Suggest has the rule of all three flags, rtauction too, in Lua as well (Flags.NetsRule):
+  reads them from here. The Suggest has the rule of all three flags, rtauction too, in Lua as well (Flags.DecideByNets):
   change both together.
 ]]
 

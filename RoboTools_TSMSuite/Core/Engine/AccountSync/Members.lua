@@ -38,8 +38,8 @@ local MAX_OTHERS = 100 -- names in an account's others, well over what one accou
 ---@return string
 function Members.NewID()
   -- The random half alone could repeat, when two games start together
-  local seed = ("%s %s %s"):format(Core.CharacterKey(), GetServerTime(), GetTime())
-  return ("%s%04x%04x"):format(DataText.Checksum(seed), math.random(0, 0xffff), math.random(0, 0xffff))
+  local seed = ("%s %s %s"):format(Core.GetCharacterKey(), GetServerTime(), GetTime())
+  return ("%s%04x%04x"):format(DataText.CalculateChecksum(seed), math.random(0, 0xffff), math.random(0, 0xffff))
 end
 
 ---@param id any
@@ -127,23 +127,23 @@ end
 --- Get the list alone, as it's sent. The saved link holds more, so never send that
 ---@param link table
 ---@return table list
-function Members.ListOf(link)
+function Members.GetList(link)
   return { key = link.key, keyAt = link.keyAt, members = link.members, removed = link.removed }
 end
 
 --- Get a short text that is the same on two accounts whose lists are
 ---@param link table
 ---@return string
-function Members.Digest(link)
-  return DataText.Checksum(DataText.Serialize(Members.ListOf(link)))
+function Members.GetDigest(link)
+  return DataText.CalculateChecksum(DataText.Serialize(Members.GetList(link)))
 end
 
 --- Asking it
 
 local function HasName(names, character)
-  local key = Messages.CharacterKey(character)
+  local key = Messages.GetCharacterKey(character)
   for _, name in ipairs(names) do
-    if Messages.CharacterKey(name) == key then
+    if Messages.GetCharacterKey(name) == key then
       return true
     end
   end
@@ -171,7 +171,7 @@ end
 ---@param link table
 ---@param character string
 ---@return string|nil id
-function Members.HolderOf(link, character)
+function Members.FindHolder(link, character)
   for id, record in pairs(link.members) do
     if Members.HasCharacter(record, character) then
       return id
@@ -187,7 +187,7 @@ local function MarkRemoved(link, id, removedAt)
 end
 
 --- Check whether two members were seen with the same character
-local function ShareCharacter(record, other)
+local function DoShareCharacter(record, other)
   for _, name in ipairs(record.characters) do
     if Members.HasCharacter(other, name) then
       return true
@@ -198,7 +198,7 @@ local function ShareCharacter(record, other)
 end
 
 --- Get when a member has to go, by the list itself, or nil when it stays
-local function RemovedAt(link, id, record)
+local function GetRemovedAt(link, id, record)
   local removedAt = link.removed[id]
   -- Let in by an account that was already unlinked: that one didn't know yet, or it isn't the player's any more
   local hostRemovedAt = record.host and link.removed[record.host]
@@ -209,7 +209,7 @@ local function RemovedAt(link, id, record)
   -- A character is on one account only, so the older entry with it is what is left of a link that is gone
   for otherID, other in pairs(link.members) do
     local isLater = other.joined > record.joined or (other.joined == record.joined and otherID > id)
-    if otherID ~= id and isLater and ShareCharacter(record, other) then
+    if otherID ~= id and isLater and DoShareCharacter(record, other) then
       removedAt = math.min(removedAt or other.joined, other.joined)
     end
   end
@@ -223,7 +223,7 @@ function Members.Settle(link)
   repeat
     local gone = {}
     for id, record in pairs(link.members) do
-      gone[id] = RemovedAt(link, id, record)
+      gone[id] = GetRemovedAt(link, id, record)
     end
 
     for id, removedAt in pairs(gone) do MarkRemoved(link, id, removedAt) end
@@ -235,7 +235,7 @@ local function CreateKey(link)
 end
 
 --- Check whether one list of unlinked accounts names one the other doesn't
-local function KnowsMore(removed, other)
+local function DoesKnowMore(removed, other)
   for id in pairs(removed) do
     if other[id] == nil then
       return true
@@ -257,7 +257,7 @@ function Members.Merge(link, list)
       winner, loser = loser, winner
     end
 
-    local isLeaked = KnowsMore(loser, winner)
+    local isLeaked = DoesKnowMore(loser, winner)
     if isTheirs then
       link.key, link.keyAt = list.key, list.keyAt
     end
@@ -329,7 +329,7 @@ function Members.NoteOthers(link, names)
     end
   end
 
-  if Core.Same(others, record.others or {}) then
+  if Core.IsSame(others, record.others or {}) then
     return
   end
 

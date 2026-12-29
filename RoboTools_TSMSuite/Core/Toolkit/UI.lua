@@ -17,7 +17,7 @@ local SIZE = Theme.SIZE
 --- Get a list's width inside a window, less the padding on its left and the scrollbar's room on its right
 ---@param width number
 ---@return number
-function UI.ListWidth(width)
+function UI.GetListWidth(width)
   return width - SIZE.pad - SIZE.gutter
 end
 
@@ -137,15 +137,15 @@ end
 --- Turn the Background Opacity slider's number into the fill's alpha
 ---@param value number|nil 0 to 1, as the slider shows it
 ---@return number alpha 0 to 1
-function UI.OpacityAlpha(value)
+function UI.CalculateOpacityAlpha(value)
   value = math.max(0, math.min(1, tonumber(value) or Core.Config.PANEL_OPACITY))
   return value ^ Core.Config.OPACITY_CURVE
 end
 
 --- Get the background alpha of every window and side panel. The Suite puts its own setting in place of this
 ---@return number alpha 0 to 1
-function UI.Opacity()
-  return UI.OpacityAlpha(Core.Config.PANEL_OPACITY)
+function UI.GetOpacity()
+  return UI.CalculateOpacityAlpha(Core.Config.PANEL_OPACITY)
 end
 
 -- A rounded rectangle is 4 quarter circles and 3 bands. They never overlap, so a see-through color stays even
@@ -240,7 +240,7 @@ local function ApplyBox(frame, box)
     frame.rtRound = rounded
   end
 
-  local r, g, b = Theme.Color(box.fill)
+  local r, g, b = Theme.GetColor(box.fill)
   local square = box.square
   -- Corners another box is docked on right now (UI.JoinCorners)
   if frame.rtJoined then
@@ -254,16 +254,16 @@ local function ApplyBox(frame, box)
   if box.edge then
     -- A state's color wins (UI.SetEdgeRole)
     if frame.rtEdgeRole then
-      rounded.outer:SetColor(Theme.RGB(frame.rtEdgeRole))
+      rounded.outer:SetColor(Theme.GetRGB(frame.rtEdgeRole))
     else
-      rounded.outer:SetColor(Theme.Color(box.edge))
+      rounded.outer:SetColor(Theme.GetColor(box.edge))
     end
 
     rounded.inner:SetRadius(box.radius - 1)
     rounded.inner:SetColor(r, g, b, 1) -- opaque, or the outline color would show through
     rounded.inner:SetShown(true)
   else
-    rounded.outer:SetColor(r, g, b, box.followsOpacity and UI.Opacity() or box.alpha)
+    rounded.outer:SetColor(r, g, b, box.followsOpacity and UI.GetOpacity() or box.alpha)
     rounded.inner:SetShown(false)
   end
 end
@@ -279,7 +279,7 @@ end
 ---@param edge RoboTools.ColorRole|false|nil
 ---@param radius number|nil
 ---@param square table<string, boolean>|nil
-function UI.Box(frame, alpha, fill, edge, radius, square)
+function UI.AddBox(frame, alpha, fill, edge, radius, square)
   if not frame.SetBackdrop then
     return
   end
@@ -299,12 +299,12 @@ function UI.Box(frame, alpha, fill, edge, radius, square)
   ApplyBox(frame, box)
 end
 
---- Give a window its look: the player's background opacity, no outline. Use these named looks, not UI.Box
+--- Give a window its look: the player's background opacity, no outline. Use these named looks, not UI.AddBox
 ---@param frame Frame
 ---@param square table<string, boolean>|nil
-function UI.WindowBox(frame, square)
+function UI.AddWindowBox(frame, square)
   frame.rtWindow = true -- a preview tip sits outside this edge
-  UI.Box(frame, UI.Opacity(), "background", false, SIZE.windowRadius, square)
+  UI.AddBox(frame, UI.GetOpacity(), "background", false, SIZE.windowRadius, square)
   -- A change of the setting redraws every window box, open or not
   if Theme.boxes[frame] then
     Theme.boxes[frame].followsOpacity = true
@@ -328,7 +328,7 @@ end
 
 --- Color a box's outline by a state, or its own color again with nil. It holds through every redraw
 ---@param frame Frame
----@param role RoboTools.ColorRole|string|nil a theme role, or "positive" / "negative" / "warning" (Theme.RGB)
+---@param role RoboTools.ColorRole|string|nil a theme role, or "positive" / "negative" / "warning" (Theme.GetRGB)
 function UI.SetEdgeRole(frame, role)
   if not frame then
     return
@@ -342,8 +342,8 @@ function UI.SetEdgeRole(frame, role)
 end
 
 --- Pulse a box's outline from its own color to a role's and back, or stop with nil
----@param frame Frame a box with an outline (UI.PopupBox, UI.Button)
----@param role RoboTools.ColorRole|string|nil a theme role (Theme.RGB), or nil to stop
+---@param frame Frame a box with an outline (UI.AddPopupBox, UI.CreateButton)
+---@param role RoboTools.ColorRole|string|nil a theme role (Theme.GetRGB), or nil to stop
 ---@param seconds number|nil
 function UI.PulseEdge(frame, role, seconds)
   if not frame then
@@ -381,8 +381,8 @@ function UI.PulseEdge(frame, role, seconds)
         share = 2 - share
       end
 
-      local r, g, b = Theme.Color(box.edge)
-      local toR, toG, toB = Theme.RGB(pulse.role)
+      local r, g, b = Theme.GetColor(box.edge)
+      local toR, toG, toB = Theme.GetRGB(pulse.role)
       rounded.outer:SetColor(r + (toR - r) * share, g + (toG - g) * share, b + (toB - b) * share)
     end)
   end
@@ -442,14 +442,14 @@ function UI.AddGlowEdge(frame)
   frame.pulse = UI.AddPulse(frame, Theme.GLOW.alphaLow, Theme.GLOW.alphaHigh, Theme.GLOW.seconds)
   function frame:PaintEdge()
     for _, line in ipairs(self.lines) do
-      line:SetColorTexture(Theme.Color("accent"))
+      line:SetColorTexture(Theme.GetColor("accent"))
     end
   end
 end
 
 --- Color a button's or text box's words by a state, or the text color again with nil. It holds through every repaint
 ---@param frame Button|EditBox
----@param role RoboTools.ColorRole|string|nil a theme role, or "positive" / "negative" / "warning" (Theme.RGB)
+---@param role RoboTools.ColorRole|string|nil a theme role, or "positive" / "negative" / "warning" (Theme.GetRGB)
 function UI.SetTextRole(frame, role)
   if not frame then
     return
@@ -465,27 +465,27 @@ local SECTION_BOX_ALPHA = 0.35 -- how solid a section's box is over the window b
 
 --- Give a frame a section's box. It has to be made with UI.BACKDROP_TEMPLATE
 ---@param frame Frame
-function UI.SectionBox(frame)
-  UI.Box(frame, SECTION_BOX_ALPHA, "box", "border")
+function UI.AddSectionBox(frame)
+  UI.AddBox(frame, SECTION_BOX_ALPHA, "box", "border")
 end
 
 --- Give a popup its look: nearly solid, with an outline
 ---@param frame Frame
-function UI.PopupBox(frame)
+function UI.AddPopupBox(frame)
   frame.rtWindow = true
-  UI.Box(frame, Theme.POPUP_ALPHA, "background", "border", SIZE.windowRadius)
+  UI.AddBox(frame, Theme.POPUP_ALPHA, "background", "border", SIZE.windowRadius)
 end
 
 --- Give a menu its look: a popup's, with a control's smaller corners
 ---@param frame Frame
-function UI.MenuBox(frame)
-  UI.Box(frame, Theme.POPUP_ALPHA, "background", "border", SIZE.radius)
+function UI.AddMenuBox(frame)
+  UI.AddBox(frame, Theme.POPUP_ALPHA, "background", "border", SIZE.radius)
 end
 
 --- Give an input its look: the controls' color, with an outline
 ---@param frame Frame
-function UI.InputBox(frame)
-  UI.Box(frame, 1, "box", "border", SIZE.radius)
+function UI.AddInputBox(frame)
+  UI.AddBox(frame, 1, "box", "border", SIZE.radius)
 end
 
 UI.FOLD_HEADER_HEIGHT = 22 -- a fold header's row
@@ -493,26 +493,26 @@ local FOLD_HEADER_EDGE, FOLD_HEADER_GAP = 6, 4 -- the arrow in from the left, an
 
 --[[
   Make a section's header with an arrow. A click folds the section or opens it
-  opts.title, opts.folded: its name, and true when it starts folded
-  opts.onToggle(isFolded): runs after a click
-  opts.module, opts.context: for error messages
+  options.title, options.folded: its name, and true when it starts folded
+  options.onToggle(isFolded): runs after a click
+  options.module, options.context: for error messages
 ]]
 ---@param parent Frame
----@param opts table
+---@param options table
 ---@return Button header
-function UI.FoldHeader(parent, opts)
+function UI.CreateFoldHeader(parent, options)
   local header = CreateFrame("Button", nil, parent)
   header:SetHeight(UI.FOLD_HEADER_HEIGHT)
 
   header.caret = header:CreateTexture(nil, "ARTWORK")
   header.caret:SetPoint("LEFT", header, "LEFT", FOLD_HEADER_EDGE, 0)
 
-  header.text = Theme.Text(header:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"), "header")
+  header.text = Theme.StyleText(header:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"), "header")
   header.text:SetPoint("LEFT", header, "LEFT", FOLD_HEADER_EDGE + SIZE.icon + FOLD_HEADER_GAP, 0)
   header.text:SetPoint("RIGHT", header, "RIGHT", -FOLD_HEADER_EDGE, 0)
   header.text:SetJustifyH("LEFT")
   header.text:SetWordWrap(false)
-  header.text:SetText(opts.title or "")
+  header.text:SetText(options.title or "")
 
   function header:SetFolded(isFolded)
     self.isFolded = isFolded and true or false
@@ -521,29 +521,29 @@ function UI.FoldHeader(parent, opts)
 
   header:SetScript(
     "OnClick",
-    Core.Guard(opts.module, opts.context or "folding a section", function()
+    Core.Guard(options.module, options.context or "folding a section", function()
       header:SetFolded(not header.isFolded)
-      if opts.onToggle then
-        opts.onToggle(header.isFolded)
+      if options.onToggle then
+        options.onToggle(header.isFolded)
       end
     end)
   )
   header:SetScript("OnEnter", function()
-    header.caret:SetVertexColor(Theme.Color("text"))
+    header.caret:SetVertexColor(Theme.GetColor("text"))
   end)
 
   header:SetScript("OnLeave", function()
-    header.caret:SetVertexColor(Theme.Color("textDim"))
+    header.caret:SetVertexColor(Theme.GetColor("textDim"))
   end)
 
   UI.AddTip(
     header,
-    { kind = "reveal", reveals = header.text, module = opts.module, context = "showing a section's full name" }
+    { kind = "reveal", reveals = header.text, module = options.module, context = "showing a section's full name" }
   )
-  header:SetFolded(opts.folded)
-  UI.AddDevInfo(header, "fold header", opts.module, function()
+  header:SetFolded(options.folded)
+  UI.AddDevInfo(header, "fold header", options.module, function()
     return { { "Folded", tostring(header.isFolded) } }
-  end, opts.title)
+  end, options.title)
 
   return header
 end
@@ -551,7 +551,7 @@ end
 --- Give a row a hover fill. Call UI.SetHover from its OnEnter and OnLeave
 ---@param row Frame
 ---@return Texture
-function UI.HoverFill(row)
+function UI.AddHoverFill(row)
   local fill = row:CreateTexture(nil, "BACKGROUND")
   fill:SetAllPoints()
   fill:Hide()
@@ -559,12 +559,12 @@ function UI.HoverFill(row)
   return fill
 end
 
----@param row Frame a row UI.HoverFill was called on
+---@param row Frame a row UI.AddHoverFill was called on
 ---@param hovered boolean
 function UI.SetHover(row, hovered)
   -- Read each time, so it follows the theme
   if hovered then
-    row.hoverFill:SetColorTexture(Theme.Color("boxHigh"))
+    row.hoverFill:SetColorTexture(Theme.GetColor("boxHigh"))
   end
   row.hoverFill:SetShown(hovered and true or false)
 end
@@ -575,7 +575,7 @@ end
 ---@param height number|nil
 ---@param template string|nil
 ---@return Button
-function UI.Button(parent, width, height, template)
+function UI.CreateButton(parent, width, height, template)
   local templates = UI.BACKDROP_TEMPLATE
   -- An extra Blizzard template, like one with a secure click script of its own
   if template then
@@ -586,15 +586,15 @@ function UI.Button(parent, width, height, template)
   button:SetSize(width, height or SIZE.button)
 
   local label = button:CreateFontString(nil, "ARTWORK")
-  Theme.Text(label, "title")
+  Theme.StyleText(label, "title")
   label:SetPoint("CENTER", 0, 0)
   button:SetFontString(label)
   button.label = label
 
   local function Paint(hovered)
     local enabled = button:IsEnabled()
-    UI.Box(button, 1, hovered and enabled and "boxHigh" or "box", "border")
-    label:SetTextColor(Theme.RGB(enabled and (button.rtTextRole or "text") or "textDim"))
+    UI.AddBox(button, 1, hovered and enabled and "boxHigh" or "box", "border")
+    label:SetTextColor(Theme.GetRGB(enabled and (button.rtTextRole or "text") or "textDim"))
     button:SetAlpha(enabled and 1 or Theme.DISABLED_ALPHA)
   end
 

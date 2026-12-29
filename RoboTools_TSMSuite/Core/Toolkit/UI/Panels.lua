@@ -15,21 +15,21 @@ local TOGGLE_WIDTH, TOGGLE_HEIGHT = 18, 40
 ---@param onClick fun(toggle: Button)
 ---@param module RoboTools.Module|nil
 ---@return Button
-function UI.CollapseToggle(parent, tipText, onClick, module)
+function UI.CreateCollapseToggle(parent, tipText, onClick, module)
   local toggle = CreateFrame("Button", nil, parent, UI.BACKDROP_TEMPLATE)
   toggle:SetSize(TOGGLE_WIDTH, TOGGLE_HEIGHT) -- UI.ApplyCollapsed places it
-  toggle.glyph = Theme.Text(toggle:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge"), "glyph")
+  toggle.glyph = Theme.StyleText(toggle:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge"), "glyph")
   toggle.glyph:SetPoint("CENTER", toggle, "TOP", 0, -TOGGLE_HEIGHT / 2) -- in line with TSM's X, with a gear or not
   toggle:SetScript("OnClick", function(self)
-    Core.SafeCall(module, "collapsing or expanding its window", onClick, self)
+    Core.RunSafely(module, "collapsing or expanding its window", onClick, self)
   end)
 
   toggle:SetScript("OnEnter", function(self)
-    self.glyph:SetTextColor(Theme.Color("accent"))
+    self.glyph:SetTextColor(Theme.GetColor("accent"))
   end)
 
   toggle:SetScript("OnLeave", function(self)
-    Theme.Text(self.glyph, "glyph")
+    Theme.StyleText(self.glyph, "glyph")
   end)
 
   UI.AddTip(toggle, {
@@ -48,13 +48,13 @@ end
 
 local GEAR_ROOM = 20 -- how much taller the gear makes the toggle
 --- Add a settings gear under a toggle's < / >. opens is what its tip names, like "RT Mail"
----@param toggle Button from UI.CollapseToggle
+---@param toggle Button from UI.CreateCollapseToggle
 ---@param onClick fun()
 ---@param module RoboTools.Module|nil
 ---@param opens string|nil
 ---@return Button gear
 function UI.AddOptionsGear(toggle, onClick, module, opens)
-  local gear = UI.SettingsButton(
+  local gear = UI.CreateSettingsButton(
     toggle,
     "roboTools",
     { bare = true, onClick = onClick, module = module, opens = opens, context = "opening its settings" }
@@ -67,7 +67,7 @@ end
 --- Size a window open or as a thin strip, and place its toggle. onLeft is for one docked on the left
 ---@param window Frame
 ---@param body Frame everything in it but the toggle
----@param toggle Button from UI.CollapseToggle
+---@param toggle Button from UI.CreateCollapseToggle
 ---@param collapsed boolean
 ---@param width number
 ---@param stripWidth number
@@ -101,7 +101,7 @@ local DOCK_LEVELS_ABOVE = 20 -- above the target, so the target's own children n
 ---@param onLeft boolean|nil
 ---@param flush boolean|nil
 ---@param ownHeight number|nil
-function UI.DockRight(frame, target, onLeft, flush, ownHeight)
+function UI.DockFrame(frame, target, onLeft, flush, ownHeight)
   local gap = flush and 0 or DOCK_GAP
   frame:ClearAllPoints()
 
@@ -133,33 +133,33 @@ local dockWindows, dockListeners = {}, {} -- the windows showing now, and who he
 
 --- Say which window is showing under a docking name, or nil when it closed
 ---@param name string the window's name for docking ("bags")
----@param win Frame|nil the window that just opened, or nil when it closed
-function UI.SetDockWindow(name, win)
-  if dockWindows[name] == win then
+---@param window Frame|nil the window that just opened, or nil when it closed
+function UI.SetDockWindow(name, window)
+  if dockWindows[name] == window then
     return
   end
 
-  dockWindows[name] = win
+  dockWindows[name] = window
   if dockListeners[name] then
-    dockListeners[name].Tell(win)
+    dockListeners[name].Tell(window)
   end
 end
 
 --- Hear when a named window opens or closes, and right away when it's open already
 ---@param name string
----@param fn fun(win: Frame|nil)
-function UI.OnDockWindow(name, fn)
-  dockListeners[name] = dockListeners[name] or Core.Listeners.New(nil, DOCK_CONTEXT)
-  dockListeners[name].Add(fn)
+---@param callback fun(window: Frame|nil)
+function UI.OnDockWindow(name, callback)
+  dockListeners[name] = dockListeners[name] or Core.Listeners.NewList(nil, DOCK_CONTEXT)
+  dockListeners[name].Add(callback)
   if dockWindows[name] then
-    Core.SafeCall(nil, DOCK_CONTEXT, fn, dockWindows[name])
+    Core.RunSafely(nil, DOCK_CONTEXT, callback, dockWindows[name])
   end
 end
 
 --- Get the window open under a docking name
 ---@param name string
 ---@return Frame|nil
-function UI.DockWindow(name)
+function UI.GetDockWindow(name)
   return dockWindows[name]
 end
 
@@ -173,7 +173,7 @@ local dockWatcher -- made at the first watch
 
 local function CheckWatchedDocks()
   for name, watch in pairs(watchedDocks) do
-    UI.SetDockWindow(name, Core.SafeCall(watch.module, watch.context, watch.find))
+    UI.SetDockWindow(name, Core.RunSafely(watch.module, watch.context, watch.find))
   end
 end
 
@@ -196,7 +196,7 @@ function UI.WatchDockWindow(name, find, module, context)
 
   dockWatcher:Show()
   dockWindows[name] = false -- so the first answer counts as a change
-  UI.SetDockWindow(name, Core.SafeCall(module, watchedDocks[name].context, find))
+  UI.SetDockWindow(name, Core.RunSafely(module, watchedDocks[name].context, find))
 end
 
 --- Stop watching a window, which counts as closed then
@@ -209,13 +209,13 @@ function UI.StopWatchingDockWindow(name)
   UI.SetDockWindow(name, nil)
 end
 
---- Run fn every so many seconds while a frame is shown
+--- Run callback every so many seconds while a frame is shown
 ---@param frame Frame
 ---@param seconds number
----@param fn fun()
+---@param callback fun()
 ---@param module RoboTools.Module|nil
 ---@param context string|nil
-function UI.Throttle(frame, seconds, fn, module, context)
+function UI.Throttle(frame, seconds, callback, module, context)
   local waited = 0
   frame:SetScript("OnUpdate", function(_, sinceLastFrame)
     waited = waited + sinceLastFrame
@@ -224,7 +224,7 @@ function UI.Throttle(frame, seconds, fn, module, context)
     end
 
     waited = 0
-    Core.SafeCall(module, context or "updating its window", fn)
+    Core.RunSafely(module, context or "updating its window", callback)
   end)
 end
 
@@ -260,7 +260,7 @@ end
 --- Find TSM's switch button on one of Blizzard's windows, by its text
 ---@param frame Frame Blizzard's window (MailFrame)
 ---@return Frame|nil
-function UI.TSMSwitchButton(frame)
+function UI.FindTSMSwitchButton(frame)
   if not (frame and frame.GetChildren) then
     return
   end
@@ -302,7 +302,7 @@ local function FindButtonWithText(frame, text, depth)
 end
 
 --- Get TSM's main window while it's open: the one with a Groups tab
-local function TSMMainWindow()
+local function GetTSMMainWindow()
   for _, name in ipairs(UISpecialFrames or {}) do
     local frame = _G[name]
     if
@@ -321,7 +321,7 @@ end
 ---@return boolean
 function UI.OpenTSMGroups()
   local function ClickGroupsTab()
-    local window = TSMMainWindow()
+    local window = GetTSMMainWindow()
     local tab = window and FindButtonWithText(window, TSM_GROUPS_TAB, TAB_SEARCH_DEPTH)
     if tab then
       tab:Click()
@@ -329,7 +329,7 @@ function UI.OpenTSMGroups()
   end
 
   -- Already open, and /tsm would close it
-  if TSMMainWindow() then
+  if GetTSMMainWindow() then
     ClickGroupsTab()
     return true
   end
@@ -343,7 +343,7 @@ function UI.OpenTSMGroups()
   -- TSM draws its window this frame, so its tab is there on the next one
   if C_Timer then
     C_Timer.After(0, function()
-      Core.SafeCall(nil, "opening TSM's Groups page", ClickGroupsTab)
+      Core.RunSafely(nil, "opening TSM's Groups page", ClickGroupsTab)
     end)
   else
     ClickGroupsTab()
@@ -354,12 +354,12 @@ end
 
 --- Side panel: the window a module docks beside one of TSM's, Blizzard's or ours
 
-local sidePanels = {} -- every one made, for UI.BringToFront and UI.RelayoutPanels
-local DEFAULT_STRIP_WIDTH = 24 -- unless opts.stripWidth is given
+local sidePanels = {} -- every one made, for UI.BringToFront and UI.LayoutPanels
+local DEFAULT_STRIP_WIDTH = 24 -- unless options.stripWidth is given
 
 --- Get the frame under the mouse that gets the click
 ---@return Frame|nil
-function UI.MouseTopFrame()
+function UI.GetMouseTopFrame()
   if GetMouseFoci then
     local frames = GetMouseFoci()
     return frames and frames[1]
@@ -367,7 +367,7 @@ function UI.MouseTopFrame()
   return GetMouseFocus and GetMouseFocus()
 end
 
-local MouseTopFrame = UI.MouseTopFrame
+local GetMouseTopFrame = UI.GetMouseTopFrame
 
 --- Check if a frame is inside another
 local function IsInside(frame, ancestor)
@@ -394,17 +394,17 @@ local JOIN_WINDOW_LEFT, JOIN_TAB_LEFT = { TOPLEFT = true }, { TOPRIGHT = true, B
 
 --- Bring a panel and its window in front on a click on either. SetToplevel misses clicks on buttons and lists
 local function OnAnyMouseDown(panel)
-  local win, target = panel.win, panel.target
+  local window, target = panel.window, panel.target
   if not target then
     return
   end
 
-  local clicked = MouseTopFrame()
+  local clicked = GetMouseTopFrame()
   if not clicked then
     return
   end
 
-  if IsInside(clicked, win) then
+  if IsInside(clicked, window) then
     target:Raise() -- BringToFront puts the panel back above it
   elseif not IsInside(clicked, target) then
     return
@@ -415,8 +415,8 @@ local function OnAnyMouseDown(panel)
   if C_Timer and C_Timer.After then
     C_Timer.After(
       0,
-      Core.Guard(panel.opts.module, "bringing a side panel and its window to the front", function()
-        if panel.target == target and win:IsShown() then
+      Core.Guard(panel.options.module, "bringing a side panel and its window to the front", function()
+        if panel.target == target and window:IsShown() then
           UI.BringToFront(target)
         end
       end)
@@ -426,69 +426,77 @@ end
 
 --- Make the panel's window, and its body with everything but the toggle
 local function AddPanelWindow(panel)
-  local opts = panel.opts
-  local win = CreateFrame("Frame", opts.frameName, UIParent, UI.BACKDROP_TEMPLATE)
-  win:SetWidth(opts.width)
-  UI.AddWindowMouse(win, opts.module) -- so clicks don't reach the world
-  win:SetToplevel(true) -- a click on it brings it to the front
-  win:Hide()
+  local options = panel.options
+  local window = CreateFrame("Frame", options.frameName, UIParent, UI.BACKDROP_TEMPLATE)
+  window:SetWidth(options.width)
+  UI.AddWindowMouse(window, options.module) -- so clicks don't reach the world
+  window:SetToplevel(true) -- a click on it brings it to the front
+  window:Hide()
 
-  UI.AddDevInfo(win, "side panel", opts.module, function()
+  UI.AddDevInfo(window, "side panel", options.module, function()
     local target = panel.target
     return {
-      { "Docked on", target and (UI.FrameName(target) or "unnamed window") or "nothing" },
+      { "Docked on", target and (UI.GetFrameName(target) or "unnamed window") or "nothing" },
       { "Side", panel.onLeft and "left" or "right" },
-      { "Collapsed", tostring(opts.collapsed and opts.collapsed() and true or false) },
+      { "Collapsed", tostring(options.collapsed and options.collapsed() and true or false) },
       { "Taller than its window", tostring(panel.isTaller and true or false) },
     }
-  end, opts.name)
+  end, options.name)
 
-  win:HookScript("OnShow", function() UI.BringToFront(win) end)
-  win:HookScript("OnShow", function()
-    Core.RegisterEvent(win, "GLOBAL_MOUSE_DOWN", function()
+  window:HookScript("OnShow", function() UI.BringToFront(window) end)
+  window:HookScript("OnShow", function()
+    Core.RegisterEvent(window, "GLOBAL_MOUSE_DOWN", function()
       OnAnyMouseDown(panel)
     end, "bringing a side panel and its window to the front")
   end)
 
-  win:HookScript("OnHide", function()
-    Core.UnregisterEvent(win, "GLOBAL_MOUSE_DOWN")
+  window:HookScript("OnHide", function()
+    Core.UnregisterEvent(window, "GLOBAL_MOUSE_DOWN")
   end)
 
-  local body = CreateFrame("Frame", nil, win)
+  local body = CreateFrame("Frame", nil, window)
   body:SetAllPoints()
-  panel.win, panel.body = win, body
+  panel.window, panel.body = window, body
 end
 
 --- Dock the panel on its target, at its own least height when the target is shorter
 local function Fit(panel)
-  local opts, target = panel.opts, panel.target
+  local options, target = panel.options, panel.target
   if not target then
     return
   end
 
   local targetHeight = tonumber(target.GetHeight and target:GetHeight()) or 0
-  local ownHeight = opts.minHeight and targetHeight < opts.minHeight and opts.minHeight or nil
-  UI.DockRight(panel.win, target, panel.onLeft, opts.flush, ownHeight)
+  local ownHeight = options.minHeight and targetHeight < options.minHeight and options.minHeight or nil
+  UI.DockFrame(panel.window, target, panel.onLeft, options.flush, ownHeight)
   local isTaller = ownHeight ~= nil
   if isTaller ~= (panel.isTaller or false) then
     panel.isTaller = isTaller
-    panel:Layout() -- its bottom corner is round while it hangs past the target
+    panel:LayoutPanel() -- its bottom corner is round while it hangs past the target
   end
 end
 
 local SidePanelMethods = {}
 
 --- Apply the collapsed state and the opacity
-function SidePanelMethods:Layout()
-  local opts, win = self.opts, self.win
-  local collapsed, onLeft = opts.collapsed(), self.onLeft
-  UI.ApplyCollapsed(win, self.body, self.toggle, collapsed, opts.width, opts.stripWidth or DEFAULT_STRIP_WIDTH, onLeft)
-  -- Square corners where the tab joins it, and with opts.flush along the whole edge that touches the target
-  self.toggle:SetShown(not opts.hideToggle)
+function SidePanelMethods:LayoutPanel()
+  local options, window = self.options, self.window
+  local collapsed, onLeft = options.collapsed(), self.onLeft
+  UI.ApplyCollapsed(
+    window,
+    self.body,
+    self.toggle,
+    collapsed,
+    options.width,
+    options.stripWidth or DEFAULT_STRIP_WIDTH,
+    onLeft
+  )
+  -- Square corners where the tab joins it, and with options.flush along the whole edge that touches the target
+  self.toggle:SetShown(not options.hideToggle)
   local square = nil
   if not collapsed then
-    square = opts.hideToggle and {} or Core.Copy(onLeft and JOIN_WINDOW_LEFT or JOIN_WINDOW)
-    if opts.flush then
+    square = options.hideToggle and {} or Core.Copy(onLeft and JOIN_WINDOW_LEFT or JOIN_WINDOW)
+    if options.flush then
       -- Hung past a shorter target, its bottom corner stays round
       square[onLeft and "TOPRIGHT" or "TOPLEFT"] = true
       if not self.isTaller then
@@ -497,11 +505,11 @@ function SidePanelMethods:Layout()
     end
   end
 
-  UI.WindowBox(win, square)
+  UI.AddWindowBox(window, square)
   -- The target squares its corners on that edge too, while the panel is open
-  if opts.flush and self.target then
+  if options.flush and self.target then
     local joined = nil
-    if not collapsed and win:IsShown() then
+    if not collapsed and window:IsShown() then
       local side = onLeft and "LEFT" or "RIGHT"
       joined = { ["TOP" .. side] = true, ["BOTTOM" .. side] = true }
     end
@@ -509,9 +517,9 @@ function SidePanelMethods:Layout()
     UI.JoinCorners(self.target, joined)
   end
 
-  UI.Box(
+  UI.AddBox(
     self.toggle,
-    collapsed and 0 or UI.Opacity(),
+    collapsed and 0 or UI.GetOpacity(),
     "background",
     false,
     SIZE.windowRadius,
@@ -521,8 +529,8 @@ function SidePanelMethods:Layout()
 end
 
 --- Put the panel back above its target, after the target was raised
-function SidePanelMethods:Restack()
-  if self.target and self.win:IsShown() then
+function SidePanelMethods:RestackPanel()
+  if self.target and self.window:IsShown() then
     Fit(self)
   end
 end
@@ -530,9 +538,9 @@ end
 --- Show the panel beside a target, or hide it for nil
 ---@param target Frame|nil
 ---@param onLeft boolean|nil
-function SidePanelMethods:Dock(target, onLeft)
-  local opts, win = self.opts, self.win
-  if opts.flush and self.target and self.target ~= target then
+function SidePanelMethods:DockPanel(target, onLeft)
+  local options, window = self.options, self.window
+  if options.flush and self.target and self.target ~= target then
     UI.JoinCorners(self.target, nil)
   end
 
@@ -540,89 +548,89 @@ function SidePanelMethods:Dock(target, onLeft)
   if target then
     Theme.Refresh() -- for a theme switched in TSM since the last time
     Fit(self)
-    if opts.minHeight and not self.watchedTargets[target] and target.HookScript then
+    if options.minHeight and not self.watchedTargets[target] and target.HookScript then
       self.watchedTargets[target] = true
       target:HookScript(
         "OnSizeChanged",
-        Core.Guard(opts.module, "fitting its side panel", function()
-          if self.target == target and win:IsShown() then
+        Core.Guard(options.module, "fitting its side panel", function()
+          if self.target == target and window:IsShown() then
             Fit(self)
           end
         end)
       )
     end
 
-    win:Show()
-    self:Layout()
+    window:Show()
+    self:LayoutPanel()
   else
-    win:Hide()
+    window:Hide()
   end
 end
 
 --[[
   Make a side panel, with a < / > toggle and a grip that resizes the TSM window it's docked on
-  opts.name, opts.frameName: its name in tooltips, and its global frame name or nil
-  opts.width, opts.stripWidth: its width open, and collapsed (24 unless given)
-  opts.collapsed(), opts.setCollapsed(collapsed): read and keep whether it's collapsed
-  opts.onToggle(): runs after the toggle's click
-  opts.flush: true for no gap, on one of our own windows
-  opts.minHeight: the least height its content needs, kept on a shorter window
-  opts.hideToggle: true for no toggle or gear. Whatever shuts it calls Dock(nil), or an empty strip stays
-  opts.openOptions(): opens its settings, for a gear under the toggle
-  opts.module: for error messages
+  options.name, options.frameName: its name in tooltips, and its global frame name or nil
+  options.width, options.stripWidth: its width open, and collapsed (24 unless given)
+  options.collapsed(), options.setCollapsed(collapsed): read and keep whether it's collapsed
+  options.onToggle(): runs after the toggle's click
+  options.flush: true for no gap, on one of our own windows
+  options.minHeight: the least height its content needs, kept on a shorter window
+  options.hideToggle: true for no toggle or gear. Whatever shuts it calls Dock(nil), or an empty strip stays
+  options.openOptions(): opens its settings, for a gear under the toggle
+  options.module: for error messages
 ]]
----@param opts table
----@return table panel { win, body, toggle, grip, gear (with opts.openOptions), Layout, Dock, Restack }
-function UI.SidePanel(opts)
+---@param options table
+---@return table panel { window, body, toggle, grip, gear (with options.openOptions), Layout, Dock, Restack }
+function UI.CreateSidePanel(options)
   -- watchedTargets: the targets that fit the panel again when their size changes
-  local panel = { opts = opts, watchedTargets = setmetatable({}, { __mode = "k" }) }
+  local panel = { options = options, watchedTargets = setmetatable({}, { __mode = "k" }) }
   UI.AddMethods(panel, SidePanelMethods)
   AddPanelWindow(panel)
   -- On the body, so it hides when the panel collapses
   panel.grip = UI.ForwardGrip(panel.body, function()
     return panel.target
-  end, { module = opts.module, context = "resizing TSM's window" })
+  end, { module = options.module, context = "resizing TSM's window" })
 
-  panel.toggle = UI.CollapseToggle(panel.win, function()
-    return (opts.collapsed() and "Expand %s Panel" or "Collapse %s Panel"):format(opts.name)
+  panel.toggle = UI.CreateCollapseToggle(panel.window, function()
+    return (options.collapsed() and "Expand %s Panel" or "Collapse %s Panel"):format(options.name)
   end, function()
-    opts.setCollapsed(not opts.collapsed())
-    panel:Layout()
-    if opts.onToggle then
-      opts.onToggle()
+    options.setCollapsed(not options.collapsed())
+    panel:LayoutPanel()
+    if options.onToggle then
+      options.onToggle()
     end
-  end, opts.module)
+  end, options.module)
 
-  if opts.openOptions then
-    panel.gear = UI.AddOptionsGear(panel.toggle, opts.openOptions, opts.module, opts.name)
+  if options.openOptions then
+    panel.gear = UI.AddOptionsGear(panel.toggle, options.openOptions, options.module, options.name)
   end
 
   sidePanels[#sidePanels + 1] = panel
-  panel:Layout()
+  panel:LayoutPanel()
   return panel
 end
 
 --- Bring a window and the panels docked on it in front, so two that overlap never draw through each other
----@param win Frame
-function UI.BringToFront(win)
-  win:Raise()
+---@param window Frame
+function UI.BringToFront(window)
+  window:Raise()
   for _, panel in ipairs(sidePanels) do
-    if panel.target == win then
-      panel:Restack()
+    if panel.target == window then
+      panel:RestackPanel()
     end
   end
 end
 
 --- Apply a changed opacity to every window and side panel, open or not
-function UI.RelayoutPanels()
+function UI.LayoutPanels()
   Theme.ApplyBoxes()
-  for _, panel in ipairs(sidePanels) do panel:Layout() end
+  for _, panel in ipairs(sidePanels) do panel:LayoutPanel() end
 end
 
 --- Reload: every UI reload goes through UI.Reload.
 
 -- Made as the file loads, so nothing new is made inside the click
-local reloadListeners = Core.Listeners.New(nil, "getting ready for the reload")
+local reloadListeners = Core.Listeners.NewList(nil, "getting ready for the reload")
 
 --[[
   Reload the UI, first thing in a click. The game blocks a reload put off by even one frame, or one asked for after a
@@ -635,7 +643,7 @@ local reloadListeners = Core.Listeners.New(nil, "getting ready for the reload")
 function UI.Reload(frame, prepare)
   ReloadUI()
   if prepare then
-    Core.SafeCall(nil, "getting the reload's changes ready", prepare)
+    Core.RunSafely(nil, "getting the reload's changes ready", prepare)
   end
 
   reloadListeners.Tell()
@@ -645,7 +653,7 @@ function UI.Reload(frame, prepare)
 end
 
 --- Hear a reload right after it's asked for, to save something before it happens
----@param fn fun()
-function UI.OnReload(fn)
-  reloadListeners.Add(fn)
+---@param callback fun()
+function UI.OnReload(callback)
+  reloadListeners.Add(callback)
 end

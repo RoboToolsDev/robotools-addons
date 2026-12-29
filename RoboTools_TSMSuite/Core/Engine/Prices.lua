@@ -2,7 +2,7 @@
   The default logic's values for an item (ahnet, the nets, the post prices, the flags), worked out by the Suite itself
   from TSM's price sources. TSM keeps only a short list of these names, so everything in the Suite that shows or uses
   one asks here. The Suggest goes by these values, and a flag always reads as the Suite's. For any other name
-  Prices.Value (a tooltip line) gives TSM's own while TSM has it.
+  Prices.GetValue (a tooltip line) gives TSM's own while TSM has it.
 ]]
 
 local _, ns = ...
@@ -19,7 +19,7 @@ Core.Prices = Prices
   tsmWrittenBefore = the writes before it, newest first. A restored backup puts one of those back into TSM
   leverImport = { at, imported = { [lever] = value }, notRead = { old knob names }, said }: once the old knobs were read
 ]]
-local store -- fn() -> that table, or nil
+local store -- callback() -> that table, or nil
 local WRITES_KEPT = 10 -- enough for every backup a player keeps to be read back
 
 ---@param get fun(): table|nil
@@ -27,34 +27,34 @@ function Prices.UseStore(get)
   store = get
 end
 
-local function Saved()
+local function GetSaved()
   local saved = store and store()
   return type(saved) == "table" and saved or nil
 end
 
 --- Get TSM's custom sources (name -> text), or nil when TSM's saved data can't be read
-local function TSMTexts()
-  local texts = TSM.Global("customSources")
+local function GetTSMTexts()
+  local texts = TSM.GetGlobal("customSources")
   return type(texts) == "table" and texts or nil
 end
 
 --- Read an old knob's text, rounded as TSM does. nil when it isn't just a number, or it's below 0
-local function KnobValue(text)
+local function ReadKnobValue(text)
   local tree = type(text) == "string" and Lang.Parse(text)
-  local raw = tree and Eval.Constant(tree)
-  return raw and Eval.Result(raw)
+  local raw = tree and Eval.CalculateConstant(tree)
+  return raw and Eval.RoundResult(raw)
 end
 
 --- Find the old TSM knobs (each lever's `old`) in a set of custom sources. notRead = the ones a lever can't take
 ---@param texts table<string, string> custom source name -> text
 ---@return { values: table<string, number>, notRead: string[], any: boolean }
-function Prices.OldLevers(texts)
+function Prices.FindOldLevers(texts)
   local found = { values = {}, notRead = {}, any = false }
   for _, lever in ipairs(Levers.LIST) do
     local text = lever.old and texts[lever.old]
     if text ~= nil then
       found.any = true
-      local value = KnobValue(text)
+      local value = ReadKnobValue(text)
       if value and Levers.Check(lever.name, value) then
         found.values[lever.name] = value
       else
@@ -68,7 +68,7 @@ function Prices.OldLevers(texts)
 end
 
 --- Check whether TSM still holds a write of ours: every name of it that TSM still has, at least one, has the same text
-local function WrittenStillThere(written, texts)
+local function IsWriteStillThere(written, texts)
   if type(written) ~= "table" or type(written.sources) ~= "table" or type(written.levers) ~= "table" then
     return false
   end
@@ -98,7 +98,7 @@ end
 ]]
 local function WorkOutLevers(texts, saved)
   if not texts then
-    return Levers.Values(), "wanted"
+    return Levers.GetValues(), "wanted"
   end
 
   local writes = { saved and saved.tsmWritten }
@@ -107,7 +107,7 @@ local function WorkOutLevers(texts, saved)
   end
 
   for _, written in ipairs(writes) do
-    if WrittenStillThere(written, texts) then
+    if IsWriteStillThere(written, texts) then
       local values = {}
       for _, lever in ipairs(Levers.LIST) do
         local value = written.levers[lever.name]
@@ -118,20 +118,20 @@ local function WorkOutLevers(texts, saved)
     end
   end
 
-  local old = Prices.OldLevers(texts)
+  local old = Prices.FindOldLevers(texts)
   if old.any then
-    local values = Levers.Shipped()
+    local values = Levers.GetShippedValues()
     for name, value in pairs(old.values) do values[name] = value end
     return values, "old"
   end
 
   for _, name in ipairs(Formulas.SHORT_LIST) do
     if texts[name] ~= nil then
-      return Levers.Values(), "unmatched"
+      return Levers.GetValues(), "unmatched"
     end
   end
 
-  return Levers.Values(), "wanted"
+  return Levers.GetValues(), "wanted"
 end
 
 --[[
@@ -140,12 +140,12 @@ end
   Prices.Clear to have it at once
 ]]
 local LEVERS_REUSE_SECONDS = 1
--- write = the write TSM still holds. changed = the answer of FormulasChanged for it, worked out when asked
+-- write = the write TSM still holds. changed = the answer of HaveFormulasChanged for it, worked out when asked
 local leversMemo =
   { values = nil, from = nil, write = nil, changed = nil, time = 0, texts = nil, wanted = nil, written = nil }
 
-local function Memo()
-  local texts, saved, now = TSMTexts(), Saved(), Core.Now()
+local function GetMemo()
+  local texts, saved, now = GetTSMTexts(), GetSaved(), Core.GetNow()
   local wanted, written = saved and saved.levers, saved and saved.tsmWritten
   local memo = leversMemo
   if
@@ -167,25 +167,25 @@ end
 
 --- Get the lever values in use. Read the table, never change it
 ---@return table<string, number> lever name -> value (read it, don't change it)
-function Prices.Levers()
-  return Memo().values
+function Prices.GetLevers()
+  return GetMemo().values
 end
 
 --- Get where the lever values in use come from: "written", "old", "unmatched" or "wanted" (WorkOutLevers)
 ---@return string
-function Prices.LeversFrom()
-  return Memo().from
+function Prices.GetLeversFrom()
+  return GetMemo().from
 end
 
 --- Check whether this RoboTools writes a formula differently than the write TSM holds now, with that write's levers
 ---@return boolean
-function Prices.FormulasChanged()
-  local memo = Memo()
+function Prices.HaveFormulasChanged()
+  local memo = GetMemo()
   if memo.changed == nil then
     memo.changed = false
-    local write, held = memo.write, TSMTexts()
+    local write, held = memo.write, GetTSMTexts()
     if memo.from == "written" and write and held then
-      local now = Core.Logic.Generate.ShortList(memo.values)
+      local now = Core.Logic.Generate.WriteShortList(memo.values)
       for name, text in pairs(write.sources) do
         if held[name] == text and now[name] ~= nil and now[name] ~= text then
           memo.changed = true
@@ -200,14 +200,14 @@ end
 
 --- Check whether Update TSM has something to do
 ---@return boolean
-function Prices.OutOfDate()
-  return Prices.LeversFrom() == "unmatched" or #Prices.Waiting() > 0 or Prices.FormulasChanged()
+function Prices.IsOutOfDate()
+  return Prices.GetLeversFrom() == "unmatched" or #Prices.GetWaitingLevers() > 0 or Prices.HaveFormulasChanged()
 end
 
 --- List the levers TSM's strings were made with another value of, a moved default too. Empty when TSM has none of ours
 ---@return { name: string, wanted: number, inTSM: number }[]
-function Prices.Waiting()
-  local inTSM, waiting = Prices.Levers(), {}
+function Prices.GetWaitingLevers()
+  local inTSM, waiting = Prices.GetLevers(), {}
   for _, lever in ipairs(Levers.LIST) do
     local wanted = Levers.Get(lever.name)
     if wanted ~= inTSM[lever.name] then
@@ -222,12 +222,12 @@ end
 ---@param sources table<string, string> name -> the text written
 ---@param levers table<string, number> every lever's value the texts were made from
 function Prices.NoteWritten(sources, levers)
-  local saved = Saved()
+  local saved = GetSaved()
   if not saved then
     return
   end
 
-  local texts, written = TSMTexts() or {}, {}
+  local texts, written = GetTSMTexts() or {}, {}
   for name, text in pairs(sources) do
     if texts[name] == text then
       written[name] = text
@@ -249,8 +249,8 @@ end
 ---@param name string
 ---@param text string
 ---@return boolean
-function Prices.WroteText(name, text)
-  local saved = Saved()
+function Prices.DidWriteText(name, text)
+  local saved = GetSaved()
   if not saved then
     return false
   end
@@ -276,23 +276,23 @@ end
 ]]
 ---@return table|nil
 function Prices.ImportOldLevers()
-  local saved, texts = Saved(), TSMTexts()
+  local saved, texts = GetSaved(), GetTSMTexts()
   if not saved or not texts or saved.leverImport ~= nil then
     return nil
   end
 
-  local old, record = Prices.OldLevers(texts), { at = time and time() or 0, imported = {} }
+  local old, record = Prices.FindOldLevers(texts), { at = time and time() or 0, imported = {} }
   local wanted = type(saved.levers) == "table" and saved.levers or {}
   --[[
-    ByItself: the player changed nothing here, so a linked account's own change stays the later one. A lever that was
+    RunByItself: the player changed nothing here, so a linked account's own change stays the later one. A lever that was
     changed or put back on any linked account isn't read again
   ]]
   local AccountSync = Core.AccountSync
-  AccountSync.ByItself(function()
+  AccountSync.RunByItself(function()
     for name, value in pairs(old.values) do
       if
         wanted[name] == nil
-        and value ~= Levers.Info(name).default
+        and value ~= Levers.GetLever(name).default
         and not AccountSync.Settings.WasChanged("global.levers.*", name)
         and Levers.Set(name, value)
       then
@@ -310,7 +310,7 @@ end
 --- Get the one chat line about that read, for the next login. Only the first ask gets it
 ---@return string|nil
 function Prices.TakeImportLine()
-  local saved = Saved()
+  local saved = GetSaved()
   local record = saved and saved.leverImport
   if type(record) ~= "table" or record.said then
     return nil
@@ -321,7 +321,7 @@ function Prices.TakeImportLine()
   for _, lever in ipairs(Levers.LIST) do
     local value = type(record.imported) == "table" and record.imported[lever.name]
     if value then
-      read[#read + 1] = ("%s %s"):format(lever.old, Eval.NumberText(value, lever.kind == "money"))
+      read[#read + 1] = ("%s %s"):format(lever.old, Eval.WriteNumber(value, lever.kind == "money"))
     end
   end
 
@@ -348,7 +348,7 @@ end
 -- The formulas with the levers typed in, kept for these lever values: one parse per formula, not one per item
 local bound = { key = nil, trees = nil }
 
-local function TreesFor(levers)
+local function GetTrees(levers)
   local parts = {}
   for index, lever in ipairs(Levers.LIST) do
     parts[index] = tostring(levers[lever.name])
@@ -374,14 +374,14 @@ local last = { itemString = nil, trees = nil, time = 0, read = nil }
 ---@param itemString string
 ---@param fresh boolean|nil
 ---@return fun(name: string): number|nil read
-function Prices.Reader(itemString, fresh)
-  local levers = Prices.Levers()
-  local trees, now = TreesFor(levers), Core.Now()
+function Prices.CreateReader(itemString, fresh)
+  local levers = Prices.GetLevers()
+  local trees, now = GetTrees(levers), Core.GetNow()
   if not fresh and last.itemString == itemString and last.trees == trees and now - last.time < REUSE_SECONDS then
     return last.read
   end
 
-  local read = Eval.Reader(Formulas.SOURCES, Sources.Reader(itemString), levers, trees)
+  local read = Eval.CreateReader(Formulas.SOURCES, Sources.CreateReader(itemString), levers, trees)
   last.itemString, last.trees, last.time, last.read = itemString, trees, now, read
   return read
 end
@@ -393,7 +393,7 @@ function Prices.Clear()
 end
 
 --- Write a source name as TSM matches it: trimmed and lowercase
-local function Plain(source)
+local function NormalizeSource(source)
   return type(source) == "string" and strtrim(source):lower() or ""
 end
 
@@ -401,29 +401,29 @@ end
 ---@param source string|nil
 ---@return boolean
 function Prices.IsFormula(source)
-  return Formulas.SOURCES[Plain(source)] ~= nil
+  return Formulas.SOURCES[NormalizeSource(source)] ~= nil
 end
 
 --- Get the Suite's value of one of the default logic's names. A flag's name, new or old, reads as that flag: 1 or nil
 ---@param source string|nil
 ---@param itemString string|nil
 ---@return number|nil
-function Prices.Formula(source, itemString)
+function Prices.GetFormulaValue(source, itemString)
   if not itemString then
     return nil
   end
 
-  local name = Plain(source)
-  local flagKey = Core.Flags.KeyOf(name)
+  local name = NormalizeSource(source)
+  local flagKey = Core.Flags.GetSourceKey(name)
   if flagKey then
-    name = Core.Flags.Source(flagKey)
+    name = Core.Flags.GetSource(flagKey)
   end
 
   if not Formulas.SOURCES[name] then
     return nil
   end
 
-  return Prices.Reader(itemString)(name)
+  return Prices.CreateReader(itemString)(name)
 end
 
 --[[
@@ -436,35 +436,35 @@ end
 ---@param itemString string|nil
 ---@param tsmHas (fun(source: string): boolean)|nil
 ---@return number|nil
-function Prices.Value(source, itemString, tsmHas)
+function Prices.GetValue(source, itemString, tsmHas)
   if not itemString then
     return nil
   end
 
-  local name = Plain(source)
-  if Core.Flags.KeyOf(name) then
-    return Prices.Formula(name, itemString)
+  local name = NormalizeSource(source)
+  if Core.Flags.GetSourceKey(name) then
+    return Prices.GetFormulaValue(name, itemString)
   end
 
   if Formulas.SOURCES[name] and not (tsmHas or Sources.IsValid)(name) then
-    return Prices.Formula(name, itemString)
+    return Prices.GetFormulaValue(name, itemString)
   end
 
-  return Sources.Value(source, itemString)
+  return Sources.CalculateValue(source, itemString)
 end
 
 --- Get only what the price provider gives for a price string, never the Suite's own value of a name
 ---@param text string
 ---@param itemString string
 ---@return number|nil
-function Prices.Provided(text, itemString)
-  return Sources.Value(text, itemString)
+function Prices.GetProvidedValue(text, itemString)
+  return Sources.CalculateValue(text, itemString)
 end
 
 --- Check whether the provider can work a price string out. forTSM = it'll be written into TSM, so only what TSM takes
 ---@param text string
 ---@param forTSM boolean|nil
----@return boolean valid, string|nil why
+---@return boolean valid, string|nil reason
 function Prices.IsValid(text, forTSM)
   return Sources.IsValid(text, forTSM)
 end
@@ -472,22 +472,22 @@ end
 --- List the providers' own sources, to pick from. forTSM = only the ones TSM itself takes
 ---@param forTSM boolean|nil
 ---@return { key: string, label: string|nil }[]
-function Prices.SourceList(forTSM)
-  return Sources.List(forTSM)
+function Prices.GetSourceList(forTSM)
+  return Sources.GetColumns(forTSM)
 end
 
 -- The formulas as TSM text, kept for the lever values they were made with
-local texts = { trees = nil, byName = nil } -- TreesFor's table, a new one when a lever changes
+local texts = { trees = nil, byName = nil } -- GetTrees's table, a new one when a lever changes
 
 --- Get the formulas as TSM text, levers as numbers. They still name each other, also names TSM lacks. Never change it
 ---@return table<string, string> name -> TSM text
-function Prices.FormulaTexts()
-  local levers = Prices.Levers()
-  local trees = TreesFor(levers)
+function Prices.GetFormulaTexts()
+  local levers = Prices.GetLevers()
+  local trees = GetTrees(levers)
   if texts.trees ~= trees then
     local byName = {}
     for name, text in pairs(Formulas.SOURCES) do
-      byName[name] = Lang.ToTSM(Eval.Bind(assert(Lang.Parse(text)), levers))
+      byName[name] = Lang.WriteTSM(Eval.BindLevers(assert(Lang.Parse(text)), levers))
     end
 
     texts.trees, texts.byName = trees, byName
@@ -498,6 +498,6 @@ end
 
 --- Get how each name of the default logic reads: "gold", "number" or "pct", TSM's own words for a source's format
 ---@return table<string, string>
-function Prices.Formats()
+function Prices.GetFormats()
   return Formulas.FORMATS
 end

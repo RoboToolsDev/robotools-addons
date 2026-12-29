@@ -1,7 +1,7 @@
 --[[
   TSM: every TSM_API call and every touch of TradeSkillMasterDB is in this file and Core/Engine/TSM/.
-  What they hand out can be TSM's own table (like from TSM.DB, TSM.Global and TSM.ProfileTable). Code outside only
-  reads it, and changes it through a function in here.
+  What they hand out can be TSM's own table (like from TSM.GetDB, TSM.GetGlobal and TSM.GetProfileTable). Code outside
+  only reads it, and changes it through a function in here.
 ]]
 
 local _, ns = ...
@@ -16,15 +16,15 @@ TSM.BUILT_FOR = "4.15"
 -- The TSM_API functions that failed this session, so each one is logged once
 local reported = {}
 
-local function Report(name, message)
+local function ReportError(name, message)
   if reported[name] then
     return
   end
   reported[name] = true
-  Core.Errors.Record("TradeSkillMaster", "calling TSM_API." .. name, message, nil, true)
+  Core.Errors.RecordError("TradeSkillMaster", "calling TSM_API." .. name, message, nil, true)
 end
 
-local function MissingMessage(name)
+local function GetMissingMessage(name)
   return (
     "TSM_API.%s is missing: TradeSkillMaster isn't loaded, or an update changed its API "
     .. "(this was built for TSM %s)."
@@ -33,16 +33,16 @@ end
 
 --- Call TSM_API[name](...) in a pcall: TSM can be mid-load or change its API. Gives true + results, or false + why
 local function Call(name, ...)
-  local fn = TSM_API and TSM_API[name]
-  if not fn then
-    local why = MissingMessage(name)
-    Report(name, why)
-    return false, why
+  local callback = TSM_API and TSM_API[name]
+  if not callback then
+    local reason = GetMissingMessage(name)
+    ReportError(name, reason)
+    return false, reason
   end
 
-  local results = { pcall(fn, ...) }
+  local results = { pcall(callback, ...) }
   if not results[1] then
-    Report(name, ("TSM_API.%s raised an error: %s"):format(name, tostring(results[2])))
+    ReportError(name, ("TSM_API.%s raised an error: %s"):format(name, tostring(results[2])))
   end
 
   return unpack(results, 1, table.maxn(results))
@@ -54,21 +54,21 @@ TSM.parts = { Call = Call }
 --- Get TSM's item string for a link, or "i:<id>" if TSM can't make one
 ---@param link string an item link
 ---@return string|nil itemString
-function TSM.ItemString(link)
+function TSM.GetItemString(link)
   local ok, itemString = Call("ToItemString", link)
   if ok and itemString then
     return itemString
   end
 
-  -- LinkItemID on purpose, so an item string or a pet's link gives nothing. Core.Item loads after this file
-  return Core.Item.Key(Core.Item.LinkItemID(link))
+  -- GetLinkItemID on purpose, so an item string or a pet's link gives nothing. Core.Item loads after this file
+  return Core.Item.GetKey(Core.Item.GetLinkItemID(link))
 end
 
 --- Get what a price string gives for an item, in copper, or nil
 ---@param source string
 ---@param itemString string
 ---@return number|nil
-function TSM.PriceValue(source, itemString)
+function TSM.GetPriceValue(source, itemString)
   local ok, value = Call("GetCustomPriceValue", source, itemString)
   return ok and type(value) == "number" and value or nil
 end
@@ -83,7 +83,7 @@ local scaledText = {} -- name -> "name*1000+1"
 --- Make read(name) for one item's price sources: what TSM holds, 0 too, or nil. Each name is asked of TSM once
 ---@param itemString string
 ---@return fun(name: string): number|nil read
-function TSM.PriceInputs(itemString)
+function TSM.CreatePriceReader(itemString)
   local values = {}
   return function(name)
     local known = values[name]
@@ -93,7 +93,7 @@ function TSM.PriceInputs(itemString)
 
     -- From the game: TSM keeps a missing stack size until a reload, which would shut an essence's post gate
     if name == "maxstack" then
-      local info = Core.Item.Info(itemString)
+      local info = Core.Item.GetInfo(itemString)
       values[name] = info and info.stackSize or false
       return values[name] or nil
     end
@@ -104,7 +104,7 @@ function TSM.PriceInputs(itemString)
       scaledText[name] = text
     end
 
-    local value = TSM.PriceValue(text, itemString)
+    local value = TSM.GetPriceValue(text, itemString)
     value = value and (value - 1) / PRICE_SCALE
     values[name] = value or false
     return value
@@ -124,7 +124,7 @@ end
 
 --- List TSM's built-in price sources
 ---@return { key: string, label: string|nil }[]
-function TSM.PriceSources()
+function TSM.GetPriceSources()
   local ok, keys = Call("GetPriceSourceKeys", {})
   if not ok or type(keys) ~= "table" then
     return {}
@@ -173,7 +173,7 @@ TSM.KEYS = {
   -- top level: name lists. sync = "Name - Faction - Realm", char = "Name - Realm" (this account's), profile = "Name"
   scopeKeys = "_scopeKeys",
   syncOwner = "_syncOwner", -- top level: { ["Name - Faction - Realm"] = account key }
-  version = "_version", -- top level: the layout's number (TSM.DBVersion)
+  version = "_version", -- top level: the layout's number (TSM.GetDBVersion)
 }
 
 -- Why something that needs TSM's saved data wasn't done
@@ -206,26 +206,26 @@ end
 --- Check whether TSM's Destroying filter is still TSM's own ("0c", lists everything), like TSM.IsStockGathering
 ---@return boolean
 function TSM.IsStockDestroyFilter()
-  return TSM.Global("destroyFilter") == "0c"
+  return TSM.GetGlobal("destroyFilter") == "0c"
 end
 
 --- Get TSM's saved-data table, or nil when TSM isn't loaded
 ---@return table|nil
-function TSM.DB()
+function TSM.GetDB()
   return type(TradeSkillMasterDB) == "table" and TradeSkillMasterDB or nil
 end
 
 --- Get the version of TSM's saved-data layout. TSM raises it when it moves things
 ---@return number|nil
-function TSM.DBVersion()
-  local db = TSM.DB()
+function TSM.GetDBVersion()
+  local db = TSM.GetDB()
   return db and tonumber(db[TSM.KEYS.version]) or nil
 end
 
 --- Make the full key of an account-wide value
 ---@param key string
 ---@return string
-function TSM.GlobalKey(key)
+function TSM.GetGlobalKey(key)
   return "g@ @" .. key
 end
 
@@ -233,30 +233,30 @@ end
 ---@param key string
 ---@param profile string|nil
 ---@return string|nil
-function TSM.ProfileKey(key, profile)
-  profile = profile or TSM.Profile()
+function TSM.GetProfileKey(key, profile)
+  profile = profile or TSM.GetProfile()
   return profile and ("p@" .. profile .. "@" .. key) or nil
 end
 
 --- Get an account-wide value, by its TSM.KEYS name or as "namespace@key"
 ---@param name string
 ---@return any
-function TSM.Global(name)
-  local db = TSM.DB()
-  return db and db[TSM.GlobalKey(TSM.KEYS[name] or name)]
+function TSM.GetGlobal(name)
+  local db = TSM.GetDB()
+  return db and db[TSM.GetGlobalKey(TSM.KEYS[name] or name)]
 end
 
 --- Get what TSM keeps for this realm and faction, by its TSM.KEYS name
 ---@param name string
 ---@return any
-function TSM.FactionValue(name)
-  local db = TSM.DB()
-  return db and db["f@" .. Core.RealmFaction() .. "@" .. TSM.KEYS[name]]
+function TSM.GetFactionValue(name)
+  local db = TSM.GetDB()
+  return db and db["f@" .. Core.GetRealmFaction() .. "@" .. TSM.KEYS[name]]
 end
 
 --- Get the active TSM profile's name. Not through Call: this is asked all the time, and no answer isn't an error
 ---@return string|nil
-function TSM.Profile()
+function TSM.GetProfile()
   if not (TSM_API and TSM_API.GetActiveProfile) then
     return nil
   end
@@ -267,13 +267,13 @@ end
 --- Get the name a profile has in the Suite's own saved tables: "" when none is given and TSM can't say
 ---@param profile string|nil
 ---@return string
-function TSM.ProfileName(profile)
-  return profile or TSM.Profile() or ""
+function TSM.GetProfileName(profile)
+  return profile or TSM.GetProfile() or ""
 end
 
 --- List every TSM profile's name on the account, a-z. An empty list means TSM can't say, not that there are none
 ---@return string[]
-function TSM.Profiles()
+function TSM.GetProfiles()
   local ok, list = Call("GetProfiles", {})
   local names = {}
   if not ok or type(list) ~= "table" then
@@ -297,11 +297,11 @@ function TSM.HasProfile(name)
     return false
   end
 
-  if name == TSM.Profile() then
+  if name == TSM.GetProfile() then
     return true
   end
 
-  for _, existing in ipairs(TSM.Profiles()) do
+  for _, existing in ipairs(TSM.GetProfiles()) do
     if existing == name then
       return true
     end
@@ -312,7 +312,7 @@ end
 
 --- Put this character on another TSM profile, live. It has to exist and not be the active one
 ---@param name string
----@return boolean ok, string|nil why
+---@return boolean ok, string|nil reason
 function TSM.SetProfile(name)
   local ok, err = Call("SetActiveProfile", name)
   if not ok then
@@ -323,20 +323,20 @@ end
 
 --- Get the installed TSM's version ("v4.15.10"), or "?"
 ---@return string
-function TSM.Version()
-  return Core.Meta("Version", "TradeSkillMaster") or "?"
+function TSM.GetVersion()
+  return Core.GetMeta("Version", "TradeSkillMaster") or "?"
 end
 
 --- Get the player's custom sources, each with its format ("gold", "number" or "pct")
 ---@return table<string, string>
-function TSM.CustomSources()
+function TSM.GetCustomSources()
   local formatBySource = {}
-  local sources = TSM.Global("customSources")
+  local sources = TSM.GetGlobal("customSources")
   if type(sources) ~= "table" then
     return formatBySource
   end
 
-  local formats = TSM.Global("customFormats")
+  local formats = TSM.GetGlobal("customFormats")
   if type(formats) ~= "table" then
     formats = {}
   end
@@ -352,9 +352,9 @@ end
 
 --- Get the player's custom sources, each with its price string
 ---@return table<string, string>
-function TSM.CustomSourceStrings()
+function TSM.GetCustomSourceStrings()
   local stringBySource = {}
-  local sources = TSM.Global("customSources")
+  local sources = TSM.GetGlobal("customSources")
   if type(sources) ~= "table" then
     return stringBySource
   end
@@ -381,15 +381,15 @@ local NO_PRICE_STRINGS = { "@" .. TSM.KEYS.groups, "@" .. TSM.KEYS.groupItems }
 ]]
 ---@param instead table<string, any>|nil
 ---@return string[]
-function TSM.PriceStrings(instead)
-  local db, texts = TSM.DB(), {}
+function TSM.GetPriceStrings(instead)
+  local db, texts = TSM.GetDB(), {}
   if type(db) ~= "table" then
     return texts
   end
 
   instead = instead or {}
-  local skip = { [TSM.GlobalKey(TSM.KEYS.customSources)] = true, [TSM.GlobalKey(TSM.KEYS.customFormats)] = true }
-  local tooltipKey = TSM.GlobalKey(TSM.KEYS.customTooltips)
+  local skip = { [TSM.GetGlobalKey(TSM.KEYS.customSources)] = true, [TSM.GetGlobalKey(TSM.KEYS.customFormats)] = true }
+  local tooltipKey = TSM.GetGlobalKey(TSM.KEYS.customTooltips)
   local function Collect(value, depth)
     if type(value) == "string" then
       texts[#texts + 1] = value
@@ -433,7 +433,7 @@ end
 local CHARACTER_PREFIX = "s@" -- TSM's per-character keys start with it: "s@<name> - <realm + faction>@<key>"
 
 --- Get the "<name> - <realm + faction>" from a full saved key that ends in this key, or nil for any other
-local function CharacterOf(savedKey, key)
+local function ReadCharacter(savedKey, key)
   if type(savedKey) ~= "string" or savedKey:sub(1, #CHARACTER_PREFIX) ~= CHARACTER_PREFIX then
     return nil
   end
@@ -444,21 +444,21 @@ local function CharacterOf(savedKey, key)
   end
 end
 
-TSM.parts.CharacterOf = CharacterOf
+TSM.parts.ReadCharacter = ReadCharacter
 
 --- List each character's gold on a realm and faction, as TSM saved it when they last played, richest first
 ---@param realmFaction string
 ---@return { name: string, copper: number }[]
-function TSM.CharacterGold(realmFaction)
+function TSM.GetCharacterGold(realmFaction)
   local characters = {}
-  local db = TSM.DB()
+  local db = TSM.GetDB()
   if not db or type(realmFaction) ~= "string" then
     return characters
   end
 
   local realmSuffix = " - " .. realmFaction
   for key, copper in pairs(db) do
-    local nameAndRealm = type(copper) == "number" and CharacterOf(key, TSM.KEYS.money)
+    local nameAndRealm = type(copper) == "number" and ReadCharacter(key, TSM.KEYS.money)
     if nameAndRealm and nameAndRealm:sub(-#realmSuffix) == realmSuffix then
       characters[#characters + 1] = { name = nameAndRealm:sub(1, -#realmSuffix - 1), copper = copper }
     end
@@ -480,8 +480,8 @@ end
 ]]
 ---@param realmFaction string
 ---@return table<string, string>|nil
-function TSM.Characters(realmFaction)
-  local db = TSM.DB()
+function TSM.GetCharacters(realmFaction)
+  local db = TSM.GetDB()
   if not db or type(realmFaction) ~= "string" then
     return nil
   end
@@ -510,7 +510,7 @@ function TSM.Characters(realmFaction)
 
   for key in pairs(db) do
     -- TSM saves the gold of every character it has seen
-    local nameAndRealm = CharacterOf(key, TSM.KEYS.money)
+    local nameAndRealm = ReadCharacter(key, TSM.KEYS.money)
     if nameAndRealm then
       foundData = true
       Add(nameAndRealm)
@@ -523,9 +523,9 @@ end
 --- List those characters' names, a-z
 ---@param realmFaction string
 ---@return string[]
-function TSM.CharacterNames(realmFaction)
+function TSM.GetCharacterNames(realmFaction)
   local names = {}
-  for _, name in pairs(TSM.Characters(realmFaction) or {}) do
+  for _, name in pairs(TSM.GetCharacters(realmFaction) or {}) do
     names[#names + 1] = name
   end
   return Core.SortNames(names)
@@ -533,8 +533,8 @@ end
 
 --- List the characters TSM saw log in on this account, on every realm, a-z. Nil when TSM's data isn't there
 ---@return string[]|nil
-function TSM.OwnCharacterNames()
-  local db = TSM.DB()
+function TSM.GetOwnCharacterNames()
+  local db = TSM.GetDB()
   local scopes = db and db[TSM.KEYS.scopeKeys]
   if type(scopes) ~= "table" or type(scopes.char) ~= "table" then
     return nil
@@ -559,20 +559,20 @@ local RECIPE_PREFIX = "r:"
 --- Get the spell ID in a recipe string, or nil when it isn't one
 ---@param recipe any
 ---@return number|nil
-function TSM.RecipeSpellID(recipe)
+function TSM.GetRecipeSpellID(recipe)
   return type(recipe) == "string" and tonumber(recipe:match("^" .. RECIPE_PREFIX .. "(%d+)")) or nil
 end
 
 --- Make the recipe string for a plain craft of a spell
 ---@param spellID number
 ---@return string
-function TSM.RecipeString(spellID)
+function TSM.BuildRecipeString(spellID)
   return RECIPE_PREFIX .. spellID
 end
 
 local function ReadQueue(list)
   for _, recipeString, itemString, quantity in TSM_API.CraftingQueueIterator() do
-    local isRecipe = TSM.RecipeSpellID(recipeString) ~= nil
+    local isRecipe = TSM.GetRecipeSpellID(recipeString) ~= nil
     if isRecipe and type(quantity) == "number" and quantity > 0 then
       local item = type(itemString) == "string" and itemString or nil
       list[#list + 1] = { recipe = recipeString, item = item, quantity = quantity }
@@ -582,16 +582,16 @@ end
 
 --- List the crafts in TSM's queue
 ---@return { recipe: string, item: string|nil, quantity: number }[]
-function TSM.Queue()
+function TSM.GetQueue()
   local list = {}
   if not (TSM_API and TSM_API.CraftingQueueIterator) then
-    Report("CraftingQueueIterator", MissingMessage("CraftingQueueIterator"))
+    ReportError("CraftingQueueIterator", GetMissingMessage("CraftingQueueIterator"))
     return {}
   end
 
   local ok, err = pcall(ReadQueue, list)
   if not ok then
-    Report("CraftingQueueIterator", "Reading TSM's crafting queue failed: " .. tostring(err))
+    ReportError("CraftingQueueIterator", "Reading TSM's crafting queue failed: " .. tostring(err))
     return {}
   end
 
@@ -599,9 +599,9 @@ function TSM.Queue()
 end
 
 --- Get the mats for one craft, or nil if TSM failed
----@param recipe string a recipe string from TSM.Queue ("r:123")
+---@param recipe string a recipe string from TSM.GetQueue ("r:123")
 ---@return table<string, number>|nil
-function TSM.QueueMats(recipe)
+function TSM.GetQueueMats(recipe)
   local mats = {}
   if not Call("GetCraftingQueueItemMaterials", recipe, mats) then
     return nil
@@ -612,7 +612,7 @@ end
 --- Get an item's name as TSM knows it
 ---@param itemString string
 ---@return string|nil
-function TSM.ItemName(itemString)
+function TSM.GetItemName(itemString)
   local ok, name = Call("GetItemName", itemString)
   return ok and name or nil
 end
@@ -625,11 +625,11 @@ function TSM.IsUIVisible(tsmWindow)
   return ok and visible or false
 end
 
---- Have TSM call fn(shown, frame) when one of its windows opens or closes. The frame is nil on a close
+--- Have TSM call callback(shown, frame) when one of its windows opens or closes. The frame is nil on a close
 ---@param tsmWindow string TSM's name for the window ("CRAFTING")
 ---@param name string a name for this callback
----@param fn fun(shown: boolean, frame: Frame|nil)
+---@param callback fun(shown: boolean, frame: Frame|nil)
 ---@return boolean ok, string|nil err
-function TSM.RegisterUICallback(tsmWindow, name, fn)
-  return Call("RegisterUICallback", tsmWindow, name, fn)
+function TSM.RegisterUICallback(tsmWindow, name, callback)
+  return Call("RegisterUICallback", tsmWindow, name, callback)
 end

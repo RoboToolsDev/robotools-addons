@@ -28,12 +28,12 @@ M.OPERATION_MODULES = {
 }
 
 --- Get LibDeflate, which TSM loads, or nil
-local function Deflate()
+local function GetLibDeflate()
   return LibStub and LibStub("LibDeflate", true) or nil
 end
 
 --- Copy a snapshot without anything that names the player's characters or realms
-function M.Shareable(snapshot)
+function M.CopyShareable(snapshot)
   local shareable = Core.Copy(snapshot)
   local fields = shareable.fields
   local sharedOperations = {}
@@ -68,15 +68,15 @@ end
 
 --- Write the current setup as a string to share, or return nil and why
 function M.Export()
-  local ok, why = M.Check()
+  local ok, reason = M.Check()
   if not ok then
-    return nil, why
+    return nil, reason
   end
 
-  local snapshot = M.Shareable(M.Capture())
-  snapshot.label = (M.Profile() or "TSM") .. " setup"
+  local snapshot = M.CopyShareable(M.Capture())
+  snapshot.label = (M.GetProfile() or "TSM") .. " setup"
   local text = DataText.Serialize(snapshot)
-  local deflate = Deflate()
+  local deflate = GetLibDeflate()
   local body -- everything before the checksum
   if deflate then
     local compressed = deflate:EncodeForPrint(deflate:CompressDeflate(text))
@@ -86,20 +86,20 @@ function M.Export()
   end
 
   body = body or ("%s:%d:R:%s"):format(PREFIX, M.FORMAT, text)
-  return body .. CHECK_MARK .. DataText.Checksum(body)
+  return body .. CHECK_MARK .. DataText.CalculateChecksum(body)
 end
 
 local MAX_LABEL_LENGTH, MAX_INFO_LENGTH = 60, 32 -- the label's, and the date's and TSM version's
 
 --- Keep only what RT Setup can use from an imported snapshot, or return nil and why
-local function Clean(imported)
+local function CleanSnapshot(imported)
   if type(imported) ~= "table" or type(imported.fields) ~= "table" then
     return nil, "it isn't an RT Setup string"
   end
 
   local given = imported.fields
   --- Copy the entries whose key and value both pass
-  local function OnlyValid(map, keyIsValid, valueIsValid)
+  local function CopyValid(map, keyIsValid, valueIsValid)
     if type(map) ~= "table" then
       return nil
     end
@@ -125,11 +125,11 @@ local function Clean(imported)
     fields = {},
   }
   local kept = clean.fields
-  kept.sources = OnlyValid(given.sources, IsString, IsString)
-  kept.sourceFormats = OnlyValid(given.sourceFormats, IsString, IsString)
-  kept.groups = OnlyValid(given.groups, IsString, IsTable)
+  kept.sources = CopyValid(given.sources, IsString, IsString)
+  kept.sourceFormats = CopyValid(given.sourceFormats, IsString, IsString)
+  kept.groups = CopyValid(given.groups, IsString, IsTable)
   -- An item or pet, in a group the setup has
-  kept.items = OnlyValid(given.items, function(itemString)
+  kept.items = CopyValid(given.items, function(itemString)
     return type(itemString) == "string" and itemString:match("^[ip]:%d") ~= nil
   end, function(path)
     return type(path) == "string" and kept.groups ~= nil and kept.groups[path] ~= nil
@@ -139,7 +139,7 @@ local function Clean(imported)
     kept.operations = {}
     for module, operations in pairs(given.operations) do
       if M.OPERATION_MODULES[module] and type(operations) == "table" then
-        kept.operations[module] = OnlyValid(operations, IsString, IsTable)
+        kept.operations[module] = CopyValid(operations, IsString, IsTable)
       end
     end
   end
@@ -155,7 +155,7 @@ local function Clean(imported)
     kept.gatheringSources = gatheringSources
   end
 
-  kept.settings = OnlyValid(given.settings, function(setting)
+  kept.settings = CopyValid(given.settings, function(setting)
     return M.SETTING_NAMES[setting] ~= nil
   end, function()
     return true
@@ -186,7 +186,7 @@ function M.Decode(text)
   -- Strings from 1.3 have no checksum
   local body, checksum = text:match("^(.*)" .. CHECK_MARK .. "(%x%x%x%x%x%x%x%x)$")
   if body then
-    if DataText.Checksum(body) ~= checksum:lower() then
+    if DataText.CalculateChecksum(body) ~= checksum:lower() then
       return nil, DAMAGED
     end
 
@@ -201,7 +201,7 @@ function M.Decode(text)
   end
 
   if kind == "D" then
-    local deflate = Deflate()
+    local deflate = GetLibDeflate()
     if not deflate then
       return nil, "That setup string can't be read until TradeSkillMaster is loaded."
     end
@@ -229,7 +229,7 @@ function M.Decode(text)
   end
 
   imported.format = tonumber(format)
-  local clean = Clean(imported)
+  local clean = CleanSnapshot(imported)
   if not clean then
     return nil, NOT_VALID
   end
@@ -244,9 +244,9 @@ end
 
 --- Read a pasted string and keep it for the preview and Apply. Returns true, or false and why
 function M.Import(text)
-  local snapshot, why = M.Decode(text)
+  local snapshot, reason = M.Decode(text)
   if not snapshot then
-    return false, why
+    return false, reason
   end
 
   M.imported = snapshot

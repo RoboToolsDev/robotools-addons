@@ -50,7 +50,7 @@ local sending = {} -- the "give" on its way to it
 local told = {}
 local waiting = {} -- the gives that came while the player was busy, in order: { { id, data }, ... }
 
-local isPlayerBusy -- fn() -> whether the player is in the middle of something
+local isPlayerBusy -- callback() -> whether the player is in the middle of something
 
 local checkAt -- when we next compare, nil when it isn't planned
 local lastSaid = 0 -- the number of the last thing we said of how we stand
@@ -72,22 +72,22 @@ function AccountSync.IsPlayerBusy()
   return isPlayerBusy ~= nil and isPlayerBusy()
 end
 
-local function Heard(id)
+local function GetHeard(id)
   heard[id] = heard[id] or {}
   return heard[id]
 end
 
 --- Send something to an account, and look for it again when it's gone. onDone(isRead) can run before this returns
 local function Send(link, id, kind, data, onDone)
-  local character = Meeting.CharacterOf(id) or Heard(id).character
+  local character = Meeting.GetMetCharacter(id) or GetHeard(id).character
   local isSent = character
-    and Messages.Send(character, kind, data, function(ok, why)
-      if AccountSync.Saved() ~= link then
+    and Messages.Send(character, kind, data, function(ok, reason)
+      if AccountSync.GetSavedLink() ~= link then
         return
       end
 
-      if not ok and why ~= Messages.REFUSED then
-        Meeting.Lost(link, id, character, why)
+      if not ok and reason ~= Messages.REFUSED then
+        Meeting.LoseAccount(link, id, character, reason)
       end
 
       if onDone then
@@ -101,16 +101,16 @@ local function Send(link, id, kind, data, onDone)
 end
 
 --- Add how this account stands to a message
-local function WithState(link, data)
+local function AddState(link, data)
   -- Two messages can arrive in either order: the higher number is the later one, after a new login too
   lastSaid = math.max(lastSaid + 1, GetServerTime() * 1000)
-  data.state, data.saidAt, data.isNew = Settings.State(link), lastSaid, link.isNew
+  data.state, data.saidAt, data.isNew = Settings.GetState(link), lastSaid, link.isNew
   return data
 end
 
 --- Say how this account stands. isAnswer = the other side doesn't have to say anything back
 local function SendState(link, id, isAnswer)
-  Send(link, id, STATE, WithState(link, { isAnswer = isAnswer }))
+  Send(link, id, STATE, AddState(link, { isAnswer = isAnswer }))
 end
 
 --- Comparing
@@ -120,17 +120,17 @@ local CheckLater
 --- Compare with every account we met that, as far as we know, stands differently
 local function CheckAll()
   AccountSync.NoteChanges()
-  local link = AccountSync.Saved()
+  local link = AccountSync.GetSavedLink()
   if not link or not AccountSync.IsWatching() then
     return
   end
 
-  local state, isAnyGiving = Settings.State(link), false
-  for id in pairs(Meeting.Met()) do
-    local them = Heard(id)
+  local state, isAnyGiving = Settings.GetState(link), false
+  for id in pairs(Meeting.GetMet()) do
+    local them = GetHeard(id)
     if link.members[id] and them.state ~= state then
       -- One that is still giving would give what is on its way again, so it's asked once it's done
-      local isGiving = them.givingAt ~= nil and Core.Now() - them.givingAt < GIVING_SECONDS
+      local isGiving = them.givingAt ~= nil and Core.GetNow() - them.givingAt < GIVING_SECONDS
       if isGiving then
         isAnyGiving = true
       else
@@ -147,19 +147,19 @@ end
 --- Compare with them in a moment, unless that is planned sooner already
 ---@param seconds number
 function CheckLater(seconds)
-  local link = AccountSync.Saved()
+  local link = AccountSync.GetSavedLink()
   if not link then
     return
   end
 
-  local thisCheck = Core.Now() + seconds + (tonumber(link.id:sub(-2), 16) or 0) / 255 * SPREAD_SECONDS
+  local thisCheck = Core.GetNow() + seconds + (tonumber(link.id:sub(-2), 16) or 0) / 255 * SPREAD_SECONDS
   if checkAt and checkAt <= thisCheck then
     return
   end
 
   checkAt = thisCheck
   C_Timer.After(
-    thisCheck - Core.Now(),
+    thisCheck - Core.GetNow(),
     Core.Guard(OWNER, "comparing settings with your other account", function()
       if checkAt ~= thisCheck then
         return
@@ -177,20 +177,20 @@ end
 
 --- Forget what we knew of an account that came into the game or changed characters, and compare soon
 ---@param id string
-function Sharing.Met(id)
+function Sharing.OnMet(id)
   heard[id], owed[id], wanted[id], sending[id], told[id] = nil, nil, nil, nil, nil
   CheckLater(MEET_SECONDS)
 end
 
 --- Compare with the accounts we met before the settings were watched
-function Sharing.Started()
+function Sharing.OnStarted()
   CheckLater(MEET_SECONDS)
 end
 
 --- Giving
 
 --- Take settings off a list until there is enough for one message, and make what it says of them
-local function NextEntries(link, list)
+local function TakeNextEntries(link, list)
   local modules, length = {}, 0
   local function AddModule(moduleName)
     for path, keys in pairs(list[moduleName] or {}) do
@@ -219,7 +219,7 @@ local function NextEntries(link, list)
 end
 
 --- Get target[key], made when it isn't there yet
-local function Under(target, key)
+local function EnsureTable(target, key)
   if target[key] == nil then
     target[key] = {}
   end
@@ -230,29 +230,29 @@ end
 local function NoteTold(id, modules, isRead)
   for moduleName, module in pairs(modules) do
     for path, entries in pairs(module.lines) do
-      local keys = Under(Under(Under(told, id), moduleName), path)
+      local keys = EnsureTable(EnsureTable(EnsureTable(told, id), moduleName), path)
       for key, said in pairs(entries) do
-        keys[key] = isRead ~= false and { said = said, readAt = isRead and Core.Now() or nil } or nil
+        keys[key] = isRead ~= false and { said = said, readAt = isRead and Core.GetNow() or nil } or nil
       end
     end
   end
 end
 
 --- List the settings of a list, as they are now, that an account isn't being told already and wasn't just told
-local function NotTold(link, id, settings)
+local function GetNotTold(link, id, settings)
   local list = {}
   for moduleName, lines in pairs(settings) do
     for path, keys in pairs(lines) do
-      local keysTold = Under(Under(Under(told, id), moduleName), path)
+      local keysTold = EnsureTable(EnsureTable(EnsureTable(told, id), moduleName), path)
       for key in pairs(keys) do
         local last, now = keysTold[key], {}
         Settings.AddEntry(link, now, moduleName, path, key)
         local isTold = last
-          and (not last.readAt or Core.Now() - last.readAt <= JUST_SECONDS)
+          and (not last.readAt or Core.GetNow() - last.readAt <= JUST_SECONDS)
           and now[moduleName]
-          and Core.Same(last.said, now[moduleName].lines[path][key])
+          and Core.IsSame(last.said, now[moduleName].lines[path][key])
         if not isTold then
-          Under(Under(list, moduleName), path)[key] = true
+          EnsureTable(EnsureTable(list, moduleName), path)[key] = true
         end
       end
     end
@@ -268,7 +268,7 @@ local function Give(link, id)
   end
 
   local list = owed[id] or {}
-  local modules, asked = NextEntries(link, list), wanted[id]
+  local modules, asked = TakeNextEntries(link, list), wanted[id]
   owed[id], wanted[id] = next(list) and list or nil, nil
   if not next(modules) and not asked then
     return
@@ -277,7 +277,7 @@ local function Give(link, id)
   local this = {}
   sending[id] = this
   NoteTold(id, modules)
-  local data = WithState(link, { modules = modules, wanted = asked, isMore = owed[id] ~= nil or nil })
+  local data = AddState(link, { modules = modules, wanted = asked, isMore = owed[id] ~= nil or nil })
   Send(link, id, GIVE, data, function(isRead)
     if sending[id] ~= this then
       return
@@ -297,7 +297,7 @@ end
 local function AddTo(lists, id, list)
   for moduleName, lines in pairs(list) do
     for path, keys in pairs(lines) do
-      local onList = Under(Under(Under(lists, id), moduleName), path)
+      local onList = EnsureTable(EnsureTable(EnsureTable(lists, id), moduleName), path)
       for key in pairs(keys) do onList[key] = true end
     end
   end
@@ -315,7 +315,7 @@ function Sharing.Push(link, changes)
     list[name][path][change.key] = true
   end
 
-  for id in pairs(Meeting.Met()) do
+  for id in pairs(Meeting.GetMet()) do
     if link.members[id] then
       AddTo(owed, id, list)
       Give(link, id)
@@ -331,14 +331,14 @@ local function NoteState(link, id, data)
     return
   end
 
-  local them = Heard(id)
+  local them = GetHeard(id)
   -- Else it has said something newer since
   if data.saidAt >= (them.saidAt or 0) then
     them.state, them.saidAt, them.isNew = data.state, data.saidAt, data.isNew
   end
 
   -- It stands as we do and isn't new itself, so we have the others' settings
-  if link.isNew and not them.isNew and them.state == Settings.State(link) then
+  if link.isNew and not them.isNew and them.state == Settings.GetState(link) then
     link.isNew = nil
   end
 end
@@ -346,7 +346,7 @@ end
 local function NoteSchemas(id, modules)
   local schemas = {}
   for name, module in pairs(modules) do schemas[name] = module.schema end
-  Heard(id).schemas = schemas
+  GetHeard(id).schemas = schemas
 end
 
 local function OnState(link, id, data)
@@ -355,24 +355,24 @@ local function OnState(link, id, data)
   end
 
   NoteState(link, id, data)
-  Heard(id).givingAt = nil -- it gave all it had, or starts over
+  GetHeard(id).givingAt = nil -- it gave all it had, or starts over
   if data.isAnswer then
     return true
   end
 
   -- One that asks how we stand starts over: it may have lost what it was told
   told[id] = nil
-  if data.state == Settings.State(link) then
+  if data.state == Settings.GetState(link) then
     SendState(link, id, true)
   else
-    Send(link, id, LINES, Settings.Lines(link))
+    Send(link, id, LINES, Settings.GetLines(link))
   end
 
   return true
 end
 
 local function OnLines(link, id, data)
-  local modules = Settings.Stamps(link, data)
+  local modules = Settings.GetStamps(link, data)
   if not modules then
     return
   end
@@ -390,7 +390,7 @@ local function OnHave(link, id, data)
   end
 
   NoteSchemas(id, data.modules)
-  later = NotTold(link, id, later)
+  later = GetNotTold(link, id, later)
   AddTo(owed, id, later)
   if next(asked) then
     AddTo(wanted, id, asked)
@@ -456,7 +456,7 @@ function Sharing.LandWaiting(isLeaving)
     return
   end
 
-  local link, came, given = AccountSync.Saved(), waiting, {}
+  local link, came, given = AccountSync.GetSavedLink(), waiting, {}
   waiting = {}
   if not link or not AccountSync.IsWatching() then
     return
@@ -491,14 +491,14 @@ local function OnGive(link, id, data)
   end
 
   local given = { id = id, data = data }
-  Heard(id).givingAt = data.isMore and Core.Now() or nil
+  GetHeard(id).givingAt = data.isMore and Core.GetNow() or nil
   if AccountSync.IsPlayerBusy() then
     waiting[#waiting + 1] = given
   elseif not TakeGiven(link, { given }) then
     return
   end
 
-  asked = NotTold(link, id, asked or {})
+  asked = GetNotTold(link, id, asked or {})
   if next(asked) then
     AddTo(owed, id, asked)
     Give(link, id)
@@ -510,22 +510,22 @@ local function OnGive(link, id, data)
 end
 
 --- Read a kind of message, from linked accounts only
-local function Read(kind, fn)
+local function Read(kind, callback)
   Messages.Read(kind, function(data, character)
-    local link = AccountSync.Saved()
-    local id = link and not link.leaving and Meeting.AccountOf(link, character)
+    local link = AccountSync.GetSavedLink()
+    local id = link and not link.leaving and Meeting.FindAccount(link, character)
     if not id or type(data) ~= "table" then
       return
     end
 
     AccountSync.NoteChanges() -- what the player changed in the last second counts
-    -- Not watching yet: we compare once we do (Sharing.Started)
+    -- Not watching yet: we compare once we do (Sharing.OnStarted)
     if not AccountSync.IsWatching() then
       return true
     end
 
-    Heard(id).character = character
-    return fn(link, id, data)
+    GetHeard(id).character = character
+    return callback(link, id, data)
   end)
 end
 
@@ -540,8 +540,8 @@ Read(GIVE, OnGive)
 ---@param id string
 ---@return boolean
 function Sharing.IsUpToDate(id)
-  local link = AccountSync.Saved()
-  return link ~= nil and AccountSync.IsWatching() and heard[id] ~= nil and heard[id].state == Settings.State(link)
+  local link = AccountSync.GetSavedLink()
+  return link ~= nil and AccountSync.IsWatching() and heard[id] ~= nil and heard[id].state == Settings.GetState(link)
 end
 
 --- Get which side needs a RoboTools update before all settings can cross: "here", "there", or nil for none we know of
@@ -549,7 +549,7 @@ end
 ---@return string|nil
 function Sharing.NeedsUpdate(id)
   local schemas, side = heard[id] and heard[id].schemas or {}, nil
-  for _, M in ipairs(Core.ModulesOnOwnSettings()) do
+  for _, M in ipairs(Core.GetModulesOnOwnSettings()) do
     local theirs, mine = schemas[M.name], M.spec.schema or 0
     if theirs and theirs > mine then
       return "here"

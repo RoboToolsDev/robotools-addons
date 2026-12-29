@@ -1,7 +1,7 @@
 --[[
   TSM's look for our windows: the player's TSM theme, with the fonts and icons from TSM's own folder.
   TSM's saved settings are only read here, never written.
-  Theme.Text and UI.Box remember what they style, so Theme.Refresh can paint it all again after a theme switch.
+  Theme.StyleText and UI.AddBox remember what they style, so Theme.Refresh can paint it all again after a theme switch.
 ]]
 
 local addonFolder, ns = ...
@@ -20,11 +20,11 @@ Core.Theme = Theme
 -- A color goes from OKLCH (lightness, chroma, hue) to OKLab, to linear RGB, to the sRGB a screen shows
 
 local DEGREES_TO_RADIANS = math.pi / 180
--- MaxChroma halves its range GAMUT_ITERATIONS times. A channel may miss 0 to 1 by GAMUT_EPSILON and still count
+-- FindMaxChroma halves its range GAMUT_ITERATIONS times. A channel may miss 0 to 1 by GAMUT_EPSILON and still count
 local GAMUT_EPSILON, GAMUT_ITERATIONS, MAX_CHROMA = 0.0001, 24, 0.5
 
 --- Turn a linear channel into the sRGB value a screen takes, both 0 to 1 (the standard gamma curve)
-local function LinearToSRGB(linear)
+local function ConvertLinearToSRGB(linear)
   if linear > 0.0031308 then
     return 1.055 * (linear ^ (1 / 2.4)) - 0.055
   end
@@ -32,7 +32,7 @@ local function LinearToSRGB(linear)
 end
 
 --- Turn OKLab into linear r, g, b. long, medium and short are the eye's three cone responses
-local function OKLabToLinearRGB(lightness, greenRed, blueYellow)
+local function ConvertOKLabToLinearRGB(lightness, greenRed, blueYellow)
   local long = lightness + 0.3963377774 * greenRed + 0.2158037573 * blueYellow
   local medium = lightness - 0.1055613458 * greenRed - 0.0638541728 * blueYellow
   local short = lightness - 0.0894841775 * greenRed - 1.2914855480 * blueYellow
@@ -43,12 +43,12 @@ local function OKLabToLinearRGB(lightness, greenRed, blueYellow)
 end
 
 --- Turn OKLCH into linear r, g, b. Lightness is 0 to 1 here, and hue is in degrees
-local function LCHToLinearRGB(lightness, chroma, hue)
+local function ConvertLCHToLinearRGB(lightness, chroma, hue)
   local hueRadians = hue * DEGREES_TO_RADIANS
-  return OKLabToLinearRGB(lightness, chroma * math.cos(hueRadians), chroma * math.sin(hueRadians))
+  return ConvertOKLabToLinearRGB(lightness, chroma * math.cos(hueRadians), chroma * math.sin(hueRadians))
 end
 
-local function InGamut(r, g, b)
+local function IsInGamut(r, g, b)
   return r >= -GAMUT_EPSILON
     and r <= 1 + GAMUT_EPSILON
     and g >= -GAMUT_EPSILON
@@ -58,7 +58,7 @@ local function InGamut(r, g, b)
 end
 
 --- Find the most chroma a lightness (0 to 100) and a hue can have and still be a real RGB color
-local function MaxChroma(lightness, hue)
+local function FindMaxChroma(lightness, hue)
   if lightness <= 0 or lightness >= 100 then
     return 0
   end
@@ -66,7 +66,7 @@ local function MaxChroma(lightness, hue)
   local low, high = 0, MAX_CHROMA
   for _ = 1, GAMUT_ITERATIONS do
     local middle = (low + high) / 2
-    if InGamut(LCHToLinearRGB(lightness / 100, middle, hue)) then
+    if IsInGamut(ConvertLCHToLinearRGB(lightness / 100, middle, hue)) then
       low = middle
     else
       high = middle
@@ -77,8 +77,8 @@ local function MaxChroma(lightness, hue)
 end
 
 --- Turn a linear channel into a whole number from 0 to 255
-local function LinearToByte(linear)
-  return math.floor(LinearToSRGB(math.min(math.max(linear, 0), 1)) * 255 + 0.5)
+local function ConvertLinearToByte(linear)
+  return math.floor(ConvertLinearToSRGB(math.min(math.max(linear, 0), 1)) * 255 + 0.5)
 end
 
 --- Turn OKLCH into r, g, b from 0 to 255. Lightness is 0 to 100, and chroma is cut to what RGB can show
@@ -86,7 +86,7 @@ end
 ---@param chroma number
 ---@param hue number
 ---@return number r, number g, number b
-function Theme.ToRGB(lightness, chroma, hue)
+function Theme.ConvertToRGB(lightness, chroma, hue)
   if lightness <= 0 then
     return 0, 0, 0
   end
@@ -95,9 +95,9 @@ function Theme.ToRGB(lightness, chroma, hue)
     return 255, 255, 255
   end
 
-  chroma = math.min(chroma, MaxChroma(lightness, hue))
-  local r, g, b = LCHToLinearRGB(lightness / 100, chroma, hue)
-  return LinearToByte(r), LinearToByte(g), LinearToByte(b)
+  chroma = math.min(chroma, FindMaxChroma(lightness, hue))
+  local r, g, b = ConvertLCHToLinearRGB(lightness / 100, chroma, hue)
+  return ConvertLinearToByte(r), ConvertLinearToByte(g), ConvertLinearToByte(b)
 end
 
 --- TSM's themes and the roles we use
@@ -130,10 +130,10 @@ local ROLES = {
 }
 
 -- TSM's green and red, the same in every theme, as r, g, b from 0 to 255
-Theme.POSITIVE = { Theme.ToRGB(76, 0.201, 151.5) }
-Theme.NEGATIVE = { Theme.ToRGB(65, 0.232, 28.7) }
+Theme.POSITIVE = { Theme.ConvertToRGB(76, 0.201, 151.5) }
+Theme.NEGATIVE = { Theme.ConvertToRGB(65, 0.232, 28.7) }
 -- An amber between them for "check this", also the same in every theme
-Theme.WARNING = { Theme.ToRGB(78, 0.16, 65) }
+Theme.WARNING = { Theme.ConvertToRGB(78, 0.16, 65) }
 
 -- TSM's auction percent colors, the same in every theme. A percent under below gets that r, g, b (0 to 255)
 local AUCTION_PERCENT_BANDS = {
@@ -145,7 +145,7 @@ local AUCTION_PERCENT_BANDS = {
 }
 
 --- Get the color of the band a percent falls in, as r, g, b from 0 to 255
-local function PercentBytes(percent)
+local function GetPercentBytes(percent)
   for _, band in ipairs(AUCTION_PERCENT_BANDS) do
     if percent < band.below then
       return band[1], band[2], band[3]
@@ -156,20 +156,20 @@ end
 --- Get a percent's auction color as r, g, b from 0 to 1
 ---@param percent number
 ---@return number r, number g, number b
-function Theme.PercentColor(percent)
-  local r, g, b = PercentBytes(percent)
+function Theme.GetPercentColor(percent)
+  local r, g, b = GetPercentBytes(percent)
   return r / 255, g / 255, b / 255
 end
 
 --- Get the code that starts a percent's auction color in a text. Close it with "|r"
 ---@param percent number
 ---@return string
-function Theme.PercentCode(percent)
-  return ("|cff%02x%02x%02x"):format(PercentBytes(percent))
+function Theme.GetPercentCode(percent)
+  return ("|cff%02x%02x%02x"):format(GetPercentBytes(percent))
 end
 
 --- Return a saved ramp when it holds a hue and a chroma
-local function ValidRamp(saved)
+local function GetValidRamp(saved)
   if type(saved) == "table" and type(saved[HUE]) == "number" and type(saved[CHROMA]) == "number" then
     return saved
   end
@@ -179,7 +179,7 @@ end
 local customRamps = {}
 local NO_CUSTOM_THEME = {} -- a Custom theme with nothing usable saved
 
--- fn(name) that reads TSM's saved "theme" (the theme's key) and "customTheme" (the Custom theme's ramps)
+-- callback(name) that reads TSM's saved "theme" (the theme's key) and "customTheme" (the Custom theme's ramps)
 local themeSource -- nil until the Suite hands it over (Suite/Stores.lua)
 
 --- Set what reads TSM's theme setting
@@ -188,26 +188,26 @@ function Theme.UseThemeSource(read)
   themeSource = read
 end
 
-local function ThemeSetting(name)
+local function GetThemeSetting(name)
   return themeSource and themeSource(name)
 end
 
 --- Get the active TSM theme's ramps and key, or Default's. Use them right away: the next call fills the same table
 ---@return table ramps each ramp is { hue, chroma }
 ---@return string key
-function Theme.TSMTheme()
-  local key = ThemeSetting("theme")
+function Theme.GetTSMTheme()
+  local key = GetThemeSetting("theme")
   if key == "custom" then
-    local custom = ThemeSetting("customTheme")
+    local custom = GetThemeSetting("customTheme")
     if type(custom) ~= "table" then
       custom = NO_CUSTOM_THEME
     end
 
     local fallback = THEMES.default
     -- TSM calls the Custom theme's neutral ramp "surface"
-    customRamps.neutral = ValidRamp(custom.surface) or fallback.neutral
-    customRamps.primary = ValidRamp(custom.primary) or fallback.primary
-    customRamps.secondary = ValidRamp(custom.secondary) or fallback.secondary
+    customRamps.neutral = GetValidRamp(custom.surface) or fallback.neutral
+    customRamps.primary = GetValidRamp(custom.primary) or fallback.primary
+    customRamps.secondary = GetValidRamp(custom.secondary) or fallback.secondary
     return customRamps, "custom"
   end
 
@@ -236,7 +236,7 @@ end
 --- Read TSM's theme again as a window or tooltip opens, so no paint has to. True when it rebuilt the palette
 ---@return boolean changed
 function Theme.ReadTSMTheme()
-  local ramps = Theme.TSMTheme()
+  local ramps = Theme.GetTSMTheme()
   if palette and IsBuiltFrom(ramps) then
     return false
   end
@@ -244,7 +244,7 @@ function Theme.ReadTSMTheme()
   palette = {}
   for role, token in pairs(ROLES) do
     local ramp = type(token.ramp) == "table" and token.ramp or ramps[token.ramp]
-    local r, g, b = Theme.ToRGB(token.lightness, ramp[CHROMA], ramp[HUE])
+    local r, g, b = Theme.ConvertToRGB(token.lightness, ramp[CHROMA], ramp[HUE])
     palette[role] = { r / 255, g / 255, b / 255 }
   end
 
@@ -256,7 +256,7 @@ end
 
 --- Get the colors by role, r, g, b from 0 to 1, for TSM's theme as it was last read
 ---@return table<RoboTools.ColorRole, number[]>
-function Theme.Palette()
+function Theme.GetPalette()
   if not palette then
     Theme.ReadTSMTheme()
   end
@@ -266,27 +266,27 @@ end
 --- Get a role's color as r, g, b from 0 to 1
 ---@param role RoboTools.ColorRole
 ---@return number r, number g, number b
-function Theme.Color(role)
-  local color = Theme.Palette()[role]
+function Theme.GetColor(role)
+  local color = Theme.GetPalette()[role]
   return color[1], color[2], color[3]
 end
 
--- The colors that are the same in every theme, by the name Theme.RGB takes
+-- The colors that are the same in every theme, by the name Theme.GetRGB takes
 local FIXED_COLORS = { positive = Theme.POSITIVE, negative = Theme.NEGATIVE, warning = Theme.WARNING }
 
 --- Get a role's color, or one that's the same in every theme, as r, g, b from 0 to 1
 ---@param role RoboTools.ColorRole|"positive"|"negative"|"warning"
 ---@return number r, number g, number b
-function Theme.RGB(role)
+function Theme.GetRGB(role)
   local fixed = FIXED_COLORS[role]
   if fixed then
     return fixed[1] / 255, fixed[2] / 255, fixed[3] / 255
   end
-  return Theme.Color(role)
+  return Theme.GetColor(role)
 end
 
 --- Turn a channel from 0 to 1 into a whole number from 0 to 255
-local function ChannelToByte(channel)
+local function ConvertChannelToByte(channel)
   return math.max(0, math.min(255, math.floor(channel * 255 + 0.5)))
 end
 
@@ -295,15 +295,15 @@ end
 ---@param g number
 ---@param b number
 ---@return string
-function Theme.HexCode(r, g, b)
-  return ("|cff%02x%02x%02x"):format(ChannelToByte(r), ChannelToByte(g), ChannelToByte(b))
+function Theme.GetHexCode(r, g, b)
+  return ("|cff%02x%02x%02x"):format(ConvertChannelToByte(r), ConvertChannelToByte(g), ConvertChannelToByte(b))
 end
 
 --- Get the code that starts a role's color in a text. Close it with "|r"
 ---@param role RoboTools.ColorRole|"positive"|"negative"|"warning"
 ---@return string
-function Theme.Code(role)
-  return Theme.HexCode(Theme.RGB(role))
+function Theme.GetCode(role)
+  return Theme.GetHexCode(Theme.GetRGB(role))
 end
 
 --- Sizes in px that every window shares
@@ -314,7 +314,7 @@ Theme.SIZE = {
   tsmRow = 24, -- TSM's own row height (its group tree, its toolbars, its search boxes)
   windowTitle = 26, -- our own windows' title strip. Docked windows share it, so their names and toolbars line up
   button = 22, -- buttons, dropdowns, tabs
-  -- Spacing, in steps of 4. UI.WindowChrome and UI.FooterRow place a window's parts with it
+  -- Spacing, in steps of 4. UI.AddWindowChrome and UI.PlaceFooterRow place a window's parts with it
   gap = 4, -- between two controls in a row (the gear and the X, an icon and its label)
   pad = 8, -- inside a docked window or side panel; between stacked controls
   edge = 12, -- a standalone window's or popup's edge to what's in it
@@ -348,7 +348,7 @@ Theme.TIP = {
   maxWidth = 320,
 }
 
--- How solid popups, menus and windows with a popup's look are. The rest follow the player's setting (UI.Opacity)
+-- How solid popups, menus and windows with a popup's look are. The rest follow the player's setting (UI.GetOpacity)
 Theme.POPUP_ALPHA = 0.97
 
 -- How dark the wash is over a window behind a confirm popup, tuned by eye in the game. The tour's is the same
@@ -416,7 +416,7 @@ local ITALIC_FILES = { [MEDIUM] = Theme.OWN_MEDIA .. "Fonts\\Montserrat-MediumIt
 local loadedFonts = {} -- role (+ "Italic") -> our font object, or false when its file couldn't be loaded
 
 --- Get a role's font from TSM's folder (or our italic), or nil when it can't be loaded
-local function LoadedFont(role, italic)
+local function GetLoadedFont(role, italic)
   local key = italic and (role .. "Italic") or role
   if loadedFonts[key] == nil then
     local style = TEXT_ROLES[role]
@@ -441,8 +441,8 @@ end
 ---@param role RoboTools.TextRole
 ---@param italic boolean|nil
 ---@return Font
-function Theme.Font(role, italic)
-  return (italic and LoadedFont(role, true)) or LoadedFont(role) or _G[TEXT_ROLES[role].fallback]
+function Theme.GetFont(role, italic)
+  return (italic and GetLoadedFont(role, true)) or GetLoadedFont(role) or _G[TEXT_ROLES[role].fallback]
 end
 
 --- Styling + refresh
@@ -450,33 +450,33 @@ end
 local styledTexts = setmetatable({}, { __mode = "k" }) -- FontString -> the role it's styled for
 local italicTexts = setmetatable({}, { __mode = "k" }) -- FontString -> true while it's styled italic
 -- Told after a refresh, like a tab bar that colors its own open tab
-local refreshCallbacks = Core.Listeners.New("Theme", "painting the theme's colors again")
-Theme.boxes = setmetatable({}, { __mode = "k" }) -- frame -> its UI.Box args (Core/Toolkit/UI.lua fills it)
+local refreshCallbacks = Core.Listeners.NewList("Theme", "painting the theme's colors again")
+Theme.boxes = setmetatable({}, { __mode = "k" }) -- frame -> its UI.AddBox args (Core/Toolkit/UI.lua fills it)
 
 local function ApplyText(fontString, role)
-  local font = Theme.Font(role, italicTexts[fontString])
+  local font = Theme.GetFont(role, italicTexts[fontString])
   if font then
     fontString:SetFontObject(font)
   end
-  fontString:SetTextColor(Theme.Color(TEXT_ROLES[role].color))
+  fontString:SetTextColor(Theme.GetColor(TEXT_ROLES[role].color))
 end
 
---- Style a text for a role, now and at every refresh. opts.italic is for an empty input's placeholder
+--- Style a text for a role, now and at every refresh. options.italic is for an empty input's placeholder
 ---@param fontString FontString
 ---@param role RoboTools.TextRole
----@param opts { italic: boolean|nil }|nil
+---@param options { italic: boolean|nil }|nil
 ---@return FontString fontString
-function Theme.Text(fontString, role, opts)
+function Theme.StyleText(fontString, role, options)
   styledTexts[fontString] = role
-  italicTexts[fontString] = opts and opts.italic or nil
+  italicTexts[fontString] = options and options.italic or nil
   ApplyText(fontString, role)
   return fontString
 end
 
---- Run fn after every refresh, for anything that paints its own colors
----@param fn fun()
-function Theme.OnRefresh(fn)
-  refreshCallbacks.Add(fn)
+--- Run callback after every refresh, for anything that paints its own colors
+---@param callback fun()
+function Theme.OnRefresh(callback)
+  refreshCallbacks.Add(callback)
 end
 
 --- Paint everything styled again, in TSM's theme as it is now

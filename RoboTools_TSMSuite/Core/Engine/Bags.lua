@@ -21,9 +21,9 @@ local OLD_BANK_CONTAINER, OLD_BANK_BAG_SLOTS, OLD_BAG_SLOTS = -1, 7, 4
 
 --- List every bag you carry: backpack, bags, reagent bag, and the keyring where the client has one
 ---@return number[]
-function Bags.BagIDs()
+function Bags.GetBagIDs()
   local ids = {}
-  for bag = 0, Item.LastBag() do ids[#ids + 1] = bag end
+  for bag = 0, Item.GetLastBag() do ids[#ids + 1] = bag end
   if Enum and Enum.BagIndex and Enum.BagIndex.Keyring then
     ids[#ids + 1] = Enum.BagIndex.Keyring
   end
@@ -33,7 +33,7 @@ end
 
 --- List every bank container: WoW Forever's bank tabs, or the old bank and its bags where a client has no tabs
 ---@return number[]
-function Bags.BankIDs()
+function Bags.GetBankIDs()
   local ids, bagIndex = {}, Enum and Enum.BagIndex
   if bagIndex and bagIndex.CharacterBankTab_1 then
     for tab = 1, MAX_BANK_TABS do
@@ -58,8 +58,8 @@ end
 ---@param bag number
 ---@return boolean
 function Bags.IsReagentBag(bag)
-  local lastBag = Item.LastBag()
-  return bag <= lastBag and bag > lastBag - Item.ReagentBagCount()
+  local lastBag = Item.GetLastBag()
+  return bag <= lastBag and bag > lastBag - Item.CountReagentBags()
 end
 
 ---@param bag number
@@ -71,7 +71,7 @@ end
 --- Count a container's slots, 0 for one the game doesn't know or an empty bank tab
 ---@param bag number
 ---@return number
-function Bags.SlotCount(bag)
+function Bags.CountSlots(bag)
   local numSlots = (C_Container and C_Container.GetContainerNumSlots) or GetContainerNumSlots
   return numSlots and numSlots(bag) or 0
 end
@@ -80,7 +80,7 @@ end
 
 --- Check whether this client's bank tabs are bag slots: on WoW Forever a tab you buy holds a bag
 ---@return boolean
-function Bags.BankTabsAreBags()
+function Bags.AreBankTabsBags()
   if not (C_Bank and Enum and Enum.BagIndex and Enum.BagIndex.Characterbanktab) then
     return false
   end
@@ -95,14 +95,14 @@ end
 
 --- Get the container the bank's bags sit in as items, tab N's bag in its slot N. nil where bank tabs aren't bag slots
 ---@return number|nil
-function Bags.BankBagContainer()
-  return Bags.BankTabsAreBags() and Enum.BagIndex.Characterbanktab or nil
+function Bags.GetBankBagContainer()
+  return Bags.AreBankTabsBags() and Enum.BagIndex.Characterbanktab or nil
 end
 
 --- Get the item ID of the bag that makes up a container, or nil for the backpack, the bank itself or an empty slot
 ---@param bag number
 ---@return number|nil
-function Bags.BagItemID(bag)
+function Bags.GetBagItemID(bag)
   local bagIndex = Enum and Enum.BagIndex
   if bagIndex and bagIndex.Characterbanktab then
     for tab = 1, MAX_BANK_TABS do
@@ -127,7 +127,7 @@ Bags.UNKNOWN_FAMILY = -1
 --- Get what a bag takes: 0 = anything, else its bag family, a bit per kind of special bag, or UNKNOWN_FAMILY
 ---@param bag number
 ---@return number
-function Bags.BagFamily(bag)
+function Bags.GetBagFamily(bag)
   -- A 0 isn't always true (a warlock's soul bag read as normal on WoW Forever), so then the bag item is asked too
   if C_Container.GetContainerNumFreeSlots then
     local _, family = C_Container.GetContainerNumFreeSlots(bag)
@@ -137,18 +137,18 @@ function Bags.BagFamily(bag)
   end
 
   -- The bag item's ID, or else its name: both calls below take either
-  local bagItem = Bags.BagItemID(bag) or (bag > 0 and C_Container.GetBagName and C_Container.GetBagName(bag)) or nil
+  local bagItem = Bags.GetBagItemID(bag) or (bag > 0 and C_Container.GetBagName and C_Container.GetBagName(bag)) or nil
   if not (bagItem and C_Item) then
     return 0
   end
 
   -- An item that is a bag says the family of what it holds
-  local family = Item.Family(bagItem)
+  local family = Item.GetFamily(bagItem)
   if family and family ~= 0 then
     return family
   end
 
-  local classID, subclassID = Item.ClassID(bagItem)
+  local classID, subclassID = Item.GetClassID(bagItem)
   if classID == CLASS.quiver or (classID == CLASS.container and subclassID and subclassID ~= PLAIN_BAG_SUBCLASS) then
     return Bags.UNKNOWN_FAMILY
   end
@@ -159,7 +159,7 @@ end
 --- What sits in the slots
 
 --- Get the game's quest facts for a slot, or nil where it has none or can't say
-local function QuestAt(bag, slot)
+local function GetQuestAt(bag, slot)
   if C_Container and C_Container.GetContainerItemQuestInfo then
     local questInfo = C_Container.GetContainerItemQuestInfo(bag, slot)
     return type(questInfo) == "table" and questInfo or nil
@@ -177,7 +177,7 @@ end
 ---@param bag number
 ---@param slot number
 ---@return table|nil
-function Bags.SlotAt(bag, slot)
+function Bags.GetSlot(bag, slot)
   local link, itemID, count, quality, isBound, isLocked, icon, isReadable, hasNoValue
   if C_Container and C_Container.GetContainerItemInfo then
     local info = C_Container.GetContainerItemInfo(bag, slot)
@@ -212,26 +212,26 @@ function Bags.SlotAt(bag, slot)
     icon = icon,
     isReadable = isReadable,
     hasNoValue = hasNoValue, -- it sells for nothing
-    quest = QuestAt(bag, slot), -- nil where it has none
+    quest = GetQuestAt(bag, slot), -- nil where it has none
   }
 end
 
 --- Asking about a copy: the one way
 
---- Get what the game says about the copy in a slot (Core.Item.SlotFacts), kept on the entry so it's asked once per copy
----@param entry table Bags.SlotAt's or Bags.Read's entry
+--- Get what the game says about the copy in a slot (Core.Item.GetSlotFacts), kept on the entry so it's asked once
+---@param entry table Bags.GetSlot's or Bags.Read's entry
 ---@param setSlots table<number, table<number, boolean>>|nil
 ---@return table facts
-function Bags.FactsOf(entry, setSlots)
+function Bags.GetFacts(entry, setSlots)
   if not entry.facts then
-    entry.facts = Item.SlotFacts(
+    entry.facts = Item.GetSlotFacts(
       entry.link,
       entry.bag,
       entry.slot,
       entry.isBound,
       setSlots,
       entry,
-      entry.bag == Bags.BankBagContainer() -- a bag in one of the bank's bag slots is in use, like one you wear
+      entry.bag == Bags.GetBankBagContainer() -- a bag in one of the bank's bag slots is in use, like one you wear
     )
   end
 
@@ -239,17 +239,17 @@ function Bags.FactsOf(entry, setSlots)
 end
 
 --[[
-  Ask the Suggest for the copy in a slot. RT Mail doesn't come through here: it hands the same FactsOf to
-  Core.FileSystem.Stat. Never keep the answer on the entry: it changes without a bag change (a group, a price, a lever).
-  itemString = TSM's for the entry's link, nil when TSM has none, and then no flag says anything
+  Ask the Suggest for the copy in a slot. RT Mail doesn't come through here: it hands the same GetFacts to
+  Core.FileSystem.GetItemRecord. Never keep the answer on the entry: it changes without a bag change (a group, a price,
+  a lever). itemString = TSM's for the entry's link, nil when TSM has none, and then no flag says anything
 ]]
----@param entry table Bags.SlotAt's or Bags.Read's entry
+---@param entry table Bags.GetSlot's or Bags.Read's entry
 ---@param itemString string|nil
 ---@param setSlots table<number, table<number, boolean>>|nil
 ---@return table answer, table facts
-function Bags.SuggestOf(entry, itemString, setSlots)
-  local facts = Bags.FactsOf(entry, setSlots)
-  return Core.Suggest.For(itemString, facts), facts
+function Bags.GetSuggest(entry, itemString, setSlots)
+  local facts = Bags.GetFacts(entry, setSlots)
+  return Core.Suggest.GetItemSuggest(itemString, facts), facts
 end
 
 --- The snapshot: the bags you carry, walked once per change
@@ -261,7 +261,7 @@ end
 local snapshot, dirty, allDirty = {}, {}, true
 local named = false -- a BAG_UPDATE in this burst named its bag
 local walks = 0 -- bag walks this session (/rts debug bags; the tests count them)
-local changed = Core.Listeners.New(Bags, "redrawing after your bags changed")
+local changed = Core.Listeners.NewList(Bags, "redrawing after your bags changed")
 
 --- Have every bag walked again at the next ask, for a change the game doesn't place
 local function ForgetAll()
@@ -272,7 +272,7 @@ local function WalkBag(bag, size)
   walks = walks + 1
   local entries, unnamed = {}, false
   for slot = 1, size do
-    local entry = Bags.SlotAt(bag, slot)
+    local entry = Bags.GetSlot(bag, slot)
     if entry then
       entries[#entries + 1] = entry
       -- No name yet: the game hadn't loaded the item, as just after login. RT Bags sorts and searches by the name
@@ -298,7 +298,7 @@ Core.RegisterEvent(Bags, "BAG_UPDATE", function(_, bag)
   end
 
   -- A bank bag is let be: the bank isn't kept
-  for _, bankBag in ipairs(Bags.BankIDs()) do
+  for _, bankBag in ipairs(Bags.GetBankIDs()) do
     if bankBag == bag then
       return
     end
@@ -352,22 +352,22 @@ for _, event in ipairs({
   end
 end
 
---- Run fn() once per change to the bags you carry, after the snapshot knows which bags to walk again
----@param fn fun()
-function Bags.OnChanged(fn)
-  changed.Add(fn)
+--- Run callback() once per change to the bags you carry, after the snapshot knows which bags to walk again
+---@param callback fun()
+function Bags.OnChanged(callback)
+  changed.Add(callback)
 end
 
 --- Count the bag walks this session, one per bag read from the game and not per ask
 ---@return number
-function Bags.WalkCount()
+function Bags.GetWalkCount()
   return walks
 end
 
 --[[
   Read every slot of the bags you carry ("bags", the reagent bag and the keyring included) or of the bank ("bank"), in
   bag order. The lists are the caller's, but the entries are shared by every window: read them, never change them
-  bags = { { id, size, isKeyring, isReagentBag } }, entries = Bags.SlotAt's, slots = how many slots there are
+  bags = { { id, size, isKeyring, isReagentBag } }, entries = Bags.GetSlot's, slots = how many slots there are
   fresh = walk every bag now, for what acts on what is there this moment (the bag sort, RT Mail's Send)
 ]]
 ---@param where "bags"|"bank"
@@ -376,8 +376,8 @@ end
 function Bags.Read(where, fresh)
   local bank = where == "bank"
   local result = { bags = {}, entries = {}, slots = 0 }
-  for _, bag in ipairs(bank and Bags.BankIDs() or Bags.BagIDs()) do
-    local size = Bags.SlotCount(bag)
+  for _, bag in ipairs(bank and Bags.GetBankIDs() or Bags.GetBagIDs()) do
+    local size = Bags.CountSlots(bag)
     result.bags[#result.bags + 1] = {
       id = bag,
       size = size,

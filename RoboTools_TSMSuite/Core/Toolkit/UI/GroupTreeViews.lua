@@ -10,31 +10,31 @@ local UI = Core.UI
 local VIEW_ROW_NOTE = "Not in TSM yet: Sync makes its group. Until then no items go in it."
 
 --- Get the view rows an offer holds
-local function OfferedRows(offer)
+local function GetOfferedRows(offer)
   if not (offer and offer.rows) then
     return {}
   end
-  local rows = Core.SafeCall(offer.module, "reading the bags' views", offer.rows)
+  local rows = Core.RunSafely(offer.module, "reading the bags' views", offer.rows)
   return type(rows) == "table" and rows or {}
 end
 
 --- Get the offer a view row came from: the tree's own, else the one offered through the core
-local function OfferOf(node)
+local function GetNodeOffer(node)
   return node.offer or UI.viewRows
 end
 
 --- Get a view row's path, which is never a TSM group's. What's open is kept by path
-local function ViewPath(key)
+local function GetViewPath(key)
   return "view:" .. key
 end
 
 --- Make a view's node. A part has its view's key in parentView, and one under a group has that group in underGroup
-local function ViewNode(view, offer, parentKey)
+local function CreateViewNode(view, offer, parentKey)
   local node = {
     isView = true,
     viewKey = view.key,
     name = tostring(view.label or view.key),
-    path = ViewPath(view.key),
+    path = GetViewPath(view.key),
     children = {},
     fixed = view.fixed,
     noGroup = view.noGroup == true,
@@ -47,7 +47,7 @@ local function ViewNode(view, offer, parentKey)
 
   for _, part in ipairs(type(view.children) == "table" and view.children or {}) do
     if type(part.key) == "string" then
-      node.children[#node.children + 1] = ViewNode(part, offer, view.key)
+      node.children[#node.children + 1] = CreateViewNode(part, offer, view.key)
     end
   end
 
@@ -68,7 +68,7 @@ local function AddUnderGroup(rows, view, offer, collapsed)
         place = place + 1
       end
 
-      local node = ViewNode(view, offer)
+      local node = CreateViewNode(view, offer)
       table.insert(rows, place, { node = node, depth = shown.depth + 1, label = node.name })
       return
     end
@@ -82,11 +82,11 @@ end
 function UI.AddViewRows(rows, offer, collapsed)
   offer = offer or UI.viewRows
   collapsed = collapsed or {}
-  for _, view in ipairs(OfferedRows(offer)) do
+  for _, view in ipairs(GetOfferedRows(offer)) do
     if type(view.key) == "string" and type(view.under) == "string" then
       AddUnderGroup(rows, view, offer, collapsed)
     elseif type(view.key) == "string" then
-      local node = ViewNode(view, offer)
+      local node = CreateViewNode(view, offer)
       local place = #rows + 1
       for index, shown in ipairs(rows) do
         if view.before and shown.depth == 0 and not shown.node.isView and shown.node.path == view.before then
@@ -109,9 +109,9 @@ end
 ---@param collapsed table
 ---@param offer table|nil
 function UI.ShutViewRows(collapsed, offer)
-  for _, view in ipairs(OfferedRows(offer or UI.viewRows)) do
+  for _, view in ipairs(GetOfferedRows(offer or UI.viewRows)) do
     if type(view.key) == "string" and type(view.children) == "table" and #view.children > 0 then
-      collapsed[ViewPath(view.key)] = true
+      collapsed[GetViewPath(view.key)] = true
     end
   end
 end
@@ -119,11 +119,11 @@ end
 --- Get the paths of the views that have parts, the ones a caret folds
 ---@param offer table|nil
 ---@return string[]
-function UI.ViewRowPaths(offer)
+function UI.GetViewRowPaths(offer)
   local paths = {}
-  for _, view in ipairs(OfferedRows(offer or UI.viewRows)) do
+  for _, view in ipairs(GetOfferedRows(offer or UI.viewRows)) do
     if type(view.key) == "string" and type(view.children) == "table" and #view.children > 0 then
-      paths[#paths + 1] = ViewPath(view.key)
+      paths[#paths + 1] = GetViewPath(view.key)
     end
   end
 
@@ -133,8 +133,8 @@ end
 --- Check if a view row's switch is on
 ---@param node table a view row's node
 ---@return boolean
-function UI.ViewRowOn(node)
-  local offer = OfferOf(node)
+function UI.IsViewRowOn(node)
+  local offer = GetNodeOffer(node)
   if node.fixed then
     return true
   end
@@ -143,24 +143,24 @@ function UI.ViewRowOn(node)
     return false
   end
 
-  return Core.SafeCall(offer.module, "checking a view's switch", offer.isOn, node.viewKey) and true or false
+  return Core.RunSafely(offer.module, "checking a view's switch", offer.isOn, node.viewKey) and true or false
 end
 
 --- Flip a view row's switch, unless it's always shown
 ---@param node table
 function UI.FlipViewRow(node)
-  local offer = OfferOf(node)
+  local offer = GetNodeOffer(node)
   if node.fixed or not (offer and offer.set) then
     return
   end
-  Core.SafeCall(offer.module, "switching a view", offer.set, node.viewKey, not UI.ViewRowOn(node))
+  Core.RunSafely(offer.module, "switching a view", offer.set, node.viewKey, not UI.IsViewRowOn(node))
 end
 
 --- Check if a view row can be dragged: not a view's part, nor one under a group
 ---@param node table
 ---@return boolean
 function UI.CanDragViewRow(node)
-  local offer = OfferOf(node)
+  local offer = GetNodeOffer(node)
   return node.parentView == nil and node.underGroup == nil and offer ~= nil and offer.place ~= nil
 end
 
@@ -169,18 +169,18 @@ end
 ---@param beside table
 ---@param below boolean
 function UI.PlaceViewRow(node, beside, below)
-  local offer = OfferOf(node)
+  local offer = GetNodeOffer(node)
   if not (offer and offer.place) then
     return
   end
-  Core.SafeCall(offer.module, "moving a view among your groups", offer.place, node.viewKey, beside, below)
+  Core.RunSafely(offer.module, "moving a view among your groups", offer.place, node.viewKey, beside, below)
 end
 
 --- Get a view row's switch tip: its title, its lines and the module it's from
 ---@param node table
 ---@return string title, string[] lines, RoboTools.Module|nil module
-function UI.ViewTip(node)
-  local offer = OfferOf(node)
+function UI.GetViewTip(node)
+  local offer = GetNodeOffer(node)
   local lines = {}
   if not node.noGroup then
     lines[1] = VIEW_ROW_NOTE
@@ -192,7 +192,7 @@ function UI.ViewTip(node)
 
   local title = offer
     and offer.titleFor
-    and Core.SafeCall(offer.module, "explaining a view's switch", offer.titleFor, node.viewKey, UI.ViewRowOn(node))
+    and Core.RunSafely(offer.module, "explaining a view's switch", offer.titleFor, node.viewKey, UI.IsViewRowOn(node))
   if type(title) ~= "string" or title == "" then
     title = node.name
   end
@@ -203,13 +203,13 @@ end
 --- Get a view row's dev tooltip lines
 ---@param node table
 ---@return table[]
-function UI.ViewRowFields(node)
-  local offer = OfferOf(node)
+function UI.GetViewRowFields(node)
+  local offer = GetNodeOffer(node)
   return {
     { "View", node.viewKey },
     { "Part of", node.parentView or node.underGroup or "none" },
     { "Gets a TSM group", tostring(not node.noGroup) },
-    { "Shown", tostring(UI.ViewRowOn(node)) },
+    { "Shown", tostring(UI.IsViewRowOn(node)) },
     { "Always shown", tostring(node.fixed and true or false) },
     { "Offered by", offer and type(offer.module) == "table" and offer.module.title or "none" },
   }

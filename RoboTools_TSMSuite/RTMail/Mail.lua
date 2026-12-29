@@ -31,11 +31,11 @@ function M.Scan(fresh)
   local showJunk = M.db.global.showJunk == true
 
   -- By slot, since a spare of the same ring that's in no set isn't equipment
-  local setSlots = Item.EquipmentSetSlots()
+  local setSlots = Item.FindEquipmentSetSlots()
 
   -- The entries share these label lists, so never change one
-  local rows, labelsOf = Core.MailTargets.Rows(), {}
-  for _, kind in ipairs(M.Kinds()) do
+  local rows, labelsOf = Core.MailTargets.GetRows(), {}
+  for _, kind in ipairs(M.GetKinds()) do
     local labels = labelsOf[kind.key] or {}
     labels[#labels + 1] = kind.label
     labelsOf[kind.key] = labels
@@ -47,31 +47,31 @@ function M.Scan(fresh)
       local bag, slot, link, locked, count =
         slotEntry.bag, slotEntry.slot, slotEntry.link, slotEntry.isLocked, slotEntry.count
       if not slotEntry.isBound then
-        local itemString = TSM.ItemString(link)
+        local itemString = TSM.GetItemString(link)
         if itemString then
           seen[itemString] = true
           if not locked then
-            -- Asked the one way a bag copy is (Core.Bags.FactsOf), so the mail says what the bags say
-            local facts = Core.Bags.FactsOf(slotEntry, setSlots)
-            local record = Core.FileSystem.Stat(itemString, facts)
-            local info = Item.Info(itemString)
+            -- Asked the one way a bag copy is (Core.Bags.GetFacts), so the mail says what the bags say
+            local facts = Core.Bags.GetFacts(slotEntry, setSlots)
+            local record = Core.FileSystem.GetItemRecord(itemString, facts)
+            local info = Item.GetInfo(itemString)
 
             -- An item that binds as you get it can't be mailed, even where the slot doesn't say it's bound
-            local mailable = not (info and Item.BindsOnPickup(info.bindType))
+            local mailable = not (info and Item.DoesBindOnPickup(info.bindType))
             if mailable and (showJunk or not Item.IsJunk(itemString, facts.quality)) then
               -- A line with no character mails nothing, but no other line gets its items
-              local rowIndex = Core.MailTargets.ForRecord(record)
+              local rowIndex = Core.MailTargets.FindRowForRecord(record)
               local row = rowIndex and rows[rowIndex]
-              local flagged, kinds, why, group = {}, NO_KINDS, nil, nil
+              local flagged, kinds, reason, group = {}, NO_KINDS, nil, nil
               local isNamed = row ~= nil and (row.name or "") ~= ""
 
               if isNamed and row.key then
                 flagged[row.key] = true
                 kinds = labelsOf[row.key] or NO_KINDS
               elseif record.folder then
-                why, group = "unpicked", TSM.FormatGroup(record.folder)
+                reason, group = "unpicked", TSM.FormatGroup(record.folder)
               else
-                why = "ungrouped"
+                reason = "ungrouped"
               end
 
               entries[#entries + 1] = {
@@ -82,10 +82,10 @@ function M.Scan(fresh)
                 item = itemString,
                 flagged = flagged,
                 kinds = kinds,
-                why = why,
+                reason = reason,
                 group = group,
                 hasBlankLine = row ~= nil and not isNamed,
-                boe = info ~= nil and Item.BindsOnEquip(info.bindType),
+                boe = info ~= nil and Item.DoesBindOnEquip(info.bindType),
               }
             end
           end
@@ -100,7 +100,7 @@ end
 --- Sort the entries into what the panel shows, with the player's + and - moves applied
 function M.Sort(entries)
   local view = { send = {}, ignored = { grouped = {}, unpicked = {}, ungrouped = {} } }
-  for _, kind in ipairs(M.Kinds()) do
+  for _, kind in ipairs(M.GetKinds()) do
     view.send[kind.key] = { grouped = {}, additional = {}, all = {} }
   end
 
@@ -108,13 +108,13 @@ function M.Sort(entries)
     local move = moves[entry.item]
 
     -- No line takes it, so it's held back unless + moved it into a tab
-    if entry.why then
+    if entry.reason then
       local tab = move and view.send[move] or nil
       if tab then
         tab.additional[#tab.additional + 1] = entry
         tab.all[#tab.all + 1] = entry
       else
-        local heldSection = view.ignored[entry.why]
+        local heldSection = view.ignored[entry.reason]
         heldSection[#heldSection + 1] = entry
       end
     elseif move == "ignored" then
@@ -132,7 +132,7 @@ function M.Sort(entries)
 end
 
 --- Get fresh prices, so what RT Mail lists and mails agrees with the bags and the tooltip
-function M.FreshPrices()
+function M.RefreshPrices()
   Core.Suggest.Refresh()
 end
 
@@ -146,12 +146,12 @@ end
 local cached
 
 --- Drop the kept scan
-function M.Invalidate()
+function M.DropScan()
   cached = nil
 end
 
 --- Sort the kept scan for the panel, or a new one when there's none
-function M.View()
+function M.GetView()
   if not cached then
     local entries, seen = M.Scan()
 
@@ -182,10 +182,10 @@ local function ShowSendTab()
 end
 
 --- Write a mail's subject: "RT Mail" and what its line picks first
-local function Subject(kind)
-  local row = M.RowOf(kind)
+local function BuildSubject(kind)
+  local row = M.GetKindRow(kind)
   local first = row and row.picks and row.picks[1]
-  return first and (M.title .. " " .. Core.MailTargets.PickLabel(first)) or M.title
+  return first and (M.title .. " " .. Core.MailTargets.GetPickLabel(first)) or M.title
 end
 
 -- What chat says once our last mail really went
@@ -218,11 +218,11 @@ function M.SendBatch(kind)
 
   local alt = M.GetAlt(kind)
   if not alt then
-    M:Print(("Nobody gets this mail on %s yet. Set who gets mail with /rts mail."):format(Core.RealmFaction()))
+    M:Print(("Nobody gets this mail on %s yet. Set who gets mail with /rts mail."):format(Core.GetRealmFaction()))
     return
   end
 
-  if alt:lower() == Core.PlayerFullName():lower() then
+  if alt:lower() == Core.GetPlayerFullName():lower() then
     M:Print("That's you. Pick a different alt.")
     return
   end
@@ -239,7 +239,7 @@ function M.SendBatch(kind)
     end
   end
 
-  M.FreshPrices()
+  M.RefreshPrices()
 
   local toSend = M.Collect(kind)
   if #toSend == 0 then
@@ -276,7 +276,7 @@ function M.SendBatch(kind)
   SetSendMailMoney(0)
   SetSendMailCOD(0)
 
-  SendMail(alt, Subject(kind), "")
+  SendMail(alt, BuildSubject(kind), "")
 
   -- After SendMail, which forgets the line before
   local stacksLeft = #toSend - attached
@@ -288,7 +288,7 @@ function M.SendBatch(kind)
 end
 
 --- List what the next click mails, one line per item, and how many stacks wait for a later click
-function M.NextBatch(toSend)
+function M.GetNextBatch(toSend)
   local batchSize = math.min(#toSend, MAX_ATTACH)
   local lines, lineByLink = {}, {}
   for index = 1, batchSize do

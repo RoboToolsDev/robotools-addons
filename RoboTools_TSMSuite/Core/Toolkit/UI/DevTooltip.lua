@@ -24,7 +24,7 @@ local shownFor, shownText -- the frame the box shows, and its text
 --- Check if debug mode and the dev tooltip are both on
 ---@return boolean
 function UI.IsDevTooltipOn()
-  return Core.IsDebugOn() and Core.DebugSetting("devTooltip")
+  return Core.IsDebugOn() and Core.GetDebugSetting("devTooltip")
 end
 
 --- Turn the dev tooltip on or off. It only goes on in debug mode
@@ -37,7 +37,7 @@ end
 --- Get a frame's own name, or nil
 ---@param frame Frame|nil
 ---@return string|nil
-function UI.FrameName(frame)
+function UI.GetFrameName(frame)
   local name = type(frame) == "table" and frame.GetName and frame:GetName()
   if type(name) == "string" and name ~= "" then
     return name
@@ -48,7 +48,7 @@ end
 ---@param width number
 ---@param height number
 ---@return string
-function UI.SizeText(width, height)
+function UI.GetSizeText(width, height)
   return ("%dx%d"):format(width + 0.5, height + 0.5)
 end
 
@@ -116,7 +116,7 @@ function UI.SetDevOwner(frame, module)
 end
 
 --- Get the owner's name: its module's title, else the nearest RoboTools frame above it
-local function OwnerName(frame, tag)
+local function GetOwnerName(frame, tag)
   if type(tag.module) == "table" and tag.module.title then
     return tag.module.title
   end
@@ -136,10 +136,10 @@ local function OwnerName(frame, tag)
 end
 
 --- Get a tagged frame's lines, and the box's title
-local function FieldsOf(frame, tag)
+local function GetTagFields(frame, tag)
   local fields = {}
   local function Add(name, value) fields[#fields + 1] = { name, value } end
-  local name = UI.FrameName(frame)
+  local name = UI.GetFrameName(frame)
   local text = frame.GetText and frame:GetText()
   if type(text) ~= "string" or text == "" then
     text = nil
@@ -148,7 +148,7 @@ local function FieldsOf(frame, tag)
   local kind = tag.kind or (frame.GetObjectType and frame:GetObjectType()) or "frame"
   local tagName = tag.name -- text, or a function for a name that changes
   if type(tagName) == "function" then
-    tagName = Core.SafeCall(tag.module or "RT Dev Tooltip", "naming an element for the dev tooltip", tagName, frame)
+    tagName = Core.RunSafely(tag.module or "RT Dev Tooltip", "naming an element for the dev tooltip", tagName, frame)
   end
 
   if type(tagName) ~= "string" or tagName == "" then
@@ -156,7 +156,7 @@ local function FieldsOf(frame, tag)
   end
 
   local title = ("%s: %s"):format(kind, text or tagName or name or "unnamed")
-  Add("Owner", OwnerName(frame, tag))
+  Add("Owner", GetOwnerName(frame, tag))
   if tagName and tagName ~= text then
     Add("Name", tagName)
   end
@@ -179,11 +179,11 @@ local function FieldsOf(frame, tag)
 
   local width, height = frame.GetWidth and tonumber(frame:GetWidth()), frame.GetHeight and tonumber(frame:GetHeight())
   if width and height then
-    Add("Size", UI.SizeText(width, height))
+    Add("Size", UI.GetSizeText(width, height))
   end
 
   if tag.fields and not tag.failed then
-    local own = Core.SafeCall(
+    local own = Core.RunSafely(
       tag.module or "RT Dev Tooltip",
       "reading an element's fields for the dev tooltip",
       tag.fields,
@@ -204,8 +204,8 @@ local function FieldsOf(frame, tag)
 end
 
 --- Get the tagged frame under the mouse, or the nearest tagged one it's inside
-local function TaggedUnderMouse()
-  local frame, steps = UI.MouseTopFrame(), 0
+local function FindTaggedUnderMouse()
+  local frame, steps = UI.GetMouseTopFrame(), 0
   while frame and steps <= MAX_PARENT_STEPS do
     -- Asking one of the game's protected frames for its parent is an error
     if frame.IsForbidden and frame:IsForbidden() == true then
@@ -227,13 +227,13 @@ local function CreateBox()
   box:SetClampedToScreen(true)
   box:EnableMouse(false) -- so clicks still reach what's under it
   box:Hide()
-  UI.PopupBox(box)
+  UI.AddPopupBox(box)
 
-  header = Theme.Text(box:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"), "header")
+  header = Theme.StyleText(box:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"), "header")
   header:SetPoint("TOPLEFT", BOX_EDGE, -BOX_EDGE)
   header:SetJustifyH("LEFT")
 
-  lines = Theme.Text(box:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
+  lines = Theme.StyleText(box:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
   lines:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, -BOX_GAP)
   lines:SetJustifyH("LEFT")
   lines:SetSpacing(2)
@@ -265,10 +265,10 @@ end
 
 --- Show the box for a frame, laid out again only when its text changed
 local function ShowBox(frame, tag)
-  local fields, title = FieldsOf(frame, tag)
+  local fields, title = GetTagFields(frame, tag)
   local texts = {}
   for _, field in ipairs(fields) do
-    texts[#texts + 1] = ("%s%s:|r %s"):format(Theme.Code(NAME_COLOR_ROLE), field[1], field[2])
+    texts[#texts + 1] = ("%s%s:|r %s"):format(Theme.GetCode(NAME_COLOR_ROLE), field[1], field[2])
   end
 
   local text = title .. "\n" .. table.concat(texts, "\n")
@@ -285,8 +285,8 @@ local function ShowBox(frame, tag)
   header:SetText(title)
   -- The tool's name, its version and the time go last
   texts[#texts + 1] = ("%sRT Dev Tooltip  v%s  %s|r"):format(
-    Theme.Code(NAME_COLOR_ROLE),
-    Core.Version(),
+    Theme.GetCode(NAME_COLOR_ROLE),
+    Core.GetVersion(),
     date and date("%H:%M:%S") or ""
   )
   lines:SetText(table.concat(texts, "\n"))
@@ -307,16 +307,16 @@ local function ShowBox(frame, tag)
 end
 
 --- Check if Ctrl+Alt is held without Shift, which is the key for stack totals and comparing
-local function KeysHeld()
+local function AreKeysHeld()
   local keys = Core.Keybinds
-  return keys.ModifierHeld("ctrl") and keys.ModifierHeld("alt") and not keys.ModifierHeld("shift")
+  return keys.IsModifierHeld("ctrl") and keys.IsModifierHeld("alt") and not keys.IsModifierHeld("shift")
 end
 
 local elapsed = 0
 
 --- Show what's under the mouse while the keys are held, else stop looking
 local function Look()
-  if not (UI.IsDevTooltipOn() and KeysHeld()) then
+  if not (UI.IsDevTooltipOn() and AreKeysHeld()) then
     HideBox()
     if driver then
       driver:SetScript("OnUpdate", nil)
@@ -325,7 +325,7 @@ local function Look()
     return
   end
 
-  local frame, tag = TaggedUnderMouse()
+  local frame, tag = FindTaggedUnderMouse()
   if frame then
     ShowBox(frame, tag)
   else
@@ -335,7 +335,7 @@ end
 
 --- Start looking when the keys go down, and stop when they're let go
 local function OnModifierChanged()
-  if UI.IsDevTooltipOn() and KeysHeld() then
+  if UI.IsDevTooltipOn() and AreKeysHeld() then
     elapsed = 0
     driver:SetScript("OnUpdate", function(_, seconds)
       elapsed = elapsed + (tonumber(seconds) or 0)
@@ -344,10 +344,10 @@ local function OnModifierChanged()
       end
 
       elapsed = 0
-      Core.SafeCall("RT Dev Tooltip", "looking at what is under the mouse", Look)
+      Core.RunSafely("RT Dev Tooltip", "looking at what is under the mouse", Look)
     end)
 
-    Core.SafeCall("RT Dev Tooltip", "looking at what is under the mouse", Look)
+    Core.RunSafely("RT Dev Tooltip", "looking at what is under the mouse", Look)
   else
     Look()
   end

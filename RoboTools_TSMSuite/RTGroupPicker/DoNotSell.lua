@@ -13,14 +13,14 @@ local TSM, FileSystem = Core.TSM, Core.FileSystem
 ---@return boolean
 function M.IsDNSMove(key, move)
   local wasDNS = FileSystem.IsDNSGroup(move.to)
-  return wasDNS or (FileSystem.IsDNSGroup(TSM.MoveTarget(move)))
+  return wasDNS or (FileSystem.IsDNSGroup(TSM.GetMoveTarget(move)))
 end
 
 --- Count the items on their way into a Do Not Sell group. TSM could still post them until the reload
 ---@return integer
-function M.DNSWaiting()
+function M.CountDNSWaiting()
   local count = 0
-  for key, move in pairs(TSM.WaitingMoves()) do
+  for key, move in pairs(TSM.GetWaitingMoves()) do
     if M.IsDNSMove(key, move) then
       count = count + 1
     end
@@ -31,7 +31,7 @@ end
 
 --- Say in chat, at the auction house, how many Do Not Sell items aren't in their group yet
 function M.WarnDNSWaiting()
-  local count = M.DNSWaiting()
+  local count = M.CountDNSWaiting()
   if count == 0 then
     return
   end

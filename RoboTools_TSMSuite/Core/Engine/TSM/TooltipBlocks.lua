@@ -17,14 +17,14 @@ local DEFAULTS = { craftingCost = true, detailedMats = false, destroy = "simple"
 
 --- Get TSM's settings for its two blocks. One it hasn't saved yet reads as its default
 ---@return { craftingCost: boolean, detailedMats: boolean, destroy: string }
-local function OwnBlockSettings()
-  local modules, destroy = TSM.Global("moduleTooltips"), TSM.Global("destroyTooltip")
+local function GetOwnBlockSettings()
+  local modules, destroy = TSM.GetGlobal("moduleTooltips"), TSM.GetGlobal("destroyTooltip")
   local crafting = type(modules) == "table" and modules[CRAFTING]
   if type(crafting) ~= "table" then
     crafting = {}
   end
 
-  local function Shown(name)
+  local function IsBlockShown(name)
     if type(crafting[name]) == "boolean" then
       return crafting[name]
     end
@@ -32,43 +32,43 @@ local function OwnBlockSettings()
   end
 
   return {
-    craftingCost = Shown("craftingCost"),
-    detailedMats = Shown("detailedMats"),
+    craftingCost = IsBlockShown("craftingCost"),
+    detailedMats = IsBlockShown("detailedMats"),
     destroy = type(destroy) == "string" and destroy or DEFAULTS.destroy,
   }
 end
 
 --- Check whether TSM adds to item tooltips at all. One that waits for Alt or Ctrl counts as on
 ---@return boolean
-function TSM.ShowsTooltips()
-  return TSM.Global("tooltipsEnabled") ~= false
+function TSM.DoesShowTooltips()
+  return TSM.GetGlobal("tooltipsEnabled") ~= false
 end
 
 --- Check which of TSM's two blocks are on
 ---@return { crafting: boolean, disenchant: boolean }
-function TSM.OwnBlocks()
-  local settings = OwnBlockSettings()
+function TSM.GetOwnBlocksShown()
+  local settings = GetOwnBlockSettings()
   return { crafting = settings.craftingCost or settings.detailedMats, disenchant = settings.destroy ~= HIDDEN }
 end
 
 -- What shows each of TSM's blocks instead, offered by RT Tooltip. With no offer, nothing does
 local standIns
 
----@param fn fun(): { crafting: boolean, disenchant: boolean }
-function TSM.SetBlockStandIns(fn)
-  standIns = fn
+---@param callback fun(): { crafting: boolean, disenchant: boolean }
+function TSM.SetBlockStandIns(callback)
+  standIns = callback
 end
 
 --- Get TSM's settings with its blocks off, only what would change and only where ours shows instead. Writes nothing
 ---@return table<string, any>
-function TSM.OwnBlocksOff()
+function TSM.GetSettingsWithBlocksOff()
   local settings = {}
-  if not (standIns and TSM.ShowsTooltips()) then
+  if not (standIns and TSM.DoesShowTooltips()) then
     return settings
   end
 
-  local ours, shown = standIns(), TSM.OwnBlocks()
-  local modules = TSM.Global("moduleTooltips")
+  local ours, shown = standIns(), TSM.GetOwnBlocksShown()
+  local modules = TSM.GetGlobal("moduleTooltips")
   if ours.crafting and shown.crafting and type(modules) == "table" then
     -- The whole setting gets replaced, so the copy keeps the rest of TSM's lines
     modules = Core.Copy(modules)
@@ -81,7 +81,7 @@ function TSM.OwnBlocksOff()
     settings[TSM.KEYS.moduleTooltips] = modules
   end
 
-  if ours.disenchant and shown.disenchant and type(TSM.Global("destroyTooltip")) == "string" then
+  if ours.disenchant and shown.disenchant and type(TSM.GetGlobal("destroyTooltip")) == "string" then
     settings[TSM.KEYS.destroyTooltip] = HIDDEN
   end
 
@@ -91,10 +91,10 @@ end
 --- Tell which of TSM's blocks writing these settings turns off. isReplaced: ours shows in place of each
 ---@param changed string[]
 ---@return { crafting: boolean, disenchant: boolean, isReplaced: boolean }
-function TSM.BlocksTurnedOff(changed)
-  local isChanged, shown = {}, TSM.OwnBlocks()
+function TSM.FindBlocksTurnedOff(changed)
+  local isChanged, shown = {}, TSM.GetOwnBlocksShown()
   for _, setting in ipairs(changed) do isChanged[setting] = true end
-  local isShowing, ours = TSM.ShowsTooltips(), standIns and standIns() or {}
+  local isShowing, ours = TSM.DoesShowTooltips(), standIns and standIns() or {}
   local crafting = isShowing and shown.crafting and isChanged[TSM.KEYS.moduleTooltips] or false
   local disenchant = isShowing and shown.disenchant and isChanged[TSM.KEYS.destroyTooltip] or false
   return {

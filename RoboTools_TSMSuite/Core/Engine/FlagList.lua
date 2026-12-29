@@ -12,23 +12,23 @@ Core.FlagList = FlagList
 --- Make a list. description = what an error line calls it ("equipment list")
 ---@param description string
 ---@return table list
-function FlagList.New(description)
+function FlagList.NewList(description)
   local list = {}
-  local getStore -- fn() -> the saved list { [base item string] = true }, or nil
-  local listeners = Core.Listeners.New(list, "redrawing after the " .. description .. " changed")
+  local getStore -- callback() -> the saved list { [base item string] = true }, or nil
+  local listeners = Core.Listeners.NewList(list, "redrawing after the " .. description .. " changed")
 
   --- Take where the list is saved from the Suite, once as it loads
   ---@param get fun(): table|nil
   function list.UseStore(get) getStore = get end
 
-  --- Run fn() when the list changes
-  ---@param fn fun()
-  function list.OnChanged(fn) listeners.Add(fn) end
+  --- Run callback() when the list changes
+  ---@param callback fun()
+  function list.OnChanged(callback) listeners.Add(callback) end
 
-  local function Changed() listeners.Tell() end
+  local function TellChanged() listeners.Tell() end
 
   --- Get the saved list. Asked each time, so a settings reload is picked up
-  local function Store()
+  local function GetStore()
     local saved = getStore and getStore()
     return type(saved) == "table" and saved or nil
   end
@@ -36,17 +36,17 @@ function FlagList.New(description)
   --- Get an item's key on the list, its base item string, so every variant is on it ("i:9292" for "i:9292::1:12750")
   ---@param itemString string|nil
   ---@return string|nil
-  function list.Key(itemString)
+  function list.GetKey(itemString)
     if type(itemString) ~= "string" then
       return nil
     end
-    return Core.Item.Key(itemString) or itemString
+    return Core.Item.GetKey(itemString) or itemString
   end
 
   ---@param itemString string|nil
   ---@return boolean
   function list.Has(itemString)
-    local saved, key = Store(), list.Key(itemString)
+    local saved, key = GetStore(), list.GetKey(itemString)
     return saved ~= nil and key ~= nil and saved[key] ~= nil
   end
 
@@ -55,14 +55,14 @@ function FlagList.New(description)
   ---@param quiet boolean|nil
   ---@return boolean
   function list.Add(itemString, quiet)
-    local saved, key = Store(), list.Key(itemString)
+    local saved, key = GetStore(), list.GetKey(itemString)
     if not saved or not key or saved[key] ~= nil then
       return false
     end
 
     saved[key] = true
     if not quiet then
-      Changed()
+      TellChanged()
     end
 
     return true
@@ -72,24 +72,24 @@ function FlagList.New(description)
   ---@param itemString string
   ---@return boolean
   function list.Remove(itemString)
-    local saved, key = Store(), list.Key(itemString)
+    local saved, key = GetStore(), list.GetKey(itemString)
     if not (saved and key and saved[key] ~= nil) then
       return false
     end
 
     saved[key] = nil
-    Changed()
+    TellChanged()
     return true
   end
 
   --- Tell everyone the list changed, after a batch of quiet Adds
-  function list.Refresh() Changed() end
+  function list.Refresh() TellChanged() end
 
   --- Get the key of every item on the list, sorted
   ---@return string[]
-  function list.Keys()
+  function list.GetKeys()
     local keys = {}
-    for key in pairs(Store() or {}) do keys[#keys + 1] = key end
+    for key in pairs(GetStore() or {}) do keys[#keys + 1] = key end
     table.sort(keys)
     return keys
   end
@@ -98,7 +98,7 @@ function FlagList.New(description)
   ---@return integer
   function list.Count()
     local count = 0
-    for _ in pairs(Store() or {}) do count = count + 1 end
+    for _ in pairs(GetStore() or {}) do count = count + 1 end
     return count
   end
 

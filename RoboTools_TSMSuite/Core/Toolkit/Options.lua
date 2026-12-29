@@ -1,7 +1,7 @@
 --[[
   The settings pages: their colors, buttons and section boxes, and a page itself. The files in Options/ add its rows.
-  Each call that adds a row (page:Header, page:CheckRow) takes what to sit under and returns what the next one goes
-  under. A row has Load(), which shows the saved value.
+  Each call that adds a row (page:AddHeader, page:AddCheckRow) takes what to sit under and returns what the next one
+  goes under. A row has Load(), which shows the saved value.
 ]]
 
 local _, ns = ...
@@ -18,7 +18,7 @@ Core.Options = Options
 ---@field outer Frame what the settings window shows for this page
 ---@field panel Frame the scrolling panel everything sits on
 ---@field rows table[] every row with a Load()
----@field opts table what Options.NewPage was given
+---@field options table what Options.NewPage was given
 local Page = {}
 Page.__index = Page
 Options.Page = Page -- the files in Options/ add its methods
@@ -39,7 +39,7 @@ end
 --- Get the first line of a module's description, or "" when it has none
 ---@param M RoboTools.Module
 ---@return string
-function Options.ModuleLine(M)
+function Options.GetModuleLine(M)
   return (tostring(M.spec.description or ""):match("^[^\n]*"))
 end
 
@@ -85,7 +85,7 @@ local SECTION = {
   edgeAlpha = 0.6,
 }
 
--- The bigger box around sections that belong together (Page:Group), with its sections indented
+-- The bigger box around sections that belong together (Page:StartGroup), with its sections indented
 local GROUP = {
   indent = 10, -- its sections' boxes and content, in from the group's box
   pad = 8, -- its box's bottom edge below its last section's box
@@ -98,24 +98,24 @@ Options.SECTION, Options.GROUP = SECTION, GROUP -- Options/Rows.lua lays out by 
 --- Get a role's color as r, g, b, each 0 to 1
 ---@param role string an Options.COLORS key
 ---@return number r, number g, number b
-function Options.RGB(role)
-  return Core.Theme.RGB(Options.COLORS[role])
+function Options.GetRGB(role)
+  return Core.Theme.GetRGB(Options.COLORS[role])
 end
 
 --- Get the code that starts a role's color in a text. Close it with "|r"
 ---@param role string an Options.COLORS key
 ---@return string
-function Options.Code(role)
-  return Core.Theme.Code(Options.COLORS[role])
+function Options.GetCode(role)
+  return Core.Theme.GetCode(Options.COLORS[role])
 end
 
 --- Run a page's save or click through the error capture, named for the page's module
 ---@param page RoboTools.Page
 ---@param context string what it does, in plain words
----@param fn function
----@param ... any what fn is given
-function Options.Safe(page, context, fn, ...)
-  return Core.SafeCall(page.M, context, fn, ...)
+---@param callback function
+---@param ... any what callback is given
+function Options.RunSafely(page, context, callback, ...)
+  return Core.RunSafely(page.M, context, callback, ...)
 end
 
 local BUTTON_HEIGHT = 22 -- a settings-page button
@@ -127,8 +127,8 @@ local SWATCH_SIZE = 18 -- a color square
 ---@param text string
 ---@param width number
 ---@return Button
-function Options.SmallButton(parent, text, width)
-  local button = UI.Button(parent, width, BUTTON_HEIGHT)
+function Options.CreateSmallButton(parent, text, width)
+  local button = UI.CreateButton(parent, width, BUTTON_HEIGHT)
   button:SetText(text)
   return button
 end
@@ -142,8 +142,8 @@ local MENU_CARET_INSET = 6 -- from the button's right end
 ---@param module RoboTools.Module
 ---@param context string
 ---@return Button
-function Options.MenuButton(parent, text, width, entries, module, context)
-  local button = Options.SmallButton(parent, text, width)
+function Options.CreateMenuButton(parent, text, width, entries, module, context)
+  local button = Options.CreateSmallButton(parent, text, width)
   button.caret = button:CreateTexture(nil, "ARTWORK")
   button.caret:SetPoint("RIGHT", button, "RIGHT", -MENU_CARET_INSET, 0)
   UI.SetIcon(button.caret, "caretDown", "textDim")
@@ -173,7 +173,7 @@ function Options.PickColor(color, onPick)
   end
 
   local r, g, b = color[1], color[2], color[3]
-  local function Current() return { picker:GetColorRGB() } end
+  local function GetPickedColor() return { picker:GetColorRGB() } end
   local function Cancel() onPick({ r, g, b }, true) end
 
   if picker.SetupColorPickerAndShow then
@@ -182,13 +182,15 @@ function Options.PickColor(color, onPick)
       g = g,
       b = b,
       hasOpacity = false,
-      swatchFunc = function() onPick(Current()) end,
+      swatchFunc = function() onPick(GetPickedColor()) end,
       cancelFunc = Cancel,
     })
   else
     -- An older client's picker
     picker.hasOpacity, picker.previousValues = false, { r = r, g = g, b = b }
-    picker.func, picker.cancelFunc = function() onPick(Current()) end, Cancel
+    picker.func, picker.cancelFunc = function()
+      onPick(GetPickedColor())
+    end, Cancel
     picker:SetColorRGB(r, g, b)
     -- An open picker only takes a new setup when it's shown again
     picker:Hide()
@@ -202,13 +204,13 @@ end
 ---@param getColor fun(): number[], boolean|nil
 ---@param setColor fun(color: number[]|nil)
 ---@return Button swatch
-function Options.ColorSwatch(parent, M, getColor, setColor)
+function Options.CreateColorSwatch(parent, M, getColor, setColor)
   local pickId = 0 -- which opening of the picker may still set this swatch's color
   local swatch = CreateFrame("Button", nil, parent)
   swatch:SetSize(SWATCH_SIZE, SWATCH_SIZE)
   local border = swatch:CreateTexture(nil, "BACKGROUND")
   border:SetAllPoints()
-  border:SetColorTexture(Options.RGB("dim"))
+  border:SetColorTexture(Options.GetRGB("dim"))
   local fill = swatch:CreateTexture(nil, "ARTWORK")
   fill:SetPoint("TOPLEFT", 2, -2)
   fill:SetPoint("BOTTOMRIGHT", -2, 2)
@@ -266,7 +268,7 @@ end
 Options.pages = {}
 Options.reloadNeeded = false
 
-UI.Confirm("ROBOTOOLS_RELOAD_UI", "Reload UI now?", function()
+UI.CreateConfirm("ROBOTOOLS_RELOAD_UI", "Reload UI now?", function()
   UI.Reload()
 end, { context = "reloading the UI" })
 
@@ -275,7 +277,7 @@ end, { context = "reloading the UI" })
 function Options.SetReloadNeeded(needed)
   Options.reloadNeeded = needed and true or false
   -- The tour does its own reload, so the button stays off meanwhile
-  local shown = Options.reloadNeeded and not (Options.Guide and Options.Guide())
+  local shown = Options.reloadNeeded and not (Options.GetGuide and Options.GetGuide())
   for _, page in ipairs(Options.pages) do
     if page.reloadButton then
       page.reloadButton:SetShown(shown)
@@ -292,7 +294,7 @@ local PAGE_START_HEIGHT = 1000 -- until the page first opens and Page:FitHeight 
 local PAGE_BOTTOM_ROOM = 40 -- under the page's scroll area, for the Reload UI button
 Options.PAGE_FOOTER = PAGE_BOTTOM_ROOM -- a page's own fixed buttons can sit there too
 local PAGE_BOTTOM_MARGIN, PAGE_MIN_HEIGHT = 30, 100 -- under the lowest thing on a page; a near-empty page
-Options.PAGE_BOTTOM_MARGIN = PAGE_BOTTOM_MARGIN -- for Page:RoomBelow
+Options.PAGE_BOTTOM_MARGIN = PAGE_BOTTOM_MARGIN -- for Page:GetRoomBelow
 local PICK_ARROW_SIZE = 18 -- the arrow's click area
 local PICK_ROW_HEIGHT, PICK_MAX_ROWS, PICK_EDGE = 20, 15, 4 -- the list's rows, the most it shows, its edge
 local PICK_HINT_GAP, PICK_HINT_INSET = 4, 6 -- above the list's hint line; its text in from the edge
@@ -318,13 +320,13 @@ function Options.PickArrow(box, choices, onPick, module, hint)
   menu:SetPoint("TOPRIGHT", box, "BOTTOMRIGHT", 0, -2)
   menu:EnableMouse(true)
   menu:Hide()
-  UI.MenuBox(menu)
+  UI.AddMenuBox(menu)
 
   menu.rows = {}
   arrow.menu = menu
 
   if hint then
-    menu.hint = Core.Theme.Text(menu:CreateFontString(nil, "ARTWORK"), "dim")
+    menu.hint = Core.Theme.StyleText(menu:CreateFontString(nil, "ARTWORK"), "dim")
     menu.hint:SetJustifyH("LEFT")
     menu.hint:SetJustifyV("TOP")
     menu.hint:SetWordWrap(true)
@@ -332,7 +334,7 @@ function Options.PickArrow(box, choices, onPick, module, hint)
   end
 
   local function Close() menu:Hide() end
-  local function Row(index)
+  local function GetMenuRow(index)
     local pickRow = menu.rows[index]
     if pickRow then
       return pickRow
@@ -344,16 +346,16 @@ function Options.PickArrow(box, choices, onPick, module, hint)
     local rowTop = -PICK_EDGE - (index - 1) * PICK_ROW_HEIGHT
     pickRow:SetPoint("TOPLEFT", menu, "TOPLEFT", PICK_EDGE, rowTop)
     pickRow:SetPoint("TOPRIGHT", menu, "TOPRIGHT", -PICK_EDGE, rowTop)
-    UI.HoverFill(pickRow)
+    UI.AddHoverFill(pickRow)
 
-    pickRow.text = Core.Theme.Text(pickRow:CreateFontString(nil, "ARTWORK"), "text")
+    pickRow.text = Core.Theme.StyleText(pickRow:CreateFontString(nil, "ARTWORK"), "text")
     pickRow.text:SetPoint("LEFT", pickRow, "LEFT", 6, 0)
 
     pickRow:SetScript("OnEnter", function(self) UI.SetHover(self, true) end)
     pickRow:SetScript("OnLeave", function(self) UI.SetHover(self, false) end)
     pickRow:SetScript("OnClick", function(self)
       Close()
-      Core.SafeCall(module, "picking a name", onPick, self.choice)
+      Core.RunSafely(module, "picking a name", onPick, self.choice)
     end)
 
     UI.AddDevInfo(pickRow, "pick row", module, function(self)
@@ -365,21 +367,21 @@ function Options.PickArrow(box, choices, onPick, module, hint)
   end
 
   local function Open()
-    local list = Core.SafeCall(module, "listing the choices", choices) or {}
+    local list = Core.RunSafely(module, "listing the choices", choices) or {}
     local shown = math.min(#list, PICK_MAX_ROWS)
     if shown == 0 and not menu.hint then
       return
     end
 
     for index = 1, shown do
-      local pickRow = Row(index)
+      local pickRow = GetMenuRow(index)
       pickRow.choice = list[index]
       pickRow.text:SetText(list[index])
       pickRow:Show()
     end
 
     for index = shown + 1, #menu.rows do menu.rows[index]:Hide() end
-    UI.FloatList(menu, box)
+    UI.PlaceFloatList(menu, box)
     local height = shown * PICK_ROW_HEIGHT + 2 * PICK_EDGE
     if menu.hint then
       -- Its width is set by hand: a hint measured before the list was laid out got cut off with dots
@@ -409,7 +411,7 @@ function Options.PickArrow(box, choices, onPick, module, hint)
   end)
 
   arrow:SetScript("OnEnter", function(self)
-    self.icon:SetVertexColor(Options.RGB("value"))
+    self.icon:SetVertexColor(Options.GetRGB("value"))
   end)
 
   arrow:SetScript("OnLeave", function(self)
@@ -427,22 +429,22 @@ end
 
 --[[
   Make a settings page
-  opts.title: its name, or nil for the module's
-  opts.shortTitle: a shorter name for the page list
-  opts.parent: the page it's listed after, or nil for the Suite's own
-  opts.onChange(): runs after a text box saves or its button is clicked, and a checkbox or slider with no after()
-  opts.noEnable: no Enable checkbox and no Reset button
-  opts.noReset: no Reset button beside the Enable checkbox
-  opts.noReload: no Reload UI button
+  options.title: its name, or nil for the module's
+  options.shortTitle: a shorter name for the page list
+  options.parent: the page it's listed after, or nil for the Suite's own
+  options.onChange(): runs after a text box saves or its button is clicked, and a checkbox or slider with no after()
+  options.noEnable: no Enable checkbox and no Reset button
+  options.noReset: no Reset button beside the Enable checkbox
+  options.noReload: no Reload UI button
 ]]
 ---@param M RoboTools.Module
----@param opts table|nil
+---@param options table|nil
 ---@return RoboTools.Page
-function Options.NewPage(M, opts)
-  opts = opts or {}
+function Options.NewPage(M, options)
+  options = options or {}
   local outer = CreateFrame("Frame")
-  outer.name = opts.title or M.title
-  local scroll, panel = UI.ScrollList(outer, PAGE_WIDTH)
+  outer.name = options.title or M.title
+  local scroll, panel = UI.CreateScrollList(outer, PAGE_WIDTH)
   -- Centered together with its scrollbar, so a wider window leaves equal room on both sides
   local centerShift = -Core.Theme.SIZE.gutter / 2
   scroll:SetPoint("TOP", outer, "TOP", centerShift, -4)
@@ -450,16 +452,17 @@ function Options.NewPage(M, opts)
   scroll:SetWidth(PAGE_WIDTH)
   UI.SetListHeight(scroll, panel, PAGE_START_HEIGHT)
 
-  local page = setmetatable({ M = M, outer = outer, scroll = scroll, panel = panel, rows = {}, opts = opts }, Page)
-  page.onChange = opts.onChange or function() end
+  local page =
+    setmetatable({ M = M, outer = outer, scroll = scroll, panel = panel, rows = {}, options = options }, Page)
+  page.onChange = options.onChange or function() end
 
-  local title = Core.Theme.Text(panel:CreateFontString(nil, "ARTWORK"), "headline")
+  local title = Core.Theme.StyleText(panel:CreateFontString(nil, "ARTWORK"), "headline")
   title:SetPoint("TOPLEFT", 16, -16)
-  title:SetText(outer.name .. "  " .. Options.Code("dim") .. "v" .. Core.Version() .. "|r")
+  title:SetText(outer.name .. "  " .. Options.GetCode("dim") .. "v" .. Core.GetVersion() .. "|r")
   page.title = title
 
-  if not opts.noReload then
-    local reloadButton = Options.SmallButton(outer, "Reload UI", 120)
+  if not options.noReload then
+    local reloadButton = Options.CreateSmallButton(outer, "Reload UI", 120)
     reloadButton:SetPoint("BOTTOMRIGHT", outer, "BOTTOMRIGHT", -16, 10)
     reloadButton:SetScript("OnClick", function()
       UI.ShowConfirm("ROBOTOOLS_RELOAD_UI")
@@ -472,7 +475,7 @@ function Options.NewPage(M, opts)
 
   Options.pages[#Options.pages + 1] = page
 
-  if Options.EnableRow and not opts.noEnable then
+  if Options.EnableRow and not options.noEnable then
     Options.EnableRow(page)
   end
 
@@ -486,7 +489,7 @@ end
 --- Check if something on a page counts toward its height: shown, and no section box or bare anchor
 ---@param content table a region or child frame of the page's panel
 ---@return boolean
-function Options.CountsForHeight(content)
+function Options.DoesCountForHeight(content)
   return not content.rtSectionBox
     and not content.rtAnchorOnly
     and content.IsShown ~= nil
@@ -502,14 +505,14 @@ function Page:FitHeight()
     return
   end
 
-  -- A part that sizes itself to the room left (Page:RoomBelow) goes first
+  -- A part that sizes itself to the room left (Page:GetRoomBelow) goes first
   if self.beforeFit then
     self.beforeFit()
   end
 
   local lowest = top -- the screen height of the lowest thing showing on the page
   local function Measure(content)
-    if Options.CountsForHeight(content) then
+    if Options.DoesCountForHeight(content) then
       local bottom = content:GetBottom()
       if type(bottom) == "number" and bottom < lowest then
         lowest = bottom
@@ -523,8 +526,8 @@ function Page:FitHeight()
   for _, child in ipairs({ panel:GetChildren() }) do Measure(child) end
 
   -- Room for the tour's Continue under the last section
-  if Options.GuideFootRoom then
-    lowest = lowest - Options.GuideFootRoom(self)
+  if Options.GetGuideFootRoom then
+    lowest = lowest - Options.GetGuideFootRoom(self)
   end
 
   self:LayoutSections(top, lowest)
@@ -541,7 +544,7 @@ end
 
 --- Paint one part of a section's box in its own color
 local function PaintPart(texture)
-  local r, g, b = Options.RGB(texture.rtRole)
+  local r, g, b = Options.GetRGB(texture.rtRole)
   texture:SetColorTexture(r, g, b, texture.rtAlpha)
 end
 
@@ -549,9 +552,9 @@ end
 ---@param panel Frame the page's scrolling panel
 ---@param edgeAlpha number|nil
 ---@return table box
-function Options.SectionBox(panel, edgeAlpha)
+function Options.CreateSectionBox(panel, edgeAlpha)
   local box = { parts = {} }
-  local function Part(layer, role, alpha)
+  local function CreatePart(layer, role, alpha)
     local texture = panel:CreateTexture(nil, layer)
     texture.rtRole, texture.rtAlpha = role, alpha
     PaintPart(texture)
@@ -561,9 +564,9 @@ function Options.SectionBox(panel, edgeAlpha)
     return texture
   end
 
-  box.fill = Part("BACKGROUND", "section", SECTION.fillAlpha)
+  box.fill = CreatePart("BACKGROUND", "section", SECTION.fillAlpha)
   for _, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
-    local edge = Part("BORDER", "sectionEdge", edgeAlpha or SECTION.edgeAlpha)
+    local edge = CreatePart("BORDER", "sectionEdge", edgeAlpha or SECTION.edgeAlpha)
     -- A flat edge runs left to right, an upright one top to bottom
     local isFlat = side == "TOP" or side == "BOTTOM"
     local startCorner = isFlat and (side .. "LEFT") or ("TOP" .. side)
@@ -633,7 +636,7 @@ function Page:LayoutSections(panelTop, lowest)
   end)
 
   --- Get where the box before this section has to stop
-  local function JustAbove(section)
+  local function GetSectionBottom(section)
     return section.top + SECTION.pad + SECTION.between
   end
 
@@ -649,10 +652,10 @@ function Page:LayoutSections(panelTop, lowest)
         end
       end
 
-      bottom = firstAfterGroup and JustAbove(firstAfterGroup) or (lowest - SECTION.pad - GROUP.pad)
+      bottom = firstAfterGroup and GetSectionBottom(firstAfterGroup) or (lowest - SECTION.pad - GROUP.pad)
     else
       local nextSection = shown[index + 1]
-      bottom = nextSection and JustAbove(nextSection) or (lowest - SECTION.pad)
+      bottom = nextSection and GetSectionBottom(nextSection) or (lowest - SECTION.pad)
       -- A group's last section stops short of the group's bottom edge
       if section.group and nextSection and nextSection.group ~= section.group then
         bottom = bottom + GROUP.pad

@@ -10,17 +10,17 @@
 local _, ns = ...
 local Core = ns.Core
 local TSM, FileSystem = Core.TSM, Core.FileSystem
-local Store = FileSystem.parts.Store
+local GetStore = FileSystem.parts.GetStore
 
 --- Check whether a group above still has its "on" held, since that edit would cover this one too
-local function HeldOnAbove(entries, path)
-  local above = FileSystem.Parent(path)
+local function IsHeldOnAbove(entries, path)
+  local above = FileSystem.GetParent(path)
   while above ~= "" do
     if entries[above] == true then
       return true
     end
 
-    above = FileSystem.Parent(above)
+    above = FileSystem.GetParent(above)
   end
 
   return false
@@ -38,7 +38,7 @@ end
 ]]
 local function Settle(store, profile, entries, inUse)
   local queued, named = 0, {}
-  local groups = TSM.ProfileTable("groups", profile)
+  local groups = TSM.GetProfileTable("groups", profile)
   -- TSM's data isn't there. The next try reads it
   if not groups then
     return queued, named
@@ -47,19 +47,24 @@ local function Settle(store, profile, entries, inUse)
   local folders = type(store.folders) == "table" and store.folders or {}
   local paths = {}
   for path in pairs(entries) do paths[#paths + 1] = path end
-  table.sort(paths, TSM.ByDepth)
+  table.sort(paths, TSM.IsHigherGroup)
   for _, path in ipairs(paths) do
     local on, settled = entries[path] == true, false
     if type(groups[path]) ~= "table" then
       if on and folders[path] then
-        if inUse and FileSystem.Exists(path) and not FileSystem.IsDNSGroup(path) and FileSystem.SetDNS(path, true) then
+        if
+          inUse
+          and FileSystem.DoesGroupExist(path)
+          and not FileSystem.IsDNSGroup(path)
+          and FileSystem.SetDNS(path, true)
+        then
           queued = queued + 1
         end
       else
         settled = true
       end
     else
-      local hasOperations = TSM.GroupHasOperations(path, profile)
+      local hasOperations = TSM.HasOperations(path, profile)
       if hasOperations == false then
         settled = on or inUse
         if settled and not on then
@@ -70,7 +75,7 @@ local function Settle(store, profile, entries, inUse)
           queued = queued + 1
         end
       elseif hasOperations then
-        settled = not HeldOnAbove(entries, path)
+        settled = not IsHeldOnAbove(entries, path)
         if not settled and inUse and FileSystem.IsDNSGroup(path) then
           FileSystem.SetDNS(path, false)
         end
@@ -110,8 +115,8 @@ end
 
 --- Get a copy of the settings while they're still one list, so every profile's. Nil once each has its own
 ---@return table<string, boolean>|nil
-function FileSystem.UnsplitDNSSettings()
-  local store = Store()
+function FileSystem.GetUnsplitDNSSettings()
+  local store = GetStore()
   local held = store and store.dnsBefore
   local settings = type(held) == "table" and held.settings
   return type(settings) == "table" and next(settings) and Core.Copy(settings) or nil
@@ -120,7 +125,7 @@ end
 --- Check whether any older settings are still held
 ---@return boolean
 function FileSystem.HasDNSUpgrade()
-  local store = Store()
+  local store = GetStore()
   return store ~= nil and type(store.dnsBefore) == "table"
 end
 
@@ -131,13 +136,13 @@ end
 ]]
 ---@return integer queued, string[] named
 function FileSystem.UpgradeDNS()
-  local store = Store()
+  local store = GetStore()
   local held = store and store.dnsBefore
   if type(held) ~= "table" then
     return 0, {}
   end
 
-  local names, listed = TSM.Profiles(), {}
+  local names, listed = TSM.GetProfiles(), {}
   for _, profile in ipairs(names) do listed[profile] = true end
   if not SplitByProfile(held, names) then
     return 0, {}
@@ -146,7 +151,7 @@ function FileSystem.UpgradeDNS()
   local profiles = type(held.profiles) == "table" and held.profiles or {}
   local queued, named = 0, {}
   if #names > 0 then
-    local current = TSM.Profile()
+    local current = TSM.GetProfile()
     FileSystem.ClearInferred() -- so TSM's operations are read fresh
     for profile, entries in pairs(profiles) do
       if not listed[profile] or type(entries) ~= "table" then
@@ -172,10 +177,10 @@ function FileSystem.UpgradeDNS()
 end
 
 --- Get what's held for the TSM profile in use: the store, dnsBefore, the profile, and its settings or nil
-local function HeldInUse()
-  local store = Store()
+local function GetHeldInUse()
+  local store = GetStore()
   local held = store and store.dnsBefore
-  local profile = TSM.Profile()
+  local profile = TSM.GetProfile()
   local entries = type(held) == "table" and type(held.profiles) == "table" and profile and held.profiles[profile]
   return store, held, profile, type(entries) == "table" and entries or nil
 end
@@ -187,23 +192,23 @@ end
 ]]
 ---@param path string|nil
 function FileSystem.AnswerDNSUpgrade(path)
-  local store, held, profile, entries = HeldInUse()
+  local store, held, profile, entries = GetHeldInUse()
   if not entries then
     return
   end
 
   local answered = {}
   if path then
-    local saved = TSM.SavedGroupPath(path) or path
+    local saved = TSM.GetSavedGroupPath(path) or path
     if entries[saved] == true then
       answered[1] = saved
     end
   else
-    for _, shown in ipairs(TSM.GroupPaths()) do
+    for _, shown in ipairs(TSM.GetGroupPaths()) do
       -- No `or shown`: a group TSM doesn't have yet stays held, since the next login makes its folder again
-      local saved = TSM.SavedGroupPath(shown)
+      local saved = TSM.GetSavedGroupPath(shown)
       local on = saved and entries[saved]
-      if on ~= nil and TSM.DNSEdit(shown) == on then
+      if on ~= nil and TSM.GetDNSEdit(shown) == on then
         answered[#answered + 1] = saved
       end
     end
@@ -236,20 +241,20 @@ end
 ---@param from string
 ---@param to string
 function FileSystem.CarryDNSUpgrade(from, to)
-  local store = Store()
+  local store = GetStore()
   local before = store and store.dnsBefore
-  if type(before) == "table" and not SplitByProfile(before, TSM.Profiles()) then
+  if type(before) == "table" and not SplitByProfile(before, TSM.GetProfiles()) then
     return
   end
 
-  local _, held, profile, entries = HeldInUse()
+  local _, held, profile, entries = GetHeldInUse()
   if not entries then
     return
   end
 
   local carried = {}
   for path, on in pairs(entries) do
-    carried[TSM.MovePath(path, from, to) or path] = on
+    carried[TSM.GetPathAfterMove(path, from, to) or path] = on
   end
 
   held.profiles[profile] = carried

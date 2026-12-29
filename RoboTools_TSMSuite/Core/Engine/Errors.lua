@@ -1,6 +1,6 @@
 --[[
   Error capture. Every way into our code (events, clicks, tooltips, window updates, options, slash commands) runs
-  through Core.SafeCall, so a Lua error never fails silently. It's saved in the error log (/rts errors), said in chat
+  through Core.RunSafely, so a Lua error never fails silently. It's saved in the error log (/rts errors), said in chat
   the first time each session, and handed to the game's own error handler (BugSack, BugGrabber or Blizzard's popup).
 ]]
 
@@ -20,25 +20,25 @@ local Time = time or (os and os.time)
 Errors.KEEP_DAYS = KEEP_DAYS
 
 --- Get the date and time as text ("2026-12-02 18:30:05")
-local function Timestamp()
+local function GetTimestamp()
   local formatDate = date or (os and os.date)
   return formatDate and formatDate("%Y-%m-%d %H:%M:%S") or "?"
 end
 
 --- Get the versions for the report's header
 ---@return string suiteVersion, string wowVersion, string tsmVersion
-function Errors.Versions()
+function Errors.GetVersions()
   local wowVersion = "?"
   if GetBuildInfo then
     local version, build = GetBuildInfo()
     wowVersion = tostring(version) .. " (" .. tostring(build) .. ")"
   end
 
-  return Core.Version(), wowVersion, Core.TSM.Version()
+  return Core.GetVersion(), wowVersion, Core.TSM.GetVersion()
 end
 
 --- Get an owner's name: a module's title, a label as it is, or the addon's title
-local function OwnerName(owner)
+local function GetOwnerName(owner)
   if type(owner) == "table" and owner.title then
     return owner.title
   end
@@ -51,7 +51,7 @@ local function OwnerName(owner)
 end
 
 --- Get the saved log, newest first, or nil until the saved settings are loaded
-local function Log()
+local function GetLog()
   local root = Core.root
   if not root then
     return nil
@@ -61,8 +61,8 @@ local function Log()
   return root.errors
 end
 
-local function Save(entry)
-  local log = Log()
+local function SaveCaught(entry)
+  local log = GetLog()
   if not log then
     pending[#pending + 1] = entry
     return
@@ -85,7 +85,7 @@ local function Save(entry)
 end
 
 --- Drop saved errors older than KEEP_DAYS, and ones from before errors had a time
-local function Prune(log)
+local function PruneLog(log)
   local now = Time and Time()
   if not now then
     return
@@ -100,15 +100,15 @@ local function Prune(log)
 end
 
 --- Drop old errors, and save what was caught before the saved settings were ready. Called once at login
-function Errors.Flush()
-  local log = Log()
+function Errors.FlushErrors()
+  local log = GetLog()
   if log then
-    Prune(log)
+    PruneLog(log)
   end
 
   local early = pending
   pending = {}
-  for _, entry in ipairs(early) do Save(entry) end
+  for _, entry in ipairs(early) do SaveCaught(entry) end
 end
 
 --- Record an error. context = what it was doing, in plain words ("sending a mail"), quiet = no chat line
@@ -118,16 +118,16 @@ end
 ---@param stack string|nil
 ---@param quiet boolean|nil
 ---@return number count times this error has happened this session
-function Errors.Record(owner, context, message, stack, quiet)
+function Errors.RecordError(owner, context, message, stack, quiet)
   message = tostring(message or "?")
-  local name = OwnerName(owner)
+  local name = GetOwnerName(owner)
   local key = name .. "|" .. tostring(context) .. "|" .. message
   local count = (seen[key] or 0) + 1
   seen[key] = count
-  local version = Errors.Versions()
-  Save({
+  local version = Errors.GetVersions()
+  SaveCaught({
     key = key,
-    time = Timestamp(), -- as text, for the report. Every name here is in the saved log, so it stays
+    time = GetTimestamp(), -- as text, for the report. Every name here is in the saved log, so it stays
     t = Time and Time() or nil, -- in seconds, for dropping old errors
     version = version,
     module = name,
@@ -151,27 +151,27 @@ function Errors.Record(owner, context, message, stack, quiet)
   return count
 end
 
-local function Stack()
+local function GetStack()
   return debugstack and debugstack(3, 12, 4) or ""
 end
 
---- Run fn(...) and catch any error. context = what it does, in plain words for the chat line ("sending a mail")
+--- Run callback(...) and catch any error. context = what it does, in plain words for the chat line ("sending a mail")
 ---@param owner table|string|nil
 ---@param context string|nil
----@param fn function
----@param ... any passed to fn
----@return any ... fn's results (nothing if it failed)
-function Core.SafeCall(owner, context, fn, ...)
+---@param callback function
+---@param ... any passed to callback
+---@return any ... callback's results (nothing if it failed)
+function Core.RunSafely(owner, context, callback, ...)
   local argCount, args = select("#", ...), { ... } -- counted, so a nil argument isn't dropped
   local results = {
     xpcall(function()
       -- A caller that passed nothing gets a plain message, not "attempt to call a nil value"
-      if fn == nil then
+      if callback == nil then
         error("no function to call (got nil)", 0)
       end
-      return fn(unpack(args, 1, argCount))
+      return callback(unpack(args, 1, argCount))
     end, function(err)
-      local count = Errors.Record(owner, context, err, Stack())
+      local count = Errors.RecordError(owner, context, err, GetStack())
       if count <= MAX_FORWARD and geterrorhandler then
         local handler = geterrorhandler()
         if handler then
@@ -190,13 +190,13 @@ function Core.SafeCall(owner, context, fn, ...)
   end
 end
 
---- Wrap fn in Core.SafeCall, for SetScript and callbacks
+--- Wrap callback in Core.RunSafely, for SetScript and callbacks
 ---@param owner table|string|nil
 ---@param context string|nil
----@param fn function
+---@param callback function
 ---@return function
-function Core.Guard(owner, context, fn)
-  return function(...) return Core.SafeCall(owner, context, fn, ...) end
+function Core.Guard(owner, context, callback)
+  return function(...) return Core.RunSafely(owner, context, callback, ...) end
 end
 
 --[[
@@ -204,8 +204,9 @@ end
   Both switches are account-wide in the Suite's settings.
 ]]
 
-local debugStore -- fn() -> the saved table that holds the switches, nil until the saved settings are ready
-local debugListeners = Core.Listeners.New("debug mode", "telling a listener debug mode changed") -- fn(key, isOn)
+local debugStore -- callback() -> the saved table that holds the switches, nil until the saved settings are ready
+-- callback(key, isOn)
+local debugListeners = Core.Listeners.NewList("debug mode", "telling a listener debug mode changed")
 
 --- Take where the switches are saved from the Suite
 ---@param read fun(): table|nil
@@ -216,7 +217,7 @@ end
 --- Check a switch, false until it's turned on and saved
 ---@param key string "debug" or "devTooltip"
 ---@return boolean
-function Core.DebugSetting(key)
+function Core.GetDebugSetting(key)
   local saved = debugStore and debugStore()
   return type(saved) == "table" and saved[key] == true
 end
@@ -224,7 +225,7 @@ end
 --- Check whether debug mode is on
 ---@return boolean
 function Core.IsDebugOn()
-  return Core.DebugSetting("debug")
+  return Core.GetDebugSetting("debug")
 end
 
 --- Set a switch and save it, or return false when it can't be. The dev tooltip needs debug mode, and goes off with it
@@ -257,10 +258,10 @@ function Core.SetDebug(on)
   return Core.SetDebugSetting("debug", on)
 end
 
---- Run fn(key, isOn) after "debug" or "devTooltip" changed
----@param fn fun(key: string, isOn: boolean)
-function Core.OnDebugChanged(fn)
-  debugListeners.Add(fn)
+--- Run callback(key, isOn) after "debug" or "devTooltip" changed
+---@param callback fun(key: string, isOn: boolean)
+function Core.OnDebugChanged(callback)
+  debugListeners.Add(callback)
 end
 
 --[[
@@ -312,7 +313,7 @@ local CLICK_PATH_FUNCTIONS = {
 }
 
 --- Get the game's table at a dotted name ("BankFrame.BankPanel"), or nil when this client doesn't have it
-local function GameTable(path)
+local function GetGameTable(path)
   local found = _G
   for name in path:gmatch("[^.]+") do
     if type(found) ~= "table" then
@@ -338,7 +339,7 @@ local function AddWrittenFields(names, label, fields)
 end
 
 --- List everything on the click path that an addon wrote, for a blocked action's log entry. "" for nothing
-local function WrittenByAddons()
+local function FindWrittenByAddons()
   if not issecurevariable then
     return ""
   end
@@ -358,7 +359,7 @@ local function WrittenByAddons()
       names[#names + 1] = ("%s (%s)"):format(path, tostring(addon))
     end
 
-    local fields = GameTable(path)
+    local fields = GetGameTable(path)
     if fields then
       AddWrittenFields(names, path, fields)
     end
@@ -398,8 +399,8 @@ local function OnBlocked(event, addon, blockedFunction)
   blockedFunction = tostring(blockedFunction or "?")
   local stack = debugstack and debugstack(2, BLOCKED_STACK_DEPTH, 4) or ""
   -- The list only helps the report: the blocked action is logged even if making it fails
-  local listed, written = pcall(WrittenByAddons)
-  Errors.Record(
+  local listed, written = pcall(FindWrittenByAddons)
+  Errors.RecordError(
     nil,
     ("calling %s, which the game blocked"):format(blockedFunction),
     event .. ": " .. blockedFunction,
@@ -431,18 +432,18 @@ local function OnGameError(_, message)
   message = tostring(message or "?")
   local stack = debugstack and debugstack(3, 12, 4) or ""
   if message:find(OUR_FILES, 1, true) or stack:find(OUR_FILES, 1, true) then
-    Errors.Record(nil, "running code its own error capture doesn't cover", message, stack)
+    Errors.RecordError(nil, "running code its own error capture doesn't cover", message, stack)
     return
   end
 
   for _, entry in ipairs(outside) do
     if entry.message == message then
-      entry.count, entry.time = entry.count + 1, Timestamp()
+      entry.count, entry.time = entry.count + 1, GetTimestamp()
       return
     end
   end
 
-  table.insert(outside, 1, { time = Timestamp(), message = message, stack = stack, count = 1 })
+  table.insert(outside, 1, { time = GetTimestamp(), message = message, stack = stack, count = 1 })
   while #outside > MAX_OUTSIDE do table.remove(outside) end
 end
 
@@ -465,7 +466,7 @@ end
 
 --- Get this session's errors from outside the Suite, newest first
 ---@return table[] entries { time, message, stack, count }
-function Errors.Outside()
+function Errors.GetOutsideErrors()
   return outside
 end
 
@@ -473,15 +474,15 @@ end
 
 --- Get every saved error, newest first
 ---@return table[] entries { key, time, t, version, module, context, message, stack, count }
-function Errors.List()
-  return Log() or pending
+function Errors.GetSavedErrors()
+  return GetLog() or pending
 end
 
 --- Split the saved errors into this session's and earlier ones, both newest first
 ---@return table[] thisSession, table[] earlier
 function Errors.Split()
   local thisSession, earlier = {}, {}
-  for _, entry in ipairs(Errors.List()) do
+  for _, entry in ipairs(Errors.GetSavedErrors()) do
     if seen[entry.key] then
       thisSession[#thisSession + 1] = entry
     else
@@ -494,7 +495,7 @@ end
 
 --- Drop every error from before this session, for a dev build's start-up. Load-time errors of this session stay
 function Errors.ClearEarlier()
-  local log = Log()
+  local log = GetLog()
   if not log then
     return
   end
@@ -507,7 +508,7 @@ function Errors.ClearEarlier()
 end
 
 function Errors.Clear()
-  local log = Log()
+  local log = GetLog()
   if log then
     for index = #log, 1, -1 do log[index] = nil end
   end
@@ -515,9 +516,9 @@ function Errors.Clear()
 end
 
 ---@return string report plain text, one error after another
-function Errors.Report()
+function Errors.BuildReport()
   local thisSession, earlier = Errors.Split()
-  local suiteVersion, wowVersion, tsmVersion = Errors.Versions()
+  local suiteVersion, wowVersion, tsmVersion = Errors.GetVersions()
   local lines = {
     ("%s %s error log: %d this session, %d earlier (last %d days)"):format(
       Core.Config.TITLE,
@@ -530,7 +531,7 @@ function Errors.Report()
     "Copy all of this (Ctrl+A, then Ctrl+C) into a bug report: " .. Core.Config.BUG_URL,
   }
   local errorNumber = 0 -- counted on across both sections
-  local function Section(title, entries)
+  local function AddSection(title, entries)
     if #entries == 0 then
       return
     end
@@ -564,8 +565,8 @@ function Errors.Report()
     lines[#lines + 1] = "No errors saved."
   end
 
-  Section("This session", thisSession)
-  Section("Earlier", earlier)
+  AddSection("This session", thisSession)
+  AddSection("Earlier", earlier)
   -- Listed too, so a popup that closed can still be read
   if #outside > 0 then
     lines[#lines + 1] = ""

@@ -12,7 +12,7 @@ function M.ClearCache()
 end
 
 --- Check whether a group is this path or inside it, in any letter case, since the eyes' keys are saved lowercase
-local function InPath(group, path)
+local function IsInPath(group, path)
   return group ~= nil and Core.FileSystem.IsUnder(group:lower(), path:lower())
 end
 
@@ -24,23 +24,23 @@ M.CanDisenchant = Item.CanDisenchant
 M.couldDisenchant = true
 
 --- Get the core's Suggest for an item, asked once per scan
-local function SuggestOf(item)
+local function GetItemSuggest(item)
   if not item.suggest then
     -- Asked by the slot, as RT Mail and the tooltip do, so all three say the same
-    item.suggest = Bags.SuggestOf(item.entry, item.itemString)
+    item.suggest = Bags.GetSuggest(item.entry, item.itemString)
   end
   return item.suggest
 end
 
-M.SuggestOf = SuggestOf
+M.GetItemSuggest = GetItemSuggest
 
-local function Matches(section, item)
+local function DoesMatch(section, item)
   if section.dnsFlag then
     return Core.FileSystem.IsDNS(item.itemString, item.isBound)
   end
 
   if section.junk then
-    return SuggestOf(item).isJunk == true
+    return GetItemSuggest(item).isJunk == true
   end
 
   if section.keyItems and item.isKey then
@@ -55,7 +55,7 @@ local function Matches(section, item)
     return true
   end
 
-  if section.path and InPath(item.group, section.path) then
+  if section.path and IsInPath(item.group, section.path) then
     return true
   end
 
@@ -64,7 +64,7 @@ local function Matches(section, item)
   end
 
   if section.flag then
-    local suggest = SuggestOf(item)
+    local suggest = GetItemSuggest(item)
     return not suggest.isKept and suggest.says[section.flag] == true
   end
 
@@ -72,28 +72,28 @@ local function Matches(section, item)
 end
 
 --- Find the shown subgroup of Equipment, Quest or Keys an item goes in, nearest first
-local function SubgroupSection(item)
+local function FindSubgroupSection(item)
   local path = item.groupRole and item.group or ""
-  while path ~= "" and not M.RoleSection(path) do
-    local section = M.sectionByKey[M.GroupSectionKey(path)]
+  while path ~= "" and not M.GetPathRoleSection(path) do
+    local section = M.sectionByKey[M.GetGroupSectionKey(path)]
     if section then
       return section.key
     end
 
-    path = Core.FileSystem.Parent(path)
+    path = Core.FileSystem.GetParent(path)
   end
 end
 
 --- Get the key of the section an item goes in, or nil when only Full Inventory shows it
-function M.SectionOf(item)
+function M.GetItemSection(item)
   -- Asked first: a box takes its subgroups' items too, so the item would always match the box's own section
-  local subgroup = SubgroupSection(item)
+  local subgroup = FindSubgroupSection(item)
   if subgroup then
     return subgroup
   end
 
-  for _, section in ipairs(M.CheckOrder()) do
-    if Matches(section, item) then
+  for _, section in ipairs(M.GetCheckOrder()) do
+    if DoesMatch(section, item) then
       return section.key
     end
   end
@@ -103,7 +103,7 @@ end
 ---@param scan table|nil the window's last scan (M.Scan)
 ---@param button table the item button (bag, slot, slotKey, area)
 ---@return table fields
-function M.ItemDevFields(scan, button)
+function M.GetItemDevFields(scan, button)
   local fields = {}
   local function Add(name, value)
     fields[#fields + 1] = { name, tostring(value) }
@@ -132,11 +132,11 @@ function M.ItemDevFields(scan, button)
     )
   )
   Add("TSM group", item.group and TSM.FormatGroup(item.group) or "Ungrouped")
-  Add("Section", M.SectionOf(item) or "none")
-  local suggest = SuggestOf(item)
-  Add("Suggest", ("%s (%s)"):format(tostring(suggest.kind or "nothing to suggest"), tostring(suggest.why or "-")))
+  Add("Section", M.GetItemSection(item) or "none")
+  local suggest = GetItemSuggest(item)
+  Add("Suggest", ("%s (%s)"):format(tostring(suggest.kind or "nothing to suggest"), tostring(suggest.reason or "-")))
   local says = {}
-  for _, flagKey in ipairs(Core.Flags.Keys()) do
+  for _, flagKey in ipairs(Core.Flags.GetKeys()) do
     if suggest.says[flagKey] then
       says[#says + 1] = flagKey
     end
@@ -144,7 +144,7 @@ function M.ItemDevFields(scan, button)
 
   Add("Flags say", #says > 0 and table.concat(says, ", ") or "none")
   Add("DNS", suggest.isDNS)
-  local waiting = item.itemString and TSM.WaitingGroup(item.itemString)
+  local waiting = item.itemString and TSM.GetWaitingGroup(item.itemString)
   Add("Waiting move", waiting ~= nil and (waiting and TSM.FormatGroup(waiting) or "out of its group") or "none")
   return fields
 end
@@ -174,7 +174,7 @@ local CLASS_ORDER = {
 local LAST_RANK = 99 -- a class the game hasn't said yet, or one not listed
 
 --- Check whether item a goes before item b in its section
-function M.Before(a, b)
+function M.IsBefore(a, b)
   -- Equipment set items first
   if a.inSet ~= b.inSet then
     return a.inSet
@@ -210,21 +210,21 @@ end
 --- Reading the bags
 
 --- Make an item from the core's entry for its slot
-local function ItemFromSlot(entry, order, setSlots)
+local function CreateItemFromSlot(entry, order, setSlots)
   local bag, slot, link = entry.bag, entry.slot, entry.link
-  local facts = Bags.FactsOf(entry, setSlots)
-  local itemString = TSM.ItemString(link)
+  local facts = Bags.GetFacts(entry, setSlots)
+  local itemString = TSM.GetItemString(link)
   return {
     bag = bag,
     slot = slot,
-    key = M.SlotKey(bag, slot),
+    key = M.GetSlotKey(bag, slot),
     link = link,
     itemString = itemString,
     entry = entry,
     itemID = facts.itemID or 0,
     count = entry.count,
     quality = entry.quality or -1,
-    name = (Core.Item.LinkName(link) or ""):lower(),
+    name = (Core.Item.GetLinkName(link) or ""):lower(),
     classID = facts.classID,
     rank = CLASS_ORDER[facts.classID or -1] or LAST_RANK,
     subclassID = facts.subclassID or 0,
@@ -234,7 +234,7 @@ local function ItemFromSlot(entry, order, setSlots)
     isKey = facts.isKey,
     facts = facts, -- the game's own, before M.Scan adds to inSet, isQuest and isKey
     -- A waiting move counts already
-    group = itemString and Core.FileSystem.FolderOf(itemString) or nil,
+    group = itemString and Core.FileSystem.GetItemFolder(itemString) or nil,
     order = order,
   }
 end
@@ -244,37 +244,37 @@ M.specialBags = {}
 
 --- Check whether a bag only holds some items
 function M.IsSpecialBag(bag)
-  return Bags.IsReagentBag(bag) or Bags.BagFamily(bag) ~= 0
+  return Bags.IsReagentBag(bag) or Bags.GetBagFamily(bag) ~= 0
 end
 
 --- Describe every bag you carry, for a bug report (/rts debug bags)
-function M.BagReport()
+function M.BuildBagReport()
   local lines = {
     ("RoboTools: TSM Enhancement Suite %s: bag report (bag walks this session: %d)"):format(
-      Core.Version(),
-      Bags.WalkCount()
+      Core.GetVersion(),
+      Bags.GetWalkCount()
     ),
   }
 
   -- 0 takes anything, Core.Bags.UNKNOWN_FAMILY nothing
   local tidyReads = {}
-  for _, tidyBag in ipairs(M.TidyState("bags").bags) do
+  for _, tidyBag in ipairs(M.ReadTidyState("bags").bags) do
     tidyReads[tidyBag.id] = tidyBag.reagent and "reagent" or tidyBag.family
   end
 
-  for _, bag in ipairs(Bags.BagIDs()) do
-    local size = Bags.SlotCount(bag)
+  for _, bag in ipairs(Bags.GetBagIDs()) do
+    local size = Bags.CountSlots(bag)
     local slotsFamily
     if C_Container.GetContainerNumFreeSlots then
       slotsFamily = select(2, C_Container.GetContainerNumFreeSlots(bag))
     end
 
-    local bagItemID = Bags.BagItemID(bag)
+    local bagItemID = Bags.GetBagItemID(bag)
     local bagName = bag > 0 and C_Container.GetBagName and C_Container.GetBagName(bag) or nil
     local itemFamily, classID, subclassID
     if bagItemID and C_Item then
-      itemFamily = Item.Family(bagItemID)
-      classID, subclassID = Item.ClassID(bagItemID)
+      itemFamily = Item.GetFamily(bagItemID)
+      classID, subclassID = Item.GetClassID(bagItemID)
     end
 
     lines[#lines + 1] = (
@@ -298,7 +298,7 @@ end
 --- Read what's in the bags or the bank right now
 function M.Scan(bank)
   local scan = { items = {}, byKey = {}, all = {}, free = 0, reagentFree = 0, slots = 0, special = {} }
-  local setSlots = Item.EquipmentSetSlots()
+  local setSlots = Item.FindEquipmentSetSlots()
   local read = Bags.Read(bank and "bank" or "bags")
   local entryAt = {} -- [bag][slot]
   for _, entry in ipairs(read.entries) do
@@ -314,16 +314,16 @@ function M.Scan(bank)
     end
 
     for slot = 1, bagInfo.size do
-      local key = M.SlotKey(bag, slot)
+      local key = M.GetSlotKey(bag, slot)
       if not keyring then
         scan.all[#scan.all + 1] = key
       end
 
       local entry = entryAt[bag] and entryAt[bag][slot]
       if entry then
-        local item = ItemFromSlot(entry, #scan.items + 1, setSlots)
+        local item = CreateItemFromSlot(entry, #scan.items + 1, setSlots)
         -- An Equipment mark or its group's job counts too. item.facts stays without: the Suggest adds these itself
-        local role = Core.DNSGroup.ItemRole(item.itemString)
+        local role = Core.DNSGroup.GetItemRole(item.itemString)
         item.groupRole = role
         item.inSet = item.inSet or Core.EquipmentList.Has(item.itemString) or role == "equipment"
         item.isQuest = item.isQuest or role == "quest"
@@ -347,8 +347,8 @@ end
 
 --- The order of the squares
 
-local function BagOfKey(slotKey)
-  return (M.BagAndSlot(slotKey))
+local function GetKeyBag(slotKey)
+  return (M.SplitSlotKey(slotKey))
 end
 
 --- Put Full Inventory's squares in order: every one when sorting, else each keeps its spot
@@ -364,19 +364,19 @@ local function ArrangeAll(state, scan, sort)
       end
     end
 
-    table.sort(items, M.Before)
+    table.sort(items, M.IsBefore)
     local allOrder = {}
     for _, item in ipairs(items) do allOrder[#allOrder + 1] = item.key end
     -- Then the empty slots, normal bags first
     local isSpecialBag = scan.special or {}
     for _, slotKey in ipairs(scan.all) do
-      if not scan.byKey[slotKey] and not isSpecialBag[BagOfKey(slotKey)] then
+      if not scan.byKey[slotKey] and not isSpecialBag[GetKeyBag(slotKey)] then
         allOrder[#allOrder + 1] = slotKey
       end
     end
 
     for _, slotKey in ipairs(scan.all) do
-      if not scan.byKey[slotKey] and isSpecialBag[BagOfKey(slotKey)] then
+      if not scan.byKey[slotKey] and isSpecialBag[GetKeyBag(slotKey)] then
         allOrder[#allOrder + 1] = slotKey
       end
     end
@@ -406,15 +406,15 @@ end
 local HOLE_PREFIX = "x:" -- a placeholder square's key is "x:5"
 
 --- Put each section's squares in order. Between sorts they keep their spots, so nothing moves under the cursor
-function M.Arrange(state, scan, sort)
+function M.ArrangeSections(state, scan, sort)
   M.couldDisenchant = M.CanDisenchant()
   ArrangeAll(state, scan, sort)
-  for _, item in ipairs(scan.items) do item.section = M.SectionOf(item) end
+  for _, item in ipairs(scan.items) do item.section = M.GetItemSection(item) end
   local order = {} -- [section key] = { slot key, ... }
-  for _, section in ipairs(M.AllSections()) do order[section.key] = {} end
+  for _, section in ipairs(M.GetAllSections()) do order[section.key] = {} end
   if sort or not state.order then
     local itemsBySection = {}
-    for _, section in ipairs(M.AllSections()) do
+    for _, section in ipairs(M.GetAllSections()) do
       itemsBySection[section.key] = {}
     end
 
@@ -425,7 +425,7 @@ function M.Arrange(state, scan, sort)
     end
 
     for sectionKey, items in pairs(itemsBySection) do
-      table.sort(items, M.Before)
+      table.sort(items, M.IsBefore)
       for _, item in ipairs(items) do
         table.insert(order[sectionKey], item.key)
       end
@@ -491,7 +491,7 @@ function M.IsHole(key)
 end
 
 --- Check whether an item's name or TSM group has this lowercase text in it
-function M.MatchesSearch(item, text)
+function M.DoesMatchSearch(item, text)
   if not text or text == "" then
     return true
   end

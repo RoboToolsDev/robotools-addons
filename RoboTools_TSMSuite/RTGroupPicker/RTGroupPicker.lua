@@ -65,33 +65,33 @@ local M = Core:NewModule("RTGroupPicker", {
 ns.RTGroupPicker = M
 
 --- Show the waiting changes again. Picker.lua puts its own function here
-function M.PendingChanged() end
+function M.OnPendingChanged() end
 
 --- New groups and group moves, which wait for Sync like an item's move (Core/Engine/TSM/Moves.lua)
 
 --- Get the group a new group goes inside, "" for the top level
-M.NewGroupParent = TSM.NewGroupParent
+M.GetNewGroupParent = TSM.GetNewGroupParent
 
 --- Make a new group inside parent, waiting for the reload. A > in the name makes a group inside a group
 M.NewGroup = TSM.AddWaitingGroup
 
-M.NewGroupCount = TSM.WaitingNewGroupCount
+M.CountNewGroups = TSM.CountWaitingNewGroups
 
 --- Move a group and all in it into another, at the reload
 M.MoveGroup = TSM.MoveWaitingGroup
 
 --- Get a path's new one after a group moved (path, from, to)
-M.MovedGroupPath = TSM.MovePath
+M.GetPathAfterMove = TSM.GetPathAfterMove
 
 --- List the groups a group is inside, nearest first
 ---@param path string
 ---@return string[]
-function M.GroupsAbove(path)
+function M.GetGroupsAbove(path)
   local above = {}
-  local parent = TSM.ParentGroup(path)
+  local parent = TSM.GetParentGroup(path)
   while parent ~= "" do
     above[#above + 1] = parent
-    parent = TSM.ParentGroup(parent)
+    parent = TSM.GetParentGroup(parent)
   end
 
   return above
@@ -100,9 +100,9 @@ end
 --- List the group at path and every group under it
 ---@param path string
 ---@return string[]
-function M.GroupsUnder(path)
+function M.GetGroupsUnder(path)
   local found = {}
-  for _, groupPath in ipairs(Core.FileSystem.FolderPaths()) do
+  for _, groupPath in ipairs(Core.FileSystem.GetFolderPaths()) do
     if Core.FileSystem.IsUnder(groupPath, path) then
       found[#found + 1] = groupPath
     end
@@ -130,20 +130,20 @@ Core.Sync.SetExitWriter(function() return M.enabled and true or false end)
 --- TSM's group data
 
 --- Get TSM's item string for a link
-function M.ItemString(link)
-  return TSM.ItemString(link)
+function M.GetItemString(link)
+  return TSM.GetItemString(link)
 end
 
 --- Check whether items can be moved: TSM is loaded and has a profile
----@return boolean canMove, string|nil why
+---@return boolean canMove, string|nil reason
 function M.CanMoveItems()
-  local items, why = TSM.ProfileTable("groupItems")
-  return items ~= nil, why
+  local items, reason = TSM.GetProfileTable("groupItems")
+  return items ~= nil, reason
 end
 
 --- Get the item's group right now, waiting moves counted
-function M.CurrentGroup(itemString)
-  return TSM.CurrentGroup(itemString)
+function M.GetCurrentGroup(itemString)
+  return TSM.GetCurrentGroup(itemString)
 end
 
 --- Write a group's path as players read it: "Sell`Mats" is "Sell > Mats"
@@ -154,24 +154,24 @@ function M.FormatPath(path)
   return TSM.FormatGroup(path)
 end
 
-M.PendingCount = TSM.WaitingItemCount
+M.CountPending = TSM.CountWaitingItems
 
 --- List what the dev tooltip says about a group's row
 ---@param path string the group's path as shown now
 ---@return table fields { { name, value }, ... }
-function M.GroupDevFields(path)
+function M.GetGroupDevFields(path)
   return {
-    { "Items waiting to move in", tostring(TSM.WaitingInto(path)) },
+    { "Items waiting to move in", tostring(TSM.CountWaitingInto(path)) },
     { "New group waiting for a reload", tostring(TSM.IsGroupWaiting(path)) },
   }
 end
 
-M.GroupMoveCount = TSM.WaitingGroupMoveCount
+M.CountGroupMoves = TSM.CountWaitingGroupMoves
 
 --- Count everything waiting for the reload
-M.WaitingCount = TSM.WaitingCount
+M.CountWaiting = TSM.CountWaiting
 
-M.PendingMove = TSM.WaitingMove
+M.GetPendingMove = TSM.GetWaitingMove
 
 --- Moving an item
 
@@ -192,17 +192,17 @@ function M.Warn(message)
 end
 
 --- Move an item into the group at path, or out of every group when path is nil
-function M.Assign(itemString, path, link)
+function M.AssignItem(itemString, path, link)
   -- Equipment takes only gear and Keys only keys. Not in FileSystem.Move: RoboTools' own moves must skip this
-  local refused = Core.DNSGroup.RefuseItem(itemString, path, link)
+  local refused = Core.DNSGroup.GetItemRefusal(itemString, path, link)
   if refused then
     M:Print(refused)
     return false, true
   end
 
-  local changed, why = Core.FileSystem.Move(itemString, path, link)
-  if why then
-    M.Warn(why)
+  local changed, reason = Core.FileSystem.Move(itemString, path, link)
+  if reason then
+    M.Warn(reason)
     return false, true
   end
 
@@ -216,22 +216,22 @@ end
 function M.TakeOut(itemString, link)
   if not M.CanMoveItems() then
     -- This says why it can't
-    M.Assign(itemString, nil, link)
+    M.AssignItem(itemString, nil, link)
     return false
   end
 
-  if M.CurrentGroup(itemString) == nil then
+  if M.GetCurrentGroup(itemString) == nil then
     M:Print(("%s is already ungrouped."):format(link or itemString))
     return false
   end
 
-  return (M.Assign(itemString, nil, link))
+  return (M.AssignItem(itemString, nil, link))
 end
 
 --- Groups, for the sidebar's menu and its drags. The core's file system calls a group a folder
 
 --- List the items in the bags as one text, whatever slots they sit in
-local function CarriedNow()
+local function GetCarriedText()
   local items, seen = {}, {}
   for _, entry in ipairs(Core.Bags.Read("bags").entries) do
     if entry.link and not seen[entry.link] then
@@ -249,17 +249,17 @@ local lastCarried
 
 --- Build the tree the sidebar shows: the groups, and in each its items that are in the bags or waiting to move there
 ---@return table[] nodes
-function M.FileTree()
-  local nodes = Core.FileSystem.Tree(true)
+function M.BuildFileTree()
+  local nodes = Core.FileSystem.BuildTree(true)
   M.namesLoading = nodes.loading
-  lastCarried = CarriedNow()
+  lastCarried = GetCarriedText()
   return nodes
 end
 
 --- Check whether the bags hold other items than when the tree was built
 ---@return boolean
-function M.CarriedChanged()
-  return CarriedNow() ~= lastCarried
+function M.HasCarriedChanged()
+  return GetCarriedText() ~= lastCarried
 end
 
 --[[
@@ -270,20 +270,20 @@ end
 local GROUP_ICON = "Interface\\Icons\\INV_Misc_Bag_07" -- a group with no job of its own
 
 --- Write where a group's Do Not Sell comes from when it isn't its own
-local function DNSNote(path, isDNS, from, offFrom)
+local function GetDNSNote(path, isDNS, from, offFrom)
   if offFrom then
     if offFrom ~= path then
       return ("off from %s"):format(M.FormatPath(offFrom))
     end
 
-    return Core.FileSystem.IsDNSGroup(Core.FileSystem.Parent(path)) and "sells inside a Do Not Sell group" or nil
+    return Core.FileSystem.IsDNSGroup(Core.FileSystem.GetParent(path)) and "sells inside a Do Not Sell group" or nil
   end
 
   return isDNS and from ~= path and ("from %s"):format(M.FormatPath(from)) or nil
 end
 
 --- Write a group's item count, split into its own and its subgroups'
-local function ItemCountWords(node)
+local function GetItemCountWords(node)
   local own, all = node.ownItemCount or 0, node.itemCount or 0
   if #(node.children or {}) == 0 then
     return tostring(all)
@@ -292,7 +292,7 @@ local function ItemCountWords(node)
 end
 
 --- Write whether TSM has a group as it's shown
-local function SyncedWords(node)
+local function GetSyncedWords(node)
   if node.ownSynced == false then
     return "No, a change waits for Sync"
   end
@@ -302,24 +302,24 @@ end
 --- Get a group's Properties
 ---@param path string
 ---@return table|nil
-function M.GroupProperties(path)
+function M.GetGroupProperties(path)
   local FileSystem = Core.FileSystem
-  local node = FileSystem.TreeNode(path)
+  local node = FileSystem.GetTreeNode(path)
   if not node then
     return nil
   end
 
   local isDNS, from, offFrom = FileSystem.IsDNSGroup(path)
-  local can, why = M.CanSetFolderDNS(path, not isDNS)
-  local parent = FileSystem.Parent(path)
-  local typeInfo = node.groupType ~= "own" and node.groupType ~= "dns" and FileSystem.GroupTypeInfo(node.groupType)
+  local can, reason = M.CanSetFolderDNS(path, not isDNS)
+  local parent = FileSystem.GetParent(path)
+  local typeInfo = node.groupType ~= "own" and node.groupType ~= "dns" and FileSystem.GetGroupTypeInfo(node.groupType)
   return {
-    name = FileSystem.Name(path),
+    name = FileSystem.GetName(path),
     icon = typeInfo and typeInfo.icon or GROUP_ICON,
     rows = {
       { "Location", parent == "" and "Top level" or M.FormatPath(parent) },
-      { "Items", ItemCountWords(node) },
-      { "Synced with TSM", SyncedWords(node) },
+      { "Items", GetItemCountWords(node) },
+      { "Synced with TSM", GetSyncedWords(node) },
     },
     boxes = {
       {
@@ -327,8 +327,8 @@ function M.GroupProperties(path)
         label = "Do Not Sell",
         on = isDNS and true or false,
         can = can and true or false,
-        why = why,
-        note = DNSNote(path, isDNS, from, offFrom),
+        reason = reason,
+        note = GetDNSNote(path, isDNS, from, offFrom),
         set = function(on) M.SetFolderDNS(path, on) end,
       },
     },
@@ -336,7 +336,7 @@ function M.GroupProperties(path)
 end
 
 --- Write an item's Do Not Sell in words. It comes from Blizzard or from its group, never from the item
-local function ItemDNSWords(record)
+local function GetItemDNSWords(record)
   if not record.isDNS then
     return "No"
   end
@@ -349,7 +349,7 @@ local function ItemDNSWords(record)
 end
 
 --- Build the Equipment box, grayed on for an item in one of Blizzard's equipment sets
-local function EquipmentBox(itemString, link, name)
+local function BuildEquipmentBox(itemString, link, name)
   local flag = M.LIST_FLAGS.equipment
   local isMarked = flag.has(itemString)
   local box = {
@@ -363,11 +363,11 @@ local function EquipmentBox(itemString, link, name)
       end
     end,
   }
-  if Core.Item.IsInEquipmentSet(Core.Item.ItemID(itemString)) then
+  if Core.Item.IsInEquipmentSet(Core.Item.GetItemID(itemString)) then
     box.on, box.can, box.note = true, false, "in an equipment set"
-    box.why = "It's in one of your equipment sets, so RoboTools keeps it. Take it out of the set to change this."
+    box.reason = "It's in one of your equipment sets, so RoboTools keeps it. Take it out of the set to change this."
   elseif not isMarked and not Core.Item.IsWearable(itemString) then
-    box.can, box.why = false, Core.DNSGroup.NotWearableLine(name, itemString)
+    box.can, box.reason = false, Core.DNSGroup.GetNotWearableLine(name, itemString)
   elseif flag.inGroup(itemString) then
     box.tip = "Off takes it out of the Equipment group, into no group."
   end
@@ -379,21 +379,21 @@ end
 ---@param itemString string
 ---@param link string|nil its link, for the chat lines
 ---@return table
-function M.ItemProperties(itemString, link)
-  local itemID = Core.Item.ItemID(itemString)
-  local record = Core.FileSystem.Stat(itemString, itemID and Core.Item.SlotFacts(itemID) or nil)
+function M.GetItemProperties(itemString, link)
+  local itemID = Core.Item.GetItemID(itemString)
+  local record = Core.FileSystem.GetItemRecord(itemString, itemID and Core.Item.GetSlotFacts(itemID) or nil)
   local name = record.info.name or itemString
   return {
     name = name,
-    icon = Core.Item.Icon(itemString),
+    icon = Core.Item.GetIcon(itemString),
     rows = {
       { "TSM group", M.FormatPath(record.folder) },
       { "Item ID", tostring(itemID or record.key or itemString) },
-      { Core.Config.SUGGEST_NAME, Core.Suggest.Text(record.suggest or {}) },
-      { "Do Not Sell", ItemDNSWords(record) },
-      { "Synced with TSM", M.PendingMove(itemString) and "No, a move waits for Sync" or "Yes" },
+      { Core.Config.SUGGEST_NAME, Core.Suggest.GetSuggestText(record.suggest or {}) },
+      { "Do Not Sell", GetItemDNSWords(record) },
+      { "Synced with TSM", M.GetPendingMove(itemString) and "No, a move waits for Sync" or "Yes" },
     },
-    boxes = { EquipmentBox(itemString, link, name) },
+    boxes = { BuildEquipmentBox(itemString, link, name) },
   }
 end
 
@@ -402,9 +402,9 @@ end
 ---@return string
 function M.NewGroupName(parent)
   local taken = {}
-  for _, path in ipairs(Core.FileSystem.FolderPaths()) do
-    if Core.FileSystem.Parent(path) == (parent or "") then
-      taken[Core.Order.PlainName(Core.FileSystem.Name(path)):lower()] = true
+  for _, path in ipairs(Core.FileSystem.GetFolderPaths()) do
+    if Core.FileSystem.GetParent(path) == (parent or "") then
+      taken[Core.Order.GetPlainName(Core.FileSystem.GetName(path)):lower()] = true
     end
   end
 
@@ -419,26 +419,26 @@ end
 
 --- Make a group inside parent
 function M.NewFolder(name, parent)
-  local path, why = Core.FileSystem.NewFolder(name, parent)
+  local path, reason = Core.FileSystem.NewFolder(name, parent)
   if not path then
-    M:Print(why)
+    M:Print(reason)
   end
   return path
 end
 
 function M.RenameFolder(path, name)
-  local newPath, why = Core.FileSystem.RenameFolder(path, name)
+  local newPath, reason = Core.FileSystem.RenameFolder(path, name)
   if not newPath then
-    M:Print(why)
+    M:Print(reason)
   end
   return newPath
 end
 
 --- Move a group inside another
 function M.MoveFolder(path, toParent)
-  local newPath, why = Core.FileSystem.MoveFolder(path, toParent)
+  local newPath, reason = Core.FileSystem.MoveFolder(path, toParent)
   if not newPath then
-    M:Print(why)
+    M:Print(reason)
   end
   return newPath
 end
@@ -450,9 +450,9 @@ end
 
 --- Move a group right above or below one beside it. A group's place is the number its name starts with, so this renames
 function M.PlaceFolder(path, beside, below)
-  local queued, why, renames = Core.Order.Move(path, beside, below)
-  if why then
-    M:Print(why)
+  local queued, reason, renames = Core.Order.Move(path, beside, below)
+  if reason then
+    M:Print(reason)
   end
   return queued > 0 and renames or {}
 end
@@ -464,9 +464,9 @@ end
 
 --- Delete a group and the groups in it. Their items go up a level
 function M.DeleteFolder(path)
-  local deleted, why = Core.FileSystem.DeleteFolder(path)
+  local deleted, reason = Core.FileSystem.DeleteFolder(path)
   if not deleted then
-    M:Print(why)
+    M:Print(reason)
   end
   return deleted
 end
@@ -483,14 +483,14 @@ end
 
 --- Turn a group's Do Not Sell on or off, for its whole branch. TSM's operations come off or back at Sync
 function M.SetFolderDNS(path, on)
-  local done, why = Core.FileSystem.SetDNS(path, on and true or false)
+  local done, reason = Core.FileSystem.SetDNS(path, on and true or false)
   if not done then
-    M:Print(why)
+    M:Print(reason)
     return false
   end
 
   -- TSM hears of it at Sync, unless this only took a waiting edit back
-  local waits = TSM.DNSEdit(path) ~= nil
+  local waits = TSM.GetDNSEdit(path) ~= nil
   M:Print(
     ("%s is %s%s."):format(
       M.FormatPath(path),
@@ -503,7 +503,7 @@ end
 
 --- List the login lines: how many changes a plain reload cancelled, and what TSM picked up
 ---@return table lines
-function M.Verify()
+function M.GetLoginLines()
   local lines = {}
   local cancelled = TSM.TakeCancelledOnExit()
   if cancelled > 0 then
@@ -547,7 +547,7 @@ end
 
 function M:OnEnable()
   M.CreateOptions()
-  TSM.OnWaitingChanged(function() M.PendingChanged() end)
+  TSM.OnWaitingChanged(function() M.OnPendingChanged() end)
 
   -- Sync's reload writes the changes. Any other exit cancels them first, all but the Do Not Sell ones
   M:RegisterEvent("PLAYER_LOGOUT", OnLogout, "making your new TSM groups and moving your groups")
@@ -555,11 +555,11 @@ function M:OnEnable()
   -- TSM loaded the last session's moves as it started, so a login line says what it picked up
   local S = ns.Suite
   if TSM.StartMoves() then
-    S.AddLoginLine(M, "checking the group moves TSM picked up", M.Verify)
+    S.AddLoginLine(M, "checking the group moves TSM picked up", M.GetLoginLines)
   end
 
   -- A DNS tree that was waiting is built now (the reload was Sync) or forgotten (it was cancelled)
-  Core.DNSGroup.Reconcile()
+  Core.DNSGroup.ReconcileBuild()
 
   -- An earlier build's RoboTools-only folders become waiting new groups
   local upgraded = Core.FileSystem.Upgrade()
@@ -575,5 +575,5 @@ function M:OnEnable()
   M.EnableDNS()
   M.EnableUI()
 
-  M.PendingChanged()
+  M.OnPendingChanged()
 end

@@ -8,7 +8,7 @@ local EquipmentList, Config = Core.EquipmentList, Core.Config
 ---@param itemString string
 ---@return boolean
 local function IsMarked(itemString)
-  return EquipmentList.Has(itemString) or Core.DNSGroup.ItemRole(itemString) == "equipment"
+  return EquipmentList.Has(itemString) or Core.DNSGroup.GetItemRole(itemString) == "equipment"
 end
 
 --- Mark an item Equipment. It moves into the Equipment group, or goes on the Equipment list while that isn't built
@@ -27,13 +27,13 @@ function M.AddToEquipment(itemString, link)
   end
 
   if not Core.Item.IsWearable(itemString) then
-    M:Print(Core.DNSGroup.NotWearableLine(name, itemString))
+    M:Print(Core.DNSGroup.GetNotWearableLine(name, itemString))
     return false
   end
 
-  local treePath = Core.DNSGroup.PathOf("equipment")
+  local treePath = Core.DNSGroup.GetRolePath("equipment")
   if treePath then
-    if not M.Assign(itemString, treePath, link) then
+    if not M.AssignItem(itemString, treePath, link) then
       return false
     end
 
@@ -67,7 +67,7 @@ function M.RemoveFromEquipment(itemString, link)
   end
 
   local name = link or itemString
-  local wasInGroup = Core.DNSGroup.ItemRole(itemString) == "equipment"
+  local wasInGroup = Core.DNSGroup.GetItemRole(itemString) == "equipment"
   -- TakeOut says why when it can't, and the item is still Equipment
   if wasInGroup and not M.TakeOut(itemString, link) then
     return false
@@ -99,10 +99,10 @@ end
 ---@param itemString string
 ---@return boolean
 local function IsInGroup(itemString)
-  if Core.DNSGroup.ItemRole(itemString) == "equipment" then
+  if Core.DNSGroup.GetItemRole(itemString) == "equipment" then
     return true
   end
-  return Core.Item.IsInEquipmentSet(Core.Item.ItemID(itemString))
+  return Core.Item.IsInEquipmentSet(Core.Item.GetItemID(itemString))
 end
 
 -- The flags the sidebar's item menu offers. inGroup leaves the flag out of the menu
