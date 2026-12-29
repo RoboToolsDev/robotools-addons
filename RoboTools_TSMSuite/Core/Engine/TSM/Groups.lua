@@ -10,6 +10,18 @@ local Call = TSM.parts.Call
 
 TSM.GROUP_SEPARATOR = "`" -- what TSM puts between the levels of a group path (typed here only)
 
+local NO_PENDING = {}
+
+-- The item moves TSM hasn't loaded yet, by TSM's own key for the item: a group path, or false for no group
+local waitingGroups = {}
+local groupListeners = Core.Listeners.NewList("TSM groups", "redrawing after an item's group changed")
+-- The TSM profile the waiting changes were made in, nil when none wait. They only show while TSM is on that one
+local waitingProfile
+-- The group moves TSM hasn't loaded yet, oldest first: { from = "Sell", to = "DNS`Sell" }. A delete has to = false
+local waitingMoves = {}
+-- The new groups TSM doesn't have yet. Inside the Suite they count right away
+local waitingPaths = {}
+
 --- Check whether a path is a group or one inside it
 ---@param path string|nil
 ---@param group string
@@ -19,13 +31,6 @@ function TSM.IsUnder(path, group)
 end
 
 local IsUnder = TSM.IsUnder
-
--- The item moves TSM hasn't loaded yet, by TSM's own key for the item: a group path, or false for no group
-local waitingGroups = {}
-local groupListeners = Core.Listeners.NewList("TSM groups", "redrawing after an item's group changed")
-
--- The TSM profile the waiting changes were made in, nil when none wait. They only show while TSM is on that one
-local waitingProfile
 
 --- Set the profile the waiting changes belong to
 ---@param profile string|nil
@@ -61,9 +66,6 @@ end
 function TSM.OnItemGroupChanged(callback)
   groupListeners.Add(callback)
 end
-
--- The group moves TSM hasn't loaded yet, oldest first: { from = "Sell", to = "DNS`Sell" }. A delete has to = false
-local waitingMoves = {}
 
 --[[
   Get an item's group path after one group move. A group's subgroups move with it. When its group is deleted, the item
@@ -142,37 +144,39 @@ function TSM.SetWaitingGroupMoves(moves)
   groupListeners.Tell()
 end
 
+--- Get the group TSM itself has an item in, or nil
+local function GetTSMGroupPath(itemString)
+  local ok, path = Call("GetGroupPathByItem", itemString)
+  return ok and path or nil
+end
+
 --- Get the group an item is in, waiting moves included, or nil when it's in none
 ---@param itemString string
 ---@return string|nil
 function TSM.GetGroupPath(itemString)
-  local overlay = IsOverlayOn()
-  if overlay then
+  local isOverlayOn = IsOverlayOn()
+  if isOverlayOn then
     local waitingGroup = waitingGroups[itemString]
     if waitingGroup ~= nil then
       return waitingGroup or nil
     end
   end
 
-  local ok, path = Call("GetGroupPathByItem", itemString)
-  path = ok and path or nil
-  if not overlay then
+  local path = GetTSMGroupPath(itemString)
+  if not isOverlayOn then
     return path
   end
 
   -- TSM groups a variant with its base item unless it has a group of its own, so it follows the base item's move
   local baseItem = next(waitingGroups) and Core.Item.GetKey(itemString)
   if baseItem and baseItem ~= itemString and waitingGroups[baseItem] ~= nil then
-    local okBase, basePath = Call("GetGroupPathByItem", baseItem)
-    if (okBase and basePath or nil) == path then
+    if GetTSMGroupPath(baseItem) == path then
       return waitingGroups[baseItem] or nil
     end
   end
 
   return TSM.GetMovedPath(path, waitingMoves)
 end
-
-local NO_PENDING = {}
 
 --[[
   Run callback(key, path) for every item in TSM's items table, path as TSM.GetGroupPath would give it but with no TSM
@@ -186,9 +190,9 @@ function TSM.ForEachGroupedItem(callback)
     return false
   end
 
-  local overlay = IsOverlayOn()
-  local anyWaiting = overlay and next(waitingGroups) ~= nil
-  local pendingMoves = anyWaiting and TSM.GetWaitingMoves() or NO_PENDING
+  local isOverlayOn = IsOverlayOn()
+  local isAnyWaiting = isOverlayOn and next(waitingGroups) ~= nil
+  local pendingMoves = isAnyWaiting and TSM.GetWaitingMoves() or NO_PENDING
   local function GetTSMPath(key)
     -- A waiting move already wrote its new group to this table. TSM itself still has the one it came from
     local move = pendingMoves[key]
@@ -201,9 +205,9 @@ function TSM.ForEachGroupedItem(callback)
 
   for key, saved in pairs(items) do
     local path = saved
-    if overlay then
+    if isOverlayOn then
       local waitingGroup = waitingGroups[key]
-      local baseItem = anyWaiting and waitingGroup == nil and Core.Item.GetKey(key)
+      local baseItem = isAnyWaiting and waitingGroup == nil and Core.Item.GetKey(key)
       if waitingGroup ~= nil then
         path = waitingGroup or nil
       elseif baseItem and baseItem ~= key and waitingGroups[baseItem] ~= nil and GetTSMPath(baseItem) == path then
@@ -218,9 +222,6 @@ function TSM.ForEachGroupedItem(callback)
 
   return true
 end
-
--- The new groups TSM doesn't have yet. Inside the Suite they count right away
-local waitingPaths = {}
 
 --- Replace the waiting new groups with these (pass all of them), and tell the listeners
 ---@param paths string[]
@@ -397,7 +398,6 @@ end
   Writing TSM's groups. TSM_API can't, so a change goes into TSM's saved data, and TSM loads it at the next reload.
   These write at once and take no backup: a window's change goes through Moves.lua instead.
 ]]
---
 
 --- Get a profile's saved table by its TSM.KEYS name, or nil + why. It's TSM's own: only Core/Engine/TSM/ writes to it
 ---@param name string
@@ -434,6 +434,32 @@ function TSM.GetParentGroup(path)
   return table.concat(levels, TSM.GROUP_SEPARATOR, 1, math.max(#levels - 1, 0))
 end
 
+--- Copy a group's operation names, kind by kind, without the override flags
+local function CopyOperationLists(source)
+  local operations = {}
+  for typeName, names in pairs(type(source) == "table" and source or {}) do
+    if type(names) == "table" then
+      local copiedNames = {}
+      for _, operationName in ipairs(names) do
+        copiedNames[#copiedNames + 1] = operationName
+      end
+      operations[typeName] = copiedNames
+    end
+  end
+
+  return operations
+end
+
+--- Add a group to TSM's saved groups with its parent's operations, but none of the blocked kinds
+local function AddSavedGroup(groups, path, blockOperations)
+  local operations = CopyOperationLists(groups[TSM.GetParentGroup(path)])
+  for _, typeName in ipairs(blockOperations or {}) do
+    operations[typeName] = { override = true }
+  end
+
+  groups[path] = operations
+end
+
 --[[
   Make a TSM group and any missing group above it. Like on TSM's own Groups page, a new one copies its parent's
   operations and keeps following them. One that's there already stays as it is. TSM shows it after a reload.
@@ -458,24 +484,7 @@ function TSM.CreateGroup(path, options)
   for depth = 1, #levels do
     local levelPath = table.concat(levels, TSM.GROUP_SEPARATOR, 1, depth)
     if type(groups[levelPath]) ~= "table" then
-      local operations = {}
-      local parentOperations = groups[TSM.GetParentGroup(levelPath)]
-      for typeName, names in pairs(type(parentOperations) == "table" and parentOperations or {}) do
-        if type(names) == "table" then
-          local inherited = {}
-          for _, operationName in ipairs(names) do
-            inherited[#inherited + 1] = operationName
-          end
-
-          operations[typeName] = inherited
-        end
-      end
-
-      for _, typeName in ipairs(options.blockOperations or {}) do
-        operations[typeName] = { override = true }
-      end
-
-      groups[levelPath] = operations
+      AddSavedGroup(groups, levelPath, options.blockOperations)
     end
   end
 
@@ -522,18 +531,23 @@ end
 
 local IsHigherGroup = TSM.IsHigherGroup
 
+--- Change a list's names to these, keeping the list itself
+local function ReplaceNames(names, newNames)
+  for index = #names, 1, -1 do names[index] = nil end
+  for _, operationName in ipairs(type(newNames) == "table" and newNames or {}) do
+    names[#names + 1] = operationName
+  end
+end
+
 --- Give each group its parent's operations for the kinds it doesn't set itself, from the top down, like TSM does
 local function InheritOperations(groups, paths)
   table.sort(paths, IsHigherGroup)
   for _, path in ipairs(paths) do
     local operations, parentOperations = groups[path], groups[TSM.GetParentGroup(path)]
+
     for typeName, names in pairs(type(operations) == "table" and operations or {}) do
       if type(names) == "table" and not names.override then
-        for index = #names, 1, -1 do names[index] = nil end
-        local inherited = type(parentOperations) == "table" and parentOperations[typeName]
-        for _, operationName in ipairs(type(inherited) == "table" and inherited or {}) do
-          names[#names + 1] = operationName
-        end
+        ReplaceNames(names, type(parentOperations) == "table" and parentOperations[typeName])
       end
     end
   end

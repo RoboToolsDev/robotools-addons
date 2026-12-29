@@ -6,6 +6,23 @@ local Theme = Core.Theme
 local UI = Core.UI
 local SIZE = Theme.SIZE
 
+--- Settings
+
+local DROPDOWN_WIDTH = 120 -- unless options.width is given
+local DROPDOWN_ROW_HEIGHT = SIZE.button
+local DROPDOWN_MAX_HEIGHT = 400
+local DROPDOWN_MIN_ROWS = 3 -- shown even right at the screen's bottom
+local DROPDOWN_GAP, SCREEN_MARGIN = 2, 8 -- from the box to its list, and from the list to the screen's bottom edge
+local MENU_EDGE = 4 -- to its rows
+UI.DROPDOWN_ROW_HEIGHT, UI.MENU_EDGE = DROPDOWN_ROW_HEIGHT, MENU_EDGE -- for the right-click menu
+local MENU_SCROLL_ROOM = 10 -- for the thin bar
+-- The list grows past its box to show its longest choice whole, up to this
+local DROPDOWN_MAX_LIST_WIDTH = 520
+local ROW_TEXT_LEFT, ROW_TEXT_RIGHT = 6, 24 -- a row's words, from its edges. The right side fits the checkmark
+local BOX_TEXT_LEFT, BOX_TEXT_RIGHT = 8, 24 -- the box's words, from its edges. The right side fits the caret
+
+--- The list
+
 --[[
   Fit a list to the control it opens under, each time it opens. Returns the room below, down to the screen's edge
   The list is a child of UIParent, never of the control: a scrolling settings page would cut it off
@@ -23,18 +40,6 @@ function UI.FitFloatList(list, owner)
   -- The list has the control's scale now, so this is in its units too
   return tonumber(owner.GetBottom and owner:GetBottom())
 end
-
-local DROPDOWN_WIDTH = 120 -- unless options.width is given
-local DROPDOWN_ROW_HEIGHT = SIZE.button
-local DROPDOWN_MAX_HEIGHT = 400
-local DROPDOWN_MIN_ROWS = 3 -- shown even right at the screen's bottom
-local DROPDOWN_GAP, SCREEN_MARGIN = 2, 8 -- from the box to its list, and from the list to the screen's bottom edge
-local MENU_EDGE = 4 -- to its rows
-UI.DROPDOWN_ROW_HEIGHT, UI.MENU_EDGE = DROPDOWN_ROW_HEIGHT, MENU_EDGE -- for the right-click menu
-local MENU_SCROLL_ROOM = 10 -- for the thin bar
--- The list grows past its box to show its longest choice whole, up to this
-local DROPDOWN_MAX_LIST_WIDTH = 520
-local ROW_TEXT_LEFT, ROW_TEXT_RIGHT = 6, 24 -- a row's words, from its edges. The right side fits the checkmark
 
 --- Get the list's entries. A plain name is its own key, and one with a heading can't be picked
 ---@param options table a UI.CreateDropdown's options
@@ -125,16 +130,46 @@ local function GetMenuRow(dropdown, index)
   return row
 end
 
---- Get the list's width: the box's, or wider for its longest choice. room is the scrollbar's
-local function GetListWidth(dropdown, count, room)
+--- Get the list's width: the box's, or wider for its longest choice
+local function GetMenuWidth(dropdown, count, scrollBarRoom)
   local widest = 0
   for index = 1, count do
     local text = dropdown.menu.rows[index].text
     widest = math.max(widest, tonumber(text.GetUnboundedStringWidth and text:GetUnboundedStringWidth()) or 0)
   end
 
-  local neededWidth = math.ceil(widest) + ROW_TEXT_LEFT + ROW_TEXT_RIGHT + 2 * MENU_EDGE + room
+  local neededWidth = math.ceil(widest) + ROW_TEXT_LEFT + ROW_TEXT_RIGHT + 2 * MENU_EDGE + scrollBarRoom
   return math.max(dropdown.boxWidth, math.min(neededWidth, DROPDOWN_MAX_LIST_WIDTH))
+end
+
+--- Show an entry on its row: its words, and whether it has the checkmark
+local function FillRow(dropdown, row, entry, currentKey)
+  local options = dropdown.options
+  row.key, row.isHeading = entry.key, entry.heading ~= nil
+  row.text:SetText(entry.heading or entry.label)
+
+  if row.isHeading then
+    Theme.StyleText(row.text, "header") -- gold, since it can't be picked
+    row.check:Hide()
+    return
+  end
+
+  Theme.StyleText(row.text, "text")
+  if options.multi then
+    row.check:SetShown(IsTicked(dropdown, entry.key))
+  else
+    row.check:SetShown(options.get ~= nil and entry.key == currentKey)
+  end
+end
+
+--- Place the list's scroll area, and make it and the list as tall as what's in view
+local function FitListHeight(menu, viewHeight, scrollBarRoom)
+  local scroll = menu.scroll
+  scroll:ClearAllPoints()
+  scroll:SetPoint("TOPLEFT", menu, "TOPLEFT", MENU_EDGE, -MENU_EDGE)
+  scroll:SetPoint("TOPRIGHT", menu, "TOPRIGHT", -MENU_EDGE - scrollBarRoom, -MENU_EDGE)
+  scroll:SetHeight(math.max(viewHeight, 1))
+  menu:SetHeight(viewHeight + 2 * MENU_EDGE)
 end
 
 --- Fill the list and size it. keepScroll keeps its place on a redraw, like after a tick in a long list
@@ -144,44 +179,24 @@ local function FillList(dropdown, keepScroll)
   local scrollOffset = keepScroll and scroll:GetVerticalScroll() or 0
   local entries, currentKey = GetDropdownEntries(options), GetPickedKey(dropdown)
   local contentHeight, maxHeight = #entries * DROPDOWN_ROW_HEIGHT, GetMaxHeight(dropdown)
-  local overflows = contentHeight > maxHeight
-  local room = overflows and MENU_SCROLL_ROOM or 0
+  local scrollBarRoom = contentHeight > maxHeight and MENU_SCROLL_ROOM or 0
   local viewHeight = math.min(contentHeight, maxHeight)
-
-  scroll:ClearAllPoints()
-  scroll:SetPoint("TOPLEFT", menu, "TOPLEFT", MENU_EDGE, -MENU_EDGE)
-  scroll:SetPoint("TOPRIGHT", menu, "TOPRIGHT", -MENU_EDGE - room, -MENU_EDGE)
-  scroll:SetHeight(math.max(viewHeight, 1))
-  menu:SetHeight(viewHeight + 2 * MENU_EDGE)
+  FitListHeight(menu, viewHeight, scrollBarRoom)
 
   for index, entry in ipairs(entries) do
     local row = GetMenuRow(dropdown, index)
-    row.key, row.isHeading = entry.key, entry.heading ~= nil
-    row.text:SetText(entry.heading or entry.label)
-
-    if row.isHeading then
-      Theme.StyleText(row.text, "header") -- gold, since it can't be picked
-      row.check:Hide()
-    else
-      Theme.StyleText(row.text, "text")
-
-      if options.multi then
-        row.check:SetShown(IsTicked(dropdown, entry.key))
-      else
-        row.check:SetShown(options.get ~= nil and entry.key == currentKey)
-      end
-    end
-
+    FillRow(dropdown, row, entry, currentKey)
     row:Show()
   end
 
   for index = #entries + 1, #menu.rows do menu.rows[index]:Hide() end
 
-  local width = GetListWidth(dropdown, #entries, room)
+  local width = GetMenuWidth(dropdown, #entries, scrollBarRoom)
   menu:SetWidth(width)
   menu.listWidth = width - 2 * MENU_EDGE
-  content:SetWidth(menu.listWidth - room)
+  content:SetWidth(menu.listWidth - scrollBarRoom)
   UI.SetListHeight(scroll, content, contentHeight)
+
   if type(scrollOffset) ~= "number" then
     scrollOffset = 0
   end
@@ -189,12 +204,9 @@ local function FillList(dropdown, keepScroll)
   scroll:SetVerticalScroll(math.max(0, math.min(scrollOffset, contentHeight - viewHeight)))
 end
 
-local DropdownMethods = {}
-
---- Redraw the shown choice, and the list while it's open
-function DropdownMethods:Refresh()
-  local options = self.options
-  local entries, currentKey = GetDropdownEntries(options), GetPickedKey(self)
+--- Get the box's words, and whether they're a pick and not the placeholder
+local function GetBoxText(dropdown, entries, currentKey)
+  local options = dropdown.options
   local shownText, isPicked = options.placeholder or "", false
 
   if options.multi then
@@ -210,6 +222,17 @@ function DropdownMethods:Refresh()
       end
     end
   end
+
+  return shownText, isPicked
+end
+
+local DropdownMethods = {}
+
+--- Redraw the shown choice, and the list while it's open
+function DropdownMethods:Refresh()
+  local options = self.options
+  local entries, currentKey = GetDropdownEntries(options), GetPickedKey(self)
+  local shownText, isPicked = GetBoxText(self, entries, currentKey)
 
   -- A color code, so the box's own repaint on hover keeps it gray
   if options.dimPlaceholder and not isPicked and shownText ~= "" then
@@ -238,26 +261,34 @@ function DropdownMethods:Pick(key)
   self:Refresh()
 end
 
---- Get a dropdown's dev tooltip lines
-local function GetDropdownFields(dropdown)
-  local options = dropdown.options
-  local entries, ticked = GetDropdownEntries(options), 0
-  -- With no summary, the ticked entries are counted
-  local pickedText = options.multi
-    and options.summary
-    and Core.RunSafely(options.module, "reading a list's choices", options.summary)
-  for _, entry in ipairs(options.multi and entries or {}) do
+--- Count a multi-select list's ticked entries
+local function CountTicked(dropdown, entries)
+  local tickedCount = 0
+  for _, entry in ipairs(entries) do
     if not entry.heading and IsTicked(dropdown, entry.key) then
-      ticked = ticked + 1
+      tickedCount = tickedCount + 1
     end
   end
 
-  if options.multi then
-    pickedText = pickedText or ("%d ticked"):format(ticked)
-  else
-    pickedText = GetPickedKey(dropdown)
+  return tickedCount
+end
+
+--- Get what's picked, for the dev tooltip: the key, or with multi its summary, else the count of ticks
+local function GetPickedText(dropdown, entries)
+  local options = dropdown.options
+  if not options.multi then
+    return GetPickedKey(dropdown)
   end
 
+  local summary = options.summary and Core.RunSafely(options.module, "reading a list's choices", options.summary)
+  local tickedCount = CountTicked(dropdown, entries)
+  return summary or ("%d ticked"):format(tickedCount)
+end
+
+--- Get a dropdown's dev tooltip lines
+local function GetDropdownFields(dropdown)
+  local entries = GetDropdownEntries(dropdown.options)
+  local pickedText = GetPickedText(dropdown, entries)
   return { { "Picked", tostring(pickedText) }, { "Entries", tostring(#entries) } }
 end
 
@@ -301,8 +332,8 @@ function UI.CreateDropdown(parent, options)
   dropdown.options, dropdown.boxWidth = options, width
 
   dropdown.label:ClearAllPoints()
-  dropdown.label:SetPoint("LEFT", dropdown, "LEFT", 8, 0)
-  dropdown.label:SetPoint("RIGHT", dropdown, "RIGHT", -24, 0) -- stops before the caret
+  dropdown.label:SetPoint("LEFT", dropdown, "LEFT", BOX_TEXT_LEFT, 0)
+  dropdown.label:SetPoint("RIGHT", dropdown, "RIGHT", -BOX_TEXT_RIGHT, 0) -- stops before the caret
   dropdown.label:SetJustifyH("LEFT")
   dropdown.label:SetWordWrap(false) -- a cut choice shows in full on a pause
   if options.textRole then

@@ -32,7 +32,28 @@ local function GetFoldOffer(tree)
   if type(ownFolds) == "table" then
     return ownFolds
   end
-  return ownFolds and UI.folds or nil
+
+  if ownFolds then
+    return UI.folds
+  end
+end
+
+--- Fold or open one group, if the module has an answer for it
+local function ApplyFold(offer, collapsedPaths, path)
+  local isFolded = Core.RunSafely(offer.module, "reading a group's fold", offer.isFolded, path)
+  if isFolded ~= nil then
+    collapsedPaths[path] = isFolded and true or nil
+  end
+end
+
+--- Fold or open these groups and the ones under them
+local function ApplyNodeFolds(offer, collapsedPaths, nodes)
+  for _, node in ipairs(nodes) do
+    if not node.isFile then
+      ApplyFold(offer, collapsedPaths, node.path)
+      ApplyNodeFolds(offer, collapsedPaths, node.children)
+    end
+  end
 end
 
 --- Fold or open every group the module has an answer for. The rest stay as they are
@@ -42,27 +63,10 @@ local function ApplyFolds(tree)
     return
   end
 
-  local collapsedPaths = tree.collapsed
-  local function Take(path)
-    local isFolded = Core.RunSafely(offer.module, "reading a group's fold", offer.isFolded, path)
-    if isFolded ~= nil then
-      collapsedPaths[path] = isFolded and true or nil
-    end
-  end
-
-  local function Walk(nodes)
-    for _, node in ipairs(nodes) do
-      if not node.isFile then
-        Take(node.path)
-        Walk(node.children)
-      end
-    end
-  end
-
-  Walk(tree.nodes)
+  ApplyNodeFolds(offer, tree.collapsed, tree.nodes)
   if tree.options.viewRows then
     for _, path in ipairs(UI.GetViewRowPaths(GetViewOffer(tree))) do
-      Take(path)
+      ApplyFold(offer, tree.collapsed, path)
     end
   end
 end
@@ -81,9 +85,52 @@ end
 --- Read the tree to show again
 local function ReadNodes(tree)
   local options = tree.options
-  tree.nodes = options.nodes and Core.RunSafely(options.module, "reading your groups", options.nodes)
-    or tree.model.GetNodes()
-  tree.mixed = HasNonTSMGroup(tree.nodes)
+  local nodes
+  if options.nodes then
+    nodes = Core.RunSafely(options.module, "reading your groups", options.nodes)
+  end
+
+  tree.nodes = nodes or tree.model.GetNodes()
+  tree.hasNonTSMGroup = HasNonTSMGroup(tree.nodes)
+end
+
+--- Build the rows to show, for the search and the open groups. Returns them, and whether it's a search
+local function BuildShownRows(tree)
+  local rows = tree.model.GetRows(tree.nodes, tree.collapsed, tree.filter)
+  local isSearching = strtrim(tree.filter or "") ~= ""
+  -- A search leaves the views out
+  if tree.options.viewRows and not isSearching then
+    UI.AddViewRows(rows, GetViewOffer(tree), tree.collapsed)
+  end
+
+  -- While a row is dragged, "Top level" tops the list, to drop it out of its group
+  if tree.showTopLevelRow then
+    table.insert(rows, 1, { node = TREE_TOP_LEVEL_ROW, depth = 0, label = TREE_TOP_LEVEL_ROW.name })
+  end
+
+  return rows, isSearching
+end
+
+--- Say in the empty list why it has no rows
+local function ShowEmptyText(tree)
+  local emptyText = ""
+  if #tree.rows == 0 then
+    if #tree.nodes == 0 then
+      emptyText = "No TSM groups yet."
+    else
+      emptyText = "No groups match."
+    end
+  end
+
+  tree.empty:SetText(emptyText)
+end
+
+--- Get the list's height: all its room with options.fill, else its rows' up to that
+local function CalculateListHeight(tree)
+  if tree.options.fill then
+    return tree.maxListHeight
+  end
+  return math.min(math.max(#tree.rows, 1) * ROW_HEIGHT, tree.maxListHeight)
 end
 
 --- What a tree can do
@@ -92,45 +139,51 @@ local TreeMethods = {}
 
 --- Redraw the tree for its search and its open groups
 function TreeMethods:Refresh()
-  local options = self.options
-  local rows = self.model.GetRows(self.nodes, self.collapsed, self.filter)
-  local isSearching = strtrim(self.filter or "") ~= ""
-  -- A search leaves the views out
-  if options.viewRows and not isSearching then
-    UI.AddViewRows(rows, GetViewOffer(self), self.collapsed)
-  end
-
-  -- While a row is dragged, "Top level" tops the list, to drop it out of its group
-  if self.showTopLevelRow then
-    table.insert(rows, 1, { node = TREE_TOP_LEVEL_ROW, depth = 0, label = TREE_TOP_LEVEL_ROW.name })
-  end
-
-  self.rows, self.searching = rows, isSearching
+  self.rows, self.isSearching = BuildShownRows(self)
   if self.header then
     self.header.name:ClearAllPoints()
     self.header.name:SetPoint("LEFT", self.header, "LEFT", self.GetNameLeft(), 0)
   end
 
-  local emptyText = ""
-  if #rows == 0 then
-    emptyText = #self.nodes == 0 and "No TSM groups yet." or "No groups match."
-  end
+  ShowEmptyText(self)
 
-  self.empty:SetText(emptyText)
-  local listHeight = options.fill and self.maxListHeight
-    or math.min(math.max(#rows, 1) * ROW_HEIGHT, self.maxListHeight)
+  local listHeight = CalculateListHeight(self)
   self.listHeight = listHeight
   self.scroll:SetHeight(listHeight)
-  UI.SetListHeight(self.scroll, self.child, #rows * ROW_HEIGHT)
+  UI.SetListHeight(self.scroll, self.child, #self.rows * ROW_HEIGHT)
   self.firstShown = nil -- paint them all again
   self:PaintShown()
   self:PlaceGlow() -- its row can be at another place now
 
   local height = self.roomAboveList + listHeight
   self:SetHeight(height)
-  if options.onLayout then
-    options.onLayout(height)
+  if self.options.onLayout then
+    self.options.onLayout(height)
   end
+end
+
+--- Get the rows in view: the first one's place, how many, and how many buttons they need
+local function GetRowsInView(tree)
+  local rows = tree.rows
+  local offset = tree.scroll.GetVerticalScroll and tree.scroll:GetVerticalScroll()
+  if tree.options.fitRows or type(offset) ~= "number" then
+    return 1, #rows, math.max(#rows, 1)
+  end
+
+  local poolSize = math.ceil(tree.listHeight / ROW_HEIGHT) + TREE_ROWS_BEYOND
+  local first = math.max(1, math.floor(offset / ROW_HEIGHT) + 1)
+  local count = math.max(math.min(#rows - first + 1, poolSize), 0)
+  return first, count, poolSize
+end
+
+--- Fill a button with tree.rows[index] and put it in that row's place
+local function ShowRowAt(tree, row, index)
+  local shownRow = tree.rows[index] -- { node, depth, label }
+  row.node, row.rowIndex = shownRow.node, index
+  tree.PaintRow(row, shownRow, tree.isSearching)
+  row:ClearAllPoints()
+  row:SetPoint("TOPLEFT", tree.child, "TOPLEFT", 0, -(index - 1) * ROW_HEIGHT)
+  row:Show()
 end
 
 --[[
@@ -138,23 +191,15 @@ end
   A row keeps its button while it's in view, so a tip or an open menu still belongs to its own row.
 ]]
 function TreeMethods:PaintShown()
-  local rows = self.rows
-  local first, count, poolSize = 1, #rows, math.max(#rows, 1)
-  local offset = self.scroll.GetVerticalScroll and self.scroll:GetVerticalScroll()
-  if not self.options.fitRows and type(offset) == "number" then
-    poolSize = math.ceil(self.listHeight / ROW_HEIGHT) + TREE_ROWS_BEYOND
-    first = math.max(1, math.floor(offset / ROW_HEIGHT) + 1)
-    count = math.max(math.min(#rows - first + 1, poolSize), 0)
-  end
-
-  local repaint = self.firstShown == nil or poolSize ~= self.poolSize
-  if not repaint and first == self.firstShown and count == self.countShown then
+  local first, count, poolSize = GetRowsInView(self)
+  local shouldRepaint = self.firstShown == nil or poolSize ~= self.poolSize
+  if not shouldRepaint and first == self.firstShown and count == self.countShown then
     return
   end
 
   self.firstShown, self.countShown, self.poolSize = first, count, poolSize
   -- Made in order, so the pool has no holes
-  for slot = 1, math.min(poolSize, #rows) do self.GetRowButton(slot) end
+  for slot = 1, math.min(poolSize, #self.rows) do self.GetRowButton(slot) end
 
   local usedSlots = {}
   for index = first, first + count - 1 do
@@ -162,13 +207,8 @@ function TreeMethods:PaintShown()
     local row = self.rowPool[slot]
     usedSlots[slot] = true
 
-    if repaint or row.rowIndex ~= index or not row:IsShown() then
-      local shownRow = rows[index] -- { node, depth, label }
-      row.node, row.rowIndex = shownRow.node, index
-      self.PaintRow(row, shownRow, self.searching)
-      row:ClearAllPoints()
-      row:SetPoint("TOPLEFT", self.child, "TOPLEFT", 0, -(index - 1) * ROW_HEIGHT)
-      row:Show()
+    if shouldRepaint or row.rowIndex ~= index or not row:IsShown() then
+      ShowRowAt(self, row, index)
     end
   end
 
@@ -256,9 +296,9 @@ function TreeMethods:SetFolded(path, isFolded)
     return
   end
 
-  self.foldingNow = true -- the change comes back to this tree as news
+  self.isFolding = true -- the change comes back to this tree as news
   Core.RunSafely(offer.module, "folding a group everywhere", offer.setFolded, path, isFolded and true or false)
-  self.foldingNow = nil
+  self.isFolding = nil
 end
 
 --- Mark another group as the current one
@@ -309,7 +349,7 @@ local function OnSearchEnter(tree, box)
 
   for _, shownRow in ipairs(tree.rows) do
     if not shownRow.node.isFile then
-      tree.Pick(shownRow.node.path)
+      tree.PickGroup(shownRow.node.path)
       return
     end
   end
@@ -356,6 +396,146 @@ local function AddSearchRow(tree)
   return search
 end
 
+--- Get the tree's dev tooltip lines
+local function GetTreeDevFields(tree)
+  local closedCount = 0
+  for _ in pairs(tree.collapsed) do closedCount = closedCount + 1 end
+
+  local currentGroup = tree.current
+  if not currentGroup or currentGroup == "" then
+    currentGroup = "none"
+  end
+
+  return {
+    { "Current group", currentGroup },
+    { "Search", tree.filter ~= "" and tree.filter or "(empty)" },
+    { "Rows shown", tostring(#tree.rows) },
+    { "Closed groups", tostring(closedCount) },
+  }
+end
+
+--- Make the tree's frame, with its sizes and what it keeps
+local function CreateTreeFrame(parent, options)
+  local maxRows = options.maxRows or TREE_MAX_ROWS
+  if options.fitRows then
+    maxRows = math.huge
+  end
+
+  local tree = CreateFrame("Frame", nil, parent)
+  tree:SetWidth(options.width)
+  tree.options = options
+  tree.model = options.model or Core.FileSystem.GetTreeModel()
+  tree.listWidth = options.width - TREE_SCROLLBAR_ROOM
+  tree.maxListHeight = maxRows * ROW_HEIGHT -- tree:ResizeTree changes it
+  tree.rowPool, tree.rows, tree.collapsed, tree.nodes, tree.filter = {}, {}, {}, {}, ""
+  UI.AddMethods(tree, TreeMethods)
+  UI.AddDevInfo(tree, "group tree", options.module, GetTreeDevFields, "Group tree")
+  return tree
+end
+
+--- Fold a group here too when it's folded anywhere else
+local function FollowFoldChanges(tree)
+  UI.OnFoldsChanged(function()
+    if tree.isFolding or not tree.nodes then
+      return
+    end
+
+    ApplyFolds(tree)
+    if tree:IsShown() then
+      tree:Refresh()
+    end
+  end)
+end
+
+--- Add the line under the search box, which the caller words
+local function AddNote(tree, top, topPoint, gap)
+  local module = tree.options.module
+  tree.note = Theme.StyleText(tree:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
+  tree.note:SetPoint("TOPLEFT", top, topPoint, UI.GROUP_TREE_EDGE, -gap)
+  tree.note:SetPoint("RIGHT", tree, "RIGHT", 0, 0)
+  tree.note:SetJustifyH("LEFT")
+  tree.note:SetWordWrap(false)
+  UI.AddTip(tree.note, { kind = "reveal", module = module, context = "showing a group list's full note" })
+end
+
+--[[
+  Add the search row and the note, and place the heading line under them.
+  Returns what the list sits under, at which of its points, and how far down from there
+]]
+local function AddPartsAboveList(tree)
+  local options = tree.options
+  local top, topPoint = tree, "TOPLEFT"
+  local topGap, noteGap, listTop = 0, 0, 0
+  if not options.noSearch then
+    top, topPoint = AddSearchRow(tree), "BOTTOMLEFT"
+    topGap, noteGap = TREE_GAP, TREE_NOTE_GAP
+    listTop = ROW_HEIGHT + TREE_GAP -- the search row and the gap under it
+  end
+
+  local noteRoom = 0
+  if options.note then
+    noteRoom = TREE_NOTE_ROOM
+    AddNote(tree, top, topPoint, noteGap)
+  end
+
+  -- UI.AddGroupTreeRows made the heading line
+  local headerRoom = options.columns and HEADER_ROOM or 0
+  if tree.header then
+    tree.header:SetPoint("TOPLEFT", top, topPoint, 0, -(topGap + noteRoom))
+  end
+
+  tree.roomAboveList = listTop + noteRoom + headerRoom
+  return top, topPoint, topGap + noteRoom + headerRoom
+end
+
+--- Open the empty room's menu on a right-click there
+local function AddEmptyMenu(tree)
+  local module = tree.options.module
+  tree.scroll:SetScript(
+    "OnMouseUp",
+    Core.Guard(module, "opening the group list's menu", function(self, mouseButton)
+      -- Not while a spell waits for its target. In combat that click can't go on to the world, and would open the menu
+      if mouseButton == "RightButton" and not UI.IsSpellWaiting() then
+        tree.OpenEmptyMenu(self)
+      end
+    end)
+  )
+  UI.AddWindowMouse(tree.scroll, module) -- after the script above, since it hooks the same one
+end
+
+--- Add the scrolling list the rows go in, with its wheel, its menu and its "no groups" line
+local function AddList(tree, top, topPoint, offset)
+  local options = tree.options
+  local module = options.module
+  tree.scroll, tree.child = UI.CreateScrollList(tree, tree.listWidth)
+  tree.scroll:SetPoint("TOPLEFT", top, topPoint, 0, -offset)
+  tree.scroll:SetWidth(tree.listWidth)
+  UI.SetDevName(tree.scroll, options.listName or "Groups")
+  UI.SetDevOwner(tree.scroll, module)
+  -- The wheel then scrolls what the tree sits in, like a settings page
+  if options.fitRows then
+    tree.scroll:EnableMouseWheel(false)
+  end
+
+  tree.scroll:HookScript(
+    "OnVerticalScroll",
+    Core.Guard(module, "scrolling a group list", function()
+      if tree.listHeight then
+        tree:PaintShown()
+      end
+    end)
+  )
+
+  if options.emptyMenu then
+    AddEmptyMenu(tree)
+  end
+
+  tree.empty = Theme.StyleText(tree.child:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
+  tree.empty:SetPoint("TOPLEFT", tree.child, "TOPLEFT", 4, -6)
+  tree.empty:SetWidth(tree.listWidth - 10)
+  tree.empty:SetJustifyH("LEFT")
+end
+
 --[[
   Make a tree of the player's TSM groups, with a search box. tree:Open(current) fills it
   options.width, options.maxRows: its width, and the rows it shows before it scrolls (14 unless given)
@@ -389,103 +569,15 @@ end
 ---@param options table
 ---@return Frame tree
 function UI.CreateGroupTree(parent, options)
-  local module = options.module
-  local maxRows = options.fitRows and math.huge or (options.maxRows or TREE_MAX_ROWS)
-  local tree = CreateFrame("Frame", nil, parent)
-  tree:SetWidth(options.width)
-  tree.options = options
-  tree.model = options.model or Core.FileSystem.GetTreeModel()
-  tree.listWidth = options.width - TREE_SCROLLBAR_ROOM
-  tree.maxListHeight = maxRows * ROW_HEIGHT -- tree:ResizeTree changes it
-  tree.rowPool, tree.rows, tree.collapsed, tree.nodes, tree.filter = {}, {}, {}, {}, ""
-  UI.AddMethods(tree, TreeMethods)
-
-  UI.AddDevInfo(tree, "group tree", module, function(self)
-    local closed = 0
-    for _ in pairs(self.collapsed) do closed = closed + 1 end
-    return {
-      { "Current group", self.current and self.current ~= "" and self.current or "none" },
-      { "Search", self.filter ~= "" and self.filter or "(empty)" },
-      { "Rows shown", tostring(#self.rows) },
-      { "Closed groups", tostring(closed) },
-    }
-  end, "Group tree")
-
+  local tree = CreateTreeFrame(parent, options)
   UI.AddGroupTreeRows(tree, HEADER_ROOM)
   UI.AddGroupTreeLocate(tree)
-  -- A group folded anywhere else folds here too
   if options.folds then
-    UI.OnFoldsChanged(function()
-      if tree.foldingNow or not tree.nodes then
-        return
-      end
-
-      ApplyFolds(tree)
-      if tree:IsShown() then
-        tree:Refresh()
-      end
-    end)
+    FollowFoldChanges(tree)
   end
 
-  -- What the note, the heading line and the list sit under: the search row, or the tree's top without one
-  local top, topPoint, topGap, noteGap, listTop = tree, "TOPLEFT", 0, 0, 0
-  if not options.noSearch then
-    top, topPoint, topGap, noteGap = AddSearchRow(tree), "BOTTOMLEFT", TREE_GAP, TREE_NOTE_GAP
-    listTop = ROW_HEIGHT + TREE_GAP -- the search row and the gap under it
-  end
-
-  local noteRoom = options.note and TREE_NOTE_ROOM or 0
-  if options.note then
-    tree.note = Theme.StyleText(tree:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
-    tree.note:SetPoint("TOPLEFT", top, topPoint, UI.GROUP_TREE_EDGE, -noteGap)
-    tree.note:SetPoint("RIGHT", tree, "RIGHT", 0, 0)
-    tree.note:SetJustifyH("LEFT")
-    tree.note:SetWordWrap(false)
-    UI.AddTip(tree.note, { kind = "reveal", module = options.module, context = "showing a group list's full note" })
-  end
-
-  -- UI.AddGroupTreeRows made the heading line
-  local headerRoom = options.columns and HEADER_ROOM or 0
-  if tree.header then
-    tree.header:SetPoint("TOPLEFT", top, topPoint, 0, -(topGap + noteRoom))
-  end
-
-  tree.roomAboveList = listTop + noteRoom + headerRoom
-  tree.scroll, tree.child = UI.CreateScrollList(tree, tree.listWidth)
-  tree.scroll:SetPoint("TOPLEFT", top, topPoint, 0, -(topGap + noteRoom + headerRoom))
-  tree.scroll:SetWidth(tree.listWidth)
-  UI.SetDevName(tree.scroll, options.listName or "Groups")
-  UI.SetDevOwner(tree.scroll, module)
-  -- The wheel then scrolls what the tree sits in, like a settings page
-  if options.fitRows then
-    tree.scroll:EnableMouseWheel(false)
-  end
-
-  tree.scroll:HookScript(
-    "OnVerticalScroll",
-    Core.Guard(module, "scrolling a group list", function()
-      if tree.listHeight then
-        tree:PaintShown()
-      end
-    end)
-  )
-  -- Not while a spell waits for its target. In combat that click can't go on to the world, and would open the menu
-  if options.emptyMenu then
-    tree.scroll:SetScript(
-      "OnMouseUp",
-      Core.Guard(module, "opening the group list's menu", function(self, mouseButton)
-        if mouseButton == "RightButton" and not UI.IsSpellWaiting() then
-          tree.OpenEmptyMenu(self)
-        end
-      end)
-    )
-    UI.AddWindowMouse(tree.scroll, module) -- after the script above, since it hooks the same one
-  end
-
-  tree.empty = Theme.StyleText(tree.child:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
-  tree.empty:SetPoint("TOPLEFT", tree.child, "TOPLEFT", 4, -6)
-  tree.empty:SetWidth(tree.listWidth - 10)
-  tree.empty:SetJustifyH("LEFT")
+  local top, topPoint, offset = AddPartsAboveList(tree)
+  AddList(tree, top, topPoint, offset)
 
   if options.onMoveGroup or options.onPlaceGroup or options.onMoveFile then
     UI.AddGroupTreeDrag(tree)

@@ -12,6 +12,7 @@ local DROP_ALPHA = 0.3 -- the lit row
 local DROP_LEVELS_ABOVE = 5 -- above the tree's list, so the lit row's fill is over the rows
 local PLACE_EDGE = 0.25 -- the share of a row's height at its top and bottom where a group goes beside it
 local PLACE_LINE = 2 -- the line where it would land
+local ROW_MIDDLE = 0.5 -- how far down a row its lower half starts
 
 --- Where a dragged row may go
 
@@ -71,7 +72,7 @@ local function FindDropTarget(tree)
   local index, rowFraction = GetRowAtCursor(tree)
   local shownRow = index and tree.rows[index]
   if not shownRow and tree.dragged and tree.dragged.isFile and tree.showTopLevelRow and IsOverEmptyRoom(tree) then
-    return "", 1, 0.5
+    return "", 1, ROW_MIDDLE
   end
 
   if not shownRow or shownRow.node.isFile or shownRow.node.isView then
@@ -93,7 +94,7 @@ local function FindViewPlace(tree, node)
     return nil
   end
 
-  local isBelow = rowFraction >= 0.5
+  local isBelow = rowFraction >= ROW_MIDDLE
   local nextRow = tree.rows[index + 1]
   -- Not below a group whose subgroups are open: the line would sit over its first subgroup
   if isBelow and nextRow and nextRow.depth > 0 then
@@ -102,6 +103,30 @@ local function FindViewPlace(tree, node)
 
   local besidePlace = shownRow.node.isView and { view = shownRow.node.viewKey } or { path = shownRow.node.path }
   return besidePlace, isBelow, index
+end
+
+--- Get which edge of a group's row the cursor is on: true below, false above, nil for neither
+local function FindEdgeSide(tree, target, index, rowFraction)
+  if rowFraction < PLACE_EDGE then
+    return false
+  end
+
+  if rowFraction <= 1 - PLACE_EDGE then
+    return nil
+  end
+
+  -- Below an open group means inside it. An item of its own has the group's own path, and doesn't count
+  local nextRow = tree.rows[index + 1]
+  local nextPath = nextRow and nextRow.node and nextRow.node.path
+  if nextPath ~= target and tree.model.IsUnder(nextPath, target) then
+    return nil
+  end
+
+  if nextRow and nextRow.node and nextRow.node.underGroup == target then
+    return nil
+  end
+
+  return true
 end
 
 --- Get the row a dropped group goes beside, and whether below it. nil means inside it, false an edge it can't go on
@@ -115,23 +140,8 @@ local function FindPlace(tree, node, target, index, rowFraction)
     return nil
   end
 
-  local isBelow
-  if rowFraction < PLACE_EDGE then
-    isBelow = false
-  elseif rowFraction > 1 - PLACE_EDGE then
-    -- Below an open group means inside it. An item of its own has the group's own path, and doesn't count
-    local nextRow = tree.rows[index + 1]
-    local nextPath = nextRow and nextRow.node and nextRow.node.path
-    if nextPath ~= target and tree.model.IsUnder(nextPath, target) then
-      return nil
-    end
-
-    if nextRow and nextRow.node and nextRow.node.underGroup == target then
-      return nil
-    end
-
-    isBelow = true
-  else
+  local isBelow = FindEdgeSide(tree, target, index, rowFraction)
+  if isBelow == nil then
     return nil
   end
 
@@ -154,6 +164,11 @@ end
 
 --- While a row is dragged
 
+local function HideDropMarks(tree)
+  tree.dropHighlight:Hide()
+  tree.placeLine:Hide()
+end
+
 --- Put the line on a row's top or bottom edge
 local function PlaceLineOn(tree, row, isBelow)
   local placeLine = tree.placeLine
@@ -173,30 +188,28 @@ local function MarkViewPlace(tree)
   end
 end
 
+--- Light the whole row, for a drop inside its group
+local function ShowRowHighlight(tree, row)
+  tree.placeLine:Hide()
+  tree.dropHighlight:ClearAllPoints()
+  tree.dropHighlight:SetAllPoints(row)
+  tree.dropHighlight:Show()
+end
+
 --- Mark where a dragged group or item would go: a line beside the row, or the row lit when it goes inside
 local function MarkDropTarget(tree)
-  local highlight, placeLine = tree.dropHighlight, tree.placeLine
   local target, index, rowFraction = FindDropTarget(tree)
   local besidePlace, isBelow = FindPlace(tree, tree.dragged, target, index, rowFraction)
+  local row = index and tree:GetShownRow(index)
 
-  if besidePlace and tree:GetShownRow(index) then
-    PlaceLineOn(tree, tree:GetShownRow(index), isBelow)
-    placeLine:Show()
-    highlight:Hide()
-  elseif
-    besidePlace == nil
-    and target
-    and index
-    and CanDrop(tree, tree.dragged, target)
-    and tree:GetShownRow(index)
-  then
-    placeLine:Hide()
-    highlight:ClearAllPoints()
-    highlight:SetAllPoints(tree:GetShownRow(index))
-    highlight:Show()
+  if besidePlace and row then
+    PlaceLineOn(tree, row, isBelow)
+    tree.placeLine:Show()
+    tree.dropHighlight:Hide()
+  elseif besidePlace == nil and target and index and CanDrop(tree, tree.dragged, target) and row then
+    ShowRowHighlight(tree, row)
   else
-    highlight:Hide()
-    placeLine:Hide()
+    HideDropMarks(tree)
   end
 end
 
@@ -217,8 +230,7 @@ end
 local function ClearMarks(tree)
   local hadTopLevelRow = tree.showTopLevelRow
   tree.dragged, tree.showTopLevelRow = nil, nil
-  tree.dropHighlight:Hide()
-  tree.placeLine:Hide()
+  HideDropMarks(tree)
   if hadTopLevelRow then
     tree:Refresh()
   end
@@ -229,56 +241,78 @@ local function EndDrag(tree)
   return tree.drag:Stop()
 end
 
+--- Check if this row can be dragged at all
+local function CanDragNode(tree, node)
+  local options = tree.options
+  -- A view moves through the module that offers it, and its parts stay under it
+  if node.isView then
+    return UI.CanDragViewRow(node)
+  end
+
+  if node.isFile then
+    return options.onMoveFile and true or false
+  end
+
+  return (options.onMoveGroup or options.onPlaceGroup) and true or false
+end
+
+--- Get the words that follow the cursor
+local function GetGhostText(tree, node)
+  if node.isView or node.isFile then
+    return node.name
+  end
+  return tree.model.Format(node.path)
+end
+
+--- Check if "Top level" is somewhere to go: a top-level group is there already, but an item can always leave
+local function CanGoToTopLevel(tree, node)
+  if node.isView then
+    return false
+  end
+
+  if node.isFile then
+    return true
+  end
+
+  if not tree.options.onMoveGroup then
+    return false
+  end
+  return tree.model.GetParent(node.path) ~= ""
+end
+
 --- Start dragging a row
 local function StartRowDrag(tree, row)
-  local options, node = tree.options, row.node
+  local node = row.node
   -- "Top level" is no group, and an item on the cursor is dropped, not dragged
   if tree.dragged or not node or node.isTopLevel or Core.Item.GetCursorLink() then
     return
   end
 
-  -- A view moves through the module that offers it, and its parts stay under it
-  if node.isView then
-    if not UI.CanDragViewRow(node) then
-      return
-    end
-
-    tree.dragged = node
-    tree.drag:Start(node, node.name)
-    return
-  end
-
-  if not (node.isFile and options.onMoveFile or not node.isFile and (options.onMoveGroup or options.onPlaceGroup)) then
+  if not CanDragNode(tree, node) then
     return
   end
 
   tree.dragged = node
-  tree.drag:Start(node, node.isFile and node.name or tree.model.Format(node.path))
-  -- "Top level" only shows when it's somewhere to go: a top-level group is there, but an item can always leave
-  if node.isFile or (options.onMoveGroup and tree.model.GetParent(node.path) ~= "") then
+  tree.drag:Start(node, GetGhostText(tree, node))
+  if CanGoToTopLevel(tree, node) then
     tree.showTopLevelRow = true
     tree:Refresh()
   end
 end
 
---- Let go of the dragged row, and move it to where the cursor is if it may go there
-local function FinishRowDrag(tree)
-  local options, node = tree.options, tree.dragged
-  if node and node.isView then
-    local besidePlace, isBelow = FindViewPlace(tree, node)
-    if EndDrag(tree) and besidePlace then
-      UI.PlaceViewRow(node, besidePlace, isBelow)
-    end
-
-    return
+--- Let go of a dragged view, and put it beside the top-level row under the cursor
+local function DropViewRow(tree, node)
+  local besidePlace, isBelow = FindViewPlace(tree, node)
+  if EndDrag(tree) and besidePlace then
+    UI.PlaceViewRow(node, besidePlace, isBelow)
   end
+end
 
-  local target, index, rowFraction
-  if node then
-    target, index, rowFraction = FindDropTarget(tree)
-  end
-
-  local besidePlace, isBelow = FindPlace(tree, node or {}, target, index, rowFraction)
+--- Let go of a dragged group or item, and move it beside or into the group under the cursor
+local function DropNode(tree, node)
+  local options = tree.options
+  local target, index, rowFraction = FindDropTarget(tree)
+  local besidePlace, isBelow = FindPlace(tree, node, target, index, rowFraction)
   if not EndDrag(tree) then
     return
   end
@@ -295,7 +329,7 @@ local function FinishRowDrag(tree)
     return
   end
 
-  if besidePlace == false or not (node and target and CanDrop(tree, node, target)) then
+  if besidePlace == false or not (target and CanDrop(tree, node, target)) then
     return
   end
 
@@ -303,6 +337,18 @@ local function FinishRowDrag(tree)
     Core.RunSafely(options.module, "moving an item to a group", options.onMoveFile, node, target)
   else
     Core.RunSafely(options.module, options.context or "moving a TSM group", options.onMoveGroup, node.path, target)
+  end
+end
+
+--- Let go of the dragged row, and move it to where the cursor is if it may go there
+local function FinishRowDrag(tree)
+  local node = tree.dragged
+  if not node then
+    EndDrag(tree)
+  elseif node.isView then
+    DropViewRow(tree, node)
+  else
+    DropNode(tree, node)
   end
 end
 
@@ -338,6 +384,7 @@ end
 function UI.AddGroupTreeDrag(tree)
   local options = tree.options
   local ghost = UI.CreateDragGhost(options.width - GHOST_MARGIN)
+
   -- A frame of its own, since the rows would draw over anything on tree.child itself
   local highlightFrame = CreateFrame("Frame", nil, tree.child)
   highlightFrame:SetAllPoints(tree.child)
@@ -356,6 +403,7 @@ function UI.AddGroupTreeDrag(tree)
     onEnd = function() ClearMarks(tree) end,
   })
   tree.dragUpdater = tree.drag.driver
+
   function tree.StartRowDrag(row) StartRowDrag(tree, row) end
   function tree.FinishRowDrag() FinishRowDrag(tree) end
 end

@@ -63,8 +63,8 @@ function Page:ScrollToShow(top, bottom)
     return
   end
 
-  local range = math.max(0, (tonumber(scroll.contentHeight) or 0) - viewHeight)
-  local target = math.max(0, math.min(top - Options.SECTION.between, range))
+  local maxOffset = math.max(0, (tonumber(scroll.contentHeight) or 0) - viewHeight)
+  local target = math.max(0, math.min(top - Options.SECTION.between, maxOffset))
   if target == scrollOffset then
     return
   end

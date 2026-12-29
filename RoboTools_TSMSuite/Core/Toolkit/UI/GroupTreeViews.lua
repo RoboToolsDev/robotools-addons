@@ -45,7 +45,8 @@ local function CreateViewNode(view, offer, parentKey)
     underGroup = type(view.under) == "string" and view.under or nil,
   }
 
-  for _, part in ipairs(type(view.children) == "table" and view.children or {}) do
+  local parts = type(view.children) == "table" and view.children or {}
+  for _, part in ipairs(parts) do
     if type(part.key) == "string" then
       node.children[#node.children + 1] = CreateViewNode(part, offer, view.key)
     end
@@ -54,24 +55,60 @@ local function CreateViewNode(view, offer, parentKey)
   return node
 end
 
---- Add a view as the last row of the group it sits under, while that group is open
-local function AddUnderGroup(rows, view, offer, collapsedPaths)
+--- Find a group's own row: its place in the rows, and the row
+local function FindGroupRow(rows, path)
   for index, shownRow in ipairs(rows) do
-    if not shownRow.node.isView and shownRow.node.path == view.under then
-      -- With no subgroups there's no caret to open it with, so an old shut mark doesn't count
-      if collapsedPaths[view.under] and #shownRow.node.children > 0 then
-        return
-      end
-
-      local place = index + 1
-      while rows[place] and rows[place].depth > shownRow.depth do
-        place = place + 1
-      end
-
-      local node = CreateViewNode(view, offer)
-      table.insert(rows, place, { node = node, depth = shownRow.depth + 1, label = node.name })
-      return
+    if not shownRow.node.isView and shownRow.node.path == path then
+      return index, shownRow
     end
+  end
+end
+
+--- Add a view as the last row of the group it sits under, while that group is open
+local function AddViewUnderGroup(rows, view, offer, collapsedPaths)
+  local groupPlace, groupRow = FindGroupRow(rows, view.under)
+  if not groupPlace then
+    return
+  end
+
+  -- With no subgroups there's no caret to open it with, so an old shut mark doesn't count
+  if collapsedPaths[view.under] and #groupRow.node.children > 0 then
+    return
+  end
+
+  local place = groupPlace + 1
+  while rows[place] and rows[place].depth > groupRow.depth do
+    place = place + 1
+  end
+
+  local node = CreateViewNode(view, offer)
+  table.insert(rows, place, { node = node, depth = groupRow.depth + 1, label = node.name })
+end
+
+--- Get where a top-level view goes: above the group it names, else at the end
+local function GetTopViewPlace(rows, view)
+  if view.before then
+    for index, shownRow in ipairs(rows) do
+      if shownRow.depth == 0 and not shownRow.node.isView and shownRow.node.path == view.before then
+        return index
+      end
+    end
+  end
+
+  return #rows + 1
+end
+
+--- Add a view among the top-level rows, with its parts under it while it's open
+local function AddTopView(rows, view, offer, collapsedPaths)
+  local node = CreateViewNode(view, offer)
+  local place = GetTopViewPlace(rows, view)
+  table.insert(rows, place, { node = node, depth = 0, label = node.name })
+  if collapsedPaths[node.path] then
+    return
+  end
+
+  for index, part in ipairs(node.children) do
+    table.insert(rows, place + index, { node = part, depth = 1, label = part.name })
   end
 end
 
@@ -83,26 +120,19 @@ function UI.AddViewRows(rows, offer, collapsedPaths)
   offer = offer or UI.viewRows
   collapsedPaths = collapsedPaths or {}
   for _, view in ipairs(GetOfferedRows(offer)) do
-    if type(view.key) == "string" and type(view.under) == "string" then
-      AddUnderGroup(rows, view, offer, collapsedPaths)
-    elseif type(view.key) == "string" then
-      local node = CreateViewNode(view, offer)
-      local place = #rows + 1
-      for index, shownRow in ipairs(rows) do
-        if view.before and shownRow.depth == 0 and not shownRow.node.isView and shownRow.node.path == view.before then
-          place = index
-          break
-        end
-      end
-
-      table.insert(rows, place, { node = node, depth = 0, label = node.name })
-      if not collapsedPaths[node.path] then
-        for index, part in ipairs(node.children) do
-          table.insert(rows, place + index, { node = part, depth = 1, label = part.name })
-        end
+    if type(view.key) == "string" then
+      if type(view.under) == "string" then
+        AddViewUnderGroup(rows, view, offer, collapsedPaths)
+      else
+        AddTopView(rows, view, offer, collapsedPaths)
       end
     end
   end
+end
+
+--- Check if a view has parts, so a caret folds it
+local function HasParts(view)
+  return type(view.key) == "string" and type(view.children) == "table" and #view.children > 0
 end
 
 --- Shut every view that has parts, for a tree that starts with its groups shut
@@ -110,7 +140,7 @@ end
 ---@param offer table|nil
 function UI.ShutViewRows(collapsedPaths, offer)
   for _, view in ipairs(GetOfferedRows(offer or UI.viewRows)) do
-    if type(view.key) == "string" and type(view.children) == "table" and #view.children > 0 then
+    if HasParts(view) then
       collapsedPaths[GetViewPath(view.key)] = true
     end
   end
@@ -122,7 +152,7 @@ end
 function UI.GetViewRowPaths(offer)
   local paths = {}
   for _, view in ipairs(GetOfferedRows(offer or UI.viewRows)) do
-    if type(view.key) == "string" and type(view.children) == "table" and #view.children > 0 then
+    if HasParts(view) then
       paths[#paths + 1] = GetViewPath(view.key)
     end
   end

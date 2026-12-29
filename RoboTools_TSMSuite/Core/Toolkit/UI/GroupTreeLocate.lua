@@ -52,46 +52,39 @@ local function GetGlow(tree)
   return glow
 end
 
-local LocateMethods = {}
+local function HideGlow(glow)
+  if glow.pulse then
+    glow.pulse:Stop()
+  end
 
---- Put the glow on the item's row as the tree shows now. Every redraw runs it
-function LocateMethods:PlaceGlow()
-  local locating = self.locating
-  if not locating then
+  glow:Hide()
+end
+
+--- Bring the glowing row into view when it's another one than last time
+local function FollowToRow(tree, locating, index)
+  local node = tree.rows[index].node
+  local rowKey = node.path .. "|" .. (node.itemString or "")
+  local isNextRow = locating.key ~= nil and locating.key ~= rowKey
+  locating.key = rowKey
+  if not isNextRow then
     return
   end
 
-  local spot = Core.RunSafely(self.options.module, "finding an item in your groups", locating.where)
-  local index = type(spot) == "table" and FindRow(self, spot) or nil
-  self.glowIndex = index
-  local glow = GetGlow(self)
-  if not index then
-    if glow.pulse then
-      glow.pulse:Stop()
-    end
-
-    glow:Hide()
-    return
+  -- The player folded or opened a group on the way, so the wait starts over
+  if locating.leaving then
+    tree:LetGoSoon(true)
   end
 
-  local node = self.rows[index].node
-  local key = node.path .. "|" .. (node.itemString or "")
-  -- The player folded or opened a group on the way: the wait starts over, and the new row comes into view
-  local isNextRow = locating.key ~= nil and locating.key ~= key
-  locating.key = key
-  if isNextRow then
-    if locating.leaving then
-      self:LetGoSoon(true)
-    end
-
-    if not self.dragged then
-      self:ScrollToRow(index)
-    end
+  if not tree.dragged then
+    tree:ScrollToRow(index)
   end
+end
 
+--- Put the glow frame on tree.rows[index], and light it if it was out
+local function ShowGlow(tree, glow, index)
   glow:ClearAllPoints()
-  glow:SetPoint("TOPLEFT", self.child, "TOPLEFT", 0, -(index - 1) * ROW_HEIGHT)
-  glow:SetWidth(self.listWidth)
+  glow:SetPoint("TOPLEFT", tree.child, "TOPLEFT", 0, -(index - 1) * ROW_HEIGHT)
+  glow:SetWidth(tree.listWidth)
   if glow:IsShown() then
     return
   end
@@ -105,14 +98,36 @@ function LocateMethods:PlaceGlow()
   end
 end
 
+local LocateMethods = {}
+
+--- Put the glow on the item's row as the tree shows now. Every redraw runs it
+function LocateMethods:PlaceGlow()
+  local locating = self.locating
+  if not locating then
+    return
+  end
+
+  local spot = Core.RunSafely(self.options.module, "finding an item in your groups", locating.getSpot)
+  local index = type(spot) == "table" and FindRow(self, spot) or nil
+  self.glowIndex = index
+  local glow = GetGlow(self)
+  if not index then
+    HideGlow(glow)
+    return
+  end
+
+  FollowToRow(self, locating, index)
+  ShowGlow(self, glow, index)
+end
+
 --[[
   Make an item's row glow, and scroll to it. Returns whether it has a row
-  getPlace(): gives { itemString, paths }, its groups or view rows nearest first. It's asked again on every redraw
+  getSpot(): gives { itemString, paths }, its groups or view rows nearest first. It's asked again on every redraw
 ]]
----@param getPlace fun(): table|nil
+---@param getSpot fun(): table|nil
 ---@return boolean
-function LocateMethods:Locate(getPlace)
-  self.locating = { where = getPlace }
+function LocateMethods:Locate(getSpot)
+  self.locating = { getSpot = getSpot }
   self:PlaceGlow()
   if self.glowIndex then
     self:ScrollToRow(self.glowIndex)
@@ -151,15 +166,9 @@ end
 --- Stop the glow
 function LocateMethods:StopLocating()
   self.locating, self.glowIndex = nil, nil
-  if not self.glow then
-    return
+  if self.glow then
+    HideGlow(self.glow)
   end
-
-  if self.glow.pulse then
-    self.glow.pulse:Stop()
-  end
-
-  self.glow:Hide()
 end
 
 --- Give a group tree its glow

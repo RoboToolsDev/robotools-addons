@@ -173,6 +173,15 @@ function Drag:IsDragging()
   return self.item ~= nil
 end
 
+--- Guard a callback when the drag has a module to report its errors under
+local function GuardForModule(module, context, callback)
+  if module then
+    return Core.Guard(module, context, callback)
+  end
+
+  return callback
+end
+
 --[[
   Make a drag that follows the cursor. Make it once, then call drag:Start(item, text) and drag:Stop()
   options.owner: a frame that ends the drag when it hides, with nothing dropped, or nil when the caller ends it
@@ -190,7 +199,8 @@ end
 function UI.CreateCursorDrag(options)
   local drag = setmetatable({ options = options, item = nil }, Drag)
   local function Run() StepDrag(drag) end
-  drag.step = options.module and Core.Guard(options.module, options.context or "dragging", Run) or Run
+  drag.step = GuardForModule(options.module, options.context or "dragging", Run)
+
   if options.driver then
     drag.driver = options.driver
   else
@@ -202,11 +212,8 @@ function UI.CreateCursorDrag(options)
 
   if options.owner then
     local function Cancel() drag:Stop() end
-    options.owner:HookScript(
-      "OnHide",
-      options.module and Core.Guard(options.module, options.hideContext or options.context or "dragging", Cancel)
-        or Cancel
-    )
+    local hideContext = options.hideContext or options.context or "dragging"
+    options.owner:HookScript("OnHide", GuardForModule(options.module, hideContext, Cancel))
   end
 
   return drag

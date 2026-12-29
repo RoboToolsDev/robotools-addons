@@ -6,8 +6,25 @@ local Theme = Core.Theme
 local UI = Core.UI
 local SIZE = Theme.SIZE
 
+--- Settings
+
 -- As tall as TSM's window header, so the toggle's < / > lines up with the close X
 local TOGGLE_WIDTH, TOGGLE_HEIGHT = 18, 40
+local GEAR_ROOM = 20 -- how much taller the gear makes the toggle
+local DOCK_GAP = 2 -- between a docked window and the window it docks to
+local DOCK_LEVELS_ABOVE = 20 -- above the target, so the target's own children never cover it
+local DOCK_CONTEXT = "following a window that opened or closed"
+local DOCK_WATCH_SECONDS = 0.2
+local TSM_SWITCH_TEXT = "TSM" -- on the button TSM puts on Blizzard's window, to switch back to its own
+local TSM_GROUPS_TAB = "Groups"
+local TAB_SEARCH_DEPTH = 4 -- how far down TSM's window to look
+local DEFAULT_STRIP_WIDTH = 24 -- unless options.stripWidth is given
+-- The toggle is a tab joined to the open window, so the corners where they touch are square
+local JOIN_WINDOW, JOIN_TAB = { TOPRIGHT = true }, { TOPLEFT = true, BOTTOMLEFT = true }
+-- The same mirrored, for a panel docked on the left
+local JOIN_WINDOW_LEFT, JOIN_TAB_LEFT = { TOPLEFT = true }, { TOPRIGHT = true, BOTTOMRIGHT = true }
+
+--- The collapse toggle
 
 --- Make a < / > collapse toggle, white like TSM's close X. tipText() gives its tip, and onClick(toggle) flips the state
 ---@param parent Frame
@@ -46,7 +63,6 @@ function UI.CreateCollapseToggle(parent, tipText, onClick, module)
   return toggle
 end
 
-local GEAR_ROOM = 20 -- how much taller the gear makes the toggle
 --- Add a settings gear under a toggle's < / >. opens is what its tip names, like "RT Mail"
 ---@param toggle Button from UI.CreateCollapseToggle
 ---@param onClick fun()
@@ -75,7 +91,12 @@ end
 function UI.ApplyCollapsed(window, body, toggle, isCollapsed, width, stripWidth, onLeft)
   window:SetWidth(isCollapsed and stripWidth or width)
   body:SetShown(not isCollapsed)
-  toggle.glyph:SetText(isCollapsed == (onLeft and true or false) and "<" or ">")
+  local glyph = ">"
+  if isCollapsed == (onLeft and true or false) then
+    glyph = "<"
+  end
+
+  toggle.glyph:SetText(glyph)
   toggle:SetSize(TOGGLE_WIDTH, TOGGLE_HEIGHT + (toggle.gear and GEAR_ROOM or 0))
 
   toggle:ClearAllPoints()
@@ -88,8 +109,7 @@ function UI.ApplyCollapsed(window, body, toggle, isCollapsed, width, stripWidth,
   end
 end
 
-local DOCK_GAP = 2 -- between a docked window and the window it docks to
-local DOCK_LEVELS_ABOVE = 20 -- above the target, so the target's own children never cover it
+--- Docking
 
 --[[
   Dock a frame to a window's right edge, or its left one with onLeft. It follows the window's height
@@ -128,7 +148,6 @@ end
 
 --- Docking on another module's window by a name, since modules never call each other
 
-local DOCK_CONTEXT = "following a window that opened or closed"
 local dockWindows, dockListeners = {}, {} -- the windows showing now, and who hears about them, by name
 
 --- Say which window is showing under a docking name, or nil when it closed
@@ -167,7 +186,6 @@ end
   Some windows say nothing when they open or close: TSM's API has no callback for its mail window, and a switch between
   TSM's and Blizzard's fires no event. One frame here asks for all of them, so no module has to.
 ]]
-local DOCK_WATCH_SECONDS = 0.2
 local watchedDocks = {} -- name -> { find, module, context }
 local dockWatcher -- made at the first watch
 
@@ -206,6 +224,7 @@ function UI.StopWatchingDockWindow(name)
   if dockWatcher and next(watchedDocks) == nil then
     dockWatcher:Hide()
   end
+
   UI.SetDockWindow(name, nil)
 end
 
@@ -228,6 +247,8 @@ function UI.Throttle(frame, seconds, callback, module, context)
   end)
 end
 
+--- Finding TSM's windows
+
 --- Find a TSM window that has no API callback, like "MAILING". isUp is whether TSM says it's up
 ---@param isUp boolean whether TSM says the window is up
 ---@return Frame|nil
@@ -245,11 +266,21 @@ function UI.FindTSMWindow(isUp)
   end
 end
 
--- The text on the button TSM puts on Blizzard's window, to switch back to its own
-local TSM_SWITCH_TEXT = "TSM"
+--- Check if one of the frame's regions says this text
 local function HasText(frame, text)
   for _, region in ipairs({ frame:GetRegions() }) do
     if region.GetText and region:GetText() == text then
+      return true
+    end
+  end
+
+  return false
+end
+
+--- Check if one of the frame's children says this text
+local function HasChildWithText(frame, text)
+  for _, child in ipairs({ frame:GetChildren() }) do
+    if child.GetRegions and HasText(child, text) then
       return true
     end
   end
@@ -267,21 +298,12 @@ function UI.FindTSMSwitchButton(frame)
 
   for _, child in ipairs({ frame:GetChildren() }) do
     if child.IsShown and child:IsShown() and child.GetRegions then
-      if HasText(child, TSM_SWITCH_TEXT) then
+      if HasText(child, TSM_SWITCH_TEXT) or HasChildWithText(child, TSM_SWITCH_TEXT) then
         return child
-      end
-
-      for _, grandchild in ipairs({ child:GetChildren() }) do
-        if grandchild.GetRegions and HasText(grandchild, TSM_SWITCH_TEXT) then
-          return child
-        end
       end
     end
   end
 end
-
-local TSM_GROUPS_TAB = "Groups"
-local TAB_SEARCH_DEPTH = 4 -- how far down TSM's window to look
 
 --- Find a shown button by its text in a frame's children, up to depth levels down
 local function FindButtonWithText(frame, text, depth)
@@ -355,7 +377,6 @@ end
 --- Side panel: the window a module docks beside one of TSM's, Blizzard's or ours
 
 local sidePanels = {} -- every one made, for UI.BringToFront and UI.LayoutPanels
-local DEFAULT_STRIP_WIDTH = 24 -- unless options.stripWidth is given
 
 --- Get the frame under the mouse that gets the click
 ---@return Frame|nil
@@ -364,6 +385,7 @@ function UI.GetMouseTopFrame()
     local frames = GetMouseFoci()
     return frames and frames[1]
   end
+
   return GetMouseFocus and GetMouseFocus()
 end
 
@@ -386,11 +408,6 @@ local function IsInside(frame, ancestor)
 
   return false
 end
-
--- The toggle is a tab joined to the open window, so the corners where they touch are square
-local JOIN_WINDOW, JOIN_TAB = { TOPRIGHT = true }, { TOPLEFT = true, BOTTOMLEFT = true }
--- The same mirrored, for a panel docked on the left
-local JOIN_WINDOW_LEFT, JOIN_TAB_LEFT = { TOPLEFT = true }, { TOPRIGHT = true, BOTTOMRIGHT = true }
 
 --- Bring a panel and its window in front on a click on either. SetToplevel misses clicks on buttons and lists
 local function OnAnyMouseDown(panel)
@@ -435,8 +452,13 @@ local function AddPanelWindow(panel)
 
   UI.AddDevInfo(window, "side panel", options.module, function()
     local target = panel.target
+    local dockedOn = "nothing"
+    if target then
+      dockedOn = UI.GetFrameName(target) or "unnamed window"
+    end
+
     return {
-      { "Docked on", target and (UI.GetFrameName(target) or "unnamed window") or "nothing" },
+      { "Docked on", dockedOn },
       { "Side", panel.onLeft and "left" or "right" },
       { "Collapsed", tostring(options.collapsed and options.collapsed() and true or false) },
       { "Taller than its window", tostring(panel.isTaller and true or false) },
@@ -460,20 +482,84 @@ local function AddPanelWindow(panel)
 end
 
 --- Dock the panel on its target, at its own least height when the target is shorter
-local function Fit(panel)
+local function FitPanel(panel)
   local options, target = panel.options, panel.target
   if not target then
     return
   end
 
   local targetHeight = tonumber(target.GetHeight and target:GetHeight()) or 0
-  local ownHeight = options.minHeight and targetHeight < options.minHeight and options.minHeight or nil
+  local ownHeight = nil
+  if options.minHeight and targetHeight < options.minHeight then
+    ownHeight = options.minHeight
+  end
+
   UI.DockFrame(panel.window, target, panel.onLeft, options.flush, ownHeight)
   local isTaller = ownHeight ~= nil
   if isTaller ~= (panel.isTaller or false) then
     panel.isTaller = isTaller
     panel:LayoutPanel() -- its bottom corner is round while it hangs past the target
   end
+end
+
+--- Get the panel's square corners, where the tab and the target join it. Nil while collapsed
+local function FindSquareCorners(panel, isCollapsed)
+  if isCollapsed then
+    return nil
+  end
+
+  local options, onLeft = panel.options, panel.onLeft
+  local square = {}
+  if not options.hideToggle then
+    local joined = JOIN_WINDOW
+    if onLeft then
+      joined = JOIN_WINDOW_LEFT
+    end
+
+    square = Core.Copy(joined)
+  end
+
+  if options.flush then
+    -- Hung past a shorter target, its bottom corner stays round
+    square[onLeft and "TOPRIGHT" or "TOPLEFT"] = true
+    if not panel.isTaller then
+      square[onLeft and "BOTTOMRIGHT" or "BOTTOMLEFT"] = true
+    end
+  end
+
+  return square
+end
+
+--- Square the target's corners on the panel's edge while the panel is open, and round them again after
+local function JoinTargetCorners(panel, isCollapsed)
+  local joinedCorners = nil
+  if not isCollapsed and panel.window:IsShown() then
+    local side = "RIGHT"
+    if panel.onLeft then
+      side = "LEFT"
+    end
+
+    joinedCorners = { ["TOP" .. side] = true, ["BOTTOM" .. side] = true }
+  end
+
+  UI.JoinCorners(panel.target, joinedCorners)
+end
+
+--- Fit the panel again whenever its target's size changes, hooked once a target
+local function WatchTargetSize(panel, target)
+  if not panel.options.minHeight or panel.watchedTargets[target] or not target.HookScript then
+    return
+  end
+
+  panel.watchedTargets[target] = true
+  target:HookScript(
+    "OnSizeChanged",
+    Core.Guard(panel.options.module, "fitting its side panel", function()
+      if panel.target == target and panel.window:IsShown() then
+        FitPanel(panel)
+      end
+    end)
+  )
 end
 
 local SidePanelMethods = {}
@@ -491,47 +577,32 @@ function SidePanelMethods:LayoutPanel()
     options.stripWidth or DEFAULT_STRIP_WIDTH,
     onLeft
   )
-  -- Square corners where the tab joins it, and with options.flush along the whole edge that touches the target
+
   self.toggle:SetShown(not options.hideToggle)
-  local square = nil
-  if not isCollapsed then
-    square = options.hideToggle and {} or Core.Copy(onLeft and JOIN_WINDOW_LEFT or JOIN_WINDOW)
-    if options.flush then
-      -- Hung past a shorter target, its bottom corner stays round
-      square[onLeft and "TOPRIGHT" or "TOPLEFT"] = true
-      if not self.isTaller then
-        square[onLeft and "BOTTOMRIGHT" or "BOTTOMLEFT"] = true
-      end
-    end
-  end
+  UI.AddWindowBox(window, FindSquareCorners(self, isCollapsed))
 
-  UI.AddWindowBox(window, square)
-  -- The target squares its corners on that edge too, while the panel is open
   if options.flush and self.target then
-    local joinedCorners = nil
-    if not isCollapsed and window:IsShown() then
-      local side = onLeft and "LEFT" or "RIGHT"
-      joinedCorners = { ["TOP" .. side] = true, ["BOTTOM" .. side] = true }
-    end
-
-    UI.JoinCorners(self.target, joinedCorners)
+    JoinTargetCorners(self, isCollapsed)
   end
 
-  UI.AddBox(
-    self.toggle,
-    isCollapsed and 0 or UI.GetOpacity(),
-    "background",
-    false,
-    SIZE.windowRadius,
-    onLeft and JOIN_TAB_LEFT or JOIN_TAB
-  )
+  local toggleOpacity = 0
+  if not isCollapsed then
+    toggleOpacity = UI.GetOpacity()
+  end
+
+  local toggleCorners = JOIN_TAB
+  if onLeft then
+    toggleCorners = JOIN_TAB_LEFT
+  end
+
+  UI.AddBox(self.toggle, toggleOpacity, "background", false, SIZE.windowRadius, toggleCorners)
   self.grip:Refresh()
 end
 
 --- Put the panel back above its target, after the target was raised
 function SidePanelMethods:RestackPanel()
   if self.target and self.window:IsShown() then
-    Fit(self)
+    FitPanel(self)
   end
 end
 
@@ -547,19 +618,8 @@ function SidePanelMethods:DockPanel(target, onLeft)
   self.target, self.onLeft = target, onLeft and true or false
   if target then
     Theme.Refresh() -- for a theme switched in TSM since the last time
-    Fit(self)
-    if options.minHeight and not self.watchedTargets[target] and target.HookScript then
-      self.watchedTargets[target] = true
-      target:HookScript(
-        "OnSizeChanged",
-        Core.Guard(options.module, "fitting its side panel", function()
-          if self.target == target and window:IsShown() then
-            Fit(self)
-          end
-        end)
-      )
-    end
-
+    FitPanel(self)
+    WatchTargetSize(self, target)
     window:Show()
     self:LayoutPanel()
   else

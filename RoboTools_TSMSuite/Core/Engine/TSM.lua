@@ -13,9 +13,68 @@ Core.TSM = TSM
 -- The TSM version this was tested with. Every "TSM changed" message names it, so a bug report shows if TSM moved on
 TSM.BUILT_FOR = "4.15"
 
+--[[
+  TSM's saved data (TradeSkillMasterDB), for what TSM_API has no call for. When a TSM update moves a key, change it here
+  and in RT Setup's own lists of TSM settings (RTSetup.lua and Data.lua). For a setup part, first give the old key its
+  own entry in KEY_MAPS (TSM/Setup.lua), or older backups won't restore. In full they are "g@ @<key>" (account),
+  "p@<profile>@<key>", "f@<faction - realm>@<key>" and "s@..." (a character).
+]]
+TSM.KEYS = {
+  customSources = "userData@customPriceSources", -- global: { [name] = price string }
+  customFormats = "userData@customPriceSourceFormat", -- global: { [name] = "gold" / "number" / "pct" }
+  customTooltips = "tooltipOptions@customPriceTooltips", -- global: { [name] = true when TSM's tooltip shows it }
+  ungroupedMode = "userData@ungroupedItemMode", -- global: how new items are grouped ("specific" / "base" ...)
+  groups = "userData@groups", -- profile: { [group path] = its operations }
+  groupItems = "userData@items", -- profile: { [item string] = group path }
+  operations = "userData@operations", -- profile: { [module] = { [name] = operation } }
+  sharedOperations = "userData@sharedOperations", -- global: the same, when operations are stored globally
+  globalOperations = "coreOptions@globalOperations", -- global: true when operations are stored globally
+  gatheringSources = "gatheringOptions@sources", -- profile: the gathering source order
+  crafts = "internalData@crafts", -- realm + faction: { ["c:<spell>"] = a learned recipe }
+  craftPriceMethod = "craftingOptions@defaultCraftPriceMethod", -- global: the price string a crafted item is worth
+  matPriceMethod = "craftingOptions@defaultMatCostMethod", -- global: ...a crafting material, unless it has its own
+  destroyPriceMethod = "coreOptions@destroyValueSource", -- global: ...a mat an item breaks down into
+  tooltipsEnabled = "tooltipOptions@enabled", -- global: false when TSM adds nothing to tooltips
+  moduleTooltips = "tooltipOptions@moduleTooltips", -- global: { [TSM module] = { [tooltip line] = shown } }
+  destroyTooltip = "tooltipOptions@destroyTooltipFormat", -- global: "none" / "simple" / "full"
+  destroyFilter = "destroyingOptions@deAbovePrice", -- global: the Destroying window lists gear worth this or more
+  theme = "appearanceOptions@activeThemeKey", -- global: the theme's key ("default", "custom" ...)
+  customTheme = "appearanceOptions@customThemeRamps", -- global: the Custom theme's ramps
+  money = "internalData@money", -- per character: "s@<name> - <realm + faction>@<key>"
+  -- top level: name lists. sync = "Name - Faction - Realm", char = "Name - Realm" (this account's), profile = "Name"
+  scopeKeys = "_scopeKeys",
+  syncOwner = "_syncOwner", -- top level: { ["Name - Faction - Realm"] = account key }
+  version = "_version", -- top level: the layout's number (TSM.GetDBVersion)
+}
+
+-- Why something that needs TSM's saved data wasn't done
+TSM.WHY_NO_TSM = "TradeSkillMaster isn't loaded."
+TSM.WHY_NO_PROFILE = "TSM didn't say which profile is active."
+-- Why a group change was refused. Checked when the player asks (Moves.lua) and again at the write (Groups.lua)
+TSM.WHY_NO_GROUP_NAME = "A group needs a name."
+TSM.WHY_INSIDE_ITSELF = "A group can't go inside itself."
+
+-- The gathering order TSM 4.15 gives a new profile
+local STOCK_GATHERING = { "vendor", "guildBank", "alt", "altGuildBank", "craftProfit", "auction", "craftNoProfit" }
+
+--[[
+  GetCustomPriceValue gives whole copper only and drops a 0, so a sale rate of 0.123 or a vendor price of 0 comes back
+  as nothing. Asking for name*1000+1 and undoing it keeps the 0 and three decimals.
+]]
+local PRICE_SCALE = 1000
+
+local PRICE_STRING_DEPTH = 6 -- how deep a saved table is looked into (an operation is two levels under its key)
+-- These hold operation names and group paths. A group named like a price source doesn't count as reading it
+local NO_PRICE_STRINGS = { "@" .. TSM.KEYS.groups, "@" .. TSM.KEYS.groupItems }
+
+local CHARACTER_PREFIX = "s@" -- TSM's per-character keys start with it: "s@<name> - <realm + faction>@<key>"
+local RECIPE_PREFIX = "r:" -- how TSM's recipe strings start. Some crafts have more after the ID
+
 -- The TSM_API functions that failed this session, so each one is logged once
 local reportedCalls = {}
+local scaledText = {} -- name -> "name*1000+1"
 
+--- Log a failed TSM_API call, the first time this session
 local function ReportError(name, message)
   if reportedCalls[name] then
     return
@@ -73,13 +132,6 @@ function TSM.GetPriceValue(source, itemString)
   return ok and type(value) == "number" and value or nil
 end
 
---[[
-  GetCustomPriceValue gives whole copper only and drops a 0, so a sale rate of 0.123 or a vendor price of 0 comes back
-  as nothing. Asking for name*1000+1 and undoing it keeps the 0 and three decimals.
-]]
-local PRICE_SCALE = 1000
-local scaledText = {} -- name -> "name*1000+1"
-
 --- Make read(name) for one item's price sources: what TSM holds, 0 too, or nil. Each name is asked of TSM once
 ---@param itemString string
 ---@return fun(name: string): number|nil read
@@ -93,8 +145,8 @@ function TSM.CreatePriceReader(itemString)
 
     -- From the game: TSM keeps a missing stack size until a reload, which would shut an essence's post gate
     if name == "maxstack" then
-      local info = Core.Item.GetInfo(itemString)
-      values[name] = info and info.stackSize or false
+      local gameItem = Core.Item.GetInfo(itemString)
+      values[name] = gameItem and gameItem.stackSize or false
       return values[name] or nil
     end
 
@@ -113,13 +165,13 @@ end
 
 --- Check a price string with TSM. False comes with TSM's error
 ---@param source string
----@return boolean valid, string|nil err
+---@return boolean valid, string|nil reason
 function TSM.IsPriceValid(source)
-  local ok, valid, err = Call("IsCustomPriceValid", source)
+  local ok, isValid, reason = Call("IsCustomPriceValid", source)
   if not ok then
-    return false, tostring(valid)
+    return false, tostring(isValid)
   end
-  return valid, err
+  return isValid, reason
 end
 
 --- List TSM's built-in price sources
@@ -140,51 +192,6 @@ function TSM.GetPriceSources()
 
   return list
 end
-
---[[
-  TSM's saved data (TradeSkillMasterDB), for what TSM_API has no call for. When a TSM update moves a key, change it here
-  and in RT Setup's own lists of TSM settings (RTSetup.lua and Data.lua). For a setup part, first give the old key its
-  own entry in KEY_MAPS (TSM/Setup.lua), or older backups won't restore. In full they are "g@ @<key>" (account),
-  "p@<profile>@<key>", "f@<faction - realm>@<key>" and "s@..." (a character).
-]]
-
-TSM.KEYS = {
-  customSources = "userData@customPriceSources", -- global: { [name] = price string }
-  customFormats = "userData@customPriceSourceFormat", -- global: { [name] = "gold" / "number" / "pct" }
-  customTooltips = "tooltipOptions@customPriceTooltips", -- global: { [name] = true when TSM's tooltip shows it }
-  ungroupedMode = "userData@ungroupedItemMode", -- global: how new items are grouped ("specific" / "base" ...)
-  groups = "userData@groups", -- profile: { [group path] = its operations }
-  groupItems = "userData@items", -- profile: { [item string] = group path }
-  operations = "userData@operations", -- profile: { [module] = { [name] = operation } }
-  sharedOperations = "userData@sharedOperations", -- global: the same, when operations are stored globally
-  globalOperations = "coreOptions@globalOperations", -- global: true when operations are stored globally
-  gatheringSources = "gatheringOptions@sources", -- profile: the gathering source order
-  crafts = "internalData@crafts", -- realm + faction: { ["c:<spell>"] = a learned recipe }
-  craftPriceMethod = "craftingOptions@defaultCraftPriceMethod", -- global: the price string a crafted item is worth
-  matPriceMethod = "craftingOptions@defaultMatCostMethod", -- global: ...a crafting material, unless it has its own
-  destroyPriceMethod = "coreOptions@destroyValueSource", -- global: ...a mat an item breaks down into
-  tooltipsEnabled = "tooltipOptions@enabled", -- global: false when TSM adds nothing to tooltips
-  moduleTooltips = "tooltipOptions@moduleTooltips", -- global: { [TSM module] = { [tooltip line] = shown } }
-  destroyTooltip = "tooltipOptions@destroyTooltipFormat", -- global: "none" / "simple" / "full"
-  destroyFilter = "destroyingOptions@deAbovePrice", -- global: the Destroying window lists gear worth this or more
-  theme = "appearanceOptions@activeThemeKey", -- global: the theme's key ("default", "custom" ...)
-  customTheme = "appearanceOptions@customThemeRamps", -- global: the Custom theme's ramps
-  money = "internalData@money", -- per character: "s@<name> - <realm + faction>@<key>"
-  -- top level: name lists. sync = "Name - Faction - Realm", char = "Name - Realm" (this account's), profile = "Name"
-  scopeKeys = "_scopeKeys",
-  syncOwner = "_syncOwner", -- top level: { ["Name - Faction - Realm"] = account key }
-  version = "_version", -- top level: the layout's number (TSM.GetDBVersion)
-}
-
--- Why something that needs TSM's saved data wasn't done
-TSM.WHY_NO_TSM = "TradeSkillMaster isn't loaded."
-TSM.WHY_NO_PROFILE = "TSM didn't say which profile is active."
--- Why a group change was refused. Checked when the player asks (Moves.lua) and again at the write (Groups.lua)
-TSM.WHY_NO_GROUP_NAME = "A group needs a name."
-TSM.WHY_INSIDE_ITSELF = "A group can't go inside itself."
-
--- The gathering order TSM 4.15 gives a new profile
-local STOCK_GATHERING = { "vendor", "guildBank", "alt", "altGuildBank", "craftProfit", "auction", "craftNoProfit" }
 
 --- Check whether a gathering order is still TSM's own, so RT Setup may replace it. None saved is false: no key to write
 ---@param sources table|nil a profile's saved gathering order (TSM.KEYS.gatheringSources)
@@ -314,9 +321,9 @@ end
 ---@param name string
 ---@return boolean ok, string|nil reason
 function TSM.SetProfile(name)
-  local ok, err = Call("SetActiveProfile", name)
+  local ok, reason = Call("SetActiveProfile", name)
   if not ok then
-    return false, tostring(err)
+    return false, tostring(reason)
   end
   return true
 end
@@ -368,10 +375,36 @@ function TSM.GetCustomSourceStrings()
   return stringBySource
 end
 
-local PRICE_STRING_DEPTH = 6 -- how deep a saved table is looked into (an operation is two levels under its key)
+--- Put every text in a saved value on the list, from its tables too
+local function CollectTexts(texts, value, depth)
+  if type(value) == "string" then
+    texts[#texts + 1] = value
+  elseif type(value) == "table" and depth < PRICE_STRING_DEPTH then
+    for _, innerValue in pairs(value) do
+      CollectTexts(texts, innerValue, depth + 1)
+    end
+  end
+end
 
--- These hold operation names and group paths. A group named like a price source doesn't count as reading it
-local NO_PRICE_STRINGS = { "@" .. TSM.KEYS.groups, "@" .. TSM.KEYS.groupItems }
+--- Put the names TSM's tooltip shows on the list
+local function CollectShownNames(texts, tooltips)
+  for name, isShown in pairs(type(tooltips) == "table" and tooltips or {}) do
+    if type(name) == "string" and isShown == true then
+      texts[#texts + 1] = name
+    end
+  end
+end
+
+--- Check whether a saved key holds a profile's groups or group items
+local function IsGroupKey(key)
+  for _, ending in ipairs(NO_PRICE_STRINGS) do
+    if key:sub(-#ending) == ending then
+      return true
+    end
+  end
+
+  return false
+end
 
 --[[
   List every text in TSM's saved data that can name a price source, all profiles included, but not the custom sources'
@@ -390,33 +423,15 @@ function TSM.GetPriceStrings(replacements)
   replacements = replacements or {}
   local skip = { [TSM.GetGlobalKey(TSM.KEYS.customSources)] = true, [TSM.GetGlobalKey(TSM.KEYS.customFormats)] = true }
   local tooltipKey = TSM.GetGlobalKey(TSM.KEYS.customTooltips)
-  local function Collect(value, depth)
-    if type(value) == "string" then
-      texts[#texts + 1] = value
-    elseif type(value) == "table" and depth < PRICE_STRING_DEPTH then
-      for _, innerValue in pairs(value) do Collect(innerValue, depth + 1) end
-    end
-  end
-
   local function Read(key, value)
-    if type(key) ~= "string" or skip[key] then
+    if type(key) ~= "string" or skip[key] or IsGroupKey(key) then
       return
     end
 
-    for _, ending in ipairs(NO_PRICE_STRINGS) do
-      if key:sub(-#ending) == ending then
-        return
-      end
-    end
-
     if key == tooltipKey then
-      for name, isShown in pairs(type(value) == "table" and value or {}) do
-        if type(name) == "string" and isShown == true then
-          texts[#texts + 1] = name
-        end
-      end
+      CollectShownNames(texts, value)
     elseif key:find("@userData@", 1, true) or key:find("Options@", 1, true) then
-      Collect(value, 0)
+      CollectTexts(texts, value, 0)
     end
   end
 
@@ -429,8 +444,6 @@ function TSM.GetPriceStrings(replacements)
   for key, value in pairs(replacements) do Read(key, value) end
   return texts
 end
-
-local CHARACTER_PREFIX = "s@" -- TSM's per-character keys start with it: "s@<name> - <realm + faction>@<key>"
 
 --- Get the "<name> - <realm + faction>" from a full saved key that ends in this key, or nil for any other
 local function ReadCharacter(savedKey, key)
@@ -486,7 +499,7 @@ function TSM.GetCharacters(realmFaction)
     return nil
   end
 
-  local characters, foundData = {}, false
+  local characters, hasData = {}, false
   local suffix = " - " .. realmFaction
   --- Takes "Char Name - Horde - Roleplay PvP"
   local function Add(nameAndRealm)
@@ -498,13 +511,13 @@ function TSM.GetCharacters(realmFaction)
 
   local scopes = db[TSM.KEYS.scopeKeys]
   if type(scopes) == "table" and type(scopes.sync) == "table" then
-    foundData = true
+    hasData = true
     for _, nameAndRealm in ipairs(scopes.sync) do Add(nameAndRealm) end
   end
 
   local owners = db[TSM.KEYS.syncOwner]
   if type(owners) == "table" then
-    foundData = true
+    hasData = true
     for nameAndRealm in pairs(owners) do Add(nameAndRealm) end
   end
 
@@ -512,12 +525,12 @@ function TSM.GetCharacters(realmFaction)
     -- TSM saves the gold of every character it has seen
     local nameAndRealm = ReadCharacter(key, TSM.KEYS.money)
     if nameAndRealm then
-      foundData = true
+      hasData = true
       Add(nameAndRealm)
     end
   end
 
-  return foundData and characters or nil
+  return hasData and characters or nil
 end
 
 --- List those characters' names, a-z
@@ -553,9 +566,6 @@ function TSM.GetOwnCharacterNames()
   return Core.SortNames(names)
 end
 
--- How TSM's recipe strings start. Some crafts have more after the ID
-local RECIPE_PREFIX = "r:"
-
 --- Get the spell ID in a recipe string, or nil when it isn't one
 ---@param recipe any
 ---@return number|nil
@@ -570,6 +580,7 @@ function TSM.BuildRecipeString(spellID)
   return RECIPE_PREFIX .. spellID
 end
 
+--- Add TSM's queued crafts to a list. Can raise, so it's called in a pcall
 local function ReadQueue(list)
   for _, recipeString, itemString, quantity in TSM_API.CraftingQueueIterator() do
     local isRecipe = TSM.GetRecipeSpellID(recipeString) ~= nil
@@ -589,9 +600,9 @@ function TSM.GetQueue()
     return {}
   end
 
-  local ok, err = pcall(ReadQueue, list)
+  local ok, reason = pcall(ReadQueue, list)
   if not ok then
-    ReportError("CraftingQueueIterator", "Reading TSM's crafting queue failed: " .. tostring(err))
+    ReportError("CraftingQueueIterator", "Reading TSM's crafting queue failed: " .. tostring(reason))
     return {}
   end
 
@@ -629,7 +640,7 @@ end
 ---@param tsmWindow string TSM's name for the window ("CRAFTING")
 ---@param name string a name for this callback
 ---@param callback fun(shown: boolean, frame: Frame|nil)
----@return boolean ok, string|nil err
+---@return boolean ok, string|nil reason
 function TSM.RegisterUICallback(tsmWindow, name, callback)
   return Call("RegisterUICallback", tsmWindow, name, callback)
 end

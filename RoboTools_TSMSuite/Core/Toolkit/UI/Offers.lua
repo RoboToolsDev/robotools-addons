@@ -7,6 +7,11 @@ local _, ns = ...
 local Core = ns.Core
 local UI = Core.UI
 
+local EYE_OFF_ALPHA = 0.45 -- there, but quiet
+UI.EYE_SIZE = 16 -- an eye's click area. TSM's icon in it is 14
+
+--- What is offered
+
 UI.groupToggle = nil
 --[[
   Offer every group tree a switch for each group, like RT Bags' eye that gives a group its section in the bags
@@ -23,6 +28,7 @@ function UI.SetGroupToggle(toggle)
 end
 
 local groupToggleListeners = Core.Listeners.NewList(nil, "redrawing a group's switch")
+
 --- Hear when a group's switch changes anywhere
 ---@param callback fun()
 function UI.OnGroupToggleChanged(callback)
@@ -47,6 +53,7 @@ function UI.SetFolds(folds)
 end
 
 local foldsListeners = Core.Listeners.NewList(nil, "folding a group everywhere")
+
 --- Hear when a fold changes anywhere
 ---@param callback fun()
 function UI.OnFoldsChanged(callback)
@@ -72,6 +79,7 @@ function UI.SetGroupPanel(groupPanel)
 end
 
 local groupPanelListeners = Core.Listeners.NewList(nil, "following the groups sidebar")
+
 --- Hear when the groups sidebar opens or shuts
 ---@param callback fun()
 function UI.OnGroupPanelChanged(callback)
@@ -104,12 +112,14 @@ function UI.SetViewRows(viewRows)
 end
 
 local pickedItemListeners = Core.Listeners.NewList(nil, "following the picked item")
+
 --- Say which item a module is working on, like the one last clicked in the Group Picker
 ---@param link string an item link
 function UI.SetPickedItem(link)
   if type(link) ~= "string" then
     return
   end
+
   pickedItemListeners.Tell(link)
 end
 
@@ -135,8 +145,6 @@ function UI.OnHoveredItem(callback)
   hoveredItemListeners.Add(callback)
 end
 
-local EYE_OFF_ALPHA = 0.45 -- there, but quiet
-
 --- Paint an eye: lit while what it stands for is shown, dim while it isn't
 ---@param icon Texture
 ---@param isOn boolean
@@ -144,5 +152,3 @@ function UI.PaintEye(icon, isOn)
   UI.SetIcon(icon, "visible", isOn and "accent" or "textDim")
   icon:SetAlpha(isOn and 1 or EYE_OFF_ALPHA)
 end
-
-UI.EYE_SIZE = 16 -- its click area. TSM's icon in it is 14
