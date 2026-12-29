@@ -11,6 +11,23 @@ end
 
 local cachedRealm -- the ruleset can't change mid-session
 
+--- Get TSM's name for the WoW Forever ruleset you're on
+local function GetRulesetName()
+  local isRP = C_GameRules.IsGameRuleActive(Enum.GameRule.RPRuleset)
+  local isPvP = C_GameRules.IsGameRuleActive(Enum.GameRule.PvPRuleset)
+
+  if C_GameRules.IsGameRuleActive(Enum.GameRule.HardcoreRuleset) then
+    return "Hardcore"
+  elseif isRP and isPvP then
+    return "Roleplay PvP"
+  elseif isRP then
+    return "Roleplay"
+  elseif isPvP then
+    return "PvP"
+  end
+  return "Normal"
+end
+
 --[[
   Get the realm's name as TSM does (4.15.9, SessionInfo.lua): on WoW Forever always the ruleset's, never GetRealmName().
   Ask from PLAYER_LOGIN on, when the game rules are ready
@@ -20,19 +37,7 @@ function Core.GetRealmName()
   if not cachedRealm then
     local name
     if Core.IsForever() then
-      local isRP = C_GameRules.IsGameRuleActive(Enum.GameRule.RPRuleset)
-      local isPvP = C_GameRules.IsGameRuleActive(Enum.GameRule.PvPRuleset)
-      if C_GameRules.IsGameRuleActive(Enum.GameRule.HardcoreRuleset) then
-        name = "Hardcore"
-      elseif isRP and isPvP then
-        name = "Roleplay PvP"
-      elseif isRP then
-        name = "Roleplay"
-      elseif isPvP then
-        name = "PvP"
-      else
-        name = "Normal"
-      end
+      name = GetRulesetName()
     else
       name = GetRealmName()
     end
@@ -59,10 +64,8 @@ end
 function Core.GetPlayerFullName()
   local name, surname = UnitName("player")
   if surname and surname ~= "" then
-    local separator = Constants
-        and Constants.CharacterNameSeparatorConsts
-        and Constants.CharacterNameSeparatorConsts.CHARACTERNAME_SURNAME_SEPARATOR
-      or " "
+    local separators = Constants and Constants.CharacterNameSeparatorConsts
+    local separator = separators and separators.CHARACTERNAME_SURNAME_SEPARATOR or " "
     return name .. separator .. surname
   end
 

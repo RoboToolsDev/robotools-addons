@@ -9,6 +9,8 @@ local Core = ns.Core
 local Config = {}
 Core.Config = Config
 
+local QUESTION_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
+
 -- The addon's name as players see it, the same as the TOC's Title
 Config.TITLE = "RoboTools: TSM Enhancement Suite"
 
@@ -32,7 +34,8 @@ Config.NO_SUGGESTION = "No Suggestion"
 
 --[[
   Do Not Sell: the keep that beats every other flag. By the game's own limits (no vendor price and soulbound) or by the
-  item's group (Core.FileSystem.DNSFrom), never a TSM source. "DNS" is only its label: no group is special for that name
+  item's group (Core.FileSystem.CheckDNS), never a TSM source. "DNS" is only its label: no group is special for
+  that name
 ]]
 Config.DNS_FLAG = "rtdns"
 Config.DNS_NAME = "DNS"
@@ -43,33 +46,37 @@ Config.EQUIPMENT_NAME = "Equipment"
 
 -- What a kept item is (Core.Suggest's sub) -> the name of the group it goes in. The Suggest itself only says DNS
 Config.DNS_SUBTYPES = { equipment = Config.EQUIPMENT_NAME, key = "Keys", quest = "Quest" }
+
 -- The tag of a default RT group, and the end of its name in TSM when the player already has a group with the plain name
 Config.RT_TAG = "(RT)"
+
 -- Each kept kind's icon
 Config.KIND_ICONS = {
   equipment = "Interface\\Icons\\INV_Shield_04",
   quest = "Interface\\Icons\\INV_Misc_Note_01",
   key = "Interface\\Icons\\INV_Misc_Key_03",
 }
+
+Config.SUGGEST_ICON = "Interface\\Icons\\INV_Misc_Coin_01" -- Suggest's and its parts' gold coin
+
 --[[
   Every group's type: its name and icon. A gold coin is Suggest and its parts, a ? one RoboTools has no job for, an X a
   group set to Do Not Sell. atlas is used when the game has it, else icon. Suggest's parts aren't here but in
   Core.Flags, so read a type through FileSystem.GetGroupTypeInfo
 ]]
-Config.SUGGEST_ICON = "Interface\\Icons\\INV_Misc_Coin_01" -- Suggest's and its parts' gold coin
-local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
 Config.GROUP_TYPES = {
   equipment = { name = Config.EQUIPMENT_NAME, icon = Config.KIND_ICONS.equipment },
   quest = { name = "Quest", icon = Config.KIND_ICONS.quest },
   key = { name = "Keys", icon = Config.KIND_ICONS.key },
   suggest = { name = "Suggest", icon = Config.SUGGEST_ICON },
-  nosuggestion = { name = Config.NO_SUGGESTION, icon = QUESTION },
+  nosuggestion = { name = Config.NO_SUGGESTION, icon = QUESTION_ICON },
   junk = { name = "Junk", atlas = "bags-junkcoin", icon = "Interface\\Icons\\INV_Misc_Bone_01" },
   inventory = { name = "Full Inventory", icon = "Interface\\Icons\\INV_Misc_Bag_08" },
-  other = { name = "Other", icon = QUESTION },
-  own = { name = "No group type", icon = QUESTION },
+  other = { name = "Other", icon = QUESTION_ICON },
+  own = { name = "No group type", icon = QUESTION_ICON },
   dns = { name = "Do Not Sell", icon = "Interface\\RaidFrame\\ReadyCheck-NotReady" },
 }
+
 -- The Type marks are gray and a little see-through, like RT Bags' marks
 Config.GROUP_TYPE_ALPHA = 0.65
 

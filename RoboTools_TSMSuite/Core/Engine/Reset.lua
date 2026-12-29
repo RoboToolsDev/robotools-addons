@@ -9,6 +9,12 @@
 local _, ns = ...
 local Core = ns.Core
 
+-- For a module on defaults because its saved settings are a newer version's or broken
+local NOT_THIS_SESSION = "%s's saved settings can't be changed this session, so nothing was reset."
+
+-- For a reset that broke on the way, after every table was put back
+local STOPPED = "Nothing was reset: %s."
+
 --- List the modules whose saved settings are their own this session, not a newer version's or broken ones
 ---@return RoboTools.Module[]
 function Core.GetModulesOnOwnSettings()
@@ -29,26 +35,30 @@ local function GetKeptKeys(M)
 end
 
 --- Get the keys a compare of settings leaves out
-local function GetNotCompared(M)
-  local skip = GetKeptKeys(M)
-  for _, key in ipairs(M.spec.loginRecords or {}) do skip[key] = true end
-  return skip
+local function GetNotComparedKeys(M)
+  local skippedKeys = GetKeptKeys(M)
+  for _, key in ipairs(M.spec.loginRecords or {}) do skippedKeys[key] = true end
+  return skippedKeys
 end
 
---- Empty a table in place, but for the keys in keep
-local function WipeTable(target, keep)
+--- Empty a table in place, but for the kept keys
+local function WipeTable(target, keptKeys)
   for key in pairs(target) do
-    if not (keep and keep[key]) then
+    if not (keptKeys and keptKeys[key]) then
       target[key] = nil
     end
   end
 end
 
---- Copy source's entries into target, but for the keys in skip
-local function CopyInto(target, source, skip)
+--- Copy source's entries into target, but for the skipped keys
+local function CopyInto(target, source, skippedKeys)
   for key, value in pairs(source) do
-    if not (skip and skip[key]) then
-      target[key] = type(value) == "table" and Core.Copy(value) or value
+    if not (skippedKeys and skippedKeys[key]) then
+      if type(value) == "table" then
+        target[key] = Core.Copy(value)
+      else
+        target[key] = value
+      end
     end
   end
 end
@@ -61,30 +71,34 @@ local function CreateNewInstallGlobal(M)
 end
 
 --- Copy a value without its empty tables. A module can make one just by reading, and that's no change of a setting
-local function RemoveEmptyTables(value)
+local function CopyWithoutEmptyTables(value)
   if type(value) ~= "table" then
     return value
   end
 
   local copy = {}
   for key, innerValue in pairs(value) do
-    copy[key] = RemoveEmptyTables(innerValue)
+    copy[key] = CopyWithoutEmptyTables(innerValue)
   end
-  return next(copy) ~= nil and copy or nil
+
+  if next(copy) == nil then
+    return nil
+  end
+  return copy
 end
 
 --- Check whether a module's settings are a new install's
 local function IsModuleAtDefaults(M)
-  local saved, skippedKeys = M.db.saved, GetNotCompared(M)
+  local saved, skippedKeys = M.db.saved, GetNotComparedKeys(M)
   local currentValues, defaults = {}, {}
   CopyInto(currentValues, saved.global, skippedKeys)
   CopyInto(defaults, CreateNewInstallGlobal(M), skippedKeys)
-  if not Core.IsSame(RemoveEmptyTables(currentValues), RemoveEmptyTables(defaults)) then
+  if not Core.IsSame(CopyWithoutEmptyTables(currentValues), CopyWithoutEmptyTables(defaults)) then
     return false
   end
 
   for _, profile in pairs(saved.profiles) do
-    if not Core.IsSame(RemoveEmptyTables(profile), RemoveEmptyTables(M.db:FillProfile({}))) then
+    if not Core.IsSame(CopyWithoutEmptyTables(profile), CopyWithoutEmptyTables(M.db:FillProfile({}))) then
       return false
     end
   end
@@ -105,25 +119,20 @@ function Core.AreSettingsAtDefaults(onlyModule)
   return true
 end
 
--- For a module on defaults because its saved settings are a newer version's or broken
-local NOT_THIS_SESSION = "%s's saved settings can't be changed this session, so nothing was reset."
-
--- For a reset that broke on the way, after every table was put back
-local STOPPED = "Nothing was reset: %s."
-
 --- Work out a module's reset, changing nothing yet. Every table is emptied in place, because the modules hold them
 ---@return { Reset: fun(), Undo: fun() }
 local function PlanReset(M)
   local saved, keptKeys = M.db.saved, GetKeptKeys(M)
-  local defaults, before = CreateNewInstallGlobal(M), {}
+  local defaults, valuesBefore = CreateNewInstallGlobal(M), {}
   --- The tables inside aren't copied: a reset replaces them whole, and a module may be holding one
   local function RememberTable(target)
-    before[target] = {}
-    for key, value in pairs(target) do before[target][key] = value end
+    valuesBefore[target] = {}
+    for key, value in pairs(target) do valuesBefore[target][key] = value end
   end
 
   RememberTable(saved.global)
   for _, profile in pairs(saved.profiles) do RememberTable(profile) end
+
   local plan = {}
   function plan.Reset()
     WipeTable(saved.global, keptKeys)
@@ -135,7 +144,7 @@ local function PlanReset(M)
   end
 
   function plan.Undo()
-    for target, values in pairs(before) do
+    for target, values in pairs(valuesBefore) do
       WipeTable(target)
       for key, value in pairs(values) do target[key] = value end
     end
