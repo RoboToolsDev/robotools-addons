@@ -25,25 +25,11 @@ end
 
 --- Writing the waiting changes, and taking them back
 
---- Check whether an item waits for a group TSM doesn't have yet: a new one, or one under the name a waiting move gives
-local function IsGroupToCome(store, move)
-  local tsmPath = TSM.UnmovedPath(move.to, store.groupMoves, move.rev or 0)
-  if tsmPath ~= move.to then
-    return true
-  end
-
-  for path, rev in pairs(store.newGroups) do
-    if TSM.UnmovedPath(path, store.groupMoves, tonumber(rev) or 0) == tsmPath then
-      return true
-    end
-  end
-
-  return false
-end
-
 --[[
   Put waiting items back in TSM's saved table where TSM took them out: on a profile switch it reads its groups again,
-  and drops an item whose group it doesn't have yet. Returns whether there were any
+  and drops an item whose group it doesn't have. It also takes out the items of a group deleted there, by their old
+  group. One the player took out by hand can look the same, and comes back too: that beats losing one. Returns whether
+  there were any
 ]]
 ---@return boolean
 function TSM.PutBackDropped()
@@ -56,13 +42,28 @@ function TSM.PutBackDropped()
   local groups = TSM.ProfileTable("groups", store.profile)
   local isAny = false
   for key, move in pairs(items and groups and store.pending or {}) do
-    -- With the group in TSM by now, or deleted there, the player took the item out
-    if move.to and items[key] == nil and groups[move.to] == nil and IsGroupToCome(store, move) then
+    -- With both groups in TSM, only the player can have taken the item out
+    local isGroupGone = groups[move.to] == nil or (move.from and groups[move.from] == nil)
+    if move.to and items[key] == nil and isGroupGone then
       items[key], isAny = move.to, true
     end
   end
 
   return isAny
+end
+
+--- Put waiting items back in their old group when TSM renamed or deleted the new one: it drops an item without a group
+---@param written table[] the group moves that went in
+local function PutBackUnplaced(store, profile, written)
+  local items, groups = TSM.ProfileTable("groupItems", profile), TSM.ProfileTable("groups", profile)
+  for key, move in pairs(items and groups and store.pending or {}) do
+    if items[key] and not groups[items[key]] then
+      -- Renamed the same way in both, it's there. Deleted in both, the item is out, as our windows showed
+      local new = move.to and TSM.MovedPath(move.to, store.groupMoves, move.rev or 0)
+      local old = new and move.from and TSM.MovedPath(move.from, written)
+      items[key] = new and groups[new] and new or old and groups[old] and old or nil
+    end
+  end
 end
 
 --[[
@@ -83,7 +84,7 @@ function TSM.WriteGroupChanges()
   store.dnsStash[profile] = type(store.dnsStash[profile]) == "table" and store.dnsStash[profile] or {}
   local stash = store.dnsStash[profile]
   store.dnsGiven[profile] = type(store.dnsGiven[profile]) == "table" and store.dnsGiven[profile] or {}
-  local moves = store.groupMoves
+  local moves, items, written = store.groupMoves, TSM.ProfileTable("groupItems", profile) or {}, {}
   local function WriteNewGroupsMadeAt(rev)
     local paths = {}
     for path, madeAt in pairs(store.newGroups) do
@@ -103,10 +104,10 @@ function TSM.WriteGroupChanges()
 
   WriteNewGroupsMadeAt(0)
   for index, move in ipairs(moves) do
-    -- An item moved after this has its new path already, so this move leaves it alone
+    -- An item moved after this has its new path already, so this move leaves it alone. Not one TSM put elsewhere since
     local newerThanMove = {}
     for key, itemMove in pairs(store.pending) do
-      if (itemMove.rev or 0) >= index then
+      if (itemMove.rev or 0) >= index and (items[key] or false) == itemMove.to then
         newerThanMove[key] = true
       end
     end
@@ -114,12 +115,15 @@ function TSM.WriteGroupChanges()
     if move.to == false then
       local ok, why = TSM.DeleteGroup(move.from, newerThanMove, profile)
       -- A deleted group's kept operations are dropped below, in SyncGroupOperations
-      if not ok then
+      if ok then
+        written[#written + 1] = move
+      else
         problems[#problems + 1] = ("Couldn't delete the group %s: %s"):format(TSM.FormatGroup(move.from), tostring(why))
       end
     else
       local ok, why = TSM.MoveGroup(move.from, move.to, newerThanMove, profile)
       if ok then
+        written[#written + 1] = move
         -- Kept operations follow their group
         local moved = {}
         for path, operations in pairs(stash) do
@@ -140,6 +144,8 @@ function TSM.WriteGroupChanges()
 
     WriteNewGroupsMadeAt(index)
   end
+
+  PutBackUnplaced(store, profile, written)
 
   -- Last, the Do Not Sell edits, under the paths the moves gave their groups
   local edits, groups = {}, TSM.ProfileTable("groups", profile)
@@ -170,12 +176,13 @@ function TSM.WriteGroupChanges()
 end
 
 --- Take an item move back. Returns 1, or 0 when the item was moved again in /tsm since
-local function TakeBack(items, key, move)
+local function TakeBack(items, groups, key, move)
   if (items[key] or false) ~= move.to then
     return 0
   end
 
-  items[key] = move.from or nil
+  -- The old group can be deleted in TSM by now
+  items[key] = groups and groups[move.from] and move.from or nil
   return 1
 end
 
@@ -232,6 +239,7 @@ function TSM.CancelWaiting(keep)
   -- Read now, since Changed() below clears the profile of an emptied batch
   local profile = store.profile or TSM.Profile()
   local items = TSM.ProfileTable("groupItems", store.profile)
+  local groups = TSM.ProfileTable("groups", store.profile)
   local moves, undone, kept = store.groupMoves, 0, {}
   for key, move in pairs(items and store.pending or {}) do
     if keep and keep(key, move) then
@@ -244,26 +252,25 @@ function TSM.CancelWaiting(keep)
       move.to, move.rev = tsmPath, 0
       kept[key] = move
     else
-      undone = undone + TakeBack(items, key, move)
+      undone = undone + TakeBack(items, groups, key, move)
     end
   end
 
   store.pending = kept
-  local groups = keep and TSM.ProfileTable("groups", store.profile)
-  DropGroupChanges(store, groups)
+  DropGroupChanges(store, keep and groups)
   Changed()
 
   -- Ask again without the group moves: a group that was only Do Not Sell where it was moved to sells again
   local isLess = false
   for key, move in pairs(kept) do
     if not keep(key, move) then
-      undone, isLess = undone + TakeBack(items, key, move), true
+      undone, isLess = undone + TakeBack(items, groups, key, move), true
       kept[key] = nil
     end
   end
 
   if isLess then
-    DropGroupChanges(store, groups)
+    DropGroupChanges(store, keep and groups)
     Changed()
   end
 
