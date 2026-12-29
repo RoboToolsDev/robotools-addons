@@ -65,7 +65,9 @@ function Python.Inline(node, context, precedence, side)
   end
 
   if kind == "neg" then
-    return "-" .. Python.Inline(node.arg, "op", NEGATION_PRECEDENCE, "right")
+    local text = "-" .. Python.Inline(node.arg, "op", NEGATION_PRECEDENCE, "right")
+    -- TSM reads -x^2 as (-x)^2, Python as -(x^2)
+    return precedence == PYTHON_PRECEDENCE["^"] and side == "left" and ("(" .. text .. ")") or text
   end
 
   if kind == "op" then
@@ -139,9 +141,9 @@ function Python.Lines(root)
   end
 
   local Emit
-  --- Add a node's lines. An if that's another if's value needs its own parentheses, or Python reads it another way
-  function Emit(node, depth, prefix, suffix, guards, context)
-    local inline = prefix .. Python.Inline(node, context) .. suffix
+  --- Add a node's lines. The rest is where it sits, which Python.Inline needs to know when it takes parentheses
+  function Emit(node, depth, prefix, suffix, guards, ...)
+    local inline = prefix .. Python.Inline(node, ...) .. suffix
     if #inline + depth * 2 <= Python.width or (node.kind ~= "call" and node.kind ~= "op") then
       Add(inline, depth, node, guards)
       return
@@ -211,14 +213,10 @@ function Python.Lines(root)
     else
       -- A long math expression gets one side per line
       Add(prefix .. "(", depth, node, guards)
-      local operator = node.operator == "^" and "**" or node.operator
-      if node.operator == "%" then
-        Emit(node.left, depth + 1, "", "", guards)
-        Emit(node.right, depth + 1, "/ 100 * ", "", guards)
-      else
-        Emit(node.left, depth + 1, "", "", guards)
-        Emit(node.right, depth + 1, operator .. " ", "", guards)
-      end
+      local operator = node.operator == "^" and "**" or node.operator == "%" and "/ 100 *" or node.operator
+      local ownPrecedence = PYTHON_PRECEDENCE[node.operator]
+      Emit(node.left, depth + 1, "", "", guards, "op", ownPrecedence, "left")
+      Emit(node.right, depth + 1, operator .. " ", "", guards, "op", ownPrecedence, "right")
 
       Add(")" .. suffix, depth, nil, guards)
     end

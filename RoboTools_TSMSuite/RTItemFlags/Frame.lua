@@ -336,4 +336,5 @@ function M.CreateWindow()
       defaultHeight = WINDOW_HEIGHT,
     },
   })
+  M.win:SetSize(M.win.grip:SavedSize())
 end

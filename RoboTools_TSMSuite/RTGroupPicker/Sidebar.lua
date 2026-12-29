@@ -5,7 +5,7 @@ local Core, M = ns.Core, ns.RTGroupPicker
 local UI, Theme = Core.UI, Core.Theme
 local SIZE = Theme.SIZE
 local Parts = M.pickerParts
-local AddWaitingControls, WaitingText = Parts.AddWaitingControls, Parts.WaitingText
+local AddWaitingControls, CountText = Parts.AddWaitingControls, Parts.CountText
 local RefreshWaiting = Parts.RefreshWaiting
 local PanelIsOpen, OpensOnLeft = Parts.PanelIsOpen, Parts.OpensOnLeft
 local FOOT_HEIGHT = Parts.footHeight
@@ -31,7 +31,7 @@ local PANEL_START_HEIGHT = SIZE.windows.groupsSidebar.height
 
 local PANEL_TITLE, PANEL_HINT = "Group Picker", "Drag an item onto a group."
 
-local BAGS_CLOSED_SYNC_WAITS = "Bags closed. A Sync is still waiting: open your bags and click Sync."
+local SYNC_WAITS = "A Sync is still waiting: open your bags and click Sync."
 
 -- Popups: one asks for a name (Esc closes windows by name), one asks before a group is deleted
 local TEXT_POPUP_NAME = "RoboTools_RTGroupPickerTextPopup"
@@ -619,14 +619,17 @@ local function CancelAfterBagsClosed()
     return
   end
 
-  -- Written while they're still there to count
-  local waiting = WaitingText(M.WaitingCount())
+  local waitingBefore, itemsBefore = M.WaitingCount(), M.PendingCount()
   local dnsWaiting = M.DNSWaiting()
   M.CancelPending(true)
-  if M.WaitingCount() == 0 then
-    M:Print(("Bags closed: %s cancelled."):format((waiting:gsub(" waiting$", ""))))
+
+  local waitingNow = M.WaitingCount()
+  local cancelled = waitingBefore - waitingNow
+  if cancelled > 0 then
+    local line = ("Bags closed: %s cancelled."):format(CountText(cancelled, itemsBefore - M.PendingCount()))
+    M:Print(waitingNow > 0 and line .. " " .. SYNC_WAITS or line)
   elseif dnsWaiting > 0 then
-    M:Print(BAGS_CLOSED_SYNC_WAITS)
+    M:Print("Bags closed. " .. SYNC_WAITS)
   end
 end
 

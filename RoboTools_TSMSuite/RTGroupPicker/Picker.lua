@@ -21,10 +21,10 @@ local FOOT_WIDTH, FOOT_HEIGHT = SIZE.panel, 62 -- the height is for a one-line l
 local FOOT_EDGE = SIZE.pad -- the footer's edge to its label and buttons
 local FOOT_LABEL_LINE = 14 -- every line past the first makes the footer this much taller
 
---- Write "2 TSM group moves waiting" for chat
-local function WaitingText(count)
-  local what = M.PendingCount() < count and "change" or "move"
-  return ("%d TSM group %s%s waiting"):format(count, what, count == 1 and "" or "s")
+--- Write "2 TSM group moves" for chat, or "changes" when some aren't item moves
+local function CountText(count, itemMoves)
+  local what = itemMoves < count and "change" or "move"
+  return ("%d TSM group %s%s"):format(count, what, count == 1 and "" or "s")
 end
 
 --- Put the Sync footer in the sidebar's foot
@@ -65,7 +65,7 @@ M.PendingChanged = RefreshWaiting
 
 M.pickerParts = {
   AddWaitingControls = AddWaitingControls,
-  WaitingText = WaitingText,
+  CountText = CountText,
   RefreshWaiting = RefreshWaiting,
   PanelIsOpen = PanelIsOpen,
   OpensOnLeft = OpensOnLeft,

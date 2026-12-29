@@ -63,8 +63,9 @@ function M.Scan(fresh)
               local rowIndex = Core.MailTargets.ForRecord(record)
               local row = rowIndex and rows[rowIndex]
               local flagged, kinds, why, group = {}, NO_KINDS, nil, nil
+              local isNamed = row ~= nil and (row.name or "") ~= ""
 
-              if row and row.key and (row.name or "") ~= "" then
+              if isNamed and row.key then
                 flagged[row.key] = true
                 kinds = labelsOf[row.key] or NO_KINDS
               elseif record.folder then
@@ -83,6 +84,7 @@ function M.Scan(fresh)
                 kinds = kinds,
                 why = why,
                 group = group,
+                hasBlankLine = row ~= nil and not isNamed,
                 boe = info ~= nil and Item.BindsOnEquip(info.bindType),
               }
             end

@@ -362,13 +362,15 @@ function M.PreviewText(snapshot, short, mode)
   local OperationsLine = short and M.IsSharedPart("operations") and SharedLine or AddLine
   OperationsLine(operations.new + #operations.replaced, "operation", ReplacedDetail(operations.replaced))
   if isAdd then
-    -- The player-wins rules write only these settings, and the formats of our sources, which aren't listed
+    -- The player-wins rules write only these settings
     lines[#lines + 1] = BlocksOffLine(changes, shared)
     if changes.destroyFilter then
       lines[#lines + 1] = "- " .. DESTROY_FILTER .. shared
     end
 
     AddLine(changes.gathering and 1 or 0, "setting", "gathering order")
+    -- The formats of our sources go with the sources, so they're listed only when nothing else changes
+    SharedLine(changes.formats == changes.total and 1 or 0, "setting", "custom source formats")
   elseif short then
     -- The gathering order gets its own line, since TSM keeps it per profile
     local settingNames = M.SettingNames(changes)

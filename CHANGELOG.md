@@ -6,16 +6,25 @@
 - The Profiles page is gone. RoboTools goes by the realm and faction of the character you're on, and your mail lines come along as they were. Your TSM profiles aren't touched.
 - Turning off help tooltips now also hides the ones that say why something is grayed out.
 - "Already applied" now tells you when an item in your bags is still waiting to go into one of RoboTools' groups.
+- When Apply would only change how a custom source shows its number, the preview now says so. It used to be blank.
+- If TSM has none of RoboTools' custom sources, changing a lever now changes the Suggest right away.
+
+**RT Bags**
+- Opening your bank for the first time in a fight no longer leaves you with items you can't use until you reload. They work again once the fight is over.
 
 **RT Group Picker**
+- Closing your bags with a Sync still waiting now tells you what was cancelled and what's still waiting.
+- Taking an item off Equipment only says it worked when it did.
 - An item you just moved no longer ends up in no group at all. It could happen after renaming or moving its Do Not Sell group, or after switching your TSM profile and back.
 - An item that's already Do Not Sell isn't told to go into a Do Not Sell group anymore.
 - Fixed two words running into each other in an item's Properties.
 
 **RT Mail**
 - A new mail line no longer gets the items you'd added with + to a line you removed.
+- An item whose mail line has no character yet now says that, instead of saying no line picks its group.
 
 **RT Tooltip**
+- If your show key is set to both a keyboard key and a mouse button, holding the mouse button works now too.
 - Vendor Sell is now right on an item with used charges, like a mana oil you've already used.
 - Fixed an error that could pop up in a fight when you pressed Shift with your mouse over a player or mob.
 

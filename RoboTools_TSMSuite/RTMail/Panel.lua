@@ -98,6 +98,7 @@ local function GroupByItem(entries)
         stacks = 0,
         why = entry.why,
         group = entry.group,
+        hasBlankLine = entry.hasBlankLine,
         kinds = entry.kinds,
       }
       lineByItem[entry.item] = line
@@ -122,7 +123,9 @@ local SECTION_NAMES = { grouped = "Grouped items ignored", unpicked = "Not on an
 --- Say why an item is in Ungrouped Items, for its tooltip
 local function ReasonText(line)
   local reason
-  if line.why == "unpicked" then
+  if line.why and line.hasBlankLine then
+    reason = "The line that picks it has no character yet."
+  elseif line.why == "unpicked" then
     reason = ("No line picks its group (%s)."):format(line.group or "?")
   elseif line.why == "ungrouped" then
     reason = "It's in no TSM group, so no line picks it."
@@ -265,6 +268,7 @@ local function ListSignature(sections, emptyText)
         tostring(line.count),
         tostring(line.why),
         tostring(line.group),
+        tostring(line.hasBlankLine),
         table.concat(line.kinds or {}, ","),
       }, "\31")
     end

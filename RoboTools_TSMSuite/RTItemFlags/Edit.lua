@@ -414,6 +414,20 @@ function M.Save(name, run)
   return true
 end
 
+--- Say which sources would stop working in TSM without this one, or nil for none. The ones in leftOut don't count
+local function ReadByOthers(name, leftOut)
+  local users = {}
+  for _, user in ipairs(M.UsedBy(name)) do
+    if not leftOut[user] then
+      users[#users + 1] = user
+    end
+  end
+
+  if #users > 0 then
+    return ("%s is read by %s. Change those first."):format(name, table.concat(users, ", "))
+  end
+end
+
 --- Check whether a source can be deleted. One that others read can't, since they'd stop working in TSM
 function M.CanDelete(name)
   if M.drafts[name] and not M.Sources()[name] then
@@ -428,9 +442,9 @@ function M.CanDelete(name)
     return false, ("%s is a default and can't be deleted."):format(name)
   end
 
-  local users = M.UsedBy(name)
-  if #users > 0 then
-    return false, ("%s is read by %s. Change those first."):format(name, table.concat(users, ", "))
+  local readBy = ReadByOthers(name, {})
+  if readBy then
+    return false, readBy
   end
 
   return CanWrite({ name })
@@ -476,7 +490,17 @@ function M.CanUndo()
   if not backup then
     return false, NOTHING_TO_UNDO
   end
-  return CanWrite(NamesOf(backup))
+
+  local names = NamesOf(backup)
+  for _, name in ipairs(names) do
+    -- The backup's own sources change along with it
+    local readBy = backup.sources[name].gone and ReadByOthers(name, backup.sources)
+    if readBy then
+      return false, readBy
+    end
+  end
+
+  return CanWrite(names)
 end
 
 --- Write what undoing the newest backup puts back

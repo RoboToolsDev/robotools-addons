@@ -68,11 +68,12 @@ function M.RemoveFromEquipment(itemString, link)
 
   local name = link or itemString
   local wasInGroup = Core.DNSGroup.ItemRole(itemString) == "equipment"
-  local wasOnList = EquipmentList.Remove(itemString)
-  if wasInGroup then
-    M.TakeOut(itemString, link)
+  -- TakeOut says why when it can't, and the item is still Equipment
+  if wasInGroup and not M.TakeOut(itemString, link) then
+    return false
   end
 
+  local wasOnList = EquipmentList.Remove(itemString)
   if not (wasInGroup or wasOnList) then
     M:Print(("%s isn't on the %s list."):format(name, Config.EQUIPMENT_NAME))
     return false
