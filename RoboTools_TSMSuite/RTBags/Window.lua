@@ -521,7 +521,7 @@ function View:ReplaceFightButtons()
   for key, button in pairs(self.buttons) do
     if button.rtMadeInFight then
       button:Hide()
-      self.buttons[key] = nil
+      self.buttons[key], self.holders[button.bag] = nil, nil
       replaced = true
     end
   end

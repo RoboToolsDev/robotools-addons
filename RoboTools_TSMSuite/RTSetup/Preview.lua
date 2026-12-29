@@ -370,7 +370,8 @@ function M.PreviewText(snapshot, short, mode)
 
     AddLine(changes.gathering and 1 or 0, "setting", "gathering order")
     -- The formats of our sources go with the sources, so they're listed only when nothing else changes
-    SharedLine(changes.formats == changes.total and 1 or 0, "setting", "custom source formats")
+    local isOnlyFormats = changes.formats > 0 and changes.formats == changes.total
+    SharedLine(isOnlyFormats and 1 or 0, "setting", "custom source formats")
   elseif short then
     -- The gathering order gets its own line, since TSM keeps it per profile
     local settingNames = M.SettingNames(changes)
