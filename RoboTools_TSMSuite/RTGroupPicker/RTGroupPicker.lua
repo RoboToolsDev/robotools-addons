@@ -17,6 +17,8 @@ local TSM = Core.TSM
 -- The picker window's frame name before and after migration 2 (frozen: a migration never changes)
 local OLD_PICKER_NAME, NEW_PICKER_NAME = "RoboToolsGroupPicker", "RoboTools_RTGroupPickerWindow"
 local NEW_GROUP_NAME = "New group" -- what a new group's name box starts with
+local GROUP_ICON = "Interface\\Icons\\INV_Misc_Bag_07" -- a group with no job of its own
+local WARN_REPEAT_SECONDS = 10 -- the same chat line isn't said again this soon
 
 local M = Core:NewModule("RTGroupPicker", {
   title = "RT Group Picker",
@@ -178,7 +180,6 @@ M.GetPendingMove = TSM.GetWaitingMove
 M.NO_GROUP_LINE = "%s is in no group already."
 
 local lastWarning, lastWarningAt = nil, 0
-local WARN_REPEAT_SECONDS = 10
 
 --- Say in chat why a move can't be done, but not the same line twice within a few seconds
 function M.Warn(message)
@@ -264,22 +265,25 @@ end
 
 --[[
   Properties: what its window shows of a group or an item, { name, icon, rows, boxes }. A box is { key, label, on, can,
-  why, tip, note, set, module }, where can = false grays it, why is the reason and set(on) does it.
+  reason, tip, note, set, module }, where can = false grays it, reason says why and set(isOn) does it.
 ]]
-
-local GROUP_ICON = "Interface\\Icons\\INV_Misc_Bag_07" -- a group with no job of its own
 
 --- Write where a group's Do Not Sell comes from when it isn't its own
 local function GetDNSNote(path, isDNS, from, offFrom)
-  if offFrom then
-    if offFrom ~= path then
-      return ("off from %s"):format(M.FormatPath(offFrom))
-    end
-
-    return Core.FileSystem.IsDNSGroup(Core.FileSystem.GetParent(path)) and "sells inside a Do Not Sell group" or nil
+  if offFrom and offFrom ~= path then
+    return ("off from %s"):format(M.FormatPath(offFrom))
   end
 
-  return isDNS and from ~= path and ("from %s"):format(M.FormatPath(from)) or nil
+  if offFrom then
+    if Core.FileSystem.IsDNSGroup(Core.FileSystem.GetParent(path)) then
+      return "sells inside a Do Not Sell group"
+    end
+    return nil
+  end
+
+  if isDNS and from ~= path then
+    return ("from %s"):format(M.FormatPath(from))
+  end
 end
 
 --- Write a group's item count, split into its own and its subgroups'
@@ -299,6 +303,33 @@ local function GetSyncedWords(node)
   return node.synced == false and "No, a subgroup's change waits" or "Yes"
 end
 
+--- Get the icon of a group's job, or the plain one
+local function GetGroupIcon(groupType)
+  if groupType ~= "own" and groupType ~= "dns" then
+    local typeInfo = Core.FileSystem.GetGroupTypeInfo(groupType)
+    if typeInfo and typeInfo.icon then
+      return typeInfo.icon
+    end
+  end
+
+  return GROUP_ICON
+end
+
+--- Build a group's Do Not Sell box
+local function BuildDNSBox(path)
+  local isDNS, from, offFrom = Core.FileSystem.IsDNSGroup(path)
+  local canSet, reason = M.CanSetFolderDNS(path, not isDNS)
+  return {
+    key = "dns",
+    label = "Do Not Sell",
+    on = isDNS and true or false,
+    can = canSet and true or false,
+    reason = reason,
+    note = GetDNSNote(path, isDNS, from, offFrom),
+    set = function(isOn) M.SetFolderDNS(path, isOn) end,
+  }
+end
+
 --- Get a group's Properties
 ---@param path string
 ---@return table|nil
@@ -309,29 +340,17 @@ function M.GetGroupProperties(path)
     return nil
   end
 
-  local isDNS, from, offFrom = FileSystem.IsDNSGroup(path)
-  local can, reason = M.CanSetFolderDNS(path, not isDNS)
+  local dnsBox = BuildDNSBox(path)
   local parent = FileSystem.GetParent(path)
-  local typeInfo = node.groupType ~= "own" and node.groupType ~= "dns" and FileSystem.GetGroupTypeInfo(node.groupType)
   return {
     name = FileSystem.GetName(path),
-    icon = typeInfo and typeInfo.icon or GROUP_ICON,
+    icon = GetGroupIcon(node.groupType),
     rows = {
       { "Location", parent == "" and "Top level" or M.FormatPath(parent) },
       { "Items", GetItemCountWords(node) },
       { "Synced with TSM", GetSyncedWords(node) },
     },
-    boxes = {
-      {
-        key = "dns",
-        label = "Do Not Sell",
-        on = isDNS and true or false,
-        can = can and true or false,
-        reason = reason,
-        note = GetDNSNote(path, isDNS, from, offFrom),
-        set = function(on) M.SetFolderDNS(path, on) end,
-      },
-    },
+    boxes = { dnsBox },
   }
 end
 
@@ -357,12 +376,13 @@ local function BuildEquipmentBox(itemString, link, name)
     label = flag.name,
     on = isMarked,
     can = true,
-    set = function(on)
-      if flag.has(itemString) ~= on then
+    set = function(isOn)
+      if flag.has(itemString) ~= isOn then
         flag.toggle(itemString, link)
       end
     end,
   }
+
   if Core.Item.IsInEquipmentSet(Core.Item.GetItemID(itemString)) then
     box.on, box.can, box.note = true, false, "in an equipment set"
     box.reason = "It's in one of your equipment sets, so RoboTools keeps it. Take it out of the set to change this."
@@ -383,6 +403,7 @@ function M.GetItemProperties(itemString, link)
   local itemID = Core.Item.GetItemID(itemString)
   local record = Core.FileSystem.GetItemRecord(itemString, itemID and Core.Item.GetSlotFacts(itemID) or nil)
   local name = record.info.name or itemString
+
   return {
     name = name,
     icon = Core.Item.GetIcon(itemString),
@@ -400,7 +421,7 @@ end
 --- Pick the name a new group's box starts with: the first of "New group", "New group 2"... not taken inside parent
 ---@param parent string|nil
 ---@return string
-function M.NewGroupName(parent)
+function M.GetNewGroupName(parent)
   local takenNames = {}
   for _, path in ipairs(Core.FileSystem.GetFolderPaths()) do
     if Core.FileSystem.GetParent(path) == (parent or "") then
@@ -426,6 +447,7 @@ function M.NewFolder(name, parent)
   return path
 end
 
+--- Rename a group, saying in chat why when it can't
 function M.RenameFolder(path, name)
   local newPath, reason = Core.FileSystem.RenameFolder(path, name)
   if not newPath then
@@ -454,7 +476,11 @@ function M.PlaceFolder(path, besidePath, isBelow)
   if reason then
     M:Print(reason)
   end
-  return queuedCount > 0 and renames or {}
+
+  if queuedCount > 0 and renames then
+    return renames
+  end
+  return {}
 end
 
 --- Check whether a group could go next to besidePath
@@ -477,25 +503,25 @@ function M.IsFolderDNS(path)
 end
 
 --- Check whether a group's Do Not Sell can be turned on or off
-function M.CanSetFolderDNS(path, on)
-  return Core.FileSystem.CanSetDNS(path, on and true or false)
+function M.CanSetFolderDNS(path, isOn)
+  return Core.FileSystem.CanSetDNS(path, isOn and true or false)
 end
 
 --- Turn a group's Do Not Sell on or off, for its whole branch. TSM's operations come off or back at Sync
-function M.SetFolderDNS(path, on)
-  local isSet, reason = Core.FileSystem.SetDNS(path, on and true or false)
+function M.SetFolderDNS(path, isOn)
+  local isSet, reason = Core.FileSystem.SetDNS(path, isOn and true or false)
   if not isSet then
     M:Print(reason)
     return false
   end
 
   -- TSM hears of it at Sync, unless this only took a waiting edit back
-  local waits = TSM.GetDNSEdit(path) ~= nil
+  local isWaiting = TSM.GetDNSEdit(path) ~= nil
   M:Print(
     ("%s is %s%s."):format(
       M.FormatPath(path),
-      on and "Do Not Sell" or "no longer Do Not Sell",
-      waits and " once you Sync" or ""
+      isOn and "Do Not Sell" or "no longer Do Not Sell",
+      isWaiting and " once you Sync" or ""
     )
   )
   return true
@@ -545,6 +571,17 @@ end
 
 --- Start up
 
+--- Add the login line for RoboTools folders that just became waiting TSM groups
+local function AddUpgradeLoginLine(upgradedCount)
+  ns.Suite.AddLoginLine(M, "saying your RoboTools folders are TSM groups now", function()
+    return (
+      "Your RoboTools folders are TSM groups now: %d %s waiting. Open Groups on your bags, then "
+      .. "Sync, to write them into TSM."
+    ):format(upgradedCount, upgradedCount == 1 and "change is" or "changes are")
+  end)
+end
+
+--- Start the module: its page, the exit hook, what TSM picked up and the sidebar
 function M:OnEnable()
   M.CreateOptions()
   TSM.OnWaitingChanged(function() M.OnPendingChanged() end)
@@ -553,9 +590,8 @@ function M:OnEnable()
   M:RegisterEvent("PLAYER_LOGOUT", OnLogout, "making your new TSM groups and moving your groups")
 
   -- TSM loaded the last session's moves as it started, so a login line says what it picked up
-  local S = ns.Suite
   if TSM.StartMoves() then
-    S.AddLoginLine(M, "checking the group moves TSM picked up", M.GetLoginLines)
+    ns.Suite.AddLoginLine(M, "checking the group moves TSM picked up", M.GetLoginLines)
   end
 
   -- A DNS tree that was waiting is built now (the reload was Sync) or forgotten (it was cancelled)
@@ -564,12 +600,7 @@ function M:OnEnable()
   -- An earlier build's RoboTools-only folders become waiting new groups
   local upgradedCount = Core.FileSystem.Upgrade()
   if upgradedCount > 0 then
-    S.AddLoginLine(M, "saying your RoboTools folders are TSM groups now", function()
-      return (
-        "Your RoboTools folders are TSM groups now: %d %s waiting. Open Groups on your bags, then "
-        .. "Sync, to write them into TSM."
-      ):format(upgradedCount, upgradedCount == 1 and "change is" or "changes are")
-    end)
+    AddUpgradeLoginLine(upgradedCount)
   end
 
   M.EnableDNS()

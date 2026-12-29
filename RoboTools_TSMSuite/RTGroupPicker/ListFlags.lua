@@ -11,6 +11,34 @@ local function IsMarked(itemString)
   return EquipmentList.Has(itemString) or Core.DNSGroup.GetItemRole(itemString) == "equipment"
 end
 
+--- Move an item into the built Equipment group, and say so
+local function MoveToEquipmentGroup(itemString, link, equipmentPath)
+  if not M.AssignItem(itemString, equipmentPath, link) then
+    return false
+  end
+
+  M:Print(
+    ("%s is %s now: it moves into %s (Sync writes it into TSM), and RoboTools keeps it."):format(
+      link or itemString,
+      Config.EQUIPMENT_NAME,
+      M.FormatPath(equipmentPath)
+    )
+  )
+  return true
+end
+
+--- Put an item on the Equipment list, and say so
+local function PutOnEquipmentList(itemString, link)
+  EquipmentList.Add(itemString)
+  M:Print(
+    (
+      "%s is %s now: RoboTools keeps it (never suggested for the AH, the vendor or disenchanting). It "
+      .. "stays in its TSM group."
+    ):format(link or itemString, Config.EQUIPMENT_NAME)
+  )
+  return true
+end
+
 --- Mark an item Equipment. It moves into the Equipment group, or goes on the Equipment list while that isn't built
 ---@param itemString string TSM's item string
 ---@param link string|nil
@@ -31,30 +59,11 @@ function M.AddToEquipment(itemString, link)
     return false
   end
 
-  local treePath = Core.DNSGroup.GetRolePath("equipment")
-  if treePath then
-    if not M.AssignItem(itemString, treePath, link) then
-      return false
-    end
-
-    M:Print(
-      ("%s is %s now: it moves into %s (Sync writes it into TSM), and RoboTools keeps it."):format(
-        name,
-        Config.EQUIPMENT_NAME,
-        M.FormatPath(treePath)
-      )
-    )
-    return true
+  local equipmentPath = Core.DNSGroup.GetRolePath("equipment")
+  if equipmentPath then
+    return MoveToEquipmentGroup(itemString, link, equipmentPath)
   end
-
-  EquipmentList.Add(itemString)
-  M:Print(
-    (
-      "%s is %s now: RoboTools keeps it (never suggested for the AH, the vendor or disenchanting). It "
-      .. "stays in its TSM group."
-    ):format(name, Config.EQUIPMENT_NAME)
-  )
-  return true
+  return PutOnEquipmentList(itemString, link)
 end
 
 --- Take an item off the Equipment list, or out of the Equipment group
@@ -68,6 +77,7 @@ function M.RemoveFromEquipment(itemString, link)
 
   local name = link or itemString
   local wasInGroup = Core.DNSGroup.GetItemRole(itemString) == "equipment"
+
   -- TakeOut says why when it can't, and the item is still Equipment
   if wasInGroup and not M.TakeOut(itemString, link) then
     return false
@@ -98,7 +108,7 @@ end
 --- Check whether an item is in the Equipment group already. One in Blizzard's equipment sets is, by default
 ---@param itemString string
 ---@return boolean
-local function IsInGroup(itemString)
+local function IsKeptAsEquipment(itemString)
   if Core.DNSGroup.GetItemRole(itemString) == "equipment" then
     return true
   end
@@ -110,7 +120,7 @@ M.LIST_FLAGS = {
   equipment = {
     name = Config.EQUIPMENT_NAME,
     has = IsMarked,
-    inGroup = IsInGroup,
+    inGroup = IsKeptAsEquipment,
     toggle = function(...) return M.ToggleEquipment(...) end,
   },
 }
