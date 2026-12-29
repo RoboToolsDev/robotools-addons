@@ -204,16 +204,16 @@ local function ReadFormulaAnswers(read)
 end
 
 --- Answer RoboTools' three rows for an item: what was ruled, then what Blizzard's limits leave of it
-local function DecideByDefault(ask)
-  local inputs = ReadNetInputs(ask.read)
+local function DecideByDefault(question)
+  local inputs = ReadNetInputs(question.read)
   local flaggedKeys
   if inputs then
-    flaggedKeys = Flags.DecideByNets(inputs, Core.Item.CanBeDisenchanted(ask.item), ask.isBound)
+    flaggedKeys = Flags.DecideByNets(inputs, Core.Item.CanBeDisenchanted(question.item), question.isBound)
   else
-    flaggedKeys = ReadFormulaAnswers(ask.read)
+    flaggedKeys = ReadFormulaAnswers(question.read)
   end
 
-  return flaggedKeys, Flags.ApplyBlizzardLimits(flaggedKeys, ask.item, ask.isBound)
+  return flaggedKeys, Flags.ApplyBlizzardLimits(flaggedKeys, question.item, question.isBound)
 end
 
 local function GetNetSourceNames()
@@ -235,11 +235,11 @@ end
 --[[
   Add a decider, which answers one or more rows
   answers: the keys it answers under. inputs: the names of the prices it reads
-  decide: callback(ask) -> flagged, says. What it says before and after Blizzard's limits, each a table of
+  decide: callback(question) -> flagged, says. What it says before and after Blizzard's limits, each a table of
     { [answer key] = boolean }
-    ask = { itemString, item = the item ID or else the item string, isBound, read = Core.Prices.CreateReader's }
+    question = { itemString, item = the item ID or else the item string, isBound, read = Core.Prices.CreateReader's }
 ]]
----@param decider { id: string, answers: string[], inputs: string[]|nil, decide: fun(ask: table): table, table }
+---@param decider { id: string, answers: string[], inputs: string[]|nil, decide: fun(question: table): table, table }
 ---@return boolean ok
 ---@return string|nil reason
 function Flags.AddDecider(decider)
@@ -262,11 +262,11 @@ end
 
 --- Run a decider for one item
 ---@param id string the decider's id (Flags.GetDecider)
----@param ask table see Flags.AddDecider
+---@param question table see Flags.AddDecider
 ---@return table flagged
 ---@return table says
-function Flags.RunDecider(id, ask)
-  return deciders[id].decide(ask)
+function Flags.RunDecider(id, question)
+  return deciders[id].decide(question)
 end
 
 --- Get which decider answers a row, and the key it answers it under
