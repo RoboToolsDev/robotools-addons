@@ -297,16 +297,16 @@ Levers.LIST = {
   },
 }
 
-local byName = {}
-for _, lever in ipairs(Levers.LIST) do byName[lever.name] = lever end
+local leversByName = {}
+for _, lever in ipairs(Levers.LIST) do leversByName[lever.name] = lever end
 
-local store -- callback() -> { [name] = value }, only what the player changed
+local getStore -- callback() -> { [name] = value }, only what the player changed
 
 --- Get a lever by its name
 ---@param name string
 ---@return table|nil
 function Levers.GetLever(name)
-  return byName[name]
+  return leversByName[name]
 end
 
 --- Get what a formula calls a lever: "highvalue" -> "rtvarhighvalue"
@@ -324,7 +324,7 @@ function Levers.FindPlaceholderLeverName(sourceName)
     return nil
   end
   local name = sourceName:sub(#Levers.PREFIX + 1)
-  return byName[name] and name or nil
+  return leversByName[name] and name or nil
 end
 
 --- Check whether a value can be a lever's: a whole number between its bounds
@@ -333,7 +333,7 @@ end
 ---@return boolean ok
 ---@return string|nil reason
 function Levers.Check(name, value)
-  local lever = byName[name]
+  local lever = leversByName[name]
   if not lever then
     return false, ("There is no lever named %s."):format(tostring(name))
   end
@@ -352,20 +352,20 @@ end
 --- Set where the player's values are kept. Without it every lever is its default
 ---@param get fun(): table|nil
 function Levers.UseStore(get)
-  store = get
+  getStore = get
 end
 
 --- Get what the player set a lever to, or its default. A saved value the lever no longer takes counts as not set
 ---@param name string
 ---@return number
 function Levers.Get(name)
-  local lever = byName[name]
+  local lever = leversByName[name]
   if not lever then
     error("unknown lever: " .. tostring(name), 2)
   end
 
-  local saved = store and store()
-  local value = saved and saved[name]
+  local savedValues = getStore and getStore()
+  local value = savedValues and savedValues[name]
   if value ~= nil and Levers.Check(name, value) then
     return value
   end
@@ -384,16 +384,16 @@ function Levers.Set(name, value)
     return false, reason
   end
 
-  local saved = store and store()
-  if type(saved) ~= "table" then
+  local savedValues = getStore and getStore()
+  if type(savedValues) ~= "table" then
     return false, "RoboTools' settings aren't loaded yet."
   end
 
   -- The default is saved as nothing, so a later RoboTools can move it
-  if value == byName[name].default then
-    saved[name] = nil
+  if value == leversByName[name].default then
+    savedValues[name] = nil
   else
-    saved[name] = value
+    savedValues[name] = value
   end
 
   -- The Suggests kept so far came from the old value
@@ -404,13 +404,17 @@ function Levers.Set(name, value)
   return true
 end
 
---- Get every lever's value by name. defaults = as if the player set none
----@param defaults boolean|nil
+--- Get every lever's value by name. isDefaultsOnly = as if the player set none
+---@param isDefaultsOnly boolean|nil
 ---@return table<string, number>
-function Levers.GetValues(defaults)
+function Levers.GetValues(isDefaultsOnly)
   local values = {}
   for _, lever in ipairs(Levers.LIST) do
-    values[lever.name] = defaults and lever.default or Levers.Get(lever.name)
+    if isDefaultsOnly then
+      values[lever.name] = lever.default
+    else
+      values[lever.name] = Levers.Get(lever.name)
+    end
   end
   return values
 end
@@ -430,7 +434,7 @@ end
 ---@param value number
 ---@return string
 function Levers.GetValueText(name, value)
-  local lever = byName[name]
+  local lever = leversByName[name]
   if not lever or type(value) ~= "number" then
     return tostring(value)
   end
@@ -446,13 +450,39 @@ function Levers.GetValueText(name, value)
   return ("%d"):format(value)
 end
 
+--- Read typed text as a value of one kind of lever, or nil and what to type instead
+local function ParseValueOfKind(kind, text)
+  if kind == "money" then
+    local Logic = Core.Logic
+    local tree = Logic.Lang.Parse(text)
+    local copper = tree and Logic.Eval.CalculateConstant(tree)
+    if not copper then
+      return nil, "Type an amount like 5g or 5g 20s."
+    end
+
+    return copper
+  end
+
+  -- The sign is only how it reads: "120%" is 120 here, never TSM's 1.2
+  if kind == "percent" then
+    text = text:gsub("%s*%%$", "")
+  end
+
+  local number = tonumber(text)
+  if not number then
+    return nil, "Type a whole number."
+  end
+
+  return number
+end
+
 --- Read what a player typed for a lever: "5g 20s" or copper alone, "120" or "120%", or a number
 ---@param name string
 ---@param text string
 ---@return number|nil value
 ---@return string|nil reason
 function Levers.Parse(name, text)
-  local lever = byName[name]
+  local lever = leversByName[name]
   if not lever then
     return nil, ("There is no lever named %s."):format(tostring(name))
   end
@@ -462,33 +492,21 @@ function Levers.Parse(name, text)
     return nil, "Type a value."
   end
 
-  local value
-  if lever.kind == "money" then
-    local Logic = Core.Logic
-    local tree = Logic.Lang.Parse(text)
-    value = tree and Logic.Eval.CalculateConstant(tree)
-    if not value then
-      return nil, "Type an amount like 5g or 5g 20s."
-    end
-  else
-    -- The sign is only how it reads: "120%" is 120 here, never TSM's 1.2
-    value = tonumber(lever.kind == "percent" and text:gsub("%s*%%$", "") or text)
-    if not value then
-      return nil, "Type a whole number."
-    end
+  local value, parseReason = ParseValueOfKind(lever.kind, text)
+  if not value then
+    return nil, parseReason
   end
 
   local ok, reason = Levers.Check(name, value)
-  if not ok then
-    if lever.min and lever.max and reason and reason:find("between", 1, true) then
-      reason = ("It has to be from %s to %s."):format(
-        Levers.GetValueText(name, lever.min),
-        Levers.GetValueText(name, lever.max)
-      )
-    end
-
-    return nil, reason
+  if ok then
+    return value
   end
 
-  return value
+  -- A player reads the bounds the way they type them
+  if reason:find("between", 1, true) then
+    local minText, maxText = Levers.GetValueText(name, lever.min), Levers.GetValueText(name, lever.max)
+    reason = ("It has to be from %s to %s."):format(minText, maxText)
+  end
+
+  return nil, reason
 end

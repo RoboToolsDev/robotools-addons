@@ -19,16 +19,18 @@ Core.MailTargets = MailTargets
 local SUGGEST = "suggest" -- the job of the Suggest group itself, whose pick takes every flag's items
 -- Every group of the player's is 1 or more specific, so both of these lose to it
 local SUGGEST_RANK, PART_RANK = -1, 0
+local UNREADABLE_RANK = SUGGEST_RANK - 1 -- a pick nobody can read never beats one that can be
 
 -- The flags each Suggest pick takes, by job. Kept, so a bag scan doesn't copy a list per item
-local suggestRoles = {}
-local function ReadRows()
-  suggestRoles = { [SUGGEST] = Core.Flags.GetKeys() }
-  for _, key in ipairs(suggestRoles[SUGGEST]) do suggestRoles[key] = { key } end
+local flagsByRole = {}
+
+local function RebuildFlagsByRole()
+  flagsByRole = { [SUGGEST] = Core.Flags.GetKeys() }
+  for _, key in ipairs(flagsByRole[SUGGEST]) do flagsByRole[key] = { key } end
 end
 
-ReadRows()
-Core.Flags.OnChanged(ReadRows)
+RebuildFlagsByRole()
+Core.Flags.OnChanged(RebuildFlagsByRole)
 
 local getStore -- callback() -> the saved list of rows, nil until the saved settings are ready
 
@@ -49,7 +51,12 @@ end
 ---@param row table|nil
 ---@return boolean
 function MailTargets.IsBlank(row)
-  return type(row) ~= "table" or ((row.name or "") == "" and #(type(row.picks) == "table" and row.picks or {}) == 0)
+  if type(row) ~= "table" then
+    return true
+  end
+
+  local hasPicks = type(row.picks) == "table" and #row.picks > 0
+  return (row.name or "") == "" and not hasPicks
 end
 
 --- Keep exactly one blank row, at the end. Call it after any change to a row
@@ -77,21 +84,31 @@ function MailTargets.GetGroupKey(path)
   return Core.Order.GetPlainPath(path):lower()
 end
 
---- Get which of the Suggest's groups a group is (its job), or nil for any other group
-local function GetSuggestRole(path)
+--- Check whether a job is one of the Suggest's groups
+local function IsSuggestRole(role)
+  return role ~= nil and flagsByRole[role] ~= nil
+end
+
+--- Find which of the Suggest's groups a group is (its job), nil for any other group
+local function FindSuggestRole(path)
   if type(path) ~= "string" then
     return nil
   end
+
   local role = Core.FileSystem.GetFolderAttr(path, Core.FileSystem.ROLE_ATTR)
-  return role ~= nil and suggestRoles[role] and role or nil
+  if IsSuggestRole(role) then
+    return role
+  end
+
+  return nil
 end
 
--- The pick for ticking a group: { role = job } for one of the Suggest's groups, else { group = path }
+--- Build the pick for ticking a group: { role = job } for one of the Suggest's groups, else { group = path }
 ---@param path string
 ---@return table
 function MailTargets.BuildGroupPick(path)
   -- By job and not by path: a renamed or moved Suggest group stays picked, and it works before those groups are built
-  local role = GetSuggestRole(path)
+  local role = FindSuggestRole(path)
   if role then
     return { role = role }
   end
@@ -106,11 +123,11 @@ function MailTargets.GetPickRole(pick)
     return nil
   end
 
-  if pick.role ~= nil and suggestRoles[pick.role] then
+  if IsSuggestRole(pick.role) then
     return pick.role
   end
 
-  return GetSuggestRole(pick.group)
+  return FindSuggestRole(pick.group)
 end
 
 --- Get what doing a pick's Suggest group is (Core.Flags.MOVE), or nil for Suggest itself or the player's own group
@@ -144,8 +161,7 @@ function MailTargets.GetSpecificity(pick)
     return math.max(#TSM.SplitGroupPath(pick.group), 1)
   end
 
-  -- A pick nobody can read never beats one that can be
-  return SUGGEST_RANK - 1
+  return UNREADABLE_RANK
 end
 
 --- Get a pick's name for people: the last level of a group's path ("Potions"), or what the Suggest group is called
@@ -162,9 +178,10 @@ function MailTargets.GetPickLabel(pick)
   end
 
   if not path then
-    return pick.role
-        and (Core.DNSGroup.GetDefaultName(pick.role) or Core.Flags.GetLabel(pick.role) or tostring(pick.role))
-      or ""
+    if not pick.role then
+      return ""
+    end
+    return Core.DNSGroup.GetDefaultName(pick.role) or Core.Flags.GetLabel(pick.role) or tostring(pick.role)
   end
 
   local levels = TSM.GetPlainLevels(path)
@@ -178,27 +195,47 @@ function MailTargets.GetTabLabel(row)
   return row and row.name or ""
 end
 
+--- Check whether the pick of a Suggest group claims an item
+local function DoesRolePickMatch(role, record)
+  -- A kept item is in no Suggest box, but its flags can still say AH
+  if record.suggest.isKept then
+    return false
+  end
+
+  for _, flag in ipairs(flagsByRole[role]) do
+    if record.suggest.says[flag] == true then
+      return true
+    end
+  end
+
+  return false
+end
+
 --- Check whether a pick claims an item. record = Core.FileSystem.GetItemRecord's
 local function DoesPickMatch(pick, record)
   local role = MailTargets.GetPickRole(pick)
   if role then
-    -- A kept item is in no Suggest box, but its flags can still say AH
-    if record.suggest.isKept then
-      return false
-    end
-
-    for _, flag in ipairs(suggestRoles[role]) do
-      if record.suggest.says[flag] == true then
-        return true
-      end
-    end
-
-    return false
+    return DoesRolePickMatch(role, record)
   end
 
   return type(pick.group) == "string"
     and record.folder ~= nil
     and Core.FileSystem.IsUnder(MailTargets.GetGroupKey(record.folder), MailTargets.GetGroupKey(pick.group))
+end
+
+--- Find the most specific of a row's picks that claims an item, and how specific it is
+local function FindMostSpecificPick(picks, record)
+  local bestPick, bestRank
+  for _, pick in ipairs(picks) do
+    if DoesPickMatch(pick, record) then
+      local rank = MailTargets.GetSpecificity(pick)
+      if not bestRank or rank > bestRank then
+        bestPick, bestRank = pick, rank
+      end
+    end
+  end
+
+  return bestPick, bestRank
 end
 
 --- Find the row an item goes to and the pick that claimed it, from its record (Core.FileSystem.GetItemRecord)
@@ -211,13 +248,10 @@ function MailTargets.FindRowForRecord(record)
 
   local bestIndex, bestPick, bestRank
   for index, row in ipairs(MailTargets.GetRows()) do
-    for _, pick in ipairs(row.picks or {}) do
-      if DoesPickMatch(pick, record) then
-        local rank = MailTargets.GetSpecificity(pick)
-        if not bestRank or rank > bestRank then
-          bestIndex, bestPick, bestRank = index, pick, rank
-        end
-      end
+    local pick, rank = FindMostSpecificPick(row.picks or {}, record)
+    -- Only a more specific pick takes it from a row higher up
+    if pick and (not bestRank or rank > bestRank) then
+      bestIndex, bestPick, bestRank = index, pick, rank
     end
   end
 

@@ -11,17 +11,38 @@ Core.Keybinds = Keybinds
 Keybinds.HEADER_KEY = "ROBOTOOLS" -- header="ROBOTOOLS" in Bindings.xml. BINDING_HEADER_ROBOTOOLS is its text
 -- Searching Keybindings also lists the header as a row of its own, "HEADER_ROBOTOOLS" without BINDING_NAME_HEADER_<key>
 
-local onChange, owners = {}, {} -- action -> what to run on a press or a release, and the module it's from
+local MODIFIERS = { "ALT", "CTRL", "SHIFT", "META" }
+
+--[[
+  What a setting offers when it holds "which key does this", like RT Tooltip's Show prices. The saved value is the key
+  of this table. "custom" = a key the player binds in Keybindings, for the setting's action
+]]
+Keybinds.CHOICES = {
+  off = "Off",
+  always = "Always",
+  ctrl = "While Ctrl is held",
+  alt = "While Alt is held",
+  shift = "While Shift is held",
+  ctrlAlt = "While Ctrl+Alt is held",
+  custom = "Custom key",
+}
+-- The order a dropdown lists them in
+Keybinds.CHOICE_ORDER = { "off", "always", "ctrl", "alt", "shift", "ctrlAlt", "custom" }
+
+-- The choices that are a fixed key, as help text
+local CHOICE_KEYS = { ctrl = "Ctrl", alt = "Alt", shift = "Shift", ctrlAlt = "Ctrl+Alt" }
+
+local keyCallbacks, ownerModules = {}, {} -- action -> what to run on a press or a release, and the module it's from
 local rowTexts = {} -- action -> its row's text in Keybindings
 local heldSince = {} -- action -> when its key went down, while it's held
 local isOnKeyboard = {} -- action -> true when that was a keyboard key, which can be checked again
 
 -- A second copy of the Suite leaves the bindings alone
-local frame
+local bindingsFrame
 if not Core.otherCopy then
   BINDING_HEADER_ROBOTOOLS = Core.Config.TITLE
   BINDING_NAME_HEADER_ROBOTOOLS = Core.Config.TITLE
-  frame = CreateFrame("Frame", "RoboToolsKeybinds")
+  bindingsFrame = CreateFrame("Frame", "RoboToolsKeybinds")
 end
 
 --[[
@@ -37,8 +58,9 @@ function Keybinds.Register(module, action, text, onPressOrRelease)
   if Core.otherCopy then
     return
   end
+
   _G["BINDING_NAME_" .. action] = text
-  owners[action], onChange[action], rowTexts[action] = module, onPressOrRelease, text
+  ownerModules[action], keyCallbacks[action], rowTexts[action] = module, onPressOrRelease, text
 end
 
 --- Get an action's row text in Keybindings, to tell the player which one to bind
@@ -48,19 +70,17 @@ function Keybinds.GetRowText(action)
   return rowTexts[action] or action
 end
 
-local MODIFIERS = { "ALT", "CTRL", "SHIFT", "META" }
-
---- Get a binding's key without its modifiers ("SHIFT-F" -> "F"). nil for the mouse, which IsKeyDown can't see
+--- Find a binding's key without its modifiers ("SHIFT-F" -> "F"). nil for the mouse, which IsKeyDown can't see
 ---@param binding string
 ---@return string|nil
-local function GetPlainKey(binding)
-  local key, stripped = binding, true
-  while stripped do
-    stripped = false
+local function FindKeyboardKey(binding)
+  local key, hasStripped = binding, true
+  while hasStripped do
+    hasStripped = false
     for _, modifier in ipairs(MODIFIERS) do
       local baseKey = key:match("^" .. modifier .. "%-(.+)$")
       if baseKey then
-        key, stripped = baseKey, true
+        key, hasStripped = baseKey, true
       end
     end
   end
@@ -81,7 +101,7 @@ local function IsKeyboardKeyDown(action)
   end
 
   for _, binding in ipairs({ GetBindingKey(action) }) do
-    local key = GetPlainKey(binding)
+    local key = FindKeyboardKey(binding)
     if key and IsKeyDown(key) then
       return true
     end
@@ -94,44 +114,40 @@ end
 ---@param action string
 ---@param state string
 function Keybinds.Press(action, state)
-  heldSince[action] = state == "down" and Core.GetNow() or nil
-  isOnKeyboard[action] = state == "down" and IsKeyboardKeyDown(action)
-  if onChange[action] then
-    Core.RunSafely(owners[action], "using a key binding", onChange[action])
+  local isPressed = state == "down"
+  if isPressed then
+    heldSince[action] = Core.GetNow()
+  else
+    heldSince[action] = nil
+  end
+
+  isOnKeyboard[action] = isPressed and IsKeyboardKeyDown(action)
+  if keyCallbacks[action] then
+    Core.RunSafely(ownerModules[action], "using a key binding", keyCallbacks[action])
   end
 end
 
-if frame then
-  frame.Press = Keybinds.Press
+if bindingsFrame then
+  bindingsFrame.Press = Keybinds.Press
 end
 
 --- Check whether Ctrl, Alt or Shift is down now. The one place that asks for a key choice, so every module agrees
 ---@param modifier string "ctrl", "alt" or "shift"
 ---@return boolean
 function Keybinds.IsModifierHeld(modifier)
-  local isDown = (modifier == "ctrl" and IsControlKeyDown)
-    or (modifier == "alt" and IsAltKeyDown)
-    or (modifier == "shift" and IsShiftKeyDown)
-  return isDown and isDown() and true or false
+  local checkKey
+  if modifier == "ctrl" then
+    checkKey = IsControlKeyDown
+  elseif modifier == "alt" then
+    checkKey = IsAltKeyDown
+  elseif modifier == "shift" then
+    checkKey = IsShiftKeyDown
+  end
+
+  return checkKey and checkKey() and true or false
 end
 
---- Key choices: what a setting offers when it holds "which key does this", like RT Tooltip's Show prices.
-
--- The saved value is the key of this table. "custom" = a key the player binds in Keybindings, for the setting's action
-Keybinds.CHOICES = {
-  off = "Off",
-  always = "Always",
-  ctrl = "While Ctrl is held",
-  alt = "While Alt is held",
-  shift = "While Shift is held",
-  ctrlAlt = "While Ctrl+Alt is held",
-  custom = "Custom key",
-}
--- The order a dropdown lists them in
-Keybinds.CHOICE_ORDER = { "off", "always", "ctrl", "alt", "shift", "ctrlAlt", "custom" }
-
--- The choices that are a fixed key, as help text
-local CHOICE_KEYS = { ctrl = "Ctrl", alt = "Alt", shift = "Shift", ctrlAlt = "Ctrl+Alt" }
+--- Key choices
 
 --- Check whether a choice's key is down now. A value from a newer version counts as off
 ---@param choice string a key of Keybinds.CHOICES
@@ -168,19 +184,19 @@ function Keybinds.GetChoiceText(choice, action)
   return CHOICE_KEYS[choice] or Keybinds.CHOICES[choice] or tostring(choice)
 end
 
--- The settings that hold a key choice, by label: { module, read }. So no module reads another one's settings
-local uses = {}
-local useOrder = {}
+-- The settings that hold a key choice, by label: { module, getChoice }. So no module reads another one's settings
+local choiceSettings = {}
+local choiceLabels = {} -- their labels, in the order they were set up
 
 --- Set up a setting that holds a key choice, as its module's file loads. label = its name in "Same key as <label>"
 ---@param module RoboTools.Module
 ---@param label string
----@param read fun(): string|nil
-function Keybinds.UseChoice(module, label, read)
-  if not uses[label] then
-    useOrder[#useOrder + 1] = label
+---@param getChoice fun(): string|nil
+function Keybinds.UseChoice(module, label, getChoice)
+  if not choiceSettings[label] then
+    choiceLabels[#choiceLabels + 1] = label
   end
-  uses[label] = { module = module, read = read }
+  choiceSettings[label] = { module = module, getChoice = getChoice }
 end
 
 --- Find another setting on the same fixed key. Always isn't a key, and the game gives a custom one to one action only
@@ -192,10 +208,10 @@ function Keybinds.FindSameKey(choice, ownLabel)
     return nil
   end
 
-  for _, label in ipairs(useOrder) do
-    local use = uses[label]
-    if label ~= ownLabel and use.module.enabled ~= false then
-      local ok, otherChoice = pcall(use.read)
+  for _, label in ipairs(choiceLabels) do
+    local setting = choiceSettings[label]
+    if label ~= ownLabel and setting.module.enabled ~= false then
+      local ok, otherChoice = pcall(setting.getChoice)
       if ok and otherChoice == choice then
         return label
       end
@@ -230,16 +246,20 @@ function Keybinds.GetKeyText(action)
     return nil
   end
 
-  local texts = {}
+  local keyTexts = {}
   for _, binding in ipairs({ GetBindingKey(action) }) do
-    texts[#texts + 1] = GetBindingText and GetBindingText(binding) or binding
+    local keyText
+    if GetBindingText then
+      keyText = GetBindingText(binding)
+    end
+    keyTexts[#keyTexts + 1] = keyText or binding
   end
 
-  if #texts == 0 then
+  if #keyTexts == 0 then
     return nil
   end
 
-  return table.concat(texts, " or ")
+  return table.concat(keyTexts, " or ")
 end
 
 --- Open the game's Keybindings page. It can't scroll to our section, so tell the player where it is. Not in combat
@@ -249,8 +269,8 @@ function Keybinds.Open()
     return false
   end
 
-  local categoryId = Settings and Settings.KEYBINDINGS_CATEGORY_ID
-  if categoryId and Settings.OpenToCategory and pcall(Settings.OpenToCategory, categoryId) then
+  local categoryID = Settings and Settings.KEYBINDINGS_CATEGORY_ID
+  if categoryID and Settings.OpenToCategory and pcall(Settings.OpenToCategory, categoryID) then
     return true
   end
 
@@ -266,8 +286,8 @@ function Keybinds.Open()
 end
 
 -- A loading screen eats key releases, so nothing counts as held after one
-if frame then
-  Core.RegisterEvent(frame, "PLAYER_LEAVING_WORLD", function()
+if bindingsFrame then
+  Core.RegisterEvent(bindingsFrame, "PLAYER_LEAVING_WORLD", function()
     for action in pairs(heldSince) do heldSince[action] = nil end
   end, "clearing held keys")
 end

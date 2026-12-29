@@ -16,16 +16,38 @@ local PLAIN_BAG_SUBCLASS = 0 -- a Container that takes anything. Its other subcl
 local MAX_BANK_TABS = 9 -- the game's bank tab containers are CharacterBankTab_1 .. _9
 -- For old clients without the game's constants: the bank's container ID, its bag slots, and the bags you carry
 local OLD_BANK_CONTAINER, OLD_BANK_BAG_SLOTS, OLD_BAG_SLOTS = -1, 7, 4
+-- A special bag whose family the game won't say. Below 0, so RT Bags' Tidy fits nothing in it (bit.band could)
+Bags.UNKNOWN_FAMILY = -1
+--[[
+  What changes an entry's facts without a bag change: a bag put on or off, the equipment sets (a set's saved places move
+  when gear is put on or taken off, maybe after the bags' own update), quests. No window is told: they read the new
+  facts at their next redraw
+]]
+local FACT_EVENTS = {
+  "BAG_CONTAINER_UPDATE",
+  "EQUIPMENT_SETS_CHANGED",
+  "PLAYER_EQUIPMENT_CHANGED",
+  "PLAYER_ENTERING_WORLD",
+  "QUEST_ACCEPTED",
+  "QUEST_REMOVED",
+  "QUEST_TURNED_IN",
+}
 
 --- Which containers
+
+--- Find the keyring's container, nil where the client has none
+local function FindKeyringID()
+  return Enum and Enum.BagIndex and Enum.BagIndex.Keyring
+end
 
 --- List every bag you carry: backpack, bags, reagent bag, and the keyring where the client has one
 ---@return number[]
 function Bags.GetBagIDs()
   local ids = {}
   for bag = 0, Item.GetLastBag() do ids[#ids + 1] = bag end
-  if Enum and Enum.BagIndex and Enum.BagIndex.Keyring then
-    ids[#ids + 1] = Enum.BagIndex.Keyring
+  local keyringID = FindKeyringID()
+  if keyringID then
+    ids[#ids + 1] = keyringID
   end
 
   return ids
@@ -65,15 +87,16 @@ end
 ---@param bag number
 ---@return boolean
 function Bags.IsKeyring(bag)
-  return Enum and Enum.BagIndex and bag == Enum.BagIndex.Keyring or false
+  local keyringID = FindKeyringID()
+  return keyringID ~= nil and bag == keyringID
 end
 
 --- Count a container's slots, 0 for one the game doesn't know or an empty bank tab
 ---@param bag number
 ---@return number
 function Bags.CountSlots(bag)
-  local numSlots = (C_Container and C_Container.GetContainerNumSlots) or GetContainerNumSlots
-  return numSlots and numSlots(bag) or 0
+  local getSlotCount = (C_Container and C_Container.GetContainerNumSlots) or GetContainerNumSlots
+  return getSlotCount and getSlotCount(bag) or 0
 end
 
 --- What a container takes
@@ -99,18 +122,30 @@ function Bags.GetBankBagContainer()
   return Bags.AreBankTabsBags() and Enum.BagIndex.Characterbanktab or nil
 end
 
+--- Find which bank tab a container is, where the bank's bags sit in it as items
+local function FindBankTab(bag)
+  local bagIndex = Enum and Enum.BagIndex
+  if not (bagIndex and bagIndex.Characterbanktab) then
+    return nil
+  end
+
+  for tab = 1, MAX_BANK_TABS do
+    if bagIndex["CharacterBankTab_" .. tab] == bag then
+      return tab
+    end
+  end
+
+  return nil
+end
+
 --- Get the item ID of the bag that makes up a container, or nil for the backpack, the bank itself or an empty slot
 ---@param bag number
 ---@return number|nil
 function Bags.GetBagItemID(bag)
-  local bagIndex = Enum and Enum.BagIndex
-  if bagIndex and bagIndex.Characterbanktab then
-    for tab = 1, MAX_BANK_TABS do
-      if bagIndex["CharacterBankTab_" .. tab] == bag then
-        local info = C_Container.GetContainerItemInfo(bagIndex.Characterbanktab, tab)
-        return info and info.itemID or nil
-      end
-    end
+  local bankTab = FindBankTab(bag)
+  if bankTab then
+    local slotInfo = C_Container.GetContainerItemInfo(Enum.BagIndex.Characterbanktab, bankTab)
+    return slotInfo and slotInfo.itemID or nil
   end
 
   if bag < 1 or not (C_Container.ContainerIDToInventoryID and GetInventoryItemID) then
@@ -120,9 +155,6 @@ function Bags.GetBagItemID(bag)
   local ok, inventorySlot = pcall(C_Container.ContainerIDToInventoryID, bag) -- it throws on a bag it doesn't know
   return ok and inventorySlot and GetInventoryItemID("player", inventorySlot) or nil
 end
-
--- A special bag whose family the game won't say. Below 0, so RT Bags' Tidy fits nothing in it (bit.band could)
-Bags.UNKNOWN_FAMILY = -1
 
 --- Get what a bag takes: 0 = anything, else its bag family, a bit per kind of special bag, or UNKNOWN_FAMILY
 ---@param bag number
@@ -137,7 +169,11 @@ function Bags.GetBagFamily(bag)
   end
 
   -- The bag item's ID, or else its name: both calls below take either
-  local bagItem = Bags.GetBagItemID(bag) or (bag > 0 and C_Container.GetBagName and C_Container.GetBagName(bag)) or nil
+  local bagItem = Bags.GetBagItemID(bag)
+  if not bagItem and bag > 0 and C_Container.GetBagName then
+    bagItem = C_Container.GetBagName(bag)
+  end
+
   if not (bagItem and C_Item) then
     return 0
   end
@@ -158,11 +194,11 @@ end
 
 --- What sits in the slots
 
---- Get the game's quest facts for a slot, or nil where it has none or can't say
-local function GetQuestAt(bag, slot)
+--- Find the game's quest facts for a slot, nil where it has none or can't say
+local function FindSlotQuest(bag, slot)
   if C_Container and C_Container.GetContainerItemQuestInfo then
-    local questInfo = C_Container.GetContainerItemQuestInfo(bag, slot)
-    return type(questInfo) == "table" and questInfo or nil
+    local questFacts = C_Container.GetContainerItemQuestInfo(bag, slot)
+    return type(questFacts) == "table" and questFacts or nil
   end
 
   if GetContainerItemQuestInfo then
@@ -179,15 +215,16 @@ end
 ---@return table|nil
 function Bags.GetSlot(bag, slot)
   local link, itemID, count, quality, isBound, isLocked, icon, isReadable, hasNoValue
+
   if C_Container and C_Container.GetContainerItemInfo then
-    local info = C_Container.GetContainerItemInfo(bag, slot)
-    if not info then
+    local slotInfo = C_Container.GetContainerItemInfo(bag, slot)
+    if not slotInfo then
       return nil
     end
 
-    link, itemID, count, quality = info.hyperlink, info.itemID, info.stackCount, info.quality
-    isBound, isLocked = info.isBound, info.isLocked
-    icon, isReadable, hasNoValue = info.iconFileID, info.isReadable, info.hasNoValue
+    link, itemID, count, quality = slotInfo.hyperlink, slotInfo.itemID, slotInfo.stackCount, slotInfo.quality
+    isBound, isLocked = slotInfo.isBound, slotInfo.isLocked
+    icon, isReadable, hasNoValue = slotInfo.iconFileID, slotInfo.isReadable, slotInfo.hasNoValue
   elseif GetContainerItemInfo then
     local _
     icon, count, isLocked, quality, isReadable, _, link, _, hasNoValue, itemID, isBound =
@@ -212,7 +249,7 @@ function Bags.GetSlot(bag, slot)
     icon = icon,
     isReadable = isReadable,
     hasNoValue = hasNoValue, -- it sells for nothing
-    quest = GetQuestAt(bag, slot), -- nil where it has none
+    quest = FindSlotQuest(bag, slot),
   }
 end
 
@@ -255,21 +292,22 @@ end
 --- The snapshot: the bags you carry, walked once per change
 
 --[[
-  What the bags you carry held at their last walk: snapshot[bag] = { size, entries, unnamed }. A bag the game says
+  What the bags you carry held at their last walk: snapshot[bag] = { size, entries, hasUnnamed }. A bag the game says
   changed is dirty and walked again at the next ask, alone. The bank isn't kept: only the bank window reads it
 ]]
-local snapshot, dirtyBags, allDirty = {}, {}, true
-local isBagNamed = false -- a BAG_UPDATE in this burst named its bag
-local walks = 0 -- bag walks this session (/rts debug bags; the tests count them)
+local snapshot, dirtyBags, areAllDirty = {}, {}, true
+local wasAnyBagNamed = false -- a BAG_UPDATE in this burst named its bag
+local walkCount = 0 -- bag walks this session (/rts debug bags; the tests count them)
 local changedListeners = Core.Listeners.NewList(Bags, "redrawing after your bags changed")
 
 --- Have every bag walked again at the next ask, for a change the game doesn't place
-local function ForgetAll()
-  allDirty = true
+local function MarkAllBagsDirty()
+  areAllDirty = true
 end
 
+--- Read every slot of one bag from the game
 local function WalkBag(bag, size)
-  walks = walks + 1
+  walkCount = walkCount + 1
   local entries, hasUnnamed = {}, false
   for slot = 1, size do
     local entry = Bags.GetSlot(bag, slot)
@@ -282,44 +320,51 @@ local function WalkBag(bag, size)
     end
   end
 
-  return { size = size, entries = entries, unnamed = hasUnnamed }
+  return { size = size, entries = entries, hasUnnamed = hasUnnamed }
+end
+
+--- Check whether a container is one of the bank's
+local function IsBankBag(bag)
+  for _, bankBag in ipairs(Bags.GetBankIDs()) do
+    if bankBag == bag then
+      return true
+    end
+  end
+
+  return false
 end
 
 -- The game names the bag whose slots changed
 Core.RegisterEvent(Bags, "BAG_UPDATE", function(_, bag)
   if type(bag) ~= "number" then
-    return ForgetAll()
+    return MarkAllBagsDirty()
   end
 
-  isBagNamed = true
+  wasAnyBagNamed = true
   if snapshot[bag] then
     dirtyBags[bag] = true
     return
   end
 
-  -- A bank bag is let be: the bank isn't kept
-  for _, bankBag in ipairs(Bags.GetBankIDs()) do
-    if bankBag == bag then
-      return
-    end
+  -- A bank bag is let be: the bank isn't kept. Any other bag we don't hold may be one just put on
+  if not IsBankBag(bag) then
+    MarkAllBagsDirty()
   end
-
-  -- Not one we hold, so it may be a bag just put on
-  ForgetAll()
 end, "noting which bag changed")
 
 -- The burst of bag updates is over: every window redraws once
 Core.RegisterEvent(Bags, "BAG_UPDATE_DELAYED", function()
   -- Something changed, and the game didn't say where
-  if not isBagNamed then
-    ForgetAll()
+  if not wasAnyBagNamed then
+    MarkAllBagsDirty()
   end
 
-  isBagNamed = false
+  wasAnyBagNamed = false
+
   -- Whether every client names the keyring in BAG_UPDATE isn't known, so it's walked again with any change
-  local keyring = Enum and Enum.BagIndex and Enum.BagIndex.Keyring
-  if keyring then
-    dirtyBags[keyring] = true
+  local keyringID = FindKeyringID()
+  if keyringID then
+    dirtyBags[keyringID] = true
   end
 
   changedListeners.Tell()
@@ -332,23 +377,10 @@ Core.RegisterEvent(Bags, "ITEM_LOCK_CHANGED", function(_, bag, slot)
   end
 end, "noting an item locked or unlocked")
 
---[[
-  What changes an entry's facts without a bag change: a bag put on or off, the equipment sets (a set's saved places move
-  when gear is put on or taken off, maybe after the bags' own update), quests. No window is told: they read the new
-  facts at their next redraw
-]]
-for _, event in ipairs({
-  "BAG_CONTAINER_UPDATE",
-  "EQUIPMENT_SETS_CHANGED",
-  "PLAYER_EQUIPMENT_CHANGED",
-  "PLAYER_ENTERING_WORLD",
-  "QUEST_ACCEPTED",
-  "QUEST_REMOVED",
-  "QUEST_TURNED_IN",
-}) do
+for _, event in ipairs(FACT_EVENTS) do
   -- Asked first where the game can say: a client that doesn't have an event refuses it outright
   if not (C_EventUtils and C_EventUtils.IsEventValid) or C_EventUtils.IsEventValid(event) then
-    Core.RegisterEvent(Bags, event, ForgetAll, "noting your bags need reading again")
+    Core.RegisterEvent(Bags, event, MarkAllBagsDirty, "noting your bags need reading again")
   end
 end
 
@@ -361,7 +393,33 @@ end
 --- Count the bag walks this session, one per bag read from the game and not per ask
 ---@return number
 function Bags.GetWalkCount()
-  return walks
+  return walkCount
+end
+
+--- Get what a carried bag holds from the snapshot, walking it again first when that may have changed
+local function GetCarriedWalk(bag, size, isFresh)
+  local walk = snapshot[bag]
+  -- A new size means a swapped bag, even if the game didn't say so. One with an unnamed item is read again each time
+  if isFresh or areAllDirty or dirtyBags[bag] or not walk or walk.size ~= size or walk.hasUnnamed then
+    walk = WalkBag(bag, size)
+    snapshot[bag] = walk
+  end
+
+  return walk
+end
+
+--- Take the bags no longer carried out of the snapshot
+local function RemoveUncarriedBags(carriedBags)
+  local isCarried = {}
+  for _, carriedBag in ipairs(carriedBags) do
+    isCarried[carriedBag.id] = true
+  end
+
+  for bag in pairs(snapshot) do
+    if not isCarried[bag] then
+      snapshot[bag] = nil
+    end
+  end
 end
 
 --[[
@@ -374,41 +432,40 @@ end
 ---@param isFresh boolean|nil
 ---@return table
 function Bags.Read(place, isFresh)
-  local bank = place == "bank"
+  local isBank = place == "bank"
+  local bagIDs
+  if isBank then
+    bagIDs = Bags.GetBankIDs()
+  else
+    bagIDs = Bags.GetBagIDs()
+  end
+
   local result = { bags = {}, entries = {}, slots = 0 }
-  for _, bag in ipairs(bank and Bags.GetBankIDs() or Bags.GetBagIDs()) do
+  for _, bag in ipairs(bagIDs) do
     local size = Bags.CountSlots(bag)
     result.bags[#result.bags + 1] = {
       id = bag,
       size = size,
-      isKeyring = not bank and Bags.IsKeyring(bag),
-      isReagentBag = not bank and Bags.IsReagentBag(bag),
+      isKeyring = not isBank and Bags.IsKeyring(bag),
+      isReagentBag = not isBank and Bags.IsReagentBag(bag),
     }
     result.slots = result.slots + size
-    local heldBag = not bank and snapshot[bag]
-    -- A new size means a swapped bag, even if the game didn't say so. One with an unnamed item is read again each time
-    if bank or isFresh or allDirty or dirtyBags[bag] or not heldBag or heldBag.size ~= size or heldBag.unnamed then
-      heldBag = WalkBag(bag, size)
-      if not bank then
-        snapshot[bag] = heldBag
-      end
+
+    local walk
+    if isBank then
+      walk = WalkBag(bag, size)
+    else
+      walk = GetCarriedWalk(bag, size, isFresh)
     end
 
-    for _, entry in ipairs(heldBag.entries) do
+    for _, entry in ipairs(walk.entries) do
       result.entries[#result.entries + 1] = entry
     end
   end
 
-  if not bank then
-    allDirty, dirtyBags = false, {}
-    -- A bag no longer carried leaves the snapshot
-    local carriedBags = {}
-    for _, bagInfo in ipairs(result.bags) do carriedBags[bagInfo.id] = true end
-    for bag in pairs(snapshot) do
-      if not carriedBags[bag] then
-        snapshot[bag] = nil
-      end
-    end
+  if not isBank then
+    areAllDirty, dirtyBags = false, {}
+    RemoveUncarriedBags(result.bags)
   end
 
   return result
