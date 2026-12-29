@@ -9,6 +9,11 @@ UI.RT_TAG = Core.Config.RT_TAG -- marks a default RT group
 UI.RT_TAG_TIP = "Default RT Item Group" -- its hover, and the group name's
 local RT_TAG_WIDTH, RT_TAG_HEIGHT = 28, 14 -- fits "(RT)" in the small bold font
 local RT_TAG_END = " " .. UI.RT_TAG -- ends a default group's name when the player had one already, like "Other (RT)"
+-- The Type marks, shown gray
+local SELL_MARKS = {
+  sell = { name = "Sell", icon = Core.Config.SUGGEST_ICON },
+  dns = { name = Core.Config.DNS_TIP, icon = Core.Config.GROUP_TYPES.dns.icon },
+}
 
 --- Cut the " (RT)" off a default group's name, since the tag beside it says it
 ---@param name string
@@ -17,21 +22,22 @@ function UI.GetNameWithoutTag(name)
   if type(name) == "string" and #name > #RT_TAG_END and name:sub(-#RT_TAG_END) == RT_TAG_END then
     return name:sub(1, -#RT_TAG_END - 1)
   end
+
   return name
 end
-
--- The Type marks, shown gray
-local SELL_MARKS = {
-  sell = { name = "Sell", icon = Core.Config.SUGGEST_ICON },
-  dns = { name = Core.Config.DNS_TIP, icon = Core.Config.GROUP_TYPES.dns.icon },
-}
 
 --- Put the Type mark on a texture: true for Sell, false for Do Not Sell, nil for none
 ---@param texture Texture
 ---@param sells boolean|nil
 ---@return boolean shown
 function UI.SetSellMark(texture, sells)
-  local mark = sells == true and SELL_MARKS.sell or sells == false and SELL_MARKS.dns or nil
+  local mark = nil
+  if sells == true then
+    mark = SELL_MARKS.sell
+  elseif sells == false then
+    mark = SELL_MARKS.dns
+  end
+
   texture:SetShown(mark ~= nil)
   if not mark then
     return false
