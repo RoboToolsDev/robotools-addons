@@ -8,6 +8,7 @@ local _, ns = ...
 local Core = ns.Core
 local TSM = Core.TSM
 local Order = Core.Order
+local GetProfileName = TSM.GetProfileName
 
 local Sync = {}
 Core.Sync = Sync
@@ -15,6 +16,10 @@ Core.Sync = Sync
 -- The kinds of thing two sources can disagree on
 Sync.KINDS = { "groupNames", "membership", "itemFlags", "prices" }
 Sync.TSM_SOURCE, Sync.ROBOTOOLS_SOURCE = "tsm", "robotools"
+
+-- Splits a path into its parent and its last level
+local SEPARATOR = TSM.GROUP_SEPARATOR
+local PARENT_AND_LAST = "^(.*)" .. SEPARATOR .. "([^" .. SEPARATOR .. "]*)$"
 
 local getStore -- callback() -> the saved table, or nil
 local sources = {} -- name -> { priority, kinds = { [kind] = true } }
@@ -36,7 +41,6 @@ local function GetStore()
 end
 
 Sync.parts = { GetStore = GetStore } -- for ProfileData.Keep, which can put the whole table back after a run that broke
-local GetProfileName = TSM.GetProfileName
 
 --- Sign up a source and the kinds it can decide, left out = all of them. The higher priority wins
 ---@param name string
@@ -172,12 +176,12 @@ function Sync.CalculateFingerprint(profile)
     end
   end
 
-  local read = ForEachItemInTSM(profile, function(itemString, path)
+  local isRead = ForEachItemInTSM(profile, function(itemString, path)
     count = count + 1
     sum = (sum + (GetItemNumber(itemString) % 99991) * (pathHash[path] or 1)) % 2147483647
   end)
 
-  if not read then
+  if not isRead then
     return nil
   end
 
@@ -308,16 +312,16 @@ function Sync.TakeSyncing(profile)
 end
 
 -- Sync asked for this reload, so what closes on the way (the bags, the exit hook) keeps what waits. Never saved
-local reloading = false
+local isReloading = false
 
----@param on boolean
-function Sync.SetReloading(on)
-  reloading = on == true
+---@param isOn boolean
+function Sync.SetReloading(isOn)
+  isReloading = isOn == true
 end
 
 ---@return boolean
 function Sync.IsReloading()
-  return reloading
+  return isReloading
 end
 
 -- What waits reaches TSM only through a module's exit hook, so Sync from chat asks whether one is on before it reloads
@@ -338,22 +342,25 @@ end
 
 local offer = {} -- { sync = callback, cancel = callback, footer = callback() -> { title, lines } or nil }
 local footerListeners = Core.Listeners.NewList("Sync", "showing what waits for Sync")
--- What every footer shows. dirty = work it out at the next read. busy = inside Sync, Cancel or a check: redraw after it
-local footer = { dirty = true, state = nil, busy = 0 }
+--[[
+  What every footer shows. isDirty = work it out at the next read. busyCount = inside Sync, Cancel or a check: redraw
+  after it
+]]
+local footer = { isDirty = true, state = nil, busyCount = 0 }
 
 --- Have every footer look again
 local function RefreshFooters()
-  footer.dirty = true
-  if footer.busy == 0 then
+  footer.isDirty = true
+  if footer.busyCount == 0 then
     footerListeners.Tell()
   end
 end
 
 --- Run callback and redraw the footers once when it's done, however many waiting changes it made
 local function RunWithOneRefresh(callback, ...)
-  footer.busy = footer.busy + 1
+  footer.busyCount = footer.busyCount + 1
   local ok, reason = pcall(callback, ...)
-  footer.busy = footer.busy - 1
+  footer.busyCount = footer.busyCount - 1
   RefreshFooters()
   if not ok then
     error(reason, 0)
@@ -435,9 +442,10 @@ end
 --- Get what the footers show: { title, lines = { "2 group changes" }, canCancel }, or nil = in sync, no footer
 ---@return table|nil
 function Sync.GetFooterState()
-  if footer.dirty then
-    footer.state, footer.dirty = AskFooter(), false
+  if footer.isDirty then
+    footer.state, footer.isDirty = AskFooter(), false
   end
+
   return footer.state
 end
 
@@ -467,11 +475,8 @@ end
 
 --- What TSM changed
 
-local SEPARATOR = TSM.GROUP_SEPARATOR
-local PARENT_AND_LAST = "^(.*)" .. SEPARATOR .. "([^" .. SEPARATOR .. "]*)$"
-
 --- Split a path into its parent and its last level
-local function Split(path)
+local function SplitPath(path)
   local parent, last = path:match(PARENT_AND_LAST)
   if parent then
     return parent, last
@@ -503,17 +508,16 @@ local function ListOperationChanges(oldSnapshot, currentSnapshot, renamed)
   local oldOwn = type(oldSnapshot.own) == "table" and oldSnapshot.own or {}
   -- nil = an older build's snapshot: not compared
   local oldNone = type(oldSnapshot.none) == "table" and oldSnapshot.none or nil
+
   local operated = {}
   for path in pairs(currentSnapshot.paths) do
     local oldPath = FindPathBefore(oldSnapshot, renamed, path)
-    if
-      oldPath
-      and (
-        (currentSnapshot.own[path] == true) ~= (oldOwn[oldPath] == true)
-        or (oldNone ~= nil and (currentSnapshot.none[path] == true) ~= (oldNone[oldPath] == true))
-      )
-    then
-      operated[#operated + 1] = path
+    if oldPath then
+      local isOwnChanged = (currentSnapshot.own[path] == true) ~= (oldOwn[oldPath] == true)
+      local isNoneChanged = oldNone ~= nil and (currentSnapshot.none[path] == true) ~= (oldNone[oldPath] == true)
+      if isOwnChanged or isNoneChanged then
+        operated[#operated + 1] = path
+      end
     end
   end
 
@@ -539,6 +543,119 @@ local function ListItemChanges(oldSnapshot, currentSnapshot, renamed)
   return changedItems
 end
 
+--- List the paths of one set that the other doesn't have
+local function ListPathsNotIn(paths, otherPaths)
+  local missingPaths = {}
+  for path in pairs(paths) do
+    if not otherPaths[path] then
+      missingPaths[#missingPaths + 1] = path
+    end
+  end
+
+  return missingPaths
+end
+
+--- Get a path as it reads after the renames matched so far
+local function FollowRenames(path, renamed)
+  for _, rename in ipairs(renamed) do
+    local movedPath = TSM.GetPathAfterMove(path, rename.from, rename.to)
+    if movedPath and movedPath ~= path then
+      return movedPath
+    end
+  end
+
+  return path
+end
+
+--- Find the first new group that nothing matched yet and that passes the test
+local function FindMatch(matching, test)
+  for _, to in ipairs(matching.addedPaths) do
+    if not matching.takenPaths[to] and test(to) then
+      return to
+    end
+  end
+end
+
+--[[
+  Find what a group that's gone is called now: the same path with a new number, else the group with its number under the
+  same parent, else the one with its items. Gets the path, or nil, and what happened to it
+]]
+local function FindNewPath(from, matching)
+  local newPath = FindMatch(matching, function(candidate)
+    return GetComparePath(candidate) == GetComparePath(from)
+  end)
+  if newPath then
+    return newPath, "renumbered"
+  end
+
+  local parent, last = SplitPath(from)
+  local number = Order.GetNumber(last)
+  if number then
+    newPath = FindMatch(matching, function(candidate)
+      local candidateParent, candidateLast = SplitPath(candidate)
+      return FollowRenames(parent, matching.renamed) == candidateParent and Order.GetNumber(candidateLast) == number
+    end)
+  end
+
+  local signature = matching.oldSignatures[from]
+  if not newPath and signature then
+    newPath = FindMatch(matching, function(candidate)
+      return matching.newSignatures[candidate] == signature
+    end)
+  end
+
+  if newPath then
+    return newPath, "renamed"
+  end
+
+  return nil
+end
+
+--- Add what became of a group that's gone: renamed or renumbered to a new one, else deleted
+local function AddGoneChange(changes, from, matching)
+  local to, changeWord = FindNewPath(from, matching)
+  if not to then
+    changes[#changes + 1] = { side = Sync.TSM_SOURCE, what = "deleted", from = from }
+    return
+  end
+
+  matching.takenPaths[to] = true
+  matching.renamed[#matching.renamed + 1] = { from = from, to = to }
+  changes[#changes + 1] = { side = Sync.TSM_SOURCE, what = changeWord, from = from, to = to }
+end
+
+--[[
+  Match the groups that are gone with the new ones. Gets the renamed, renumbered and deleted changes, and the matching:
+  addedPaths, takenPaths (the new ones that are spoken for), renamed ({ from, to }), oldSignatures and newSignatures
+]]
+local function MatchGroups(oldSnapshot, currentSnapshot)
+  local removedPaths = ListPathsNotIn(oldSnapshot.paths, currentSnapshot.paths)
+  local matching = {
+    addedPaths = ListPathsNotIn(currentSnapshot.paths, oldSnapshot.paths),
+    takenPaths = {},
+    renamed = {},
+    oldSignatures = type(oldSnapshot.signature) == "table" and oldSnapshot.signature or {},
+    newSignatures = currentSnapshot.signature,
+  }
+
+  -- Parents first, so a renamed group's own groups are matched through it
+  table.sort(removedPaths, TSM.IsHigherGroup)
+  table.sort(matching.addedPaths)
+
+  local changes = {}
+  for _, from in ipairs(removedPaths) do
+    local carriedPath = FollowRenames(from, matching.renamed)
+    if carriedPath ~= from and currentSnapshot.paths[carriedPath] and not matching.takenPaths[carriedPath] then
+      -- Inside a group that was renamed or moved in TSM: it came along
+      matching.takenPaths[carriedPath] = true
+    else
+      AddGoneChange(changes, from, matching)
+    end
+  end
+
+  return changes, matching
+end
+
 --[[
   List what changed in TSM since the last snapshot, as { side = "tsm", what, from, to, gained }
   "added", "deleted"
@@ -553,8 +670,8 @@ end
 ---@return string|nil reason
 function Sync.ListDifferences(profile)
   local oldSnapshot = Sync.GetSnapshot(profile)
-  local now, reason = Sync.Capture(profile)
-  if not now then
+  local currentSnapshot, reason = Sync.Capture(profile)
+  if not currentSnapshot then
     return {}, reason
   end
 
@@ -563,93 +680,19 @@ function Sync.ListDifferences(profile)
     return {}
   end
 
-  local oldSignatures = type(oldSnapshot.signature) == "table" and oldSnapshot.signature or {}
-  local removedPaths, addedPaths = {}, {}
-  for path in pairs(oldSnapshot.paths) do
-    if not now.paths[path] then
-      removedPaths[#removedPaths + 1] = path
-    end
-  end
-
-  for path in pairs(now.paths) do
-    if not oldSnapshot.paths[path] then
-      addedPaths[#addedPaths + 1] = path
-    end
-  end
-
-  -- Parents first, so a renamed group's own groups are matched through it
-  table.sort(removedPaths, TSM.IsHigherGroup)
-  table.sort(addedPaths)
-  local changes, takenPaths, renamed = {}, {}, {}
-  local function FollowRenames(path)
-    for _, rename in ipairs(renamed) do
-      local movedPath = TSM.GetPathAfterMove(path, rename.from, rename.to)
-      if movedPath and movedPath ~= path then
-        return movedPath
-      end
-    end
-
-    return path
-  end
-
-  --- Get the first new group that nothing matched yet and that passes the test
-  local function FindMatch(test)
-    for _, to in ipairs(addedPaths) do
-      if not takenPaths[to] and test(to) then
-        return to
-      end
-    end
-  end
-
-  for _, from in ipairs(removedPaths) do
-    local carriedPath = FollowRenames(from)
-    if carriedPath ~= from and now.paths[carriedPath] and not takenPaths[carriedPath] then
-      -- Inside a group that was renamed or moved in TSM: it came along
-      takenPaths[carriedPath] = true
-    else
-      local parent, last = Split(from)
-      local number = Order.GetNumber(last)
-      local changeWord = "renumbered"
-      local to = FindMatch(function(candidate)
-        return GetComparePath(candidate) == GetComparePath(from)
-      end)
-
-      if not to and number then
-        changeWord = "renamed"
-        to = FindMatch(function(candidate)
-          local candidateParent, candidateLast = Split(candidate)
-          return FollowRenames(parent) == candidateParent and Order.GetNumber(candidateLast) == number
-        end)
-      end
-
-      if not to and oldSignatures[from] then
-        changeWord = "renamed"
-        to = FindMatch(function(candidate)
-          return now.signature[candidate] == oldSignatures[from]
-        end)
-      end
-
-      if to then
-        takenPaths[to] = true
-        renamed[#renamed + 1] = { from = from, to = to }
-        changes[#changes + 1] = { side = Sync.TSM_SOURCE, what = changeWord, from = from, to = to }
-      else
-        changes[#changes + 1] = { side = Sync.TSM_SOURCE, what = "deleted", from = from }
-      end
-    end
-  end
-
-  for _, to in ipairs(addedPaths) do
-    if not takenPaths[to] then
+  local changes, matching = MatchGroups(oldSnapshot, currentSnapshot)
+  for _, to in ipairs(matching.addedPaths) do
+    if not matching.takenPaths[to] then
       changes[#changes + 1] = { side = Sync.TSM_SOURCE, what = "added", to = to }
     end
   end
 
-  for _, path in ipairs(ListOperationChanges(oldSnapshot, now, renamed)) do
-    changes[#changes + 1] = { side = Sync.TSM_SOURCE, what = "operations", from = path, gained = now.own[path] == true }
+  for _, path in ipairs(ListOperationChanges(oldSnapshot, currentSnapshot, matching.renamed)) do
+    changes[#changes + 1] =
+      { side = Sync.TSM_SOURCE, what = "operations", from = path, gained = currentSnapshot.own[path] == true }
   end
 
-  for _, path in ipairs(ListItemChanges(oldSnapshot, now, renamed)) do
+  for _, path in ipairs(ListItemChanges(oldSnapshot, currentSnapshot, matching.renamed)) do
     changes[#changes + 1] = { side = Sync.TSM_SOURCE, what = "items", from = path }
   end
 
