@@ -10,6 +10,156 @@ local Core = ns.Core
 local Theme = {}
 Core.Theme = Theme
 
+--- Settings: colors
+
+-- CalculateMaxChroma halves its range GAMUT_ITERATIONS times. A channel may miss 0 to 1 by GAMUT_EPSILON
+local GAMUT_EPSILON, GAMUT_ITERATIONS, MAX_CHROMA = 0.0001, 24, 0.5
+local DEGREES_TO_RADIANS = math.pi / 180
+-- The two places in a ramp, which is { hue, chroma } the way TSM saves a Custom theme's
+local HUE, CHROMA = 1, 2
+
+-- The ramps of each built-in theme (TSM's ThemeColorSets.lua)
+local THEMES = {
+  default = { neutral = { 196.9, 0.008 }, primary = { 197.0, 0.007 }, secondary = { 253.0, 0.022 } },
+  dalaran = { neutral = { 286.9, 0.063 }, primary = { 286.9, 0.063 }, secondary = { 286.9, 0.063 } },
+  swampOfSorrows = { neutral = { 169.7, 0.029 }, primary = { 169.7, 0.029 }, secondary = { 169.7, 0.029 } },
+  orgrimmar = { neutral = { 32.8, 0.081 }, primary = { 32.8, 0.081 }, secondary = { 32.8, 0.081 } },
+  stormwind = { neutral = { 219.1, 0.017 }, primary = { 219.1, 0.017 }, secondary = { 219.1, 0.017 } },
+}
+Theme.THEMES = THEMES
+local NO_CUSTOM_THEME = {} -- a Custom theme with nothing usable saved
+local ACCENT = { 94.2, 0.168 } -- TSM's gold, the same in every theme
+
+-- Our roles: the ramp each one is on and how light it is, with TSM's name for that color after it
+---@alias RoboTools.ColorRole "background"|"box"|"boxHigh"|"border"|"outline"|"text"|"textDim"|"accent"
+local ROLES = {
+  background = { ramp = "neutral", lightness = 18 }, -- surface/main: window background
+  box = { ramp = "neutral", lightness = 22 }, -- container/low: tabs, buttons
+  boxHigh = { ramp = "neutral", lightness = 30 }, -- container/high: the open tab, a hovered button
+  border = { ramp = "neutral", lightness = 40 }, -- outline/variant
+  outline = { ramp = "neutral", lightness = 70 }, -- outline/main: scrollbar thumbs
+  text = { ramp = "neutral", lightness = 96 }, -- on/surface
+  textDim = { ramp = "neutral", lightness = 80 }, -- on/surface/low
+  accent = { ramp = ACCENT, lightness = 80 }, -- accent/main
+}
+
+-- TSM's auction percent colors, the same in every theme. A percent under below gets that r, g, b (0 to 255)
+local AUCTION_PERCENT_BANDS = {
+  { below = 50, 32, 118, 247 },
+  { below = 80, 79, 247, 32 },
+  { below = 110, 225, 247, 32 },
+  { below = 135, 247, 122, 32 },
+  { below = math.huge, 247, 45, 32 },
+}
+
+--- Settings: sizes in px that every window shares
+
+Theme.SIZE = {
+  panel = 280, -- side panels and popups next to TSM's windows (RT Mail, RT Group Picker)
+  row = 20, -- a list row in a side panel
+  tsmRow = 24, -- TSM's own row height (its group tree, its toolbars, its search boxes)
+  windowTitle = 26, -- our own windows' title strip. Docked windows share it, so their names and toolbars line up
+  button = 22, -- buttons, dropdowns, tabs
+  -- Spacing, in steps of 4. UI.AddWindowChrome and UI.PlaceFooterRow place a window's parts with it
+  gap = 4, -- between two controls in a row (the gear and the X, an icon and its label)
+  pad = 8, -- inside a docked window or side panel; between stacked controls
+  edge = 12, -- a standalone window's or popup's edge to what's in it
+  section = 16, -- between two unrelated controls or groups
+  gutter = 16, -- room a scroll list leaves on its right for the thin scrollbar
+  icon = 14, -- TSM's icons
+  radius = 4, -- rounded corners of controls (buttons, inputs, menus, section boxes)
+  windowRadius = 6, -- rounded corners of windows and popups, like TSM's windows
+}
+
+-- Each window's opening and smallest size. test_layout compares them with ui-design.md's "Panel resizing" table
+local PANEL = Theme.SIZE.panel
+Theme.SIZE.windows = {
+  settings = { height = 660 }, -- width: the page list and one page. It opens at its smallest
+  flagEditor = { width = 900, height = 600, minWidth = 720, minHeight = 480 },
+  textWindow = { width = 620, height = 420, minWidth = 360, minHeight = 240 }, -- a window can ask for its own
+  import = { width = 560, height = 440, minHeight = 320 }, -- RT Setup's Import a setup
+  textPopup = { width = 320, height = 112 },
+  confirm = { width = 380, copyWidth = 480 }, -- height: its text; a copy popup is wider, for a whole web address
+  properties = { width = 340, height = 290, minWidth = 320, minHeight = 290 }, -- RT Group Picker's Properties
+  bags = { height = 400, minHeight = 160 }, -- width: whole columns; height: what it shows, after it first opens
+  groupsSidebar = { width = PANEL, height = 400, minHeight = 502 }, -- height: the bags' it docks on
+  mailPanel = { width = PANEL, height = 480 }, -- height: TSM's mail window it docks on
+}
+
+-- Hover tips: the gap beside a frame, seconds before cut text shows in full, and that box's pad and widest text
+Theme.TIP = {
+  gap = 4,
+  revealDelay = 0.8,
+  pad = 4,
+  maxWidth = 320,
+}
+
+-- How solid popups, menus and windows with a popup's look are. The rest follow the player's setting (UI.GetOpacity)
+Theme.POPUP_ALPHA = 0.97
+
+-- How dark the wash is over a window behind a confirm popup, tuned by eye in the game. The tour's is the same
+Theme.DIM_ALPHA = 0.6
+
+-- How faint something disabled is drawn. Dim text alone wasn't enough: a dead button read as live
+Theme.DISABLED_ALPHA = 0.45
+
+-- The gold "look here" glow: its pulse (alpha low to high, seconds each way), its edge's width, a lit row's wash
+Theme.GLOW = { alphaLow = 0.35, alphaHigh = 1, seconds = 0.8, line = 2, fillAlpha = 0.25 }
+
+-- State notes on a settings page: words on a strip tinted with the state's color, with a bar of it on the left
+Theme.NOTE = {
+  bar = 3, -- the state bar's width
+  fillAlpha = 0.15, -- how strong the tint behind the words is
+  pad = 4, -- the strip's edge to its words, each side (the bar sits inside it)
+}
+
+--- Settings: fonts and media, from TSM's own folder
+
+-- TSM's media folder. Its fonts and icon sheet are used from there, never copied
+Theme.MEDIA = "Interface\\Addons\\TradeSkillMaster\\Media\\"
+-- Our own media, for what TSM doesn't ship. The game gives the folder's name, so a renamed copy finds its own
+Theme.OWN_MEDIA = "Interface\\AddOns\\" .. addonFolder .. "\\Media\\"
+
+-- TSM's Montserrat (text) and Roboto (numbers)
+local FONT_DIR = Theme.MEDIA .. "Fonts\\"
+local SEMIBOLD = "Montserrat\\Montserrat-SemiBold.ttf"
+local MEDIUM = "Montserrat\\Montserrat-Medium.ttf"
+local EXTRABOLD = "Montserrat\\Montserrat-ExtraBold.ttf"
+local NUMBERS = "Roboto\\Roboto-Medium.ttf"
+-- Each role's font in TSM's folder, its size and color role, and the game's font for when TSM's can't be loaded
+---@alias RoboTools.TextRole "headline"|"title"|"popupTitle"|"header"|"subheader"|"text"|"dim"|"windowName"
+---| "number"|"glyph"|"action"|"settingsLabel"|"rtTag"
+local TEXT_ROLES = {
+  -- a settings page's name
+  headline = { file = SEMIBOLD, size = 16, color = "text", fallback = "GameFontNormalLarge" },
+  -- TSM's body/medium/small
+  title = { file = SEMIBOLD, size = 13, color = "text", fallback = "GameFontNormal" },
+  -- a popup's title, in the gold of a section header
+  popupTitle = { file = SEMIBOLD, size = 13, color = "accent", fallback = "GameFontNormal" },
+  -- TSM's body/medium/x-small
+  header = { file = SEMIBOLD, size = 11, color = "accent", fallback = "GameFontNormalSmall" },
+  -- a name under a header, like a section inside its box in the bags: as bold as the header
+  subheader = { file = SEMIBOLD, size = 11, color = "text", fallback = "GameFontHighlightSmall" },
+  -- TSM's body/regular/x-small
+  text = { file = MEDIUM, size = 11, color = "text", fallback = "GameFontHighlightSmall" },
+  dim = { file = MEDIUM, size = 11, color = "textDim", fallback = "GameFontDisableSmall" },
+  -- a window's name in its title strip
+  windowName = { file = EXTRABOLD, size = 15, color = "textDim", fallback = "GameFontNormal" },
+  -- the "RT" and "TSM" on a settings button
+  settingsLabel = { file = EXTRABOLD, size = 13, color = "text", fallback = "GameFontNormal" },
+  -- the "(RT)" tag on a default RT group
+  rtTag = { file = EXTRABOLD, size = 11, color = "textDim", fallback = "GameFontDisableSmall" },
+  -- TSM's numeric/regular/x-small
+  number = { file = NUMBERS, size = 11, color = "textDim", fallback = "GameFontHighlightSmall" },
+  -- the < / > collapse button
+  glyph = { file = EXTRABOLD, size = 16, color = "text", fallback = "GameFontNormalLarge" },
+  -- a row's + / - button
+  action = { file = EXTRABOLD, size = 16, color = "accent", fallback = "GameFontNormalLarge" },
+}
+
+-- The italics we ship, since TSM has none and the game can't slant text. OFL.txt beside the font is its license
+local ITALIC_FILES = { [MEDIUM] = Theme.OWN_MEDIA .. "Fonts\\Montserrat-MediumItalic.ttf" }
+
 --[[
   OKLCH to sRGB, ported from LibTSMUtil's UI/OKLCH.lua so our colors come out exactly like TSM's.
   The math is Bjorn Ottosson's OKLab.
@@ -18,10 +168,6 @@ Core.Theme = Theme
 ]]
 
 -- A color goes from OKLCH (lightness, chroma, hue) to OKLab, to linear RGB, to the sRGB a screen shows
-
-local DEGREES_TO_RADIANS = math.pi / 180
--- CalculateMaxChroma halves its range GAMUT_ITERATIONS times. A channel may miss 0 to 1 by GAMUT_EPSILON
-local GAMUT_EPSILON, GAMUT_ITERATIONS, MAX_CHROMA = 0.0001, 24, 0.5
 
 --- Turn a linear channel into the sRGB value a screen takes, both 0 to 1 (the standard gamma curve)
 local function ConvertLinearToSRGB(linear)
@@ -48,6 +194,7 @@ local function ConvertLCHToLinearRGB(lightness, chroma, hue)
   return ConvertOKLabToLinearRGB(lightness, chroma * math.cos(hueRadians), chroma * math.sin(hueRadians))
 end
 
+--- Check if linear r, g, b is a real RGB color, give or take a hair
 local function IsInGamut(r, g, b)
   return r >= -GAMUT_EPSILON
     and r <= 1 + GAMUT_EPSILON
@@ -102,47 +249,13 @@ end
 
 --- TSM's themes and the roles we use
 
--- The two places in a ramp, which is { hue, chroma } the way TSM saves a Custom theme's
-local HUE, CHROMA = 1, 2
-
--- The ramps of each built-in theme (TSM's ThemeColorSets.lua)
-local THEMES = {
-  default = { neutral = { 196.9, 0.008 }, primary = { 197.0, 0.007 }, secondary = { 253.0, 0.022 } },
-  dalaran = { neutral = { 286.9, 0.063 }, primary = { 286.9, 0.063 }, secondary = { 286.9, 0.063 } },
-  swampOfSorrows = { neutral = { 169.7, 0.029 }, primary = { 169.7, 0.029 }, secondary = { 169.7, 0.029 } },
-  orgrimmar = { neutral = { 32.8, 0.081 }, primary = { 32.8, 0.081 }, secondary = { 32.8, 0.081 } },
-  stormwind = { neutral = { 219.1, 0.017 }, primary = { 219.1, 0.017 }, secondary = { 219.1, 0.017 } },
-}
-Theme.THEMES = THEMES
-local ACCENT = { 94.2, 0.168 } -- TSM's gold, the same in every theme
-
--- Our roles: the ramp each one is on and how light it is, with TSM's name for that color after it
----@alias RoboTools.ColorRole "background"|"box"|"boxHigh"|"border"|"outline"|"text"|"textDim"|"accent"
-local ROLES = {
-  background = { ramp = "neutral", lightness = 18 }, -- surface/main: window background
-  box = { ramp = "neutral", lightness = 22 }, -- container/low: tabs, buttons
-  boxHigh = { ramp = "neutral", lightness = 30 }, -- container/high: the open tab, a hovered button
-  border = { ramp = "neutral", lightness = 40 }, -- outline/variant
-  outline = { ramp = "neutral", lightness = 70 }, -- outline/main: scrollbar thumbs
-  text = { ramp = "neutral", lightness = 96 }, -- on/surface
-  textDim = { ramp = "neutral", lightness = 80 }, -- on/surface/low
-  accent = { ramp = ACCENT, lightness = 80 }, -- accent/main
-}
-
 -- TSM's green and red, the same in every theme, as r, g, b from 0 to 255
 Theme.POSITIVE = { Theme.ConvertToRGB(76, 0.201, 151.5) }
 Theme.NEGATIVE = { Theme.ConvertToRGB(65, 0.232, 28.7) }
 -- An amber between them for "check this", also the same in every theme
 Theme.WARNING = { Theme.ConvertToRGB(78, 0.16, 65) }
-
--- TSM's auction percent colors, the same in every theme. A percent under below gets that r, g, b (0 to 255)
-local AUCTION_PERCENT_BANDS = {
-  { below = 50, 32, 118, 247 },
-  { below = 80, 79, 247, 32 },
-  { below = 110, 225, 247, 32 },
-  { below = 135, 247, 122, 32 },
-  { below = math.huge, 247, 45, 32 },
-}
+-- The colors that are the same in every theme, by the name Theme.GetRGB takes
+local FIXED_COLORS = { positive = Theme.POSITIVE, negative = Theme.NEGATIVE, warning = Theme.WARNING }
 
 --- Get the color of the band a percent falls in, as r, g, b from 0 to 255
 local function GetPercentBytes(percent)
@@ -177,7 +290,6 @@ end
 
 -- The Custom theme's ramps, filled again on every call. Each item tooltip asks, so it makes no new table
 local customRamps = {}
-local NO_CUSTOM_THEME = {} -- a Custom theme with nothing usable saved
 
 -- callback(name) that reads TSM's saved "theme" (the theme's key) and "customTheme" (the Custom theme's ramps)
 local themeSource -- nil until the Suite hands it over (Suite/Stores.lua)
@@ -192,23 +304,28 @@ local function GetThemeSetting(name)
   return themeSource and themeSource(name)
 end
 
+--- Get the Custom theme's ramps, with Default's for any that isn't saved right
+local function GetCustomRamps()
+  local customTheme = GetThemeSetting("customTheme")
+  if type(customTheme) ~= "table" then
+    customTheme = NO_CUSTOM_THEME
+  end
+
+  local fallbackTheme = THEMES.default
+  -- TSM calls the Custom theme's neutral ramp "surface"
+  customRamps.neutral = GetValidRamp(customTheme.surface) or fallbackTheme.neutral
+  customRamps.primary = GetValidRamp(customTheme.primary) or fallbackTheme.primary
+  customRamps.secondary = GetValidRamp(customTheme.secondary) or fallbackTheme.secondary
+  return customRamps
+end
+
 --- Get the active TSM theme's ramps and key, or Default's. Use them right away: the next call fills the same table
 ---@return table ramps each ramp is { hue, chroma }
 ---@return string key
 function Theme.GetTSMTheme()
   local key = GetThemeSetting("theme")
   if key == "custom" then
-    local customTheme = GetThemeSetting("customTheme")
-    if type(customTheme) ~= "table" then
-      customTheme = NO_CUSTOM_THEME
-    end
-
-    local fallbackTheme = THEMES.default
-    -- TSM calls the Custom theme's neutral ramp "surface"
-    customRamps.neutral = GetValidRamp(customTheme.surface) or fallbackTheme.neutral
-    customRamps.primary = GetValidRamp(customTheme.primary) or fallbackTheme.primary
-    customRamps.secondary = GetValidRamp(customTheme.secondary) or fallbackTheme.secondary
-    return customRamps, "custom"
+    return GetCustomRamps(), "custom"
   end
 
   if type(key) == "string" and THEMES[key] then
@@ -271,9 +388,6 @@ function Theme.GetColor(role)
   return color[1], color[2], color[3]
 end
 
--- The colors that are the same in every theme, by the name Theme.GetRGB takes
-local FIXED_COLORS = { positive = Theme.POSITIVE, negative = Theme.NEGATIVE, warning = Theme.WARNING }
-
 --- Get a role's color, or one that's the same in every theme, as r, g, b from 0 to 1
 ---@param role RoboTools.ColorRole|"positive"|"negative"|"warning"
 ---@return number r, number g, number b
@@ -306,112 +420,7 @@ function Theme.GetCode(role)
   return Theme.GetHexCode(Theme.GetRGB(role))
 end
 
---- Sizes in px that every window shares
-
-Theme.SIZE = {
-  panel = 280, -- side panels and popups next to TSM's windows (RT Mail, RT Group Picker)
-  row = 20, -- a list row in a side panel
-  tsmRow = 24, -- TSM's own row height (its group tree, its toolbars, its search boxes)
-  windowTitle = 26, -- our own windows' title strip. Docked windows share it, so their names and toolbars line up
-  button = 22, -- buttons, dropdowns, tabs
-  -- Spacing, in steps of 4. UI.AddWindowChrome and UI.PlaceFooterRow place a window's parts with it
-  gap = 4, -- between two controls in a row (the gear and the X, an icon and its label)
-  pad = 8, -- inside a docked window or side panel; between stacked controls
-  edge = 12, -- a standalone window's or popup's edge to what's in it
-  section = 16, -- between two unrelated controls or groups
-  gutter = 16, -- room a scroll list leaves on its right for the thin scrollbar
-  icon = 14, -- TSM's icons
-  radius = 4, -- rounded corners of controls (buttons, inputs, menus, section boxes)
-  windowRadius = 6, -- rounded corners of windows and popups, like TSM's windows
-}
-
--- Each window's opening and smallest size. test_layout compares them with ui-design.md's "Panel resizing" table
-local PANEL = Theme.SIZE.panel
-Theme.SIZE.windows = {
-  settings = { height = 660 }, -- width: the page list and one page. It opens at its smallest
-  flagEditor = { width = 900, height = 600, minWidth = 720, minHeight = 480 },
-  textWindow = { width = 620, height = 420, minWidth = 360, minHeight = 240 }, -- a window can ask for its own
-  import = { width = 560, height = 440, minHeight = 320 }, -- RT Setup's Import a setup
-  textPopup = { width = 320, height = 112 },
-  confirm = { width = 380, copyWidth = 480 }, -- height: its text; a copy popup is wider, for a whole web address
-  properties = { width = 340, height = 290, minWidth = 320, minHeight = 290 }, -- RT Group Picker's Properties
-  bags = { height = 400, minHeight = 160 }, -- width: whole columns; height: what it shows, after it first opens
-  groupsSidebar = { width = PANEL, height = 400, minHeight = 502 }, -- height: the bags' it docks on
-  mailPanel = { width = PANEL, height = 480 }, -- height: TSM's mail window it docks on
-}
-
--- Hover tips: the gap beside a frame, seconds before cut text shows in full, and that box's pad and widest text
-Theme.TIP = {
-  gap = 4,
-  revealDelay = 0.8,
-  pad = 4,
-  maxWidth = 320,
-}
-
--- How solid popups, menus and windows with a popup's look are. The rest follow the player's setting (UI.GetOpacity)
-Theme.POPUP_ALPHA = 0.97
-
--- How dark the wash is over a window behind a confirm popup, tuned by eye in the game. The tour's is the same
-Theme.DIM_ALPHA = 0.6
-
--- How faint something disabled is drawn. Dim text alone wasn't enough: a dead button read as live
-Theme.DISABLED_ALPHA = 0.45
-
--- The gold "look here" glow: its pulse (alpha low to high, seconds each way), its edge's width, a lit row's wash
-Theme.GLOW = { alphaLow = 0.35, alphaHigh = 1, seconds = 0.8, line = 2, fillAlpha = 0.25 }
-
--- State notes on a settings page: words on a strip tinted with the state's color, with a bar of it on the left
-Theme.NOTE = {
-  bar = 3, -- the state bar's width
-  fillAlpha = 0.15, -- how strong the tint behind the words is
-  pad = 4, -- the strip's edge to its words, each side (the bar sits inside it)
-}
-
--- TSM's media folder. Its fonts and icon sheet are used from there, never copied
-Theme.MEDIA = "Interface\\Addons\\TradeSkillMaster\\Media\\"
--- Our own media, for what TSM doesn't ship. The game gives the folder's name, so a renamed copy finds its own
-Theme.OWN_MEDIA = "Interface\\AddOns\\" .. addonFolder .. "\\Media\\"
-
---- Fonts: TSM's Montserrat (text) and Roboto (numbers), from TSM's own folder
-
-local FONT_DIR = Theme.MEDIA .. "Fonts\\"
-local SEMIBOLD = "Montserrat\\Montserrat-SemiBold.ttf"
-local MEDIUM = "Montserrat\\Montserrat-Medium.ttf"
-local EXTRABOLD = "Montserrat\\Montserrat-ExtraBold.ttf"
-local NUMBERS = "Roboto\\Roboto-Medium.ttf"
--- Each role's font in TSM's folder, its size and color role, and the game's font for when TSM's can't be loaded
----@alias RoboTools.TextRole "headline"|"title"|"popupTitle"|"header"|"subheader"|"text"|"dim"|"windowName"
----| "number"|"glyph"|"action"|"settingsLabel"|"rtTag"
-local TEXT_ROLES = {
-  -- a settings page's name
-  headline = { file = SEMIBOLD, size = 16, color = "text", fallback = "GameFontNormalLarge" },
-  -- TSM's body/medium/small
-  title = { file = SEMIBOLD, size = 13, color = "text", fallback = "GameFontNormal" },
-  -- a popup's title, in the gold of a section header
-  popupTitle = { file = SEMIBOLD, size = 13, color = "accent", fallback = "GameFontNormal" },
-  -- TSM's body/medium/x-small
-  header = { file = SEMIBOLD, size = 11, color = "accent", fallback = "GameFontNormalSmall" },
-  -- a name under a header, like a section inside its box in the bags: as bold as the header
-  subheader = { file = SEMIBOLD, size = 11, color = "text", fallback = "GameFontHighlightSmall" },
-  -- TSM's body/regular/x-small
-  text = { file = MEDIUM, size = 11, color = "text", fallback = "GameFontHighlightSmall" },
-  dim = { file = MEDIUM, size = 11, color = "textDim", fallback = "GameFontDisableSmall" },
-  -- a window's name in its title strip
-  windowName = { file = EXTRABOLD, size = 15, color = "textDim", fallback = "GameFontNormal" },
-  -- the "RT" and "TSM" on a settings button
-  settingsLabel = { file = EXTRABOLD, size = 13, color = "text", fallback = "GameFontNormal" },
-  -- the "(RT)" tag on a default RT group
-  rtTag = { file = EXTRABOLD, size = 11, color = "textDim", fallback = "GameFontDisableSmall" },
-  -- TSM's numeric/regular/x-small
-  number = { file = NUMBERS, size = 11, color = "textDim", fallback = "GameFontHighlightSmall" },
-  -- the < / > collapse button
-  glyph = { file = EXTRABOLD, size = 16, color = "text", fallback = "GameFontNormalLarge" },
-  -- a row's + / - button
-  action = { file = EXTRABOLD, size = 16, color = "accent", fallback = "GameFontNormalLarge" },
-}
-
--- The italics we ship, since TSM has none and the game can't slant text. OFL.txt beside the font is its license
-local ITALIC_FILES = { [MEDIUM] = Theme.OWN_MEDIA .. "Fonts\\Montserrat-MediumItalic.ttf" }
+--- Fonts
 
 local loadedFonts = {} -- role (+ "Italic") -> our font object, or false when its file couldn't be loaded
 
@@ -426,12 +435,12 @@ local function GetLoadedFont(role, italic)
     end
 
     local font = path and CreateFont and CreateFont("RoboToolsFont_" .. key)
-    local loaded = false
+    local isLoaded = false
     if font then
-      loaded = font:SetFont(path, style.size, "") ~= false and font:GetFont() ~= nil
+      isLoaded = font:SetFont(path, style.size, "") ~= false and font:GetFont() ~= nil
     end
 
-    loadedFonts[key] = loaded and font or false
+    loadedFonts[key] = isLoaded and font or false
   end
 
   return loadedFonts[key] or nil
@@ -442,7 +451,8 @@ end
 ---@param italic boolean|nil
 ---@return Font
 function Theme.GetFont(role, italic)
-  return (italic and GetLoadedFont(role, true)) or GetLoadedFont(role) or _G[TEXT_ROLES[role].fallback]
+  local italicFont = italic and GetLoadedFont(role, true)
+  return italicFont or GetLoadedFont(role) or _G[TEXT_ROLES[role].fallback]
 end
 
 --- Styling + refresh
@@ -453,6 +463,7 @@ local italicTexts = setmetatable({}, { __mode = "k" }) -- FontString -> true whi
 local refreshCallbacks = Core.Listeners.NewList("Theme", "painting the theme's colors again")
 Theme.boxes = setmetatable({}, { __mode = "k" }) -- frame -> its UI.AddBox args (Core/Toolkit/UI.lua fills it)
 
+--- Give a text its role's font and color
 local function ApplyText(fontString, role)
   local font = Theme.GetFont(role, italicTexts[fontString])
   if font then

@@ -9,9 +9,26 @@ local Theme = Core.Theme
 local UI = Core.UI
 local SIZE = Theme.SIZE
 
+--- Settings
+
 UI.WINDOW_BODY_TOP = SIZE.windowTitle -- a window's first row starts right under its title strip
 local STRIP_BUTTON_TOP = (SIZE.windowTitle - SIZE.button) / 2 -- the X and the gear, centered in the strip
 local GRIP_ROOM = SIZE.icon -- kept clear by a footer's right button, for the resize grip
+-- The pulse around Sync: how far past the button, how faint and how bright it gets, and seconds for one fade
+local SYNC_GLOW_SPREAD, SYNC_GLOW_MIN_ALPHA, SYNC_GLOW_MAX_ALPHA, SYNC_GLOW_SECONDS = 3, 0.05, 0.6, 1.2
+
+--- Title strip and popups
+
+--- Add the gear left of the X, and get the room it takes of the strip with its gap
+local function AddTitleGear(window, gearOptions, module)
+  local gear = {}
+  for key, value in pairs(gearOptions) do gear[key] = value end
+  gear.module, gear.height = gear.module or module, SIZE.button
+
+  window.settings = UI.CreateSettingsButton(window, gear.target or "roboTools", gear)
+  window.settings:SetPoint("RIGHT", window.close, "LEFT", -SIZE.gap, 0)
+  return SIZE.gap + (tonumber(window.settings:GetWidth()) or SIZE.button)
+end
 
 --[[
   Add a window's title strip, its close X, its name and its gear
@@ -37,12 +54,7 @@ function UI.AddWindowChrome(window, options)
   window.close:SetPoint("TOPRIGHT", window, "TOPRIGHT", -SIZE.pad, -STRIP_BUTTON_TOP)
   local buttonsRoom = SIZE.pad + SIZE.button -- what the buttons take of the strip's right end
   if options.gear then
-    local gear = {}
-    for key, value in pairs(options.gear) do gear[key] = value end
-    gear.module, gear.height = gear.module or module, SIZE.button
-    window.settings = UI.CreateSettingsButton(window, gear.target or "roboTools", gear)
-    window.settings:SetPoint("RIGHT", window.close, "LEFT", -SIZE.gap, 0)
-    buttonsRoom = buttonsRoom + SIZE.gap + (tonumber(window.settings:GetWidth()) or SIZE.button)
+    buttonsRoom = buttonsRoom + AddTitleGear(window, options.gear, module)
   end
 
   if not options.ownTitle then
@@ -92,7 +104,12 @@ function UI.PlaceFooterRow(frame, mainButton, otherButton, options)
 
   if otherButton then
     otherButton:ClearAllPoints()
-    otherButton:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -(edge + (options.grip and GRIP_ROOM or 0)), edge)
+    local rightRoom = edge
+    if options.grip then
+      rightRoom = edge + GRIP_ROOM
+    end
+
+    otherButton:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -rightRoom, edge)
   end
 end
 
@@ -106,9 +123,6 @@ function UI.GetFooterButtonWidth(width, edge)
 end
 
 --- The Sync footer: the changes that wait, with Sync and Cancel. Its words come from Core.Sync.GetFooterState
-
--- The pulse around Sync: how far past the button, how faint and how bright it gets, and seconds for one fade
-local SYNC_GLOW_SPREAD, SYNC_GLOW_MIN_ALPHA, SYNC_GLOW_MAX_ALPHA, SYNC_GLOW_SECONDS = 3, 0.05, 0.6, 1.2
 
 --- Add a gold pulse behind Sync while the footer shows, so a waiting reload isn't missed
 local function AddSyncPulse(frame)
@@ -130,6 +144,16 @@ local function AddSyncPulse(frame)
   frame:HookScript("OnHide", function() pulse:Stop() end)
 end
 
+--- Build the Sync button's hover: what Sync does, then the waiting changes
+local function BuildSyncTip()
+  local lines, state = { Core.Config.SYNC_TIP }, Core.Sync.GetFooterState()
+  for _, line in ipairs(state and state.lines or {}) do
+    lines[#lines + 1] = line
+  end
+
+  return table.concat(lines, "\n")
+end
+
 --- Add Sync and Cancel. Sync's click does nothing before the reload: showing or hiding anything first blocks it
 local function AddSyncButtons(frame, options)
   local module = options.module
@@ -142,18 +166,10 @@ local function AddSyncButtons(frame, options)
     end)
   )
 
-  UI.AddTip(frame.confirm, {
-    kind = "preview",
-    module = module,
-    context = "previewing the waiting changes",
-    text = function()
-      local lines, state = { Core.Config.SYNC_TIP }, Core.Sync.GetFooterState()
-      for _, line in ipairs(state and state.lines or {}) do
-        lines[#lines + 1] = line
-      end
-      return table.concat(lines, "\n")
-    end,
-  })
+  UI.AddTip(
+    frame.confirm,
+    { kind = "preview", module = module, context = "previewing the waiting changes", text = BuildSyncTip }
+  )
 
   frame.cancel = UI.CreateButton(frame, options.buttonWidth, options.buttonHeight)
   frame.cancel:SetText("Cancel")
@@ -170,11 +186,58 @@ local function AddSyncButtons(frame, options)
   UI.AddTip(frame.cancel, { text = Core.Config.CANCEL_TIP, module = module })
 end
 
---- Get the label's text: the title, then a line for each kind of change
-local function GetFooterText(state)
+--- Build the label's text: the title, then a line for each kind of change
+local function BuildFooterText(state)
   local text = { state.title }
   for _, line in ipairs(state.lines) do text[#text + 1] = line end
   return table.concat(text, "\n")
+end
+
+--- Add the label over the foot's buttons
+local function AddFooterLabel(frame, options)
+  frame.label = Theme.StyleText(frame:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
+  frame.label:SetPoint("TOP", frame, "TOP", 0, -options.edge)
+  frame.label:SetWidth(options.width - 2 * options.edge)
+  frame.label:SetJustifyH("LEFT")
+end
+
+--- Place Sync and Cancel, or Sync alone in the middle when there is nothing of the player's to cancel
+local function PlaceSyncButtons(frame, isFoot, edge, canCancel)
+  frame.confirm:ClearAllPoints()
+
+  if isFoot and canCancel then
+    UI.PlaceFooterRow(frame, frame.confirm, frame.cancel, { edge = edge })
+  elseif isFoot then
+    frame.confirm:SetPoint("BOTTOM", frame, "BOTTOM", 0, edge)
+  elseif canCancel then
+    frame.confirm:SetPoint("RIGHT", frame, "CENTER", -SIZE.gap, 0)
+    frame.cancel:ClearAllPoints()
+    frame.cancel:SetPoint("LEFT", frame, "CENTER", SIZE.gap, 0)
+  else
+    frame.confirm:SetPoint("CENTER", frame, "CENTER", 0, 0)
+  end
+end
+
+--- Draw the footer from the kept state. True when it was shown, hidden or resized
+local function DrawSyncFooter(frame, options, isFoot)
+  local state = Core.Sync.GetFooterState()
+  local isShown = state ~= nil and (not options.showIf or options.showIf() ~= false)
+  local heightBefore, wasShown = frame:GetHeight(), frame:IsShown() and true or false
+
+  if isFoot and state then
+    frame.label:SetText(BuildFooterText(state))
+    local labelHeight = tonumber(frame.label:GetStringHeight()) or 0
+    frame:SetHeight(math.max(options.height, labelHeight + options.height - options.lineHeight))
+  end
+
+  frame:SetShown(isShown)
+  frame.confirm:SetShown(isShown)
+  frame.cancel:SetShown(isShown and state.canCancel == true)
+  if isShown then
+    PlaceSyncButtons(frame, isFoot, options.edge, state.canCancel == true)
+  end
+
+  return isShown ~= wasShown or heightBefore ~= frame:GetHeight()
 end
 
 --[[
@@ -193,52 +256,17 @@ function UI.BuildSyncFooter(frame, options)
   local isFoot = options.layout == "foot"
   if isFoot then
     options.buttonWidth = UI.GetFooterButtonWidth(options.width, options.edge)
-    frame.label = Theme.StyleText(frame:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
-    frame.label:SetPoint("TOP", frame, "TOP", 0, -options.edge)
-    frame.label:SetWidth(options.width - 2 * options.edge)
-    frame.label:SetJustifyH("LEFT")
+    AddFooterLabel(frame, options)
   end
 
   AddSyncButtons(frame, options)
-  --- Place Sync and Cancel, or Sync alone in the middle when there is nothing of the player's to cancel
-  local function PlaceButtons(withCancel)
-    frame.confirm:ClearAllPoints()
-
-    if isFoot and withCancel then
-      UI.PlaceFooterRow(frame, frame.confirm, frame.cancel, { edge = options.edge })
-    elseif isFoot then
-      frame.confirm:SetPoint("BOTTOM", frame, "BOTTOM", 0, options.edge)
-    elseif withCancel then
-      frame.confirm:SetPoint("RIGHT", frame, "CENTER", -SIZE.gap, 0)
-      frame.cancel:ClearAllPoints()
-      frame.cancel:SetPoint("LEFT", frame, "CENTER", SIZE.gap, 0)
-    else
-      frame.confirm:SetPoint("CENTER", frame, "CENTER", 0, 0)
-    end
-  end
-
-  PlaceButtons(true)
+  PlaceSyncButtons(frame, isFoot, options.edge, true)
   AddSyncPulse(frame)
+
   local isBuilt = false -- no onResize for the first draw: the module doesn't have its frame back yet
   function frame.Draw()
-    local state = Core.Sync.GetFooterState()
-    local isShown = state ~= nil and (not options.showIf or options.showIf() ~= false)
-    local heightBefore, shownBefore = frame:GetHeight(), frame:IsShown() and true or false
-
-    if isFoot and state then
-      frame.label:SetText(GetFooterText(state))
-      local labelHeight = tonumber(frame.label:GetStringHeight()) or 0
-      frame:SetHeight(math.max(options.height, labelHeight + options.height - options.lineHeight))
-    end
-
-    frame:SetShown(isShown)
-    frame.confirm:SetShown(isShown)
-    frame.cancel:SetShown(isShown and state.canCancel == true)
-    if isShown then
-      PlaceButtons(state.canCancel == true)
-    end
-
-    if isBuilt and options.onResize and (isShown ~= shownBefore or heightBefore ~= frame:GetHeight()) then
+    local isResized = DrawSyncFooter(frame, options, isFoot)
+    if isBuilt and options.onResize and isResized then
       options.onResize()
     end
   end
