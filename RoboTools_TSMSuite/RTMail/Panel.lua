@@ -614,6 +614,12 @@ local function MailDone()
   M.Refresh()
 end
 
+--- Turn Send back on while the game asks if you know who gets the mail. It never says when the answer is Cancel
+local function MailAsked()
+  M.pending = false
+  M.RefreshFromLastScan()
+end
+
 --- Listen for the mailbox
 function M.EnablePanel()
   M:RegisterEvent("MAIL_SHOW", function()
@@ -656,6 +662,14 @@ function M.EnablePanel()
   Core.Bags.OnChanged(Core.Guard(M, "updating the mailbox window after your bags changed", RefreshOrWait))
   Core.AccountSync.OnArrived(RefreshOrWait)
 
-  M:RegisterEvent("MAIL_SEND_SUCCESS", MailDone, "updating after a mail was sent")
+  M:RegisterEvent("MAIL_SEND_SUCCESS", function()
+    M.SaySent()
+    MailDone()
+  end, "updating after a mail was sent")
   M:RegisterEvent("MAIL_FAILED", MailDone, "updating after a mail failed to send")
+  M:RegisterEvent("SECURE_TRANSFER_CONFIRM_SEND_MAIL", MailAsked, "updating while the game asks about a mail")
+
+  if hooksecurefunc then
+    hooksecurefunc("SendMail", Core.Guard(M, "noticing a mail go out", M.ForgetSent))
+  end
 end
