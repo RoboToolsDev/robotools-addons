@@ -10,6 +10,7 @@ local MIN_ROWS = 6 -- kept even when the window is short
 local EMPTY_NOTE_HEIGHT = 22 -- the "No sources found." line
 local HEADER_GAP, HEADER_HEIGHT = 18, 52 -- above the "Add sources" title, and the title with the search box under it
 local SEARCH_GAP = 8 -- the title to the search box
+local SEARCH_WIDTH = 200
 local COLUMN_NAMES_HEIGHT = 20 -- the line with the columns' names, over the rows
 
 -- The table's box: its edge to the rows, and the room on their right for the scrollbar
@@ -42,12 +43,43 @@ function M.GetSourceDevFields(source)
   return { { "Source", tostring(source.key) }, { "TSM's description", tostring(description) } }
 end
 
---- Get the row of a source to add
-local function GetSourceRow(index)
-  if sourceRows[index] then
-    return sourceRows[index]
-  end
+--- Make the + that puts a row's source on the tooltip
+local function CreateAddButton(row)
+  local button = UI.CreateGlyphButton(row, Theme.SIZE.button, function()
+    return "Show in tooltip"
+  end, M)
 
+  button.glyph:SetText("+")
+  button:SetPoint("LEFT", 0, 0)
+  button:SetScript(
+    "OnClick",
+    Core.Guard(M, "adding a line to the tooltip", function()
+      onAdd(row.source)
+    end)
+  )
+  return button
+end
+
+--- Make a row's text for one of COLUMNS, with its source's hover
+local function CreateCell(row, column)
+  local cell = Theme.StyleText(row:CreateFontString(nil, "ARTWORK"), column.field == "name" and "text" or "dim")
+  cell:SetPoint("LEFT", row, "LEFT", column.left, 0)
+  cell:SetWidth(column.width)
+  cell:SetJustifyH("LEFT")
+  cell:SetWordWrap(false)
+  M.AddOriginTip(cell, function()
+    local source = row.source
+    if source then
+      return source.key, source.label, source.custom
+    end
+  end)
+
+  M.DragFromText(row, cell)
+  return cell
+end
+
+--- Make a source's row: its + and a text per column
+local function CreateSourceRow()
   local row = CreateFrame("Frame", nil, editor.addList)
   row:SetSize(LAYOUT.rowWidth, ROW_HEIGHT)
   UI.AddDevInfo(row, "tooltip source row", M, function(self)
@@ -60,45 +92,24 @@ local function GetSourceRow(index)
     return { source = row.source }, row.name:GetText()
   end)
 
-  local action = UI.CreateGlyphButton(row, Theme.SIZE.button, function()
-    return "Show in tooltip"
-  end, M)
-
-  action.glyph:SetText("+")
-  action:SetPoint("LEFT", 0, 0)
-  action:SetScript(
-    "OnClick",
-    Core.Guard(M, "adding a line to the tooltip", function()
-      onAdd(row.source)
-    end)
-  )
-  row.action = action
-
+  row.action = CreateAddButton(row)
   for _, column in ipairs(COLUMNS) do
-    local cell = Theme.StyleText(row:CreateFontString(nil, "ARTWORK"), column.field == "name" and "text" or "dim")
-    cell:SetPoint("LEFT", row, "LEFT", column.left, 0)
-    cell:SetWidth(column.width)
-    cell:SetJustifyH("LEFT")
-    cell:SetWordWrap(false)
-    M.AddOriginTip(cell, function()
-      local source = row.source
-      if source then
-        return source.key, source.label, source.custom
-      end
-    end)
-
-    M.DragFromText(row, cell)
-    row[column.field] = cell
+    row[column.field] = CreateCell(row, column)
   end
 
-  sourceRows[index] = row
   return row
 end
 
---- Build the table's entries by name: the sources that aren't on the player's lines and match the search
-local function BuildEntries(lines, sources)
-  -- Both by source name, lowercase. Older versions put the variable name in the label, so that isn't a given name
-  local isShown, givenName = {}, {}
+--- Get the row of a source to add, made the first time
+local function GetSourceRow(index)
+  sourceRows[index] = sourceRows[index] or CreateSourceRow()
+  return sourceRows[index]
+end
+
+--- Find which sources are on the player's lines, and the names the player gave, both by lowercase source name
+local function ReadLineSources(lines)
+  -- Older versions put the variable name in the label, so that isn't a given name
+  local isShown, givenNames = {}, {}
   for _, line in ipairs(lines) do
     local key = (line.source or ""):lower()
     if line.on then
@@ -106,35 +117,52 @@ local function BuildEntries(lines, sources)
     end
 
     if line.label and line.label ~= "" and line.label:lower() ~= key then
-      givenName[key] = line.label
+      givenNames[key] = line.label
     end
   end
 
+  return isShown, givenNames
+end
+
+--- Check whether an entry matches the search box
+local function IsSearched(entry)
+  if filter == "" then
+    return true
+  end
+
+  local searched = table.concat({ entry.name, entry.variable, entry.dataSource }, "\n"):lower()
+  return searched:find(filter, 1, true) ~= nil
+end
+
+--- Check whether a goes before b: by name, then by variable name
+local function IsEntryBefore(a, b)
+  local nameA, nameB = a.name:lower(), b.name:lower()
+  if nameA ~= nameB then
+    return nameA < nameB
+  end
+  return a.variable < b.variable
+end
+
+--- Build the table's entries by name: the sources that aren't on the player's lines and match the search
+local function BuildEntries(lines, sources)
+  local isShown, givenNames = ReadLineSources(lines)
   local entries = {}
   for _, source in ipairs(sources) do
     if not isShown[source.key:lower()] then
       local entry = {
         source = source,
-        name = source.name or givenName[source.key] or M.GetSourceName(source),
+        name = source.name or givenNames[source.key] or M.GetSourceName(source),
         variable = source.variable or M.GetVariableName(source.key),
         dataSource = (M.GetSourceOrigin(source.key, source.label, source.custom)),
       }
 
-      local searched = table.concat({ entry.name, entry.variable, entry.dataSource }, "\n"):lower()
-      if filter == "" or searched:find(filter, 1, true) then
+      if IsSearched(entry) then
         entries[#entries + 1] = entry
       end
     end
   end
 
-  table.sort(entries, function(a, b)
-    local nameA, nameB = a.name:lower(), b.name:lower()
-    if nameA ~= nameB then
-      return nameA < nameB
-    end
-    return a.variable < b.variable
-  end)
-
+  table.sort(entries, IsEntryBefore)
   return entries
 end
 
@@ -194,18 +222,8 @@ function M.FillAddList(y, lines, sources)
   FitAddList()
 end
 
---- Build the section on the line editor
----@param editorPage RoboTools.Page
----@param editorFrame Frame
----@param add fun(source: table)
----@param refresh fun()
-function M.CreateAddList(editorPage, editorFrame, add, refresh)
-  page, editor, onAdd, onSearch = editorPage, editorFrame, add, refresh
-
-  editor.addHeader = Theme.StyleText(editor:CreateFontString(nil, "ARTWORK"), "header")
-  editor.addHeader:SetText("Add sources")
-  page:AddSection(editor.addHeader)
-
+--- Make the table's box: the columns' names, and the list that scrolls under them
+local function CreateAddBox()
   -- The box leaves room for the scrollbar inside its edge
   editor.addBox = CreateFrame("Frame", nil, editor, UI.BACKDROP_TEMPLATE)
   UI.AddSectionBox(editor.addBox)
@@ -224,7 +242,10 @@ function M.CreateAddList(editorPage, editorFrame, add, refresh)
 
   -- Only one point anchors it, so it needs a width of its own: the game clips the rows to it, and shows none without
   editor.addScroll:SetWidth(LAYOUT.rowWidth)
+end
 
+--- Make the search box under the "Add sources" title
+local function CreateSearch()
   local searchBox = UI.CreateSearchBox(editor, {
     hint = "Search",
     module = M,
@@ -235,7 +256,7 @@ function M.CreateAddList(editorPage, editorFrame, add, refresh)
       onSearch()
     end,
   })
-  searchBox:SetWidth(200)
+  searchBox:SetWidth(SEARCH_WIDTH)
   searchBox:SetPoint("TOPLEFT", editor.addHeader, "BOTTOMLEFT", 0, -SEARCH_GAP)
 
   searchBox:SetScript("OnEscapePressed", function(box)
@@ -246,6 +267,23 @@ function M.CreateAddList(editorPage, editorFrame, add, refresh)
   end)
 
   M.searchBox = searchBox
+end
+
+--- Build the section on the line editor
+---@param editorPage RoboTools.Page
+---@param editorFrame Frame
+---@param addSource fun(source: table)
+---@param refreshLists fun()
+function M.CreateAddList(editorPage, editorFrame, addSource, refreshLists)
+  page, editor, onAdd, onSearch = editorPage, editorFrame, addSource, refreshLists
+
+  editor.addHeader = Theme.StyleText(editor:CreateFontString(nil, "ARTWORK"), "header")
+  editor.addHeader:SetText("Add sources")
+  page:AddSection(editor.addHeader)
+
+  CreateAddBox()
+  CreateSearch()
+
   editor.noSources = Theme.StyleText(editor.addBox:CreateFontString(nil, "ARTWORK"), "dim")
   editor.noSources:SetText("No sources found.")
   editor.noSources:SetPoint("TOPLEFT", editor.addBox, "TOPLEFT", BOX_PAD, -BOX_PAD - COLUMN_NAMES_HEIGHT)
