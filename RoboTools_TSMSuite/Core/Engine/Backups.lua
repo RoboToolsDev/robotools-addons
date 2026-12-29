@@ -24,6 +24,8 @@ Backups.SOURCES = "sources" -- the shelf of custom sources, offered by RT Item F
 Backups.MOVES_KIND = "moves" -- the kind made before group moves. One is kept, and it isn't counted
 -- For a write that stopped on an error. Its backup is kept
 Backups.WHY_STOPPED = "it stopped on an error (type /rts errors to see it)"
+-- Where an upgrade leaves a module's old list until login. It has to be in its keepGlobal, or a reset deletes it
+Backups.WAITING_KEY = "backupsToMove"
 local NO_SHELF = "there's nowhere to keep it yet"
 local NEWER_FILE = "your backups were saved by a newer version of RoboTools"
 
@@ -76,8 +78,8 @@ function Backups.OpenFile()
   file = saved
 end
 
---- Get a shelf and the table with its entries, without asking its owner if it's ready. Nil, nil + why when there's none
-local function GetHolder(name)
+--- Find a shelf and its saved table, without asking its owner if it's ready. Nil, nil + why when there's none
+local function FindShelf(name)
   local spec = shelves[name]
   if not spec then
     return nil, nil, NO_SHELF
@@ -87,22 +89,22 @@ local function GetHolder(name)
     return nil, nil, fileRefusal or NO_SHELF
   end
 
-  local holder = file.shelves[name]
-  if type(holder) ~= "table" then
-    holder = {}
-    file.shelves[name] = holder
+  local savedShelf = file.shelves[name]
+  if type(savedShelf) ~= "table" then
+    savedShelf = {}
+    file.shelves[name] = savedShelf
   end
 
-  if type(holder.entries) ~= "table" then
-    holder.entries = {}
+  if type(savedShelf.entries) ~= "table" then
+    savedShelf.entries = {}
   end
 
-  return spec, holder
+  return spec, savedShelf
 end
 
---- Get a shelf and the table with its entries if its owner says it's ready
-local function OpenShelf(name)
-  local spec, holder, reason = GetHolder(name)
+--- Find a shelf and its saved table, only while its owner says it's ready
+local function FindReadyShelf(name)
+  local spec, savedShelf, reason = FindShelf(name)
   if not spec then
     return nil, nil, reason
   end
@@ -114,14 +116,14 @@ local function OpenShelf(name)
     end
   end
 
-  return spec, holder
+  return spec, savedShelf
 end
 
 --- Check whether a backup can be kept on a shelf now
 ---@param name string
 ---@return boolean ok, string|nil reason
 function Backups.IsReady(name)
-  local spec, _, reason = OpenShelf(name)
+  local spec, _, reason = FindReadyShelf(name)
   if not spec then
     return false, reason
   end
@@ -132,8 +134,8 @@ end
 ---@param name string
 ---@return table[]
 function Backups.GetList(name)
-  local spec, holder = OpenShelf(name)
-  return spec and holder.entries or {}
+  local spec, savedShelf = FindReadyShelf(name)
+  return spec and savedShelf.entries or {}
 end
 
 ---@param name string
@@ -155,32 +157,60 @@ function Backups.FindIndex(name, entry)
   end
 end
 
---- Take out what's over the max, automatic ones first. Never the newest: the write it was made for counts on it
-local function PruneList(list, max)
-  local function CountAutomatic()
-    local count = 0
-    for _, entry in ipairs(list) do
-      if not entry.kind then
-        count = count + 1
-      end
+--- Count the entries the max is about: one of a kind isn't counted
+local function CountLimitedEntries(list)
+  local count = 0
+  for _, entry in ipairs(list) do
+    if not entry.kind then
+      count = count + 1
     end
-
-    return count
   end
 
-  while CountAutomatic() > max do
-    local oldestAutomatic, oldestIndex
-    for index = #list, 1, -1 do
-      local entry = list[index]
-      if not entry.kind then
-        oldestIndex = oldestIndex or index
-        if index >= 2 and entry.auto and not oldestAutomatic then
-          oldestAutomatic = index
-        end
-      end
-    end
+  return count
+end
 
-    table.remove(list, oldestAutomatic or oldestIndex)
+--- Find the entry to take out: the oldest automatic one behind the newest, else the oldest
+local function FindPruneIndex(list)
+  local oldestIndex
+  for index = #list, 1, -1 do
+    local entry = list[index]
+    if not entry.kind then
+      -- Not the newest: the write it was made for counts on it
+      if index >= 2 and entry.auto then
+        return index
+      end
+
+      oldestIndex = oldestIndex or index
+    end
+  end
+
+  return oldestIndex
+end
+
+--- Take out what's over the max
+local function PruneList(list, maxCount)
+  while CountLimitedEntries(list) > maxCount do
+    table.remove(list, FindPruneIndex(list))
+  end
+end
+
+--- Check whether this very entry is on the list
+local function IsListed(list, entry)
+  for _, listedEntry in ipairs(list) do
+    if listedEntry == entry then
+      return true
+    end
+  end
+
+  return false
+end
+
+--- Take every entry of a kind off the list
+local function RemoveKind(list, kind)
+  for index = #list, 1, -1 do
+    if list[index].kind == kind then
+      table.remove(list, index)
+    end
   end
 end
 
@@ -190,7 +220,7 @@ end
 ---@param options table|nil
 ---@return table|nil entry, string|nil reason
 function Backups.TakeBackup(name, kind, options)
-  local spec, _, reason = OpenShelf(name)
+  local spec, _, reason = FindReadyShelf(name)
   if not spec then
     return nil, reason
   end
@@ -208,29 +238,23 @@ end
 ---@param entry table
 ---@return table|nil entry, string|nil reason
 function Backups.CommitBackup(name, entry)
-  local spec, holder, reason = OpenShelf(name)
+  local spec, savedShelf, reason = FindReadyShelf(name)
   if not spec then
     return nil, reason
   end
 
-  local list = holder.entries
-  for _, listedEntry in ipairs(list) do
-    if listedEntry == entry then
-      return entry
-    end
+  local list = savedShelf.entries
+  if IsListed(list, entry) then
+    return entry
   end
 
   if spec.numbered and spec.numbered(entry) then
-    holder.lastNumber = (tonumber(holder.lastNumber) or 0) + 1
-    entry.number = holder.lastNumber
+    savedShelf.lastNumber = (tonumber(savedShelf.lastNumber) or 0) + 1
+    entry.number = savedShelf.lastNumber
   end
 
   if entry.kind then
-    for index = #list, 1, -1 do
-      if list[index].kind == entry.kind then
-        table.remove(list, index)
-      end
-    end
+    RemoveKind(list, entry.kind)
   end
 
   table.insert(list, 1, entry)
@@ -267,12 +291,14 @@ function Backups.RunWithBackup(name, kind, options, write)
     return false, reason
   end
 
-  local spec = shelves[name]
-  local hasRun, ok, refusal = Core.RunSafely(
-    spec.owner,
-    options and options.context or "writing after a backup",
-    function() return true, write(entry) end
-  )
+  local context = "writing after a backup"
+  if options and options.context then
+    context = options.context
+  end
+
+  local hasRun, ok, refusal = Core.RunSafely(shelves[name].owner, context, function()
+    return true, write(entry)
+  end)
 
   if not hasRun then
     Backups.CommitBackup(name, entry)
@@ -301,9 +327,9 @@ end
 ---@param name string
 ---@param index number
 function Backups.Delete(name, index)
-  local spec, holder = OpenShelf(name)
-  if spec and holder.entries[index] then
-    table.remove(holder.entries, index)
+  local spec, savedShelf = FindReadyShelf(name)
+  if spec and savedShelf.entries[index] then
+    table.remove(savedShelf.entries, index)
   end
 end
 
@@ -315,6 +341,17 @@ local function IsSameBackup(firstEntry, secondEntry)
     and firstEntry.kind == secondEntry.kind
 end
 
+--- Check whether the list has this backup already, as itself or as a copy
+local function HasSameBackup(list, entry)
+  for _, listedEntry in ipairs(list) do
+    if IsSameBackup(listedEntry, entry) then
+      return true
+    end
+  end
+
+  return false
+end
+
 --[[
   Move a module's older list onto its shelf at login, just as it was: nothing renumbered or pruned, and nothing added
   twice. The owner clears its old list only once this says true.
@@ -324,36 +361,30 @@ end
 ---@param lastNumber number|nil
 ---@return boolean adopted, string|nil reason
 function Backups.Adopt(name, entries, lastNumber)
-  -- Not Open: the owner isn't ready until this list has moved
-  local spec, holder, reason = GetHolder(name)
+  -- Not FindReadyShelf: the owner isn't ready until this list has moved
+  local spec, savedShelf, reason = FindShelf(name)
   if not spec then
     return false, reason
   end
 
-  local list = holder.entries
-  for _, entry in ipairs(type(entries) == "table" and entries or {}) do
-    local isPresent = false
-    for _, listedEntry in ipairs(list) do
-      if type(entry) == "table" and IsSameBackup(listedEntry, entry) then
-        isPresent = true
-      end
-    end
+  if type(entries) ~= "table" then
+    entries = {}
+  end
 
+  local list = savedShelf.entries
+  for _, entry in ipairs(entries) do
     -- What's on the shelf already is newer, so these go after it
-    if type(entry) == "table" and not isPresent then
+    if type(entry) == "table" and not HasSameBackup(list, entry) then
       list[#list + 1] = entry
     end
   end
 
   if spec.numbered and tonumber(lastNumber) then
-    holder.lastNumber = math.max(tonumber(holder.lastNumber) or 0, tonumber(lastNumber))
+    savedShelf.lastNumber = math.max(tonumber(savedShelf.lastNumber) or 0, tonumber(lastNumber))
   end
 
   return true
 end
-
--- Where an upgrade leaves a module's old list until login. It has to be in its keepGlobal, or a reset deletes it
-Backups.WAITING_KEY = "backupsToMove"
 
 --- Check whether an old list still waits to move onto its shelf
 ---@param global table|nil the module's account-wide settings
@@ -372,9 +403,11 @@ function Backups.AdoptWaiting(name, global)
   end
 
   local waitingShelf = global[Backups.WAITING_KEY]
-  local entries = type(waitingShelf) == "table" and waitingShelf.entries or nil
-  local lastNumber = type(waitingShelf) == "table" and waitingShelf.lastNumber or nil
-  local isMoved, reason = Backups.Adopt(name, entries, lastNumber)
+  if type(waitingShelf) ~= "table" then
+    waitingShelf = {}
+  end
+
+  local isMoved, reason = Backups.Adopt(name, waitingShelf.entries, waitingShelf.lastNumber)
   if isMoved then
     global[Backups.WAITING_KEY] = nil
   end

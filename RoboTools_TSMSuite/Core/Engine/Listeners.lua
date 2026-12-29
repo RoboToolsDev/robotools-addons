@@ -10,6 +10,11 @@ local Core = ns.Core
 local Listeners = {}
 Core.Listeners = Listeners
 
+-- The frame always has these, for Core.lua's start-up
+local LIFECYCLE_EVENTS = { ADDON_LOADED = true, PLAYER_LOGIN = true }
+-- [event] = { order = { entry, ... }, byOwner = { [owner] = entry } }, entry = { owner, callback, context }
+local handlers = {}
+
 --- Listener lists
 
 --[[
@@ -38,10 +43,6 @@ end
 
 --- Game events
 
-local LIFECYCLE = { ADDON_LOADED = true, PLAYER_LOGIN = true } -- the frame always has these, for Core.lua's start-up
--- [event] = { order = { entry, ... }, byOwner = { [owner] = entry } }, entry = { owner, callback, context }
-local handlers = {}
-
 --[[
   Register an owner's handler for an event, one each. context = what it does, in plain words for the error line
   ("opening the mailbox"). Registering again replaces it and keeps its place, but after unregistering it goes last
@@ -64,7 +65,7 @@ function Core.RegisterEvent(owner, event, callback, context)
     return
   end
 
-  if #registry.order == 0 and not LIFECYCLE[event] then
+  if #registry.order == 0 and not LIFECYCLE_EVENTS[event] then
     Core.frame:RegisterEvent(event)
   end
 
@@ -91,7 +92,7 @@ function Core.UnregisterEvent(owner, event)
     end
   end
 
-  if #order == 0 and not LIFECYCLE[event] then
+  if #order == 0 and not LIFECYCLE_EVENTS[event] then
     Core.frame:UnregisterEvent(event)
   end
 end

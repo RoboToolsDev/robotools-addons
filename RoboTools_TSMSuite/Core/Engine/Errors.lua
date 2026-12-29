@@ -14,8 +14,56 @@ local MAX_SAVED = 20 -- errors in the saved log
 local KEEP_DAYS = 7 -- older ones drop off at login
 local SECONDS_PER_DAY = 86400
 local MAX_FORWARD = 3 -- times per session each error goes to the game's error handler
+local STACK_TOP_LINES, STACK_BOTTOM_LINES = 12, 4 -- of an error's stack, what's kept from each end
+local MAX_OUTSIDE = 10 -- errors from outside our capture, kept for the session
+local OUR_FILES = "RoboTools_TSMSuite" -- our folder's name, in every path of ours an error or its stack names
+
+local BLOCKED_STACK_DEPTH = 20 -- deeper than an error's: the blocked call sits under the event's own frames
+local MAX_WRITTEN_NAMES = 80 -- "written by an addon" names in one log entry
+
+--[[
+  Why the game blocks a click on one of its own buttons: on the way its code read something an addon wrote last, and
+  from there on the whole click counts as that addon's. The stack only shows the game's code, so the log entry also
+  lists what an addon wrote of the things below, which the game's item-click code reads, and of the frame under the
+  mouse. What is on that list in a blocked entry and not after a fresh login is the cause.
+]]
+local CLICK_PATH_TABLES = {
+  "BankFrame",
+  "BankFrame.BankPanel",
+  "MerchantFrame",
+  "StackSplitFrame",
+  "AuctionHouseFrame",
+  "StaticPopup1",
+  "StaticPopup2",
+  "StaticPopup3",
+  "StaticPopup4",
+  "StaticPopup_DisplayedFrames",
+  "ContainerFrameItemButtonMixin",
+  "ItemButtonMixin",
+  "ItemLocation",
+  "ItemLocationMixin",
+  "ItemButtonUtil",
+  "EventRegistry",
+  "C_Container",
+  "C_Item",
+  "C_Bank",
+}
+local CLICK_PATH_FUNCTIONS = {
+  "ContainerFrameItemButton_OnClick",
+  "ContainerFrame_GetExtendedPriceString",
+  "MerchantFrame_ResetRefundItem",
+  "BankUtil_IsAccountBankDepositRefundable",
+  "HandleModifiedItemClick",
+  "IsModifiedClick",
+  "SpellIsTargeting",
+  "StaticPopup_Show",
+  "StaticPopup_Visible",
+  "StaticPopup_FindVisible",
+}
+
 local seenCounts = {} -- this session: key -> times seen
 local pendingErrors = {} -- errors from before the saved settings were ready
+local outsideErrors = {} -- newest first: { time, message, stack, count }
 local Time = time or (os and os.time)
 Errors.KEEP_DAYS = KEEP_DAYS
 
@@ -61,14 +109,8 @@ local function GetLog()
   return root.errors
 end
 
-local function SaveCaught(entry)
-  local log = GetLog()
-  if not log then
-    pendingErrors[#pendingErrors + 1] = entry
-    return
-  end
-
-  -- The same error again: count it and move it to the top, with its newest stack
+--- Count an error that's in the log already and move it to the top, with its newest stack. False when it's a new one
+local function CountRepeatedError(log, entry)
   for index, loggedEntry in ipairs(log) do
     if loggedEntry.key == entry.key then
       loggedEntry.count = (loggedEntry.count or 1) + 1
@@ -76,8 +118,23 @@ local function SaveCaught(entry)
       loggedEntry.stack = entry.stack or loggedEntry.stack
       table.remove(log, index)
       table.insert(log, 1, loggedEntry)
-      return
+      return true
     end
+  end
+
+  return false
+end
+
+--- Put an error in the saved log, or keep it until the saved settings are ready
+local function SaveError(entry)
+  local log = GetLog()
+  if not log then
+    pendingErrors[#pendingErrors + 1] = entry
+    return
+  end
+
+  if CountRepeatedError(log, entry) then
+    return
   end
 
   table.insert(log, 1, entry)
@@ -108,7 +165,20 @@ function Errors.FlushErrors()
 
   local earlyErrors = pendingErrors
   pendingErrors = {}
-  for _, entry in ipairs(earlyErrors) do SaveCaught(entry) end
+  for _, entry in ipairs(earlyErrors) do SaveError(entry) end
+end
+
+--- Say in chat that something broke, and where to read it
+local function PrintErrorLine(name, context)
+  local chat = Core.Config.CHAT
+  print(
+    ("%s%s hit an error while %s.|r It's saved: type %s/rts errors|r to see or copy it."):format(
+      chat.error,
+      name,
+      context or "running",
+      chat.command
+    )
+  )
 end
 
 --- Record an error. context = what it was doing, in plain words ("sending a mail"), isQuiet = no chat line
@@ -124,8 +194,9 @@ function Errors.RecordError(owner, context, message, stack, isQuiet)
   local key = name .. "|" .. tostring(context) .. "|" .. message
   local count = (seenCounts[key] or 0) + 1
   seenCounts[key] = count
+
   local version = Errors.GetVersions()
-  SaveCaught({
+  SaveError({
     key = key,
     time = GetTimestamp(), -- as text, for the report. Every name here is in the saved log, so it stays
     t = Time and Time() or nil, -- in seconds, for dropping old errors
@@ -136,23 +207,17 @@ function Errors.RecordError(owner, context, message, stack, isQuiet)
     stack = stack,
     count = 1,
   })
+
   if count == 1 and not isQuiet then
-    local chat = Core.Config.CHAT
-    print(
-      ("%s%s hit an error while %s.|r It's saved: type %s/rts errors|r to see or copy it."):format(
-        chat.error,
-        name,
-        context or "running",
-        chat.command
-      )
-    )
+    PrintErrorLine(name, context)
   end
 
   return count
 end
 
 local function GetStack()
-  return debugstack and debugstack(3, 12, 4) or ""
+  -- 3 = past this function and the error handler, to what broke
+  return debugstack and debugstack(3, STACK_TOP_LINES, STACK_BOTTOM_LINES) or ""
 end
 
 --- Run callback(...) and catch any error. context = what it does, in plain words for the chat line ("sending a mail")
@@ -162,28 +227,31 @@ end
 ---@param ... any passed to callback
 ---@return any ... callback's results (nothing if it failed)
 function Core.RunSafely(owner, context, callback, ...)
-  local argCount, args = select("#", ...), { ... } -- counted, so a nil argument isn't dropped
+  local argumentCount, arguments = select("#", ...), { ... } -- counted, so a nil argument isn't dropped
+
   local results = {
     xpcall(function()
       -- A caller that passed nothing gets a plain message, not "attempt to call a nil value"
       if callback == nil then
         error("no function to call (got nil)", 0)
       end
-      return callback(unpack(args, 1, argCount))
-    end, function(err)
-      local count = Errors.RecordError(owner, context, err, GetStack())
+
+      return callback(unpack(arguments, 1, argumentCount))
+    end, function(message)
+      local count = Errors.RecordError(owner, context, message, GetStack())
       if count <= MAX_FORWARD and geterrorhandler then
         local handler = geterrorhandler()
         if handler then
-          Errors.forwarding = true -- so OnGameError doesn't count it a second time
-          pcall(handler, err) -- BugSack / BugGrabber / Blizzard's popup
-          Errors.forwarding = false
+          Errors.isForwarding = true -- so OnGameError doesn't count it a second time
+          pcall(handler, message) -- BugSack / BugGrabber / Blizzard's popup
+          Errors.isForwarding = false
         end
       end
 
-      return err
+      return message
     end),
   }
+
   if results[1] then
     -- Not #results, which can stop at a nil among them
     return unpack(results, 2, table.maxn(results))
@@ -204,21 +272,20 @@ end
   Both switches are account-wide in the Suite's settings.
 ]]
 
-local debugStore -- callback() -> the saved table that holds the switches, nil until the saved settings are ready
--- callback(key, isOn)
+local readDebugStore -- callback() -> the saved table that holds the switches, nil until the saved settings are ready
 local debugListeners = Core.Listeners.NewList("debug mode", "telling a listener debug mode changed")
 
 --- Take where the switches are saved from the Suite
 ---@param read fun(): table|nil
 function Core.UseDebugStore(read)
-  debugStore = read
+  readDebugStore = read
 end
 
 --- Check a switch, false until it's turned on and saved
 ---@param key string "debug" or "devTooltip"
 ---@return boolean
 function Core.IsDebugSettingOn(key)
-  local saved = debugStore and debugStore()
+  local saved = readDebugStore and readDebugStore()
   return type(saved) == "table" and saved[key] == true
 end
 
@@ -230,32 +297,32 @@ end
 
 --- Set a switch and save it, or return false when it can't be. The dev tooltip needs debug mode, and goes off with it
 ---@param key string "debug" or "devTooltip"
----@param on boolean
+---@param isOn boolean
 ---@return boolean changed
-function Core.SetDebugSetting(key, on)
-  local saved = debugStore and debugStore()
+function Core.SetDebugSetting(key, isOn)
+  local saved = readDebugStore and readDebugStore()
   if type(saved) ~= "table" then
     return false
   end
 
-  if key == "devTooltip" and on and not Core.IsDebugOn() then
+  if key == "devTooltip" and isOn and not Core.IsDebugOn() then
     return false
   end
 
-  saved[key] = on and true or false
-  if key == "debug" and not on then
+  saved[key] = isOn and true or false
+  if key == "debug" and not isOn then
     saved.devTooltip = false
   end
 
-  debugListeners.Tell(key, on)
+  debugListeners.Tell(key, isOn)
   return true
 end
 
 --- Turn debug mode on or off. Off turns the dev tooltip off too
----@param on boolean
+---@param isOn boolean
 ---@return boolean changed
-function Core.SetDebug(on)
-  return Core.SetDebugSetting("debug", on)
+function Core.SetDebug(isOn)
+  return Core.SetDebugSetting("debug", isOn)
 end
 
 --- Run callback(key, isOn) after "debug" or "devTooltip" changed
@@ -268,49 +335,6 @@ end
   Blocked actions: the game refusing something our code did ("Interface action failed because of an AddOn"). That's no
   Lua error, and the game's own message doesn't say what was blocked. It does tell addons, so it's logged like an error.
 ]]
-
-local BLOCKED_STACK_DEPTH = 20 -- deeper than an error's: the blocked call sits under the event's own frames
-local MAX_WRITTEN_NAMES = 80 -- "written by an addon" names in one log entry
-
---[[
-  Why the game blocks a click on one of its own buttons: on the way its code read something an addon wrote last, and
-  from there on the whole click counts as that addon's. The stack only shows the game's code, so the log entry also
-  lists what an addon wrote of the things below, which the game's item-click code reads, and of the frame under the
-  mouse. What is on that list in a blocked entry and not after a fresh login is the cause.
-]]
-local CLICK_PATH_TABLES = {
-  "BankFrame",
-  "BankFrame.BankPanel",
-  "MerchantFrame",
-  "StackSplitFrame",
-  "AuctionHouseFrame",
-  "StaticPopup1",
-  "StaticPopup2",
-  "StaticPopup3",
-  "StaticPopup4",
-  "StaticPopup_DisplayedFrames",
-  "ContainerFrameItemButtonMixin",
-  "ItemButtonMixin",
-  "ItemLocation",
-  "ItemLocationMixin",
-  "ItemButtonUtil",
-  "EventRegistry",
-  "C_Container",
-  "C_Item",
-  "C_Bank",
-}
-local CLICK_PATH_FUNCTIONS = {
-  "ContainerFrameItemButton_OnClick",
-  "ContainerFrame_GetExtendedPriceString",
-  "MerchantFrame_ResetRefundItem",
-  "BankUtil_IsAccountBankDepositRefundable",
-  "HandleModifiedItemClick",
-  "IsModifiedClick",
-  "SpellIsTargeting",
-  "StaticPopup_Show",
-  "StaticPopup_Visible",
-  "StaticPopup_FindVisible",
-}
 
 --- Get the game's table at a dotted name ("BankFrame.BankPanel"), or nil when this client doesn't have it
 local function GetGameTable(path)
@@ -338,20 +362,18 @@ local function AddWrittenFields(names, label, fields)
   end
 end
 
---- Build the list of everything on the click path that an addon wrote, for a blocked action's log entry. "" for nothing
-local function BuildWrittenByAddons()
-  if not issecurevariable then
-    return ""
-  end
-
-  local names = {}
+--- Add "function (addon)" to names for every click path function that an addon wrote last
+local function AddWrittenFunctions(names)
   for _, name in ipairs(CLICK_PATH_FUNCTIONS) do
     local isSecure, addon = issecurevariable(name)
     if not isSecure then
       names[#names + 1] = ("%s (%s)"):format(name, tostring(addon))
     end
   end
+end
 
+--- Add the click path tables an addon wrote last, and their fields
+local function AddWrittenTables(names)
   for _, path in ipairs(CLICK_PATH_TABLES) do
     local rootName = path:match("^[^.]+")
     local isSecure, addon = issecurevariable(rootName)
@@ -364,16 +386,41 @@ local function BuildWrittenByAddons()
       AddWrittenFields(names, path, fields)
     end
   end
+end
 
-  local underMouse = (GetMouseFoci and GetMouseFoci()[1]) or (GetMouseFocus and GetMouseFocus())
-  if type(underMouse) == "table" then
-    AddWrittenFields(names, "clicked", underMouse)
-    local parent = underMouse.GetParent and underMouse:GetParent()
-    if type(parent) == "table" then
-      AddWrittenFields(names, "clicked's parent", parent)
-    end
+--- Find the frame the mouse is over
+local function FindFrameUnderMouse()
+  local focus = GetMouseFoci and GetMouseFoci()[1]
+  if focus then
+    return focus
+  end
+  return GetMouseFocus and GetMouseFocus()
+end
+
+--- Add what an addon wrote on the clicked frame and its parent
+local function AddWrittenUnderMouse(names)
+  local underMouse = FindFrameUnderMouse()
+  if type(underMouse) ~= "table" then
+    return
   end
 
+  AddWrittenFields(names, "clicked", underMouse)
+  local parent = underMouse.GetParent and underMouse:GetParent()
+  if type(parent) == "table" then
+    AddWrittenFields(names, "clicked's parent", parent)
+  end
+end
+
+--- Build the list of everything on the click path that an addon wrote, for a blocked action's log entry. "" for nothing
+local function BuildAddonWrittenText()
+  if not issecurevariable then
+    return ""
+  end
+
+  local names = {}
+  AddWrittenFunctions(names)
+  AddWrittenTables(names)
+  AddWrittenUnderMouse(names)
   if #names == 0 then
     return ""
   end
@@ -391,15 +438,16 @@ local function BuildWrittenByAddons()
   return "\n" .. table.concat(lines, "\n")
 end
 
+--- Log an action of ours that the game blocked
 local function OnBlocked(event, addon, blockedFunction)
   if addon ~= Core.ADDON_NAME then
     return
   end
 
   blockedFunction = tostring(blockedFunction or "?")
-  local stack = debugstack and debugstack(2, BLOCKED_STACK_DEPTH, 4) or ""
+  local stack = debugstack and debugstack(2, BLOCKED_STACK_DEPTH, STACK_BOTTOM_LINES) or ""
   -- The list only helps the report: the blocked action is logged even if making it fails
-  local isListed, writtenText = pcall(BuildWrittenByAddons)
+  local isListed, writtenText = pcall(BuildAddonWrittenText)
   Errors.RecordError(
     nil,
     ("calling %s, which the game blocked"):format(blockedFunction),
@@ -419,37 +467,39 @@ end
   With BugSack or BugGrabber the game's window never hears about errors: those addons keep them.
 ]]
 
-local MAX_OUTSIDE = 10 -- kept for the session
-local OUR_FILES = "RoboTools_TSMSuite" -- our folder's name, in every path of ours an error or its stack names
-local outside = {} -- newest first: { time, message, stack, count }
-
-local function OnGameError(_, message)
-  -- One of ours, already logged, on its way to the game's window
-  if Errors.forwarding then
-    return
-  end
-
-  message = tostring(message or "?")
-  local stack = debugstack and debugstack(3, 12, 4) or ""
-  if message:find(OUR_FILES, 1, true) or stack:find(OUR_FILES, 1, true) then
-    Errors.RecordError(nil, "running code its own error capture doesn't cover", message, stack)
-    return
-  end
-
-  for _, entry in ipairs(outside) do
+--- Keep an error that isn't ours for this session, counting a repeat
+local function KeepOutsideError(message, stack)
+  for _, entry in ipairs(outsideErrors) do
     if entry.message == message then
       entry.count, entry.time = entry.count + 1, GetTimestamp()
       return
     end
   end
 
-  table.insert(outside, 1, { time = GetTimestamp(), message = message, stack = stack, count = 1 })
-  while #outside > MAX_OUTSIDE do table.remove(outside) end
+  table.insert(outsideErrors, 1, { time = GetTimestamp(), message = message, stack = stack, count = 1 })
+  while #outsideErrors > MAX_OUTSIDE do table.remove(outsideErrors) end
+end
+
+--- Log an error the game's window got that names our files, keep any other
+local function OnGameError(_, message)
+  -- One of ours, already logged, on its way to the game's window
+  if Errors.isForwarding then
+    return
+  end
+
+  message = tostring(message or "?")
+  local stack = debugstack and debugstack(3, STACK_TOP_LINES, STACK_BOTTOM_LINES) or ""
+  if message:find(OUR_FILES, 1, true) or stack:find(OUR_FILES, 1, true) then
+    Errors.RecordError(nil, "running code its own error capture doesn't cover", message, stack)
+    return
+  end
+
+  KeepOutsideError(message, stack)
 end
 
 --- Start listening to the game's error window. Called once at login
 function Errors.WatchGameErrors()
-  if Errors.watching or not hooksecurefunc then
+  if Errors.isWatching or not hooksecurefunc then
     return
   end
 
@@ -457,7 +507,7 @@ function Errors.WatchGameErrors()
     return
   end
 
-  Errors.watching = true
+  Errors.isWatching = true
   -- pcall: nothing may throw inside the game's own error handling
   hooksecurefunc(ScriptErrorsFrame, "OnError", function(...)
     pcall(OnGameError, ...)
@@ -467,7 +517,7 @@ end
 --- Get this session's errors from outside the Suite, newest first
 ---@return table[] entries { time, message, stack, count }
 function Errors.GetOutsideErrors()
-  return outside
+  return outsideErrors
 end
 
 --- The report (/rts errors): plain text to copy into a bug report
@@ -507,18 +557,83 @@ function Errors.ClearEarlier()
   end
 end
 
+--- Empty the log and forget this session's errors
 function Errors.Clear()
   local log = GetLog()
   if log then
     for index = #log, 1, -1 do log[index] = nil end
   end
-  pendingErrors, seenCounts, outside = {}, {}, {}
+
+  pendingErrors, seenCounts, outsideErrors = {}, {}, {}
+end
+
+--- Get "  x3" for an error that happened 3 times, "" for once
+local function GetRepeatText(count)
+  if count > 1 then
+    return "  x" .. count
+  end
+  return ""
+end
+
+--- Add an error's message and stack to the report's lines
+local function AddErrorLines(lines, message, stack)
+  lines[#lines + 1] = "Error: " .. tostring(message)
+  if not stack or stack == "" then
+    return
+  end
+
+  lines[#lines + 1] = "Stack:"
+  for line in tostring(stack):gmatch("[^\n]+") do
+    lines[#lines + 1] = "  " .. line
+  end
+end
+
+--- Add a titled section of saved errors, numbered from firstNumber. No errors, no section
+local function AddSavedSection(lines, title, entries, firstNumber)
+  if #entries == 0 then
+    return
+  end
+
+  lines[#lines + 1] = ""
+  lines[#lines + 1] = "== " .. title .. " =="
+
+  for index, entry in ipairs(entries) do
+    lines[#lines + 1] = ""
+    lines[#lines + 1] = ("#%d  %s  %s, while %s%s  (version %s)"):format(
+      firstNumber + index - 1,
+      entry.time or "?",
+      entry.module or "?",
+      entry.context or "running",
+      GetRepeatText(entry.count or 1),
+      entry.version or "?"
+    )
+    AddErrorLines(lines, entry.message, entry.stack)
+  end
+end
+
+--- Add this session's errors from outside the Suite, so a popup that closed can still be read
+local function AddOutsideSection(lines)
+  if #outsideErrors == 0 then
+    return
+  end
+
+  lines[#lines + 1] = ""
+  lines[#lines + 1] = ("== Other errors this session (%d, not from %s: another addon or the game) =="):format(
+    #outsideErrors,
+    Core.Config.TITLE
+  )
+  for _, entry in ipairs(outsideErrors) do
+    lines[#lines + 1] = ""
+    lines[#lines + 1] = ("%s%s"):format(entry.time, GetRepeatText(entry.count))
+    AddErrorLines(lines, entry.message, entry.stack)
+  end
 end
 
 ---@return string report plain text, one error after another
 function Errors.BuildReport()
   local thisSession, earlierErrors = Errors.Split()
   local suiteVersion, wowVersion, tsmVersion = Errors.GetVersions()
+
   local lines = {
     ("%s %s error log: %d this session, %d earlier (last %d days)"):format(
       Core.Config.TITLE,
@@ -530,62 +645,16 @@ function Errors.BuildReport()
     ("WoW %s, TradeSkillMaster %s"):format(wowVersion, tsmVersion),
     "Copy all of this (Ctrl+A, then Ctrl+C) into a bug report: " .. Core.Config.BUG_URL,
   }
-  local errorNumber = 0 -- counted on across both sections
-  local function AddSection(title, entries)
-    if #entries == 0 then
-      return
-    end
-
-    lines[#lines + 1] = ""
-    lines[#lines + 1] = "== " .. title .. " =="
-    for _, entry in ipairs(entries) do
-      errorNumber = errorNumber + 1
-      local repeats = (entry.count or 1) > 1 and ("  x" .. entry.count) or ""
-      lines[#lines + 1] = ""
-      lines[#lines + 1] = ("#%d  %s  %s, while %s%s  (version %s)"):format(
-        errorNumber,
-        entry.time or "?",
-        entry.module or "?",
-        entry.context or "running",
-        repeats,
-        entry.version or "?"
-      )
-      lines[#lines + 1] = "Error: " .. tostring(entry.message)
-      if entry.stack and entry.stack ~= "" then
-        lines[#lines + 1] = "Stack:"
-        for line in tostring(entry.stack):gmatch("[^\n]+") do
-          lines[#lines + 1] = "  " .. line
-        end
-      end
-    end
-  end
 
   if #thisSession + #earlierErrors == 0 then
     lines[#lines + 1] = ""
     lines[#lines + 1] = "No errors saved."
   end
 
-  AddSection("This session", thisSession)
-  AddSection("Earlier", earlierErrors)
-  -- Listed too, so a popup that closed can still be read
-  if #outside > 0 then
-    lines[#lines + 1] = ""
-    lines[#lines + 1] = ("== Other errors this session (%d, not from %s: another addon or the game) =="):format(
-      #outside,
-      Core.Config.TITLE
-    )
-    for _, entry in ipairs(outside) do
-      lines[#lines + 1] = ""
-      lines[#lines + 1] = ("%s%s"):format(entry.time, entry.count > 1 and ("  x" .. entry.count) or "")
-      lines[#lines + 1] = "Error: " .. entry.message
-      if entry.stack ~= "" then
-        lines[#lines + 1] = "Stack:"
-        for line in entry.stack:gmatch("[^\n]+") do
-          lines[#lines + 1] = "  " .. line
-        end
-      end
-    end
-  end
+  -- The numbers count on across both sections
+  AddSavedSection(lines, "This session", thisSession, 1)
+  AddSavedSection(lines, "Earlier", earlierErrors, #thisSession + 1)
+  AddOutsideSection(lines)
 
   return table.concat(lines, "\n")
 end
