@@ -83,19 +83,9 @@ local function AddList(window)
   window.listScroll:SetPoint("BOTTOMRIGHT", window.new, "TOPRIGHT", -SIZE.gutter, 6)
 end
 
---- Add the pane for the picked source, with its name and buttons
-local function AddPane(window)
-  window.empty = Theme.StyleText(window.paneBox:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "dim")
-  window.empty:SetPoint("TOPLEFT", window.paneBox, "TOPLEFT", BOX_PAD + 4, -(BOX_PAD + 8))
-  window.empty:SetText("Pick a source on the left.")
-
-  local pane = CreateFrame("Frame", nil, window)
-  window.pane = pane
-  pane:SetPoint("TOPLEFT", window.paneBox, "TOPLEFT", BOX_PAD, -BOX_PAD)
-  pane:SetPoint("BOTTOMRIGHT", window.paneBox, "BOTTOMRIGHT", -BOX_PAD, BOX_PAD)
-
-  window.sourceName = Theme.StyleText(pane:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "header")
-  window.sourceName:SetPoint("TOPLEFT", pane, "TOPLEFT", 0, -4)
+--- Add the buttons that copy the picked source, from the pane's right edge
+local function AddCopyButtons(window)
+  local pane = window.pane
 
   window.copyTSM = CreateSmallButton(pane, "Copy as TSM", 100)
   window.copyTSM:SetPoint("TOPRIGHT", pane, "TOPRIGHT", 0, 0)
@@ -103,7 +93,10 @@ local function AddPane(window)
     "OnClick",
     Core.Guard(M, "copying a source", function()
       local selectedName = M.GetSelectedSource()
-      local text = window.run and window.run.text or M.GetSources()[selectedName] or ""
+      local text = window.run and window.run.text
+      if not text then
+        text = M.GetSources()[selectedName] or ""
+      end
       UI.OpenCopyWindow(selectedName, text)
     end)
   )
@@ -124,9 +117,14 @@ local function AddPane(window)
     end)
   )
   UI.AddTip(window.copyOwn, {
-    text = "Makes a source of yours with the same logic. Defaults never change: " .. "change your copy instead.",
+    text = "Makes a source of yours with the same logic. Defaults never change: change your copy instead.",
     module = M,
   })
+end
+
+--- Add Run and Revert, left of the copy buttons
+local function AddRunButtons(window)
+  local pane = window.pane
 
   window.runButton = CreateSmallButton(pane, "Run", 64)
   window.runButton:SetPoint("RIGHT", window.copyOwn, "LEFT", -6, 0)
@@ -152,6 +150,65 @@ local function AddPane(window)
   })
 end
 
+--- Add the pane for the picked source, with its name and buttons
+local function AddPane(window)
+  window.empty = Theme.StyleText(window.paneBox:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "dim")
+  window.empty:SetPoint("TOPLEFT", window.paneBox, "TOPLEFT", BOX_PAD + 4, -(BOX_PAD + 8))
+  window.empty:SetText("Pick a source on the left.")
+
+  local pane = CreateFrame("Frame", nil, window)
+  window.pane = pane
+  pane:SetPoint("TOPLEFT", window.paneBox, "TOPLEFT", BOX_PAD, -BOX_PAD)
+  pane:SetPoint("BOTTOMRIGHT", window.paneBox, "BOTTOMRIGHT", -BOX_PAD, BOX_PAD)
+
+  window.sourceName = Theme.StyleText(pane:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "header")
+  window.sourceName:SetPoint("TOPLEFT", pane, "TOPLEFT", 0, -4)
+
+  AddCopyButtons(window)
+  AddRunButtons(window)
+end
+
+--- Keep the cell as wide as its scroll frame, and the scroll bar as long as its text
+local function AddCellSizing(cell, cellScroll)
+  cell:SetWidth(WINDOW_WIDTH - PANE_LEFT - EDGE - BOX_PAD - SIZE.gutter - SIZE.pad)
+  cellScroll:SetScrollChild(cell)
+  cellScroll:HookScript("OnSizeChanged", function(_, width)
+    if type(width) == "number" and width > 0 then
+      cell:SetWidth(width)
+    end
+  end)
+
+  cell:SetScript("OnSizeChanged", function(self)
+    cellScroll.contentHeight = self:GetHeight() or 0
+    UI.FitScrollBar(cellScroll)
+  end)
+end
+
+--- Add what the keys do in the cell: Esc, typing and Tab
+local function AddCellScripts(cell)
+  cell:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+  cell:SetScript(
+    "OnTextChanged",
+    Core.Guard(M, "editing a cell", function(_, typedByPlayer)
+      if typedByPlayer and M.GetSelectedSource() then
+        M.OnCellEdited()
+      end
+    end)
+  )
+
+  -- Tab indents four spaces instead of leaving the box
+  cell:SetScript(
+    "OnTabPressed",
+    Core.Guard(M, "indenting a cell", function(self)
+      local selectedName = M.GetSelectedSource()
+      if selectedName and not M.IsDefault(selectedName) then
+        self:Insert("    ")
+        M.OnCellEdited()
+      end
+    end)
+  )
+end
+
 --- Add the cell. A multi-line box only draws and grows with its text as the scroll frame's own child
 local function AddCell(window)
   local pane = window.pane
@@ -175,40 +232,8 @@ local function AddCell(window)
   Theme.OnRefresh(PaintCell)
   PaintCell()
 
-  cell:SetWidth(WINDOW_WIDTH - PANE_LEFT - EDGE - BOX_PAD - SIZE.gutter - SIZE.pad)
-  cellScroll:SetScrollChild(cell)
-  cellScroll:HookScript("OnSizeChanged", function(_, width)
-    if type(width) == "number" and width > 0 then
-      cell:SetWidth(width)
-    end
-  end)
-
-  cell:SetScript("OnSizeChanged", function(self)
-    cellScroll.contentHeight = self:GetHeight() or 0
-    UI.FitScrollBar(cellScroll)
-  end)
-
-  cell:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-  cell:SetScript(
-    "OnTextChanged",
-    Core.Guard(M, "editing a cell", function(_, typedByPlayer)
-      if typedByPlayer and M.GetSelectedSource() then
-        M.OnCellEdited()
-      end
-    end)
-  )
-
-  -- Tab indents four spaces instead of leaving the box
-  cell:SetScript(
-    "OnTabPressed",
-    Core.Guard(M, "indenting a cell", function(self)
-      local selectedName = M.GetSelectedSource()
-      if selectedName and not M.IsDefault(selectedName) then
-        self:Insert("    ")
-        M.OnCellEdited()
-      end
-    end)
-  )
+  AddCellSizing(cell, cellScroll)
+  AddCellScripts(cell)
 
   cellFrame:EnableMouse(true)
   cellFrame:SetScript("OnMouseDown", function() cell:SetFocus() end)
@@ -228,7 +253,7 @@ local function AddTestItem(window)
   window.testIcon:SetPoint("TOPLEFT", 3, -3)
   window.testIcon:SetPoint("BOTTOMRIGHT", -3, 3)
 
-  local function Drop()
+  local function PickDroppedItem()
     local link = Item.GetCursorLink()
     if link then
       M.SetTestItem(link)
@@ -236,8 +261,8 @@ local function AddTestItem(window)
     end
   end
 
-  slot:SetScript("OnReceiveDrag", Core.Guard(M, "picking a test item", Drop))
-  slot:SetScript("OnClick", Core.Guard(M, "picking a test item", Drop))
+  slot:SetScript("OnReceiveDrag", Core.Guard(M, "picking a test item", PickDroppedItem))
+  slot:SetScript("OnClick", Core.Guard(M, "picking a test item", PickDroppedItem))
 
   window.testText = Theme.StyleText(pane:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
   window.testText:SetPoint("LEFT", slot, "RIGHT", 8, 0)
@@ -284,7 +309,7 @@ local function AddBottomRow(window)
     Core.Guard(M, "undoing the last save", function() M.AskUndo() end)
   )
   UI.AddTip(window.undo, {
-    text = "Puts back what the last Save or Delete changed in TSM, then reloads. " .. "Again goes one further back.",
+    text = "Puts back what the last Save or Delete changed in TSM, then reloads. Again goes one further back.",
     module = M,
   })
 end
@@ -308,7 +333,18 @@ local function AddOutput(window)
   end)
 end
 
---- Make the window, hidden. The parts go in this order: each anchors to an earlier one, and later ones draw on top
+--- Add what's in the window. The parts go in this order: each anchors to an earlier one, and later ones draw on top
+local function AddParts(window)
+  AddBoxes(window)
+  AddList(window)
+  AddPane(window)
+  AddCell(window)
+  AddTestItem(window)
+  AddBottomRow(window)
+  AddOutput(window)
+end
+
+--- Make the window, hidden
 function M.CreateWindow()
   UI.CreateWindow(WINDOW_NAME, {
     width = WINDOW_WIDTH,
@@ -317,15 +353,7 @@ function M.CreateWindow()
     module = M,
     onCreate = function(window) M.window = window end,
     chrome = { title = "Flag Editor", module = M, context = "closing the Flag Editor" },
-    build = function(window)
-      AddBoxes(window)
-      AddList(window)
-      AddPane(window)
-      AddCell(window)
-      AddTestItem(window)
-      AddBottomRow(window)
-      AddOutput(window)
-    end,
+    build = AddParts,
     grip = {
       module = M,
       context = "resizing the Flag Editor",

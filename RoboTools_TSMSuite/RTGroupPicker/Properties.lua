@@ -10,13 +10,12 @@ local WINDOW = SIZE.windows.properties
 local HEAD_ICON = 32 -- the big icon beside the name
 local LABEL_WIDTH = 104 -- the labels' column, wider when a label needs it
 local ROW_HEIGHT, BOX_ROW_HEIGHT = SIZE.row, SIZE.button
-local RULES = 2 -- under the name, and over the checkboxes
 
 -- The window, made at its first use
 local window
 
--- callback() that gets the open window's facts, or nil once its group is gone
-local Read
+-- Gets the open window's properties, or nil once its group is gone
+local readProperties
 
 -- The path of the group it's about. An item has none
 local groupPath
@@ -24,6 +23,7 @@ local groupPath
 -- The boxes the player changed: [key] = what it should be
 local touchedBoxes = {}
 
+--- Add a thin line in the theme's border color
 local function AddRule()
   local rule = window:CreateTexture(nil, "ARTWORK")
   rule:SetHeight(1)
@@ -70,14 +70,9 @@ local function GetFactRow(index)
   return row
 end
 
---- Get the row of a checkbox. The whole row takes the click, since a disabled button of the game's shows no tip
-local function GetBoxRow(index)
-  local row = window.boxes[index]
-  if row then
-    return row
-  end
-
-  row = CreateFrame("Button", nil, window)
+--- Make a checkbox row: the box, its label and its note
+local function CreateBoxRow()
+  local row = CreateFrame("Button", nil, window)
   row:SetHeight(BOX_ROW_HEIGHT)
   UI.AddHoverFill(row)
 
@@ -93,31 +88,51 @@ local function GetBoxRow(index)
   row.note:SetPoint("RIGHT", row, "RIGHT", 0, 0)
   row.note:SetJustifyH("LEFT")
   row.note:SetWordWrap(false)
+  return row
+end
 
+--- Tick or untick a row's box, and keep that for OK
+local function ClickBox(row)
+  if not row.box.can then
+    return
+  end
+
+  local isChecked = not row.check:GetChecked()
+  row.check:SetChecked(isChecked)
+  touchedBoxes[row.box.key] = isChecked
+
+  -- The note says where the setting comes from, so it goes while the box says something else
+  row.note:SetShown(isChecked == row.box.on)
+end
+
+--- Give a checkbox row its hover, click and tip
+local function AddBoxRowScripts(row)
   row:SetScript("OnEnter", function(self) UI.SetHover(self, self.box.can) end)
   row:SetScript("OnLeave", function(self) UI.SetHover(self, false) end)
+  row:SetScript("OnClick", Core.Guard(M, "changing a property", ClickBox))
 
-  row:SetScript(
-    "OnClick",
-    Core.Guard(M, "changing a property", function(self)
-      if not self.box.can then
-        return
-      end
-
-      local on = not self.check:GetChecked()
-      self.check:SetChecked(on)
-      touchedBoxes[self.box.key] = on
-
-      -- The note says where the setting comes from, so it goes while the box says something else
-      self.note:SetShown(on == self.box.on)
-    end)
-  )
   UI.AddTip(row, {
-    text = function() return row.box.can and row.box.tip or row.box.reason end,
+    text = function()
+      if row.box.can and row.box.tip then
+        return row.box.tip
+      end
+      return row.box.reason
+    end,
     reveals = row.note,
     module = M,
     context = "explaining a property",
   })
+end
+
+--- Get the row of a checkbox, made the first time. The whole row takes the click: a disabled button shows no tip
+local function GetBoxRow(index)
+  local row = window.boxes[index]
+  if row then
+    return row
+  end
+
+  row = CreateBoxRow()
+  AddBoxRowScripts(row)
   window.boxes[index] = row
   return row
 end
@@ -136,69 +151,92 @@ local function PlaceValues(count)
   end
 end
 
---- Draw what Read() says now, keeping the boxes the player touched
-local function Draw()
-  local facts = Read()
-  if not facts then
-    return window:Hide()
-  end
+--- Put a dividing line this far down, and give back where the next thing goes
+local function PlaceRule(rule, top)
+  PlaceAcross(rule, top)
+  return top + SIZE.pad
+end
 
-  window.title:SetText(("Properties: %s"):format(facts.name))
-  window.name:SetText(facts.name)
-  window.icon:SetTexture(facts.icon)
-
-  local top = UI.WINDOW_BODY_TOP + HEAD_ICON + SIZE.pad
-  PlaceAcross(window.rules[1], top)
-  top = top + SIZE.pad
-
-  for index, fact in ipairs(facts.rows) do
+--- Draw the facts from top down, and give back where they end
+local function DrawFacts(factRows, top)
+  for index, fact in ipairs(factRows) do
     local row = GetFactRow(index)
-    row.label:SetText(fact[1])
-    row.value:SetText(fact[2])
+    local label, value = fact[1], fact[2]
+    row.label:SetText(label)
+    row.value:SetText(value)
     PlaceAcross(row, top)
     top = top + ROW_HEIGHT
   end
 
-  PlaceValues(#facts.rows)
-  for index = #facts.rows + 1, #window.facts do window.facts[index]:Hide() end
+  PlaceValues(#factRows)
+  for index = #factRows + 1, #window.facts do window.facts[index]:Hide() end
 
-  top = top + SIZE.pad
-  PlaceAcross(window.rules[2], top)
-  top = top + SIZE.pad
+  return top
+end
 
-  for index, box in ipairs(facts.boxes) do
-    local row = GetBoxRow(index)
-    row.box = box
-    local choice = touchedBoxes[box.key]
-    if choice == nil or not box.can then
-      choice = box.on
-    end
+--- Draw one checkbox row, as the player left it if it was touched
+local function DrawBox(row, box, top)
+  row.box = box
+  local isChecked = touchedBoxes[box.key]
+  if isChecked == nil or not box.can then
+    isChecked = box.on
+  end
 
-    row.check:SetChecked(choice)
+  row.check:SetChecked(isChecked)
 
-    -- Grayed, not disabled: the game may draw a disabled box with no check mark. The row's click asks box.can
-    row.check:SetAlpha(box.can and 1 or Theme.DISABLED_ALPHA)
+  -- Grayed, not disabled: the game may draw a disabled box with no check mark. The row's click asks box.can
+  row.check:SetAlpha(box.can and 1 or Theme.DISABLED_ALPHA)
 
-    Theme.StyleText(row.label, box.can and "text" or "dim")
-    row.label:SetText(box.label)
-    row.note:SetText(box.note or "")
-    row.note:SetShown(choice == box.on)
-    PlaceAcross(row, top)
+  Theme.StyleText(row.label, box.can and "text" or "dim")
+  row.label:SetText(box.label)
+  row.note:SetText(box.note or "")
+  row.note:SetShown(isChecked == box.on)
+  PlaceAcross(row, top)
+end
+
+--- Draw the checkboxes from top down
+local function DrawBoxes(boxes, top)
+  for index, box in ipairs(boxes) do
+    DrawBox(GetBoxRow(index), box, top)
     top = top + BOX_ROW_HEIGHT
   end
 
-  for index = #facts.boxes + 1, #window.boxes do window.boxes[index]:Hide() end
+  for index = #boxes + 1, #window.boxes do window.boxes[index]:Hide() end
+end
+
+--- Draw what the properties say now, keeping the boxes the player touched
+local function Draw()
+  local properties = readProperties()
+  if not properties then
+    return window:Hide()
+  end
+
+  window.title:SetText(("Properties: %s"):format(properties.name))
+  window.name:SetText(properties.name)
+  window.icon:SetTexture(properties.icon)
+
+  local top = PlaceRule(window.nameRule, UI.WINDOW_BODY_TOP + HEAD_ICON + SIZE.pad)
+  top = DrawFacts(properties.rows, top) + SIZE.pad
+  top = PlaceRule(window.boxesRule, top)
+  DrawBoxes(properties.boxes, top)
+end
+
+--- List the boxes the player changed from how they are now
+local function GetChanges()
+  local properties, changes = readProperties(), {}
+  for _, box in ipairs(properties and properties.boxes or {}) do
+    local isChecked = touchedBoxes[box.key]
+    if box.can and isChecked ~= nil and isChecked ~= box.on then
+      changes[#changes + 1] = { box = box, on = isChecked }
+    end
+  end
+
+  return changes
 end
 
 --- Do what the player changed. The window shuts first, so what those calls redraw finds it closed
 local function Accept()
-  local facts, changes = Read(), {}
-  for _, box in ipairs(facts and facts.boxes or {}) do
-    local choice = touchedBoxes[box.key]
-    if box.can and choice ~= nil and choice ~= box.on then
-      changes[#changes + 1] = { box = box, on = choice }
-    end
-  end
+  local changes = GetChanges()
 
   window:Hide()
   for _, change in ipairs(changes) do
@@ -211,6 +249,43 @@ local function Accept()
   end
 end
 
+--- Make the lines, the big icon and the name at the top
+local function AddHead()
+  window.nameRule = AddRule()
+  window.boxesRule = AddRule()
+
+  window.icon = window:CreateTexture(nil, "ARTWORK")
+  window.icon:SetSize(HEAD_ICON, HEAD_ICON)
+  window.icon:SetPoint("TOPLEFT", window, "TOPLEFT", SIZE.edge, -UI.WINDOW_BODY_TOP)
+
+  -- Level with the middle of the icon on both sides
+  window.name = AddText(window, "title")
+  window.name:SetPoint("LEFT", window.icon, "RIGHT", SIZE.pad, 0)
+  window.name:SetPoint("RIGHT", window, "TOPRIGHT", -SIZE.edge, -(UI.WINDOW_BODY_TOP + HEAD_ICON / 2))
+end
+
+--- Make OK and Cancel at the bottom
+local function AddButtons()
+  local buttonWidth = UI.GetFooterButtonWidth(WINDOW.minWidth)
+  window.ok = UI.CreateButton(window, buttonWidth)
+  window.ok:SetText("OK")
+  window.ok:SetScript("OnClick", Core.Guard(M, "saving Properties", Accept))
+
+  window.cancel = UI.CreateButton(window, buttonWidth)
+  window.cancel:SetText("Cancel")
+  window.cancel:SetScript("OnClick", function() window:Hide() end)
+
+  UI.PlaceFooterRow(window, window.ok, window.cancel, { grip = true })
+end
+
+--- Make what's in the window. The fact and checkbox rows come as they're needed
+local function CreateContents()
+  window.facts, window.boxes = {}, {}
+  AddHead()
+  AddButtons()
+end
+
+--- Make the Properties window at its saved size
 local function CreateWindow()
   UI.CreateWindow(WINDOW_NAME, {
     width = WINDOW.width,
@@ -221,30 +296,7 @@ local function CreateWindow()
     box = "popup",
     onCreate = function(frame) window, M.properties = frame, frame end,
     chrome = { titleRole = "popupTitle", module = M, context = "closing Properties" },
-    build = function()
-      window.facts, window.boxes, window.rules = {}, {}, {}
-      for index = 1, RULES do window.rules[index] = AddRule() end
-
-      window.icon = window:CreateTexture(nil, "ARTWORK")
-      window.icon:SetSize(HEAD_ICON, HEAD_ICON)
-      window.icon:SetPoint("TOPLEFT", window, "TOPLEFT", SIZE.edge, -UI.WINDOW_BODY_TOP)
-
-      -- Level with the middle of the icon on both sides
-      window.name = AddText(window, "title")
-      window.name:SetPoint("LEFT", window.icon, "RIGHT", SIZE.pad, 0)
-      window.name:SetPoint("RIGHT", window, "TOPRIGHT", -SIZE.edge, -(UI.WINDOW_BODY_TOP + HEAD_ICON / 2))
-
-      local buttonWidth = UI.GetFooterButtonWidth(WINDOW.minWidth)
-      window.ok = UI.CreateButton(window, buttonWidth)
-      window.ok:SetText("OK")
-      window.ok:SetScript("OnClick", Core.Guard(M, "saving Properties", Accept))
-
-      window.cancel = UI.CreateButton(window, buttonWidth)
-      window.cancel:SetText("Cancel")
-      window.cancel:SetScript("OnClick", function() window:Hide() end)
-
-      UI.PlaceFooterRow(window, window.ok, window.cancel, { grip = true })
-    end,
+    build = CreateContents,
     grip = {
       module = M,
       context = "resizing Properties",
@@ -257,13 +309,13 @@ local function CreateWindow()
   window:SetSize(window.grip:GetSavedSize())
 end
 
---- Open the window on what read() says
-local function Open(path, read)
+--- Open the window on what callback() says
+local function Open(path, callback)
   if not window then
     CreateWindow()
   end
 
-  groupPath, Read, touchedBoxes = path, read, {}
+  groupPath, readProperties, touchedBoxes = path, callback, {}
   window:Show()
   window:Raise()
   Draw()
@@ -276,49 +328,58 @@ local function BuildInBagsBox(path)
     return nil
   end
 
-  local function Ask(callback)
+  local function AskToggle(callback)
     return Core.RunSafely(toggle.module, "checking a group's switch", callback, path)
   end
 
-  if toggle.hasEye and not Ask(toggle.hasEye) then
+  if toggle.hasEye and not AskToggle(toggle.hasEye) then
     return nil
+  end
+
+  local isOn = AskToggle(toggle.isOn) and true or false
+  local tip = toggle.tip
+  if toggle.tipFor then
+    tip = AskToggle(toggle.tipFor) or toggle.tip
   end
 
   return {
     key = "eye",
     label = "Show in bags",
-    on = Ask(toggle.isOn) and true or false,
+    on = isOn,
     can = true,
     module = toggle.module,
-    tip = toggle.tipFor and Ask(toggle.tipFor) or toggle.tip,
-    set = function(on) (toggle.setBranch or toggle.set)(path, on) end,
+    tip = tip,
+    set = function(isChecked)
+      local setEye = toggle.setBranch or toggle.set
+      setEye(path, isChecked)
+    end,
   }
 end
 
 ---@param path string
-function M.ShowGroupProperties(path)
+function M.OpenGroupProperties(path)
   Open(path, function()
-    local facts = M.GetGroupProperties(groupPath)
-    if facts then
-      facts.boxes[#facts.boxes + 1] = BuildInBagsBox(groupPath)
+    local properties = M.GetGroupProperties(groupPath)
+    if properties then
+      properties.boxes[#properties.boxes + 1] = BuildInBagsBox(groupPath)
     end
-    return facts
+    return properties
   end)
 end
 
 ---@param itemString string
 ---@param link string|nil
-function M.ShowItemProperties(itemString, link)
+function M.OpenItemProperties(itemString, link)
   Open(nil, function() return M.GetItemProperties(itemString, link) end)
 end
 
---- Show the facts again. A group that's gone may only have a new name, which comes right after, so it asks next frame
+--- Show the properties again. A group that's gone may only be renamed, which comes right after, so it asks next frame
 function M.RefreshProperties()
   if not (window and window:IsShown()) then
     return
   end
 
-  if Read() then
+  if readProperties() then
     return Draw()
   end
 
@@ -332,23 +393,23 @@ function M.RefreshProperties()
   )
 end
 
---- Follow groups that were renamed or moved: newPathOf(path) gives a path's new one
----@param newPathOf fun(path: string): string
-function M.MovePropertiesGroup(newPathOf)
+--- Follow groups that were renamed or moved: getNewPath(path) gives a path's new one
+---@param getNewPath fun(path: string): string
+function M.MovePropertiesGroup(getNewPath)
   if not groupPath then
     return
   end
-  groupPath = newPathOf(groupPath)
+  groupPath = getNewPath(groupPath)
   M.RefreshProperties()
+end
+
+--- Shut it, changing nothing
+function M.CloseProperties()
+  if window then
+    window:Hide()
+  end
 end
 
 UI.OnGroupToggleChanged(Core.Guard(M, "following a group's switch", function()
   M.RefreshProperties()
 end))
-
---- Shut it, changing nothing
-function M.HideProperties()
-  if window then
-    window:Hide()
-  end
-end

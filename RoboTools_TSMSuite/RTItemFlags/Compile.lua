@@ -16,108 +16,147 @@ for functionName, operator in pairs(Lang.COMPARE) do
   PYTHON_COMPARE[operator] = functionName
 end
 
+--- Add a token on the line the scanner is on
+local function AddToken(scanner, kind, value, rawText)
+  scanner.tokens[#scanner.tokens + 1] = { kind = kind, value = value, raw = rawText or value, line = scanner.line }
+end
+
+local function RaiseScanError(scanner, message)
+  error({ message = message, line = scanner.line }, 0)
+end
+
+--- Read money or a number
+local function ReadNumberToken(scanner)
+  local text, position = scanner.text, scanner.position
+  local money, moneyEnd, copper = ReadMoney(text, position)
+  if money then
+    AddToken(scanner, "money", copper, (money:gsub("%s+", "")))
+    scanner.position = moneyEnd + 1
+    return
+  end
+
+  local first, last = text:find("^%d*%.?%d+[eE][%-+]?%d+", position)
+  if not first then
+    first, last = text:find("^%d*%.?%d*", position)
+  end
+
+  local rawText = text:sub(first, last)
+  if not tonumber(rawText) then
+    RaiseScanError(scanner, ('"%s" isn\'t a number'):format(rawText))
+  end
+
+  AddToken(scanner, "num", tonumber(rawText), rawText)
+  scanner.position = last + 1
+end
+
+--- Read a text in quotes, which is how an item is written
+local function ReadQuoteToken(scanner, quote)
+  local text, position = scanner.text, scanner.position
+  local closingAt = text:find(quote, position + 1, true)
+  if not closingAt then
+    RaiseScanError(scanner, "a text in quotes isn't closed")
+  end
+
+  AddToken(scanner, "str", text:sub(position + 1, closingAt - 1))
+  scanner.position = closingAt + 1
+end
+
+--- Read a name or one of Python's words, refusing the ones TSM has nothing for
+local function ReadWordToken(scanner)
+  local first, last = scanner.text:find("^[%a_][%w_]*", scanner.position)
+  local word = scanner.text:sub(first, last)
+  if word == "and" or word == "or" or word == "not" then
+    RaiseScanError(scanner, ('TSM has no "%s": nest the conditions instead'):format(word))
+  elseif word == "if" or word == "else" or word == "None" then
+    AddToken(scanner, word, word)
+  elseif word == "elif" or word == "return" or word == "def" or word == "for" or word == "while" then
+    RaiseScanError(scanner, ('"%s" isn\'t supported: write it as x if a >= b else y'):format(word))
+  else
+    AddToken(scanner, "name", word)
+  end
+
+  scanner.position = last + 1
+end
+
+--- Read a bracket or a comma, keeping count of the open parentheses
+local function ReadBracketToken(scanner, char)
+  if char == "(" then
+    scanner.depth = scanner.depth + 1
+  elseif char == ")" then
+    scanner.depth = scanner.depth - 1
+  end
+
+  if scanner.depth < 0 then
+    RaiseScanError(scanner, "a ) without its (")
+  end
+
+  AddToken(scanner, char, char)
+  scanner.position = scanner.position + 1
+end
+
+--- Read an operator, "=", a bracket or a comma, or say why the character can't be there
+local function ReadSymbolToken(scanner, char)
+  local twoChars = scanner.text:sub(scanner.position, scanner.position + 1)
+  if twoChars == "**" or twoChars == ">=" or twoChars == "<=" or twoChars == "==" or twoChars == "!=" then
+    AddToken(scanner, "op", twoChars)
+    scanner.position = scanner.position + 2
+  elseif char:match("[%+%-%*/<>]") then
+    AddToken(scanner, "op", char)
+    scanner.position = scanner.position + 1
+  elseif char == "=" then
+    AddToken(scanner, "=", char)
+    scanner.position = scanner.position + 1
+  elseif char == "(" or char == ")" or char == "," then
+    ReadBracketToken(scanner, char)
+  elseif char == "%" then
+    RaiseScanError(scanner, "% is Python's remainder, which TSM doesn't have. For a percent, multiply: 0.9 * x")
+  elseif char == ":" then
+    RaiseScanError(scanner, "if: blocks aren't supported: write it as x if a >= b else y")
+  else
+    RaiseScanError(scanner, ('"%s" isn\'t supported here'):format(char))
+  end
+end
+
+--- Read whatever starts where the scanner is, and move it past that
+local function ReadNextToken(scanner)
+  local text, position = scanner.text, scanner.position
+  local char = text:sub(position, position)
+  if char == "\n" then
+    -- A new line inside parentheses doesn't end anything
+    if scanner.depth == 0 then
+      AddToken(scanner, "nl", "\n")
+    end
+
+    scanner.line, scanner.position = scanner.line + 1, position + 1
+  elseif char:match("%s") then
+    scanner.position = position + 1
+  elseif char == "#" then
+    scanner.position = text:find("\n", position, true) or (#text + 1)
+  elseif char == "\\" and text:sub(position + 1, position + 1) == "\n" then
+    -- A backslash carries the line on
+    scanner.line, scanner.position = scanner.line + 1, position + 2
+  elseif char:match("[%d%.]") then
+    ReadNumberToken(scanner)
+  elseif char == '"' or char == "'" then
+    ReadQuoteToken(scanner, char)
+  elseif char:match("[%a_]") then
+    ReadWordToken(scanner)
+  else
+    ReadSymbolToken(scanner, char)
+  end
+end
+
 --- Split a cell's text into tokens, { kind, value, raw, line }
 local function SplitPythonTokens(text)
-  local tokens, position, line, depth, length = {}, 1, 1, 0, #text
-  local function Add(kind, value, rawText)
-    tokens[#tokens + 1] = { kind = kind, value = value, raw = rawText or value, line = line }
+  local scanner = { text = text, tokens = {}, position = 1, line = 1, depth = 0 }
+  while scanner.position <= #text do ReadNextToken(scanner) end
+
+  if scanner.depth > 0 then
+    RaiseScanError(scanner, "a ( is missing its )")
   end
 
-  local function RaiseError(message)
-    error({ message = message, line = line }, 0)
-  end
-
-  while position <= length do
-    local char = text:sub(position, position)
-    if char == "\n" then
-      if depth == 0 then
-        Add("nl", "\n")
-      end
-
-      line, position = line + 1, position + 1
-    elseif char:match("%s") then
-      position = position + 1
-    elseif char == "#" then
-      position = text:find("\n", position, true) or (length + 1)
-    elseif char == "\\" and text:sub(position + 1, position + 1) == "\n" then
-      -- A backslash carries the line on
-      line, position = line + 1, position + 2
-    elseif char:match("[%d%.]") then
-      local money, moneyEnd, copper = ReadMoney(text, position)
-      if money then
-        Add("money", copper, (money:gsub("%s+", "")))
-        position = moneyEnd + 1
-      else
-        local first, last = text:find("^%d*%.?%d+[eE][%-+]?%d+", position)
-        if not first then
-          first, last = text:find("^%d*%.?%d*", position)
-        end
-
-        local rawText = text:sub(first, last)
-        if not tonumber(rawText) then
-          RaiseError(('"%s" isn\'t a number'):format(rawText))
-        end
-
-        Add("num", tonumber(rawText), rawText)
-        position = last + 1
-      end
-    elseif char == '"' or char == "'" then
-      local closingAt = text:find(char, position + 1, true)
-      if not closingAt then
-        RaiseError("a text in quotes isn't closed")
-      end
-
-      Add("str", text:sub(position + 1, closingAt - 1))
-      position = closingAt + 1
-    elseif char:match("[%a_]") then
-      local first, last = text:find("^[%a_][%w_]*", position)
-      local word = text:sub(first, last)
-      if word == "and" or word == "or" or word == "not" then
-        RaiseError(('TSM has no "%s": nest the conditions instead'):format(word))
-      elseif word == "if" or word == "else" or word == "None" then
-        Add(word, word)
-      elseif word == "elif" or word == "return" or word == "def" or word == "for" or word == "while" then
-        RaiseError(('"%s" isn\'t supported: write it as x if a >= b else y'):format(word))
-      else
-        Add("name", word)
-      end
-
-      position = last + 1
-    else
-      local twoChars = text:sub(position, position + 1)
-      if twoChars == "**" or twoChars == ">=" or twoChars == "<=" or twoChars == "==" or twoChars == "!=" then
-        Add("op", twoChars)
-        position = position + 2
-      elseif char:match("[%+%-%*/<>]") then
-        Add("op", char)
-        position = position + 1
-      elseif char == "=" then
-        Add("=", char)
-        position = position + 1
-      elseif char == "(" or char == ")" or char == "," then
-        depth = depth + (char == "(" and 1 or char == ")" and -1 or 0)
-        if depth < 0 then
-          RaiseError("a ) without its (")
-        end
-
-        Add(char, char)
-        position = position + 1
-      elseif char == "%" then
-        RaiseError("% is Python's remainder, which TSM doesn't have. For a percent, multiply: 0.9 * x")
-      elseif char == ":" then
-        RaiseError("if: blocks aren't supported: write it as x if a >= b else y")
-      else
-        RaiseError(('"%s" isn\'t supported here'):format(char))
-      end
-    end
-  end
-
-  if depth > 0 then
-    RaiseError("a ( is missing its )")
-  end
-
-  Add("nl", "\n")
-  return tokens
+  AddToken(scanner, "nl", "\n")
+  return scanner.tokens
 end
 
 --[[
@@ -215,45 +254,52 @@ local function ReadArgument(parser)
   return ReadCondition(parser)
 end
 
---- Read a call from just after its "("
-local function Call(parser, nameToken)
-  local functionName = nameToken.value:lower()
-  local node = { kind = "call", value = functionName, raw = functionName, args = {} }
+--- Read a call's arguments and its ")"
+local function ReadArguments(parser, functionName, nameToken)
   if PeekToken(parser) and PeekToken(parser).kind == ")" then
     RaiseError(parser, ("%s() needs something inside"):format(functionName), nameToken)
   end
 
+  local arguments = {}
   while true do
-    node.args[#node.args + 1] = ReadArgument(parser)
+    arguments[#arguments + 1] = ReadArgument(parser)
     local separator = PeekToken(parser)
     if separator and separator.kind == ")" then
       parser.index = parser.index + 1
-      break
+      return arguments
     end
 
     ExpectToken(parser, ",", ("%s( is missing its )"):format(functionName))
   end
+end
+
+--- Read a call from just after its "(". A name that isn't TSM's function is a source with an item
+local function ReadCall(parser, nameToken)
+  local functionName = nameToken.value:lower()
+  local node = { kind = "call", value = functionName, raw = functionName }
+  node.args = ReadArguments(parser, functionName, nameToken)
 
   local allowedCounts = Lang.FUNCTIONS[functionName]
   local argumentCount = #node.args
-  if allowedCounts and (argumentCount < allowedCounts[1] or argumentCount > allowedCounts[2]) then
-    RaiseError(
-      parser,
-      ("%s() takes %s, not %d"):format(functionName, GetArgumentCountText(allowedCounts), argumentCount),
-      nameToken
-    )
-  elseif not allowedCounts then
+  if not allowedCounts then
     local source = ReadSourceName(parser, nameToken)
     if argumentCount ~= 1 then
       RaiseError(parser, ('%s() takes one item, like %s("i:123")'):format(nameToken.value, nameToken.value), nameToken)
     end
 
     node.value, node.raw = source, source
+  else
+    local leastCount, mostCount = allowedCounts[1], allowedCounts[2]
+    if argumentCount < leastCount or argumentCount > mostCount then
+      local countText = GetArgumentCountText(allowedCounts)
+      RaiseError(parser, ("%s() takes %s, not %d"):format(functionName, countText, argumentCount), nameToken)
+    end
   end
 
   return node
 end
 
+--- Read one value: a number, money, a name, a call or something in parentheses
 local function ReadAtom(parser)
   local token = PeekToken(parser)
   if not token or token.kind == "nl" then
@@ -271,7 +317,7 @@ local function ReadAtom(parser)
     local nextToken = PeekToken(parser)
     if nextToken and nextToken.kind == "(" then
       parser.index = parser.index + 1
-      return Call(parser, token)
+      return ReadCall(parser, token)
     end
 
     return { kind = "var", value = ReadSourceName(parser, token), raw = token.value }
@@ -282,6 +328,7 @@ local function ReadAtom(parser)
   RaiseError(parser, ('didn\'t expect "%s" here'):format(token.raw), token)
 end
 
+--- Read a value and the power it's raised to
 local function ReadPower(parser)
   local baseNode = ReadAtom(parser)
   if IsOperator(PeekToken(parser), "**") then
@@ -293,6 +340,7 @@ local function ReadPower(parser)
   return baseNode
 end
 
+--- Read a leading minus, or else a power
 function ReadUnary(parser)
   if IsOperator(PeekToken(parser), "-") then
     parser.index = parser.index + 1
@@ -301,6 +349,7 @@ function ReadUnary(parser)
   return ReadPower(parser)
 end
 
+--- Read values multiplied or divided, left to right
 local function ReadProduct(parser)
   local left = ReadUnary(parser)
   while IsOperator(PeekToken(parser), "*", "/") do
@@ -312,6 +361,7 @@ local function ReadProduct(parser)
   return left
 end
 
+--- Read products added or subtracted, left to right
 local function ReadSum(parser)
   local left = ReadProduct(parser)
   while IsOperator(PeekToken(parser), "+", "-") do
@@ -326,6 +376,17 @@ end
 --- Check whether a token compares two things. TSM has no !=, so ReadCondition writes it as == with the results swapped
 local function IsComparison(token)
   return token ~= nil and token.kind == "op" and (PYTHON_COMPARE[token.value] ~= nil or token.value == "!=")
+end
+
+--- Read what comes after else: nil for None
+local function ReadElse(parser)
+  ExpectToken(parser, "else", "an if needs its else (else None if there isn't one)")
+  if PeekToken(parser) and PeekToken(parser).kind == "None" then
+    parser.index = parser.index + 1
+    return nil
+  end
+
+  return ReadCondition(parser)
 end
 
 --- Read a condition: "x if a >= b else y" becomes TSM's ifgte(a, b, x, y)
@@ -354,14 +415,7 @@ function ReadCondition(parser)
     RaiseError(parser, "one comparison per if (TSM can't chain a < b < c)", nextToken)
   end
 
-  ExpectToken(parser, "else", "an if needs its else (else None if there isn't one)")
-  local elseNode
-  if PeekToken(parser) and PeekToken(parser).kind == "None" then
-    parser.index = parser.index + 1
-  else
-    elseNode = ReadCondition(parser)
-  end
-
+  local elseNode = ReadElse(parser)
   if comparison.value == "!=" then
     if not elseNode then
       RaiseError(parser, "!= with else None can't be written in TSM: use == and swap the two sides", comparison)
@@ -403,12 +457,20 @@ local function ReadAssignment(parser, result, nameToken)
   result.uvars[#result.uvars + 1] = { name = uvar, written = nameToken.value, tree = tree, line = nameToken.line }
 end
 
+--- Read the source's value, on the cell's last line
+local function ReadResultLine(parser, result, token)
+  result.resultLine = token.line
+  result.result = ReadCondition(parser)
+  ExpectLineEnd(parser)
+end
+
 --- Read the whole cell
 local function ReadStatements(parser)
   local result = { uvars = {} }
   while PeekToken(parser) do
     local token = PeekToken(parser)
     parser.line = token.line
+
     if token.kind == "nl" then
       parser.index = parser.index + 1
     elseif result.result then
@@ -416,9 +478,7 @@ local function ReadStatements(parser)
     elseif token.kind == "name" and PeekToken(parser, 1) and PeekToken(parser, 1).kind == "=" then
       ReadAssignment(parser, result, token)
     else
-      result.resultLine = token.line
-      result.result = ReadCondition(parser)
-      ExpectLineEnd(parser)
+      ReadResultLine(parser, result, token)
     end
   end
 
@@ -429,6 +489,7 @@ local function ReadStatements(parser)
   return result
 end
 
+--- Read a cell's text into its formulas, raising on anything TSM can't do
 local function CompileCell(text, resolve)
   return ReadStatements({
     tokens = SplitPythonTokens(text or ""),

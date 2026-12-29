@@ -1,14 +1,13 @@
 --[[
   RT Group Picker: the waiting changes in the sidebar's footer. Loads before Locate.lua and Sidebar.lua, which read
-  M.pickerParts as they load.
+  M.pickerParts as they load. The footer is the core's Sync footer (UI.BuildSyncFooter): in the sidebar's foot while
+  that's open, else in RT Bags' bottom row.
 ]]
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTGroupPicker
 local UI, Theme = Core.UI, Core.Theme
 local SIZE = Theme.SIZE
-
---- The core's Sync footer (UI.BuildSyncFooter): in the sidebar's foot while that's open, else in RT Bags' bottom row
 
 --[[
   Shared with Locate.lua and Sidebar.lua as fields of the module
@@ -22,13 +21,13 @@ local FOOT_EDGE = SIZE.pad -- the footer's edge to its label and buttons
 local FOOT_LABEL_LINE = 14 -- every line past the first makes the footer this much taller
 
 --- Write "2 TSM group moves" for chat, or "changes" when some aren't item moves
-local function GetCountText(count, itemMoves)
-  local changeWord = itemMoves < count and "change" or "move"
+local function GetCountText(count, itemMoveCount)
+  local changeWord = itemMoveCount < count and "change" or "move"
   return ("%d TSM group %s%s"):format(count, changeWord, count == 1 and "" or "s")
 end
 
 --- Put the Sync footer in the sidebar's foot
-local function AddWaitingControls(frame, onResize)
+local function AddSyncFooter(frame, onResize)
   UI.BuildSyncFooter(frame, {
     module = M,
     layout = "foot",
@@ -55,18 +54,18 @@ local function ShouldOpenOnLeft()
 end
 
 --- Show the open sidebar's tree again after any waiting change
-local function RefreshWaiting()
+local function RefreshPanelTree()
   if M.panel then
     M.panel.RefreshTree()
   end
 end
 
-M.OnPendingChanged = RefreshWaiting
+M.OnPendingChanged = RefreshPanelTree
 
 M.pickerParts = {
-  AddWaitingControls = AddWaitingControls,
+  AddSyncFooter = AddSyncFooter,
   GetCountText = GetCountText,
-  RefreshWaiting = RefreshWaiting,
+  RefreshPanelTree = RefreshPanelTree,
   IsPanelOpen = IsPanelOpen,
   ShouldOpenOnLeft = ShouldOpenOnLeft,
   footHeight = FOOT_HEIGHT,

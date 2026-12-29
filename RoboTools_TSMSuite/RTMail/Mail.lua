@@ -5,7 +5,10 @@ local Core, M = ns.Core, ns.RTMail
 local TSM, Item = Core.TSM, Core.Item
 local MAX_ATTACH = M.MAX_ATTACH
 
-M.pending = false -- true while a mail is on its way
+local SEND_MAIL_TAB = 2 -- the mail window's tabs are Inbox, then Send Mail
+local NO_KINDS = {} -- the kinds of an entry no line takes
+
+M.isPending = false -- true while a mail is on its way
 
 --- Bags + TSM
 
@@ -23,78 +26,129 @@ function M.SetMove(itemString, move)
   moves[itemString] = move
 end
 
-local NO_KINDS = {} -- the kinds of an entry no line takes
+--- List each row's tab labels by its key. The entries share these lists, so never change one
+local function ListKindLabels()
+  local labelsByKey = {}
+  for _, kind in ipairs(M.GetKinds()) do
+    local labels = labelsByKey[kind.key] or {}
+    labels[#labels + 1] = kind.label
+    labelsByKey[kind.key] = labels
+  end
+
+  return labelsByKey
+end
+
+--- Note on an entry which line takes its item, or why none does
+local function SetEntryLine(entry, record, scan)
+  -- A line with no character mails nothing, but no other line gets its items
+  local rowIndex = Core.MailTargets.FindRowForRecord(record)
+  local row = rowIndex and scan.rows[rowIndex]
+  local isNamed = row ~= nil and (row.name or "") ~= ""
+  entry.flagged, entry.kinds = {}, NO_KINDS
+
+  if isNamed and row.key then
+    entry.flagged[row.key] = true
+    entry.kinds = scan.labelsByKey[row.key] or NO_KINDS
+  elseif record.folder then
+    entry.reason, entry.group = "unpicked", TSM.FormatGroup(record.folder)
+  else
+    entry.reason = "ungrouped"
+  end
+
+  entry.hasBlankLine = row ~= nil and not isNamed
+end
+
+--- Add a bag slot's stack to the scan, if it can and should be mailed
+local function AddStack(slotEntry, scan)
+  -- The core's walk has the keyring too, which is left out
+  if slotEntry.isKeyring or slotEntry.isBound then
+    return
+  end
+
+  local itemString = TSM.GetItemString(slotEntry.link)
+  if not itemString then
+    return
+  end
+
+  scan.seenItems[itemString] = true
+  if slotEntry.isLocked then
+    return
+  end
+
+  -- Asked the one way a bag copy is (Core.Bags.GetFacts), so the mail says what the bags say
+  local facts = Core.Bags.GetFacts(slotEntry, scan.setSlots)
+  local record = Core.FileSystem.GetItemRecord(itemString, facts)
+  local itemInfo = Item.GetInfo(itemString)
+
+  -- An item that binds as you get it can't be mailed, even where the slot doesn't say it's bound
+  if itemInfo and Item.DoesBindOnPickup(itemInfo.bindType) then
+    return
+  end
+
+  if not scan.showJunk and Item.IsJunk(itemString, facts.quality) then
+    return
+  end
+
+  local entry = {
+    bag = slotEntry.bag,
+    slot = slotEntry.slot,
+    link = slotEntry.link,
+    count = slotEntry.count or 1,
+    item = itemString,
+  }
+  SetEntryLine(entry, record, scan)
+  entry.boe = itemInfo ~= nil and Item.DoesBindOnEquip(itemInfo.bindType)
+
+  scan.entries[#scan.entries + 1] = entry
+end
 
 --- List every stack in the bags that can be mailed. isFresh walks the bags now, for Send
 function M.Scan(isFresh)
-  local entries, seenItems = {}, {}
-  local showJunk = M.db.global.showJunk == true
+  local scan = { entries = {}, seenItems = {}, showJunk = M.db.global.showJunk == true }
 
   -- By slot, since a spare of the same ring that's in no set isn't equipment
-  local setSlots = Item.GetEquipmentSetSlots()
+  scan.setSlots = Item.GetEquipmentSetSlots()
+  scan.rows = Core.MailTargets.GetRows()
+  scan.labelsByKey = ListKindLabels()
 
-  -- The entries share these label lists, so never change one
-  local rows, labelsOf = Core.MailTargets.GetRows(), {}
-  for _, kind in ipairs(M.GetKinds()) do
-    local labels = labelsOf[kind.key] or {}
-    labels[#labels + 1] = kind.label
-    labelsOf[kind.key] = labels
-  end
-
-  -- The core's walk has the keyring too, which is left out
   for _, slotEntry in ipairs(Core.Bags.Read("bags", isFresh).entries) do
-    if not slotEntry.isKeyring then
-      local bag, slot, link, locked, count =
-        slotEntry.bag, slotEntry.slot, slotEntry.link, slotEntry.isLocked, slotEntry.count
-      if not slotEntry.isBound then
-        local itemString = TSM.GetItemString(link)
-        if itemString then
-          seenItems[itemString] = true
-          if not locked then
-            -- Asked the one way a bag copy is (Core.Bags.GetFacts), so the mail says what the bags say
-            local facts = Core.Bags.GetFacts(slotEntry, setSlots)
-            local record = Core.FileSystem.GetItemRecord(itemString, facts)
-            local info = Item.GetInfo(itemString)
-
-            -- An item that binds as you get it can't be mailed, even where the slot doesn't say it's bound
-            local mailable = not (info and Item.DoesBindOnPickup(info.bindType))
-            if mailable and (showJunk or not Item.IsJunk(itemString, facts.quality)) then
-              -- A line with no character mails nothing, but no other line gets its items
-              local rowIndex = Core.MailTargets.FindRowForRecord(record)
-              local row = rowIndex and rows[rowIndex]
-              local flaggedKeys, kinds, reason, group = {}, NO_KINDS, nil, nil
-              local isNamed = row ~= nil and (row.name or "") ~= ""
-
-              if isNamed and row.key then
-                flaggedKeys[row.key] = true
-                kinds = labelsOf[row.key] or NO_KINDS
-              elseif record.folder then
-                reason, group = "unpicked", TSM.FormatGroup(record.folder)
-              else
-                reason = "ungrouped"
-              end
-
-              entries[#entries + 1] = {
-                bag = bag,
-                slot = slot,
-                link = link,
-                count = count or 1,
-                item = itemString,
-                flagged = flaggedKeys,
-                kinds = kinds,
-                reason = reason,
-                group = group,
-                hasBlankLine = row ~= nil and not isNamed,
-                boe = info ~= nil and Item.DoesBindOnEquip(info.bindType),
-              }
-            end
-          end
-        end
-      end
-    end
+    AddStack(slotEntry, scan)
   end
 
-  return entries, seenItems
+  return scan.entries, scan.seenItems
+end
+
+--- Put an entry in one part of a tab, and in the tab's list of all it mails
+local function AddToTab(tab, part, entry)
+  tab[part][#tab[part] + 1] = entry
+  tab.all[#tab.all + 1] = entry
+end
+
+--- Put one entry where the panel shows it
+local function SortEntry(view, entry)
+  local move = moves[entry.item]
+
+  -- No line takes it, so it's held back unless + moved it into a tab
+  if entry.reason then
+    local tab = move and view.send[move] or nil
+    if tab then
+      AddToTab(tab, "additional", entry)
+    else
+      local heldSection = view.ignored[entry.reason]
+      heldSection[#heldSection + 1] = entry
+    end
+
+    return
+  end
+
+  if move == "ignored" then
+    view.ignored.grouped[#view.ignored.grouped + 1] = entry
+    return
+  end
+
+  for key in pairs(entry.flagged) do
+    AddToTab(view.send[key], "grouped", entry)
+  end
 end
 
 --- Sort the entries into what the panel shows, with the player's + and - moves applied
@@ -104,29 +158,7 @@ function M.Sort(entries)
     view.send[kind.key] = { grouped = {}, additional = {}, all = {} }
   end
 
-  for _, entry in ipairs(entries) do
-    local move = moves[entry.item]
-
-    -- No line takes it, so it's held back unless + moved it into a tab
-    if entry.reason then
-      local tab = move and view.send[move] or nil
-      if tab then
-        tab.additional[#tab.additional + 1] = entry
-        tab.all[#tab.all + 1] = entry
-      else
-        local heldSection = view.ignored[entry.reason]
-        heldSection[#heldSection + 1] = entry
-      end
-    elseif move == "ignored" then
-      view.ignored.grouped[#view.ignored.grouped + 1] = entry
-    else
-      for key in pairs(entry.flagged) do
-        local tab = view.send[key]
-        tab.grouped[#tab.grouped + 1] = entry
-        tab.all[#tab.all + 1] = entry
-      end
-    end
-  end
+  for _, entry in ipairs(entries) do SortEntry(view, entry) end
 
   return view
 end
@@ -143,39 +175,44 @@ function M.Collect(kind)
 end
 
 -- The last full scan, kept for redraws like + and - or switching tabs. Sending never uses it
-local cached
+local cachedEntries
 
 --- Drop the kept scan
 function M.DropScan()
-  cached = nil
+  cachedEntries = nil
+end
+
+--- Drop the + and - moves of items that have left the bags
+local function ForgetUnseenMoves(seenItems)
+  for item in pairs(moves) do
+    if not seenItems[item] then
+      moves[item] = nil
+    end
+  end
 end
 
 --- Sort the kept scan for the panel, or a new one when there's none
 function M.GetView()
-  if not cached then
+  if not cachedEntries then
     local entries, seenItems = M.Scan()
 
     -- Items in a mail that's on its way come back if it fails, so their moves are kept
-    if not M.pending then
-      for item in pairs(moves) do
-        if not seenItems[item] then
-          moves[item] = nil
-        end
-      end
+    if not M.isPending then
+      ForgetUnseenMoves(seenItems)
     end
 
-    cached = entries
+    cachedEntries = entries
   end
 
-  return M.Sort(cached)
+  return M.Sort(cachedEntries)
 end
 
 --- Sending
 
 --- Open the Send Mail tab of the game's own mail window
-local function ShowSendTab()
+local function OpenSendTab()
   if MailFrameTab_OnClick then
-    MailFrameTab_OnClick(nil, 2)
+    MailFrameTab_OnClick(nil, SEND_MAIL_TAB)
   elseif MailFrameTab2 then
     MailFrameTab2:Click()
   end
@@ -184,8 +221,12 @@ end
 --- Write a mail's subject: "RT Mail" and what its line picks first
 local function BuildSubject(kind)
   local row = M.FindKindRow(kind)
-  local first = row and row.picks and row.picks[1]
-  return first and (M.title .. " " .. Core.MailTargets.GetPickLabel(first)) or M.title
+  local firstPick = row and row.picks and row.picks[1]
+  if not firstPick then
+    return M.title
+  end
+
+  return M.title .. " " .. Core.MailTargets.GetPickLabel(firstPick)
 end
 
 -- What chat says once our last mail really went
@@ -206,16 +247,12 @@ end
 
 --- Take our mail's items back out of the window, once the player didn't want to send it
 function M.TakeBack()
-  M.pending = false
+  M.isPending = false
   ClearSendMail()
 end
 
---- Send one mail to this kind's character, with as many of its stacks as fit
-function M.SendBatch(kind)
-  if M.pending then
-    return
-  end
-
+--- Get who this kind's mail goes to, or say in chat why it can't go
+local function FindRecipient(kind)
   local alt = M.GetAlt(kind)
   if not alt then
     M:Print(("Nobody gets this mail on %s yet. Set who gets mail with /rts mail."):format(Core.GetRealmFaction()))
@@ -227,26 +264,22 @@ function M.SendBatch(kind)
     return
   end
 
-  -- TSM's window doesn't need its Send tab open
-  if MailFrame:IsShown() then
-    ShowSendTab()
-  end
+  return alt
+end
 
+--- Check whether the mail window already holds an item
+local function HasAttachedItem()
   for attachSlot = 1, MAX_ATTACH do
     if GetSendMailItem(attachSlot) then
-      M:Print("A mail already has items attached. Send it or clear it first.")
-      return
+      return true
     end
   end
 
-  M.RefreshPrices()
+  return false
+end
 
-  local toSend = M.Collect(kind)
-  if #toSend == 0 then
-    M:Print("Nothing to send to " .. alt .. ".")
-    return
-  end
-
+--- Attach as many of the stacks as one mail fits, and count them
+local function AddAttachments(toSend)
   local attached = 0
   for _, entry in ipairs(toSend) do
     if attached >= MAX_ATTACH then
@@ -263,11 +296,54 @@ function M.SendBatch(kind)
     end
   end
 
+  return attached
+end
+
+--- Write what chat says once a mail went
+local function BuildSentLine(alt, attached, stacksLeft)
+  local leftText = ""
+  if stacksLeft > 0 then
+    leftText = (" %d left, click again."):format(stacksLeft)
+  end
+
+  return ("Sent %d to %s.%s"):format(attached, alt, leftText)
+end
+
+--- Send one mail to this kind's character, with as many of its stacks as fit
+function M.SendBatch(kind)
+  if M.isPending then
+    return
+  end
+
+  local alt = FindRecipient(kind)
+  if not alt then
+    return
+  end
+
+  -- TSM's window doesn't need its Send tab open
+  if MailFrame:IsShown() then
+    OpenSendTab()
+  end
+
+  if HasAttachedItem() then
+    M:Print("A mail already has items attached. Send it or clear it first.")
+    return
+  end
+
+  M.RefreshPrices()
+
+  local toSend = M.Collect(kind)
+  if #toSend == 0 then
+    M:Print("Nothing to send to " .. alt .. ".")
+    return
+  end
+
+  local attached = AddAttachments(toSend)
   if attached == 0 then
     return
   end
 
-  M.pending = true
+  M.isPending = true
 
   -- The lists are drawn again once the mail is sent or fails
   M.ShowSending()
@@ -279,29 +355,5 @@ function M.SendBatch(kind)
   SendMail(alt, BuildSubject(kind), "")
 
   -- After SendMail, which forgets the line before
-  local stacksLeft = #toSend - attached
-  sentLine = ("Sent %d to %s.%s"):format(
-    attached,
-    alt,
-    stacksLeft > 0 and (" %d left, click again."):format(stacksLeft) or ""
-  )
-end
-
---- List what the next click mails, one line per item, and how many stacks wait for a later click
-function M.GetNextBatch(toSend)
-  local batchSize = math.min(#toSend, MAX_ATTACH)
-  local lines, lineByLink = {}, {}
-  for index = 1, batchSize do
-    local entry = toSend[index]
-    local line = lineByLink[entry.link]
-    if not line then
-      line = { link = entry.link, count = 0, stacks = 0 }
-      lineByLink[entry.link] = line
-      lines[#lines + 1] = line
-    end
-
-    line.count, line.stacks = line.count + entry.count, line.stacks + 1
-  end
-
-  return lines, #toSend - batchSize
+  sentLine = BuildSentLine(alt, attached, #toSend - attached)
 end
