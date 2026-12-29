@@ -8,11 +8,11 @@ local UI = Core.UI
 local catcher
 
 -- Only TSM's window counts: the game's own profession window keeps its own Shift-click
-local tsmCraftingShown = false
+local isTSMCraftingShown = false
 
 -- /rts debug matlink says in chat what a Shift-click sees
 local isProbing = false
-local lastSeen
+local lastProbeReport
 
 local function PrintProbe(text)
   if isProbing then
@@ -20,8 +20,8 @@ local function PrintProbe(text)
   end
 end
 
---- Read the spell ID from a recipe's chat link
-local function GetLinkSpellID(link)
+--- Find the spell ID in a recipe's chat link, nil for any other link
+local function FindLinkSpellID(link)
   if type(link) ~= "string" then
     return
   end
@@ -30,26 +30,42 @@ end
 
 --- Swap a recipe Shift-clicked in TSM's Crafting window for its link and mats
 local function OnLinkInserted(link)
-  local spellID = GetLinkSpellID(link)
+  local spellID = FindLinkSpellID(link)
   PrintProbe(
     ("linked %s (recipe %s, Shift %s, TSM Crafting window %s)"):format(
       tostring(link),
       tostring(spellID),
       tostring(IsShiftKeyDown()),
-      tostring(tsmCraftingShown)
+      tostring(isTSMCraftingShown)
     )
   )
 
-  if spellID and IsShiftKeyDown() and tsmCraftingShown and M.IsLinkMatsOn() then
+  if spellID and IsShiftKeyDown() and isTSMCraftingShown and M.IsLinkMatsOn() then
     M.LinkRecipe(spellID, link)
   end
+end
+
+--- Say what's under the mouse, once each time it changes
+local function PrintRowUnderMouse(craft, seenRows)
+  local report
+  if craft then
+    report = "queue line: " .. craft.recipe
+  else
+    report = table.concat(seenRows or {}, " || ")
+  end
+
+  if report ~= lastProbeReport and report ~= "" then
+    PrintProbe("under the mouse: " .. report)
+  end
+
+  lastProbeReport = report
 end
 
 --- Keep the button on the queue line under the mouse while Shift is held
 local function PlaceCatcher(button)
   if not IsShiftKeyDown() then
     button:Hide()
-    lastSeen = nil
+    lastProbeReport = nil
     return
   end
 
@@ -61,12 +77,7 @@ local function PlaceCatcher(button)
   button:Hide()
   local row, craft, seenRows = M.FindQueueRow(isProbing)
   if isProbing then
-    local report = craft and ("queue line: " .. craft.recipe) or table.concat(seenRows or {}, " || ")
-    if report ~= lastSeen and report ~= "" then
-      PrintProbe("under the mouse: " .. report)
-    end
-
-    lastSeen = report
+    PrintRowUnderMouse(craft, seenRows)
   end
 
   if row then
@@ -82,9 +93,10 @@ local function OnCatcherClick(button, mouseButton)
   end
 end
 
+--- Watch for Shift only while TSM's Crafting window is open
 local function OnCraftingWindow(isShown)
-  tsmCraftingShown = isShown and true or false
-  catcher:Watch(tsmCraftingShown)
+  isTSMCraftingShown = isShown and true or false
+  catcher:Watch(isTSMCraftingShown)
   if not isShown then
     M.ResetPending()
   end
@@ -106,7 +118,7 @@ end
 
 S.AddDebugCommand("matlink", M, "RT Mat Link: say what a Shift-click on a craft line sees (again: stop)", function()
   isProbing = not isProbing
-  lastSeen = nil
+  lastProbeReport = nil
   M:Print(
     isProbing and "Probe on: Shift-click a queue line or a recipe line. /rts debug matlink again stops it."
       or "Probe off."
