@@ -21,13 +21,17 @@ function Page:Register()
   self:RegisterNow()
 end
 
---- Add the waiting pages: the ones first() picks, then the rest in the modules' order, under restHeading
----@param first (fun(page: RoboTools.Page): boolean)|nil
+--- Add the waiting pages: the ones isListedFirst() picks, then the rest in the modules' order, under restHeading
+---@param isListedFirst (fun(page: RoboTools.Page): boolean)|nil
 ---@param restHeading string|nil
-function Options.RegisterChildren(first, restHeading)
+function Options.RegisterChildren(isListedFirst, restHeading)
+  local function IsFirstPage(page)
+    return isListedFirst and isListedFirst(page) or false
+  end
+
   local pages = Options.pendingChildren
   table.sort(pages, function(a, b)
-    local aGoesFirst, bGoesFirst = first and first(a) or false, first and first(b) or false
+    local aGoesFirst, bGoesFirst = IsFirstPage(a), IsFirstPage(b)
     if aGoesFirst ~= bGoesFirst then
       return aGoesFirst
     end
@@ -36,7 +40,7 @@ function Options.RegisterChildren(first, restHeading)
 
   Options.childrenRegistered = true
   for _, page in ipairs(pages) do
-    if restHeading and not (first and first(page)) then
+    if restHeading and not IsFirstPage(page) then
       page.listHeading, restHeading = restHeading, nil -- only the first of the rest carries it
     end
 
@@ -48,11 +52,11 @@ end
 
 --- List or unlist a page that is never Registered, like Debug. The window's list catches up the next time it opens
 ---@param page RoboTools.Page
----@param on boolean
-function Options.SetPageListed(page, on)
+---@param isListed boolean
+function Options.SetPageListed(page, isListed)
   for index, otherPage in ipairs(Options.windowPages) do
     if otherPage == page then
-      if not on then
+      if not isListed then
         table.remove(Options.windowPages, index)
       end
 
@@ -60,7 +64,7 @@ function Options.SetPageListed(page, on)
     end
   end
 
-  if on then
+  if isListed then
     Options.windowPages[#Options.windowPages + 1] = page
   end
 end

@@ -3,6 +3,8 @@
 local _, ns = ...
 local Core, M = ns.Core, ns.RTSetup
 local TSM = Core.TSM
+-- A profile can be renamed or deleted in TSM at any time
+local TSMHasProfile = TSM.HasProfile
 
 --- One TSM profile for the whole account: TSM keeps groups per profile, so another profile shows other groups
 
@@ -67,9 +69,6 @@ end
 --- Show the new name on the page. Options.lua sets this
 function M.OnAccountProfileRenamed() end
 
--- A profile can be renamed or deleted in TSM at any time
-local TSMHasProfile = TSM.HasProfile
-
 --- Fill in the account profile, for a setup applied before there was one: the newest automatic backup's profile
 function M.AdoptAccountProfile()
   local lastApply = M.db.global.applied
@@ -91,6 +90,27 @@ function M.AdoptAccountProfile()
       return
     end
   end
+end
+
+--- Switch TSM to the account's profile, or say in chat why it can't. Returns "switched", "missing" or "failed"
+local function SwitchProfile(accountProfile, currentProfile)
+  if not TSMHasProfile(accountProfile) then
+    M:Print(
+      (
+        'TSM profile "%s" is gone, so this character stays on "%s". Pick one in '
+        .. '"Every character uses" (/rts opt).'
+      ):format(accountProfile, currentProfile)
+    )
+    return "missing"
+  end
+
+  local ok, reason = TSM.SetProfile(accountProfile)
+  if not ok then
+    M:Print(('Couldn\'t switch TSM to profile "%s": %s'):format(accountProfile, tostring(reason)))
+    return "failed"
+  end
+
+  return "switched"
 end
 
 --- Put this character on the account's TSM profile. isQuiet leaves a switch for the caller to say
@@ -118,20 +138,9 @@ function M.KeepAccountProfile(isQuiet)
     return "kept"
   end
 
-  if not TSMHasProfile(accountProfile) then
-    M:Print(
-      (
-        'TSM profile "%s" is gone, so this character stays on "%s". Pick one in '
-        .. '"Every character uses" (/rts opt).'
-      ):format(accountProfile, currentProfile)
-    )
-    return "missing"
-  end
-
-  local ok, reason = TSM.SetProfile(accountProfile)
-  if not ok then
-    M:Print(('Couldn\'t switch TSM to profile "%s": %s'):format(accountProfile, tostring(reason)))
-    return "failed"
+  local result = SwitchProfile(accountProfile, currentProfile)
+  if result ~= "switched" then
+    return result
   end
 
   picksApplied[character] = pick
@@ -139,7 +148,7 @@ function M.KeepAccountProfile(isQuiet)
     M:Print(M.GetSwitchedLine())
   end
 
-  return "switched"
+  return result
 end
 
 --- Write the line for a character that moved to the account's TSM profile
