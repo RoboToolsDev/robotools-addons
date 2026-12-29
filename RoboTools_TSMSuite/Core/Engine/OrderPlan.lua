@@ -84,7 +84,7 @@ local function AssignNumbers(levels, fixed)
         for offset = 0, gaps - 1 do
           assigned[index + offset] = low + step * (offset + 1)
         end
-      -- No free number and one of the player's own groups is here: these stay without one
+      -- No room: number the whole level again. With one of the player's own groups on it, these get no new number
       elseif next(fixed) == nil then
         return NumberAll()
       end
@@ -149,8 +149,9 @@ end
 --[[
   Work out the renames that number RoboTools' groups: { renames = { { from, to, made } } }, to apply in order. Parents
   come first, and each `from` already has its parent's new name. The player's own top-level groups, and what's in them,
-  are never renamed: ours take the numbers they leave free. A group waiting for the reload is numbered by that reload,
-  so the check after it finds nothing to rename
+  are never renamed: ours take the numbers they leave free. The one exception is a top-level group just made in our
+  windows. made = true: a group just made there, numbered last on its level in the reload that makes it, so the check
+  after that finds nothing
 ]]
 ---@return table plan
 function Order.Plan()
@@ -218,9 +219,10 @@ function Order.Plan()
 end
 
 --[[
-  Get the names for new groups at a level where nothing may be renamed (Core.DNSGroup.PlanInto writes straight into the
-  player's profile). Each is placed by its job and takes a number its neighbours leave free, or keeps its plain name
-  when there's none. Groups there without a number don't count: TSM lists those last anyway
+  Get the names for new groups at a level where nothing may be renamed: RT Setup's, for a TSM profile that can hold a
+  copy of the player's groups (Core.DNSGroup.PlanInto). Each is placed by its job and takes a number its neighbours
+  leave free, or keeps its plain name when there's none. Groups there without a number don't count: TSM lists those
+  last anyway
 ]]
 ---@param isTop boolean the top level (below it a group of the player's keeps its place: ours go after theirs)
 ---@param existing { level: string, role: string|nil }[] the level's groups now, each one's last level and job
@@ -258,8 +260,9 @@ end
 
 --[[
   Moving a group among its siblings: a drag in RT Group Picker or on RT Bags' page. It takes a number between its new
-  neighbours, so one drag is one rename while there's room. Siblings after it with no number stay as they are (the
-  player said No to numbering), because TSM lists them last anyway.
+  neighbours, so one drag is one rename while there's room. With no room the level is numbered again, the player's own
+  groups too. Siblings after it with no number stay as they are (the player said No to numbering), because TSM lists
+  them last anyway.
 ]]
 
 --- List a group's siblings, itself included, in the order they're shown, and get its place among them
@@ -366,7 +369,7 @@ function Order.Move(path, beside, below)
 
   for index = 1, count do
     local level = LastLevel(order[index])
-    levels[index] = index == target and Order.PlainName(level) or level -- its old number would pull it back
+    levels[index] = index == target and Order.PlainName(level) or level -- its old number would get the others renamed
   end
 
   local numbers = AssignNumbers(levels)

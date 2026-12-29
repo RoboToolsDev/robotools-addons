@@ -35,7 +35,7 @@ local function RecipeCost(recipe, priceOf)
   return total / recipe.makes
 end
 
---- Pick the recipe TSM's cost is about: the cheapest without a cooldown, or one with it when it's the only way
+--- Pick the recipe TSM's cost is about: the cheapest without a cooldown, or one with it when it's the only recipe
 local function PickRecipe(recipes, priceOf)
   local best, bestCost, plain, only = nil, nil, 0, nil -- plain = how many have no cooldown, only = the last of them
   for _, recipe in ipairs(recipes) do

@@ -41,7 +41,7 @@ function Lang.IsUvar(name)
   return type(name) == "string" and name:sub(1, #Lang.UVAR_PREFIX) == Lang.UVAR_PREFIX
 end
 
---- Check whether TSM takes a name for a custom source: lowercase letters a to z only. Every write into TSM asks this
+--- Check whether TSM takes a name for a custom source: lowercase letters a to z only. RT Setup's writes don't ask
 ---@param name any
 ---@return boolean
 function Lang.IsTSMName(name)
@@ -438,7 +438,7 @@ function Lang.Names(node, names)
   return names
 end
 
---- Rewrite a tree so two that mean the same are the same: check(a, x, y) -> ifgt(a, 0, x, y), n%x -> (n / 100) * x
+--- Rewrite a tree to compare it, never to print it: check(a, x, y) -> ifgt(a, 0, x, y), n%x -> (n / 100) * x
 ---@param node table a tree
 ---@return table
 function Lang.Normalize(node)
@@ -476,7 +476,7 @@ end
 
 Lang.Trim = Trim
 
--- What RTItemFlags' Python.lua and Compile.lua and the core's Eval and Generate take from this file
+-- What RTItemFlags' Python.lua and Compile.lua and the core's Eval.lua take from this file
 Lang.parts = {
   ArgumentCountText = ArgumentCountText,
   IsItemParam = IsItemParam,

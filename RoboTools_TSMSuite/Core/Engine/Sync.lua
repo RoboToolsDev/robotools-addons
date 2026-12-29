@@ -35,7 +35,7 @@ local function Store()
   return getStore and getStore()
 end
 
-Sync.parts = { Store = Store } -- ProfileMatch keeps the whole table, to undo a run that broke
+Sync.parts = { Store = Store } -- for ProfileData.Keep, which can put the whole table back after a run that broke
 local ProfileName = TSM.ProfileName
 
 --- Sign up a source and the kinds it can decide, left out = all of them. The higher priority wins
@@ -152,7 +152,10 @@ function Sync.Capture(profile, waitingIn)
   return snapshot
 end
 
---- Get a short text that changes when groups, operations or items change in TSM, not when RoboTools moves an item
+--[[
+  Get a short text that changes with TSM's groups, which of them are Do Not Sell, and which group an item is in. Not
+  with other operation changes, nor with our own waiting moves. The watcher asks every second, so keep it cheap
+]]
 ---@param profile string|nil
 ---@return string|nil
 function Sync.Fingerprint(profile)
@@ -189,7 +192,7 @@ function Sync.Snapshot(profile)
   return store and store[ProfileName(profile)] or nil
 end
 
---- Save what TSM's groups are now as the snapshot. Read what changed before: this throws the old one away
+--- Save what TSM's groups are now as the snapshot. Call Sync.Diff before: this throws the old one away
 ---@param profile string|nil
 ---@return boolean saved, string|nil why
 function Sync.Save(profile)
@@ -357,13 +360,17 @@ local function OneRedraw(fn, ...)
   end
 end
 
--- The file system tells after a renamed group's job went with it. Before that the group would still read as missing
+--[[
+  The file system tells after a renamed group's job went with it: before that the group would still read as missing. It
+  also signed up for a Cancel before this file did (it loads first), so the jobs are back when this redraws
+]]
 TSM.OnWaitingChanged(Redraw)
 TSM.OnWaitingCancelled(Redraw)
 Core.FileSystem.OnChanged(Redraw)
 
 -- A check point: the bags opened, a login
 local checkListeners = Core.Listeners.New("Sync", "checking whether TSM and RoboTools agree")
+
 --- Run fn(reason) at every check point
 ---@param fn fun(reason: string)
 function Sync.OnCheck(fn)
@@ -383,14 +390,14 @@ function Sync.Offer(definition)
   Redraw()
 end
 
---- Write what waits to TSM, backup first, and reload. Call it inside a click: the game blocks other reloads
+--- Write what waits to TSM, backup first, and reload. Call it first thing in a click or a chat command (UI.Reload)
 function Sync.Sync()
   if offer.sync then
     OneRedraw(Core.SafeCall, "Sync", "syncing TSM and RoboTools", offer.sync)
   end
 end
 
---- Throw away what waits. TSM isn't touched and nothing reloads
+--- Throw our waiting edits away. TSM isn't touched, nothing reloads, and a repair of our groups still waits
 function Sync.Cancel()
   if offer.cancel then
     OneRedraw(Core.SafeCall, "Sync", "cancelling RoboTools' waiting changes", offer.cancel)
@@ -491,7 +498,7 @@ end
 --- List the groups whose own operations came or went, or that went from some operation to none or back
 local function OperationChanges(old, now, renamed)
   local oldOwn = type(old.own) == "table" and old.own or {}
-  local oldNone = type(old.none) == "table" and old.none or nil
+  local oldNone = type(old.none) == "table" and old.none or nil -- nil = an older build's snapshot: not compared
   local operated = {}
   for path in pairs(now.paths) do
     local was = PathBefore(old, renamed, path)
@@ -510,7 +517,7 @@ local function OperationChanges(old, now, renamed)
   return operated
 end
 
---- List the groups whose own items changed. One an older build saved without signatures says nothing
+--- List the groups whose own items changed, or none when an older build saved the snapshot without signatures
 local function ItemChanges(old, now, renamed)
   local changed = {}
   if type(old.signature) ~= "table" then
@@ -547,6 +554,7 @@ function Sync.Diff(profile)
     return {}, why
   end
 
+  -- No snapshot yet, or one that can't be read
   if not old or type(old.paths) ~= "table" then
     return {}
   end

@@ -123,7 +123,7 @@ end
 
 --[[
   Get what the game says about an item, or nil when it isn't one. Until the game has loaded it, only the class and where
-  it's worn are there. This is the Suite's one read of the game's item info (test_layout)
+  it's worn are there. Nothing outside this file reads the game's item info (test_layout)
 ]]
 ---@param item string|number|nil an item string, a link or the game's item ID
 ---@return table|nil
@@ -174,6 +174,7 @@ function Item.BindsOnPickup(bindType)
 end
 
 local BIND_ON_EQUIP = (Enum and Enum.ItemBind and Enum.ItemBind.OnEquip) or 2
+
 --- Check whether the game binds an item when it's worn ("BoE")
 ---@param bindType number|nil
 ---@return boolean
@@ -351,7 +352,7 @@ function Item.TooltipSource(tooltip)
   return type(info) == "table" and info or nil
 end
 
---- Find where the copy an item tooltip shows is, in a bag or worn, by the item's GUID (the game's ItemLocation)
+--- Find where the copy an item tooltip shows is: a bag or bank slot, or worn (the game's ItemLocation, by its GUID)
 local function TooltipLocation(data)
   if type(data) == "table" and data.guid and C_Item and C_Item.GetItemLocation then
     return C_Item.GetItemLocation(data.guid)
@@ -376,7 +377,7 @@ function Item.TooltipIsWorn(data)
   return location and location.IsEquipmentSlot and location:IsEquipmentSlot() and true or false
 end
 
---- Check whether an item tooltip shows a soulbound copy in a bag or bank slot, or one you wear. false when it can't say
+--- Check whether the copy an item tooltip shows, in a bag or bank slot or worn, is soulbound. false when it can't say
 ---@param data table|nil what the game hands an item tooltip's hooks
 ---@return boolean
 function Item.TooltipIsBound(data)
@@ -440,6 +441,7 @@ end
 
 local MIN_DISENCHANT_QUALITY = 2 -- Enum.ItemQuality.Uncommon
 local QUALITY_RETURN = 3 -- GetItemInfo's quality return
+
 --- Check whether an item can be disenchanted: weapons and armor, green or better. Not loaded yet counts as yes
 ---@param item string|number an item string ("i:123..."), link or ID
 ---@return boolean
@@ -646,7 +648,7 @@ function Item.IsWearable(itemString)
   return not NO_EQUIP_SLOT[info.equipLoc]
 end
 
---- Check whether an item is junk (grey), by the bag slot's quality or the item's. Not known yet counts as not junk
+--- Check whether an item is junk (grey), by the bag slot's quality, or the item's when that's nil or -1. Not known = no
 ---@param itemString string|nil
 ---@param quality number|nil
 ---@return boolean

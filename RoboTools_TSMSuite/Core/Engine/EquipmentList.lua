@@ -1,6 +1,7 @@
 --[[
-  The items the player marked Equipment by hand (dragged into Equipment in RT Group Picker). An item is kept as
-  Equipment when it's in an equipment set, worn or on this list. Marking one never moves it out of its TSM group.
+  The items the player marked Equipment by hand while no TSM group has the Equipment job. With such a group, marking one
+  moves it in there instead (RTGroupPicker/ListFlags.lua). An item is kept as Equipment when it's in an equipment set,
+  worn, on this list or in that group.
 ]]
 
 local _, ns = ...

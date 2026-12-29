@@ -18,7 +18,8 @@
   Saved where the Suite says (UseStore), once linked
   id: this account's ID in the link
   stamps: { [module name] = { [path] = { [the key its * stands for, "" with no *] = { at, account, gone } } } }. at is
-    the server's time, account an account's ID, gone = true when the setting was deleted
+    the server's time and account an account's ID, or at is below 0 and account "" when it was given up (Settings.lua).
+    gone = true when the setting was deleted
   key, keyAt, members, removed: the linked accounts (Members.lua)
   lastCharacter: { [account's ID] = the character we last met it on }
   isNew: it joined and hasn't had the others' settings yet. 1, or one more than the account that let it in was
@@ -313,7 +314,10 @@ function AccountSync.StopWatching()
   AccountSync.Settings.Changed()
 end
 
---- Run write(), which changes settings that cross without the player asking for it, so they get no stamp
+--[[
+  Run write(), which changes settings that cross without the player asking for it, so they get no stamp. Every such
+  write after login has to go through here, or it counts as the player's change and can win on every linked account
+]]
 ---@param write fun()
 function AccountSync.ByItself(write)
   -- What the player changed just before this still gets one

@@ -188,7 +188,7 @@ local function ExpressionProvider()
   return expressionProvider or nil
 end
 
---- Get the provider of a string that is just a column's name, and the name. nil when that one works out strings too
+--- Get the provider of a string that is just a column's name, and the name. nil when it's ExpressionProvider's own
 local function ColumnOwner(text)
   if type(text) ~= "string" or #OnProviders() < 2 then
     return nil

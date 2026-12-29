@@ -121,8 +121,9 @@ function Bags.BagItemID(bag)
   return ok and inventorySlot and GetInventoryItemID("player", inventorySlot) or nil
 end
 
--- A special bag whose family the game won't say. It shares no bit with any item's family, so nothing ever goes in it
+-- A special bag whose family the game won't say. Below 0, so RT Bags' Tidy fits nothing in it (bit.band could)
 Bags.UNKNOWN_FAMILY = -1
+
 --- Get what a bag takes: 0 = anything, else its bag family, a bit per kind of special bag, or UNKNOWN_FAMILY
 ---@param bag number
 ---@return number
@@ -238,9 +239,9 @@ function Bags.FactsOf(entry, setSlots)
 end
 
 --[[
-  Ask the Suggest for the copy in a slot. Every window asks it here, so the same copy gets the same answer. Never keep
-  it on the entry: it changes without a bag change (a group, a price, a lever). itemString = TSM's for the entry's link,
-  nil when TSM has none, and then no flag says anything
+  Ask the Suggest for the copy in a slot. RT Mail doesn't come through here: it hands the same FactsOf to
+  Core.FileSystem.Stat. Never keep the answer on the entry: it changes without a bag change (a group, a price, a lever).
+  itemString = TSM's for the entry's link, nil when TSM has none, and then no flag says anything
 ]]
 ---@param entry table Bags.SlotAt's or Bags.Read's entry
 ---@param itemString string|nil

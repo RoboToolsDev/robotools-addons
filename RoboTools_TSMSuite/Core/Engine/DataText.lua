@@ -77,7 +77,7 @@ local function Serialize(value, pieces)
   end
 end
 
---- Write a value as text. Hand it plain data only: anything else in a table breaks the text
+--- Write a value as text. Plain data only: a value of another type breaks the text. Only text and number keys go in
 ---@param value any
 ---@return string
 function DataText.Serialize(value)

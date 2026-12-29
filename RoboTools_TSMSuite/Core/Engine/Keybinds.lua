@@ -61,7 +61,7 @@ if frame then
   frame.Press = Keybinds.Press
 end
 
---- Check whether Ctrl, Alt or Shift is down now. The one place that asks the game
+--- Check whether Ctrl, Alt or Shift is down now. The one place that asks for a key choice, so every module agrees
 ---@param modifier string "ctrl", "alt" or "shift"
 ---@return boolean
 function Keybinds.ModifierHeld(modifier)
@@ -193,7 +193,7 @@ function Keybinds.IsHeld(action)
     return false
   end
 
-  -- A release can get lost (a loading screen, the window losing focus), so the game is asked about the keys too
+  -- A release can get lost (a loading screen, the window losing focus), so the keys are checked too. The mouse can't be
   if IsKeyDown and GetBindingKey then
     local checked, anyDown = false, false
     for _, binding in ipairs({ GetBindingKey(action) }) do

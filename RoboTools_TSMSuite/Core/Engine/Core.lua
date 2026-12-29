@@ -168,7 +168,8 @@ Module.__index = Module
   Make a module. Its settings are saved under modules[name] in the saved root (Core.SetSavedRoot)
   spec.title, spec.description: its words on screen
   spec.schema, spec.migrations: { [n] = fn(saved, startedAt) } brings the settings to schema n, in order at login.
-    startedAt is the schema they were at before this login, 0 for a new install
+    startedAt is the schema they were at before this login, 0 for a new install. They also run on an empty table each
+    time Reset.lua works out a new install's settings, so change nothing but `saved`
   spec.defaults: { global = {}, profile = {} }
   spec.profiles: false when it saves nothing per realm + faction
   spec.devOnly: true when only the dev copy runs it (Core.IsHidden)
@@ -369,7 +370,7 @@ local function DefaultsDB(M)
   return NewDB(M, { schema = M.spec.schema or 0 })
 end
 
---- Load a module's settings at login. When they can't be used it runs on defaults, and what is saved stays as it is
+--- Load a module's settings at login, or defaults for this session when they can't be used
 local function LoadModuleSettings(M, saved)
   -- NewDB gives nil for newer settings too, so a flag tells that apart from a migration that threw
   local migrated = true

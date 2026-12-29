@@ -200,7 +200,7 @@ end
 --- Get when a member has to go, by the list itself, or nil when it stays
 local function RemovedAt(link, id, record)
   local removedAt = link.removed[id]
-  -- Let in by an account after that was unlinked itself: it didn't know yet, or it isn't the player's any more
+  -- Let in by an account that was already unlinked: that one didn't know yet, or it isn't the player's any more
   local hostRemovedAt = record.host and link.removed[record.host]
   if hostRemovedAt and record.joined > hostRemovedAt then
     removedAt = math.min(removedAt or record.joined, record.joined)

@@ -1,7 +1,8 @@
 --[[
   The order of TSM's groups. TSM sorts its own list A to Z and we can't reorder it, so a group's name carries its place:
   "010 - Equipment", three digits, gaps of 10 on each level, so one move or insert rewrites one name. The Suite shows
-  and matches the plain name. Only this file knows the shape, so nothing else parses a name.
+  and matches the plain name, but TSM and most group paths we save keep the number (RT Bags' don't). Only this file
+  knows the shape, so nothing else parses a name.
 ]]
 
 local _, ns = ...

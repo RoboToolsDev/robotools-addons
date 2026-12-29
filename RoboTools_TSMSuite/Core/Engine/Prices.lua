@@ -1,7 +1,8 @@
 --[[
   The default logic's values for an item (ahnet, the nets, the post prices, the flags), worked out by the Suite itself
   from TSM's price sources. TSM keeps only a short list of these names, so everything in the Suite that shows or uses
-  one asks here, and gets the value the Suggest goes by.
+  one asks here. The Suggest goes by these values, and a flag always reads as the Suite's. For any other name
+  Prices.Value (a tooltip line) gives TSM's own while TSM has it.
 ]]
 
 local _, ns = ...
@@ -37,7 +38,7 @@ local function TSMTexts()
   return type(texts) == "table" and texts or nil
 end
 
---- Read an old knob's text as TSM does (whole copper, 0 or below is nothing), or nil when it isn't just a number
+--- Read an old knob's text, rounded as TSM does. nil when it isn't just a number, or it's below 0
 local function KnobValue(text)
   local tree = type(text) == "string" and Lang.Parse(text)
   local raw = tree and Eval.Constant(tree)
@@ -91,7 +92,7 @@ end
   posting can't drift apart. Read from what TSM holds now, so a restore, an import or a hand edit there can't leave old
   values in use
   "written": TSM holds the short list as we wrote it, last or earlier (a restored backup). That write's levers
-  "old": TSM has the old sources. The numbers those had typed in, and each knob that is a plain number
+  "old": TSM has an old knob (a lever's `old`). What the old sources had typed in, and each knob the lever can take
   "unmatched": TSM has short-list names we never wrote like that (a hand edit, an import). The player's, as a guess
   "wanted": TSM has none of ours, or can't be read. The player's
 ]]
@@ -133,7 +134,11 @@ local function WorkOutLevers(texts, saved)
   return Levers.Values(), "wanted"
 end
 
--- Every price read asks for the levers, so they're worked out once a second, or when what they come from changes
+--[[
+  Every read of a formula asks for the levers, so they're worked out at most once a second, or when TSM's sources, the
+  saved levers or the last write is another table. A change inside one of those shows only after that second: call
+  Prices.Clear to have it at once
+]]
 local LEVERS_REUSE_SECONDS = 1
 -- write = the write TSM still holds. changed = the answer of FormulasChanged for it, worked out when asked
 local leversMemo =
@@ -172,7 +177,7 @@ function Prices.LeversFrom()
   return Memo().from
 end
 
---- Check whether this RoboTools writes a formula differently than the one that last wrote TSM, with the same levers
+--- Check whether this RoboTools writes a formula differently than the write TSM holds now, with that write's levers
 ---@return boolean
 function Prices.FormulasChanged()
   local memo = Memo()
@@ -199,7 +204,7 @@ function Prices.OutOfDate()
   return Prices.LeversFrom() == "unmatched" or #Prices.Waiting() > 0 or Prices.FormulasChanged()
 end
 
---- List the levers the player set to a value TSM's strings weren't made with. Empty when TSM holds none of ours
+--- List the levers TSM's strings were made with another value of, a moved default too. Empty when TSM has none of ours
 ---@return { name: string, wanted: number, inTSM: number }[]
 function Prices.Waiting()
   local inTSM, waiting = Prices.Levers(), {}
@@ -266,7 +271,8 @@ end
 
 --[[
   Read the player's old TSM knobs into the levers, once per account, so their numbers aren't lost when the old sources
-  go. Only once TSM's saved data can be read. The answer is the record, or nil when this call read nothing
+  go. Only once TSM's saved data can be read. The answer is the record, even with no knobs in TSM, or nil
+  when it was done before or can't be done yet
 ]]
 ---@return table|nil
 function Prices.ImportOldLevers()
@@ -473,7 +479,7 @@ end
 -- The formulas as TSM text, kept for the lever values they were made with
 local texts = { trees = nil, byName = nil } -- TreesFor's table, a new one when a lever changes
 
---- Get the default logic's formulas as TSM text, the levers typed in as numbers. Read the table, never change it
+--- Get the formulas as TSM text, levers as numbers. They still name each other, also names TSM lacks. Never change it
 ---@return table<string, string> name -> TSM text
 function Prices.FormulaTexts()
   local levers = Prices.Levers()

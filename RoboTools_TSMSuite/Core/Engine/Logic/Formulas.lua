@@ -1,8 +1,9 @@
 --[[
   The default logic's formulas, the one home of the math behind the Suggest and TSM's post prices, as TSM custom
   strings. A lever is written "rtvar<name>" (Levers.lua). The Suite works them out itself. TSM gets only the names in
-  SHORT_LIST, everything else typed into them (Generate.lua). rtvendor and rtdisenchant are here as the record of the
-  rule: the Suggest works those two out in Lua, and TSM never gets them.
+  SHORT_LIST, everything else typed into them (Generate.lua). rtvendor and rtdisenchant never go to TSM: the tooltip
+  reads them from here. The Suggest has the rule of all three flags, rtauction too, in Lua as well (Flags.NetsRule):
+  change both together.
 ]]
 
 local _, ns = ...
@@ -12,12 +13,13 @@ Core.Logic.Formulas = Formulas
 
 -- name -> TSM custom string
 Formulas.SOURCES = {
-  -- The nets: what an item brings in each way
+  -- The nets: what an item brings in each way. 1c stands for nothing: it's no price, and no lever
   vendornet = "first(vendorsell,1c)",
   vendorfloor = "rtvarvendorbar%vendornet",
   --[[
-    Nothing for an item that stacks: TSM's destroy value also counts turning an essence into its lesser or greater one,
-    which would shut TSM's post gate on it. While TSM doesn't know the stack size, the destroy value counts
+    Nothing (1c) for an item that stacks, which gear you can disenchant never does: TSM's destroy value also counts
+    turning an essence into its lesser or greater one, which would shut TSM's post gate on it. While TSM doesn't know
+    the stack size, the destroy value counts
   ]]
   denet = "first(ifgt(maxstack,1,1c),destroy*0.95,1c)",
   ahprofit = "predictedsaleprice*0.95-depositloss",
@@ -36,7 +38,8 @@ Formulas.SOURCES = {
   mktavgprice = "first((rtvarrecentweight*dbrecent+dbmarket)/(rtvarrecentweight+1),dbrecent,dbmarket)",
   --[[
     The lowest buyout, held between a floor and a cap of the average price, so one troll listing never sets the price.
-    While prices crash the floor is the crashfloor lever's
+    While prices crash the floor is the crashfloor lever's. The floor's share is picked before the average price is
+    read, so the floor names that long formula once and not twice: it's typed into TSM's string for each name
   ]]
   minbuyoutcorrected = "first(check(dbminbuyout,max("
     .. "first(check(crashing,rtvarcrashfloor),rtvarbuyoutfloor)%mktavgprice,"
@@ -65,9 +68,10 @@ Formulas.SOURCES = {
   matcostestimate = "min(minbuyoutcorrected,first(ifgte(crafting,rtvarcraftfloor%minbuyoutcorrected,crafting,"
     .. "minbuyoutcorrected),crafting),vendorbuy)",
   --[[
-    TSM's Destroying window lists gear worth at least this to destroy, and everything when it's missing. It's what
-    disenchanting has to beat before the AH cut, plus 1c so a tie isn't listed. An operation price is missing when the
-    group lists no such operation (Do Not Sell): that item gets a bar nothing reaches
+    TSM's Destroying window lists gear worth at least this to destroy, and everything when it's missing. It has to say
+    the same as rtdisenchant: what disenchanting has to beat, before the AH cut, plus 1c so a tie isn't listed. An
+    operation price is missing when the group lists no such operation (Do Not Sell): that item gets a bar nothing
+    reaches
   ]]
   defloor = "first(ifgte(first(auctioningopmin,auctioningopnormal,auctioningopmax,shoppingopmax,sniperopmax),0,"
     .. "ifgte(ahnet,vendorfloor,ahnet,vendornet)/0.95+1c),9999999g)",
@@ -122,7 +126,7 @@ Formulas.FORMATS = {
   "flag": 1 or missing, typed in as it is
   "whole": always a whole number of at least 1, typed in as it is (listweight: so are its levers)
   "round": only rounded, because it's never below 1 (vendorfloor: at least 100% of at least 1c. depositloss: its 1c) or
-    a 0 gives what missing gives wherever it's read (saleratepct: next to levers of at least 1, and max(..., 5))
+    a 0 gives what missing gives wherever it's read (saleratepct: against levers of at least 1, or in a max with one)
 ]]
 Formulas.SHAPES = {
   rising = "flag",

@@ -26,7 +26,7 @@ AccountSync.Settings = Settings
 
 local OWNER = "Linked Accounts" -- what an error here is logged under
 local UNCHANGED, GIVEN_UP = 0, -1 -- an entry's at when it's no time
-Settings.MOST_NEW = 100 -- the lowest at there is, below 0
+Settings.MOST_NEW = 100 -- how far below 0 an at can go
 local NOBODY = "" -- the account of such an entry
 local NO_SUM = "" -- the sum of a setting that isn't there, under every other
 local STAMP_FORMAT, STAMP_PATTERN = "%d:%s:%s", "^(%-?%d+):(%x*):(%x*)$" -- at, account, sum

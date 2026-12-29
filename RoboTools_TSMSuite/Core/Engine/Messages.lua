@@ -545,6 +545,11 @@ end
 
 --- "No player named ..."
 
+--[[
+  The game says a character is offline only in this chat line, about a second after the whisper: the send itself returns
+  success for them too, not TargetOffline. The line is hidden when our own whisper caused it
+]]
+
 local notFoundPattern -- the game's line as a Lua pattern, in the player's language
 
 -- The last such line looked at: { id, text, at, key }. Our event and each chat window ask about the same one.

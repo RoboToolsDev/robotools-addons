@@ -58,7 +58,7 @@ local NEXUS_CRYSTAL = 20725
 ---@field worth number|nil what the row adds to an average disenchant: its chance (half of it for an "under" row), the
 ---  middle of its range, its price
 
--- Green items by item level: the dust and essence with how many, always one shard, and the chances (GREEN_ODDS)
+-- Green items by item level: dust and essence with how many, the shard (always one, none at 5-15), the GREEN_ODDS row
 local GREEN_BANDS = {
   { from = 5, to = 15, dust = { DUST.strange, 1, 2 }, essence = { ESSENCE.lesserMagic, 1, 2 }, odds = "noShard" },
   {

@@ -79,7 +79,7 @@ end
 ---@param isBound boolean|nil
 ---@return { ah: boolean, de: boolean, vendor: boolean }
 function Flags.NetsRule(inputs, canBeDisenchanted, isBound)
-  -- TSM's destroy value also counts transforming, milling and prospecting, so an essence, herb or ore would get a flag
+  -- TSM's destroy value also counts transforming, so an essence could get a flag until the game loads its stack size
   local deNet = canBeDisenchanted and inputs.deNet or 0
   local bar = math.max(inputs.vendorFloor, deNet) -- what the AH has to beat
   local postToAH = inputs.ahNet > 1 and inputs.ahNet >= bar
@@ -87,7 +87,7 @@ function Flags.NetsRule(inputs, canBeDisenchanted, isBound)
   local sellToVendor = inputs.vendorSell >= 1
     and inputs.vendorNet >= deNet
     and (inputs.vendorFloor > inputs.ahNet or inputs.ahNet <= 1)
-  -- Soulbound and not to disenchant, but the AH would pay the most: it can't be posted, so it's vendored if it can be
+  -- Soulbound, can't be disenchanted, and the AH would pay the most: it can't be posted, so it's vendored if it can be
   if isBound and not canBeDisenchanted and postToAH and inputs.vendorSell >= 1 then
     sellToVendor = true
   end
@@ -128,7 +128,7 @@ end
 
 local DEFAULT_ANSWERS = { "vendor", "de", "ah" }
 
---- Read the nets for an item, or nil when one has no value (an item with no price data at all)
+--- Read the nets for an item, or nil when one has no value. A missing vendor price counts as 0
 local function NetInputs(read)
   local nets = Config.NET_SOURCES
   local ahNet, deNet = read(nets.ahNet), read(nets.deNet)

@@ -4,6 +4,7 @@
   1. Keep: Do Not Sell, then equipment (a set, worn, or marked by hand), a key, a quest item
   2. Junk: a grey item is vendored, without waiting on price data
   3. The first flag by priority that says yes (Core.Flags)
+  A key, a quest item and junk are read from the game, so no setting turns them off
 ]]
 
 local _, ns = ...
@@ -112,7 +113,7 @@ local function FlagsFor(itemString, itemID, isBound)
   return flags
 end
 
--- A junk item's flags say only Vendor, so RT Mail never sends a grey item to an AH or disenchant alt
+-- A junk item's flags say only Vendor, so a Suggest > AH or Disenchant pick in RT Mail never takes a grey item
 local JUNK_SAYS = { [Core.Flags.JunkKey()] = true }
 
 --- Write a Suggest as the words after "Suggest: "
@@ -127,7 +128,7 @@ end
 
 --[[
   Get the Suggest for an item. The tables in it are shared: read them, never change them
-  facts: what the game says about this copy (Core.Item.SlotFacts). A bag copy goes through Core.Bags.SuggestOf, so every
+  facts: what the game says about this copy (Core.Item.SlotFacts). A bag copy's come from Core.Bags.FactsOf, so every
     window gives it the same answer. Left out = not bound, in no set, not worn, no quest item and no key
   kind: "keep", a flag row's key, or nil for no suggestion. why: one of Suggest.WHY_..., or the flag row's key
   isKept, isDNS = kept because it's Do Not Sell, isJunk

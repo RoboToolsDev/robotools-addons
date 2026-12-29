@@ -373,7 +373,7 @@ function Levers.Get(name)
   return lever.default
 end
 
---- Save what the player wants a lever at. It's in use only after the next write into TSM (Core.Prices.Levers)
+--- Save a lever. The Suite uses it after the next write into TSM, or at once if LeversFrom is "wanted" or "unmatched"
 ---@param name string
 ---@param value number
 ---@return boolean ok

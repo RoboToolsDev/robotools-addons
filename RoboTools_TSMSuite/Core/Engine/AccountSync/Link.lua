@@ -79,7 +79,7 @@ local function Tell()
     isLinked = AccountSync.IsLinked(),
     knowsYou = link ~= nil and Members.HasCharacter(link.members[link.id], this.character),
   }, function(ok, why)
-    -- What we said before may still be on its way: only the last answer counts
+    -- What we said before may still be on its way: only the answer to the last one counts
     if linking ~= this or this.isDone or this.tellNumber ~= number then
       return
     end
