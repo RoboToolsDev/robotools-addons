@@ -614,9 +614,26 @@ local function MailDone()
   M.Refresh()
 end
 
---- Turn Send back on while the game asks if you know who gets the mail. It never says when the answer is Cancel
+local ASKED_EVENT = "SECURE_TRANSFER_CONFIRM_SEND_MAIL" -- the game asks if you know who gets the mail
+local isAsking = false -- while it asks about a mail of ours
+
 local function MailAsked()
-  M.pending = false
+  isAsking = M.pending
+end
+
+--- Get ready for the next click if the game's question was closed with Cancel, which has no event of its own
+local function MailAnswered()
+  if not isAsking then
+    return
+  end
+  isAsking = false
+
+  -- Accept put the mail on its way
+  if C_Mail.IsCommandPending() then
+    return
+  end
+
+  M.TakeBack()
   M.RefreshFromLastScan()
 end
 
@@ -640,6 +657,7 @@ function M.EnablePanel()
 
   M:RegisterEvent("MAIL_CLOSED", function()
     mailOpen, M.pending, mailShownAt, stuckSince, stuckSaid = false, false, nil, nil, nil
+    isAsking = false
     M.Invalidate()
     drawn = {} -- the next mailbox draws both lists
     UI.StopWatchingDockWindow(DOCK_NAME) -- this hides the panel too
@@ -667,9 +685,18 @@ function M.EnablePanel()
     MailDone()
   end, "updating after a mail was sent")
   M:RegisterEvent("MAIL_FAILED", MailDone, "updating after a mail failed to send")
-  M:RegisterEvent("SECURE_TRANSFER_CONFIRM_SEND_MAIL", MailAsked, "updating while the game asks about a mail")
 
   if hooksecurefunc then
     hooksecurefunc("SendMail", Core.Guard(M, "noticing a mail go out", M.ForgetSent))
+  end
+
+  -- Not every client asks. One that does turns its own Send button back on as the question closes
+  local canAsk = C_EventUtils and C_EventUtils.IsEventValid and C_EventUtils.IsEventValid(ASKED_EVENT)
+  if canAsk and SendMailFrame_EnableSendMailButton then
+    M:RegisterEvent(ASKED_EVENT, MailAsked, "noticing the game ask about a mail")
+    hooksecurefunc(
+      "SendMailFrame_EnableSendMailButton",
+      Core.Guard(M, "updating after the game asked about a mail", MailAnswered)
+    )
   end
 end

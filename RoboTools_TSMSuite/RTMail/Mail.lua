@@ -204,6 +204,13 @@ function M.ForgetSent()
   sentLine = nil
 end
 
+--- Take our mail's items back out of the window, once the player didn't want to send it
+function M.TakeBack()
+  M.pending = false
+  M.ForgetSent()
+  ClearSendMail()
+end
+
 --- Send one mail to this kind's character, with as many of its stacks as fit
 function M.SendBatch(kind)
   if M.pending then

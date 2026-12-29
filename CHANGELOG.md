@@ -23,7 +23,7 @@
 **RT Mail**
 - A new mail line no longer gets the items you'd added with + to a line you removed.
 - An item whose mail line has no character yet now says that, instead of saying no line picks its group.
-- Chat only says "Sent" once the mail really went. If the game asks whether you know the person and you press Cancel, the Send button works again right away.
+- Chat only says "Sent" once the mail really went. If the game asks whether you know the person and you press Cancel, the items go back to your bags and Send works again.
 
 **RT Tooltip**
 - If your show key is set to both a keyboard key and a mouse button, holding the mouse button works now too.
