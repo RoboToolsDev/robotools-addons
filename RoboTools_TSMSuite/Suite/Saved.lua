@@ -34,6 +34,35 @@ local function MoveOldKeys(saved, keys)
   end
 end
 
+--- Give the setup import window's saved size its new window name. A size saved under the new name already stays
+local function MoveImportWindowSize(sizes)
+  if sizes.RoboToolsQuickSetupImport == nil then
+    return
+  end
+
+  if sizes.RoboTools_RTSetupImportWindow == nil then
+    sizes.RoboTools_RTSetupImportWindow = sizes.RoboToolsQuickSetupImport
+  end
+
+  sizes.RoboToolsQuickSetupImport = nil
+end
+
+--- Take each group's Do Not Sell setting out of its attributes, and drop a group's attributes left empty
+local function TakeDNSSettings(fileSystem)
+  local settings = {}
+  for path, attrs in pairs(type(fileSystem.attrs) == "table" and fileSystem.attrs or {}) do
+    if type(attrs) == "table" and attrs.dns ~= nil then
+      settings[path] = attrs.dns == true
+      attrs.dns = nil
+      if not next(attrs) then
+        fileSystem.attrs[path] = nil
+      end
+    end
+  end
+
+  return settings
+end
+
 Core.SetSavedRoot("RoboTools_TSMSuiteDB", {
   schema = 3,
   migrations = {
@@ -122,13 +151,8 @@ ns.SuiteSaved = {
         MoveOldKeys(global.enabled, OLD_MODULE_KEYS)
       end
 
-      local sizes = global.windowSizes
-      if type(sizes) == "table" and sizes.RoboToolsQuickSetupImport ~= nil then
-        if sizes.RoboTools_RTSetupImportWindow == nil then
-          sizes.RoboTools_RTSetupImportWindow = sizes.RoboToolsQuickSetupImport
-        end
-
-        sizes.RoboToolsQuickSetupImport = nil
+      if type(global.windowSizes) == "table" then
+        MoveImportWindowSize(global.windowSizes)
       end
     end,
     --[[
@@ -145,16 +169,8 @@ ns.SuiteSaved = {
         global.fileSystem = {}
       end
 
-      local fileSystem, settings = global.fileSystem, {}
-      for path, attrs in pairs(type(fileSystem.attrs) == "table" and fileSystem.attrs or {}) do
-        if type(attrs) == "table" and attrs.dns ~= nil then
-          settings[path] = attrs.dns == true
-          attrs.dns = nil
-          if not next(attrs) then
-            fileSystem.attrs[path] = nil
-          end
-        end
-      end
+      local fileSystem = global.fileSystem
+      local settings = TakeDNSSettings(fileSystem)
 
       -- An older build's mark that nothing reads
       fileSystem.dnsGroupMarked = nil

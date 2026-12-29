@@ -16,6 +16,9 @@ local TSM = Core.TSM
 local S = ns.Suite
 
 local TITLE = "Changes wait for Sync."
+local WATCH_EVERY = 1 -- seconds between two looks at TSM while one of our windows is open
+
+--- What waits for Sync
 
 --- Check whether our groups are in TSM on this profile. Only then does a Sync number what it made or moved
 local function IsManaged()
@@ -35,26 +38,23 @@ local function CountRepairs()
   return { add = #DNSGroup.GetMissingRoles(), strays = #DNSGroup.GetStrays() }
 end
 
+local function AddCount(counts, kind, count)
+  if count > 0 then
+    counts[#counts + 1] = { kind = kind, count = count }
+  end
+end
+
 --- Count what Sync would write, with an entry for each kind that has something
 local function CountSync()
   local repair = CountRepairs()
   local newGroups, groupMoves, items =
     TSM.CountWaitingNewGroups(), TSM.CountWaitingGroupMoves(), TSM.CountWaitingItems()
   local dns = math.max(0, TSM.CountWaiting() - newGroups - groupMoves - items)
+
   local counts = {}
-  local groups = newGroups + groupMoves + repair.add
-  if groups > 0 then
-    counts[#counts + 1] = { kind = "group", count = groups }
-  end
-
-  if items + repair.strays > 0 then
-    counts[#counts + 1] = { kind = "item", count = items + repair.strays }
-  end
-
-  if dns > 0 then
-    counts[#counts + 1] = { kind = "Do Not Sell", count = dns }
-  end
-
+  AddCount(counts, "group", newGroups + groupMoves + repair.add)
+  AddCount(counts, "item", items + repair.strays)
+  AddCount(counts, "Do Not Sell", dns)
   return counts
 end
 
@@ -83,7 +83,25 @@ end
 ---@return string|nil
 function S.GetSyncLine()
   local footer = GetSyncFooter()
-  return footer and (footer.title .. "\n" .. table.concat(footer.lines, "\n")) or nil
+  if not footer then
+    return nil
+  end
+  return footer.title .. "\n" .. table.concat(footer.lines, "\n")
+end
+
+--- Sync and Cancel
+
+--- Queue what our groups need: the missing ones, their numbers, the kept items put in and the strays taken out
+local function AddRepairs()
+  local repair = CountRepairs()
+  if repair.add == 0 and repair.strays == 0 then
+    return
+  end
+
+  local _, reason = Core.DNSGroup.Build()
+  if reason then
+    S:Print(("Couldn't queue every change: %s"):format(reason))
+  end
 end
 
 --[[
@@ -96,16 +114,7 @@ local function DoSync()
   UI.Reload(nil, function()
     -- What waits is written under the name TSM has for the profile now
     Core.ProfileMatch.Run()
-
-    local repair = CountRepairs()
-    if repair.add > 0 or repair.strays > 0 then
-      -- In one go: the missing groups, their numbers, the kept items put in and the strays taken out
-      local _, reason = Core.DNSGroup.Build()
-      if reason then
-        S:Print(("Couldn't queue every change: %s"):format(reason))
-      end
-    end
-
+    AddRepairs()
     Core.Sync.MarkSyncing(TSM.GetProfileName())
   end)
 end
@@ -128,32 +137,77 @@ local function RunSyncCommand()
   -- RT Group Picker writes what waits, and it's part of RT Bags
   if not Core.Sync.HasExitWriter() then
     S:Print(
-      "Sync needs RT Bags on (the RT Group Picker is part of it). Turn it on under Modules on the RoboTools " .. "page."
+      "Sync needs RT Bags on (the RT Group Picker is part of it). Turn it on under Modules on the RoboTools page."
     )
     return
   end
 
   -- This reads TSM first, and works out the footer again
   Core.Sync.Check("command")
-  if not Core.Sync.GetFooterState() then
-    if S.IsSetupPending() and (#Core.DNSGroup.GetMissingRoles() > 0 or #Core.DNSGroup.GetStrays() > 0) then
-      S:Print("Your setup isn't finished: the tour adds RoboTools' groups to TSM. Type /rts setup.")
-      return
-    end
-
-    S:Print("RoboTools and TSM are in sync. Nothing to write.")
+  if Core.Sync.GetFooterState() then
+    Core.Sync.RunSync()
     return
   end
 
-  Core.Sync.RunSync()
+  if S.IsSetupPending() and (#Core.DNSGroup.GetMissingRoles() > 0 or #Core.DNSGroup.GetStrays() > 0) then
+    S:Print("Your setup isn't finished: the tour adds RoboTools' groups to TSM. Type /rts setup.")
+    return
+  end
+
+  S:Print("RoboTools and TSM are in sync. Nothing to write.")
 end
 
 S.AddCommand("sync", S, "sync changes with TSM, then reload", RunSyncCommand)
+
+--- Check points
 
 -- What the last check point read from TSM, for the tests and the dev session log. Each one makes a new table
 S.lastSyncChanges = {}
 
 local checkedProfile -- the TSM profile the last check point read
+
+--- Take TSM's groups as they are for the new snapshot, with nothing to compare them with
+local function SaveNewSnapshot(profile, hasSwitched)
+  Core.Sync.Save(profile)
+  TSM.PruneKept(profile)
+  Core.FileSystem.PruneJobs(profile)
+  S.lastSyncChanges = {}
+
+  -- Our groups that have no job in these settings get it back, so they never read as missing
+  if Core.DNSGroup.TakeBack() > 0 or hasSwitched then
+    Core.FileSystem.Refresh()
+  end
+
+  Core.Sync.TellFooterChanged()
+end
+
+--- Move what RoboTools keeps for a group along with a rename made in TSM
+local function CarryRenames(changes, profile)
+  for _, change in ipairs(changes) do
+    if change.what == "renamed" or change.what == "renumbered" then
+      Core.FileSystem.CarryAttrs(change.from, change.to)
+      TSM.CarryKept(change.from, change.to, profile)
+    end
+  end
+end
+
+--- Compare TSM's groups with the last snapshot and follow what changed
+local function FollowChanges(profile, hasSwitched)
+  local changes = Core.Sync.ListDifferences(profile)
+  CarryRenames(changes, profile)
+
+  -- After the renames, so a renamed group keeps its own job
+  local takenCount = Core.DNSGroup.TakeBack()
+  TSM.PruneKept(profile)
+  Core.FileSystem.PruneJobs(profile)
+  Core.Sync.Save(profile)
+  S.lastSyncChanges = changes
+  if #changes > 0 or takenCount > 0 or hasSwitched then
+    Core.FileSystem.Refresh()
+  end
+
+  Core.Sync.TellFooterChanged()
+end
 
 --[[
   Read what changed in TSM since the last snapshot, keep what RoboTools saves in step with it, and redraw our windows.
@@ -169,10 +223,10 @@ function S.CheckSync(reason)
     return
   end
 
-  local switched = checkedProfile ~= nil and checkedProfile ~= profile
+  local hasSwitched = checkedProfile ~= nil and checkedProfile ~= profile
   checkedProfile = profile
   -- TSM drops waiting items on a switch, so there was one, seen here or not
-  switched = TSM.PutBackDropped() or switched
+  hasSwitched = TSM.PutBackDropped() or hasSwitched
 
   -- Do Not Sell comes from what TSM lists for a group, so that's read again
   Core.FileSystem.ClearInferred()
@@ -181,38 +235,10 @@ function S.CheckSync(reason)
 
   -- After our own reload TSM's groups are what we wrote, and with no snapshot there's nothing to compare. So save one
   if Core.Sync.TakeSyncing(profile) or not Core.Sync.GetSnapshot(profile) then
-    Core.Sync.Save(profile)
-    TSM.PruneKept(profile)
-    Core.FileSystem.PruneJobs(profile)
-    S.lastSyncChanges = {}
-    -- Our groups that have no job in these settings get it back, so they never read as missing
-    if Core.DNSGroup.TakeBack() > 0 or switched then
-      Core.FileSystem.Refresh()
-    end
-
-    Core.Sync.TellFooterChanged()
-    return
+    SaveNewSnapshot(profile, hasSwitched)
+  else
+    FollowChanges(profile, hasSwitched)
   end
-
-  local changes = Core.Sync.ListDifferences(profile)
-  for _, change in ipairs(changes) do
-    if change.what == "renamed" or change.what == "renumbered" then
-      Core.FileSystem.CarryAttrs(change.from, change.to)
-      TSM.CarryKept(change.from, change.to, profile)
-    end
-  end
-
-  -- After the renames, so a renamed group keeps its own job
-  local takenCount = Core.DNSGroup.TakeBack()
-  TSM.PruneKept(profile)
-  Core.FileSystem.PruneJobs(profile)
-  Core.Sync.Save(profile)
-  S.lastSyncChanges = changes
-  if #changes > 0 or takenCount > 0 or switched then
-    Core.FileSystem.Refresh()
-  end
-
-  Core.Sync.TellFooterChanged()
 end
 
 Core.Sync.OnCheck(S.CheckSync)
@@ -225,8 +251,8 @@ end
 -- Our settings opening is a check point too
 Core.Options.OnWindowOpened(function() Core.Sync.Check("settings") end)
 
--- While one of our windows is open, this looks at TSM's groups once a second. Our own waiting edits don't count
-local WATCH_EVERY = 1
+--- The watcher: while one of our windows is open, it looks at TSM's groups. Our own waiting edits don't count
+
 local watch = { elapsed = 0 }
 
 --- Check whether the bags or the settings are open. The groups sidebar only shows docked on the bags
@@ -240,30 +266,33 @@ local function IsAnyWindowOpen()
   return settings ~= nil and settings.IsShown ~= nil and settings:IsShown() == true
 end
 
+--- Once a second while a window is open, check again when TSM's groups changed since the last look
+local function OnWatcherUpdate(_, elapsed)
+  watch.elapsed = watch.elapsed + (elapsed or 0)
+  if watch.elapsed < WATCH_EVERY then
+    return
+  end
+
+  watch.elapsed = 0
+  if not IsAnyWindowOpen() then
+    watch.lastSeen = nil
+    return
+  end
+
+  -- With the profile's name, since two profiles can have the same groups and items but not the same jobs
+  local fingerprint = Core.Sync.CalculateFingerprint()
+  local seen = fingerprint and (TSM.GetProfileName() .. "|" .. fingerprint)
+  if watch.lastSeen and seen and seen ~= watch.lastSeen then
+    Core.Sync.Check("tsm")
+  end
+
+  watch.lastSeen = seen
+end
+
 local watcher = CreateFrame("Frame")
 watcher:SetScript(
   "OnUpdate",
-  Core.Guard(S, "watching TSM for changes while a RoboTools window is open", function(_, elapsed)
-    watch.elapsed = watch.elapsed + (elapsed or 0)
-    if watch.elapsed < WATCH_EVERY then
-      return
-    end
-
-    watch.elapsed = 0
-    if not IsAnyWindowOpen() then
-      watch.last = nil
-      return
-    end
-
-    -- With the profile's name, since two profiles can have the same groups and items but not the same jobs
-    local fingerprint = Core.Sync.CalculateFingerprint()
-    local now = fingerprint and (TSM.GetProfileName() .. "|" .. fingerprint)
-    if watch.last and now and now ~= watch.last then
-      Core.Sync.Check("tsm")
-    end
-
-    watch.last = now
-  end)
+  Core.Guard(S, "watching TSM for changes while a RoboTools window is open", OnWatcherUpdate)
 )
 S.syncWatcher = watcher -- for the tests
 

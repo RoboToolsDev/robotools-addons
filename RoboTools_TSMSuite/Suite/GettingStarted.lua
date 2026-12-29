@@ -8,20 +8,34 @@ local IsOn = S.IsOn
 
 local STEP_BUTTON_WIDTH = 300
 
---- Stack the shown items under `top`, each at its own indent, and hide the rest. Gives the last one and its indent
+--- Stack the shown items under `top` and hide the rest. Gives the last one
 local function StackItems(top, items)
-  local regionAbove, aboveIndent = top, 0
+  local regionAbove = top
   for _, item in ipairs(items) do
-    local isShown = item.shown == nil or item.shown() and true or false
+    local isShown = item.shown()
     item.region:SetShown(isShown)
     if isShown then
       item.region:ClearAllPoints()
-      item.region:SetPoint("TOPLEFT", regionAbove, "BOTTOMLEFT", item.indent - aboveIndent, -item.gap)
-      regionAbove, aboveIndent = item.region, item.indent
+      item.region:SetPoint("TOPLEFT", regionAbove, "BOTTOMLEFT", 0, -item.gap)
+      regionAbove = item.region
     end
   end
 
-  return regionAbove, aboveIndent
+  return regionAbove
+end
+
+--- Check a step again and mark its row: Done, Optional or To do
+local function RefreshStepRow(stepRow)
+  local step, button = stepRow.step, stepRow.button
+  local isDone = Core.RunSafely(step.module, "checking a setup step", step.isDone) and true or false
+  stepRow.done = isDone
+  if isDone then
+    stepRow.mark:SetText(Options.GetCode("good") .. "Done|r")
+  else
+    stepRow.mark:SetText(Options.GetCode("dim") .. (step.optional and "Optional" or "To do") .. "|r")
+  end
+
+  Options.SetGlow(button, not isDone and not step.optional)
 end
 
 --- Make a step's row: its button, and Done or To do. It only shows while the step isn't done
@@ -34,26 +48,29 @@ local function CreateStepRow(page, step, items)
     "OnClick",
     Core.Guard(step.module, "opening a setup step", function() step.open() end)
   )
+
   local mark = Core.Theme.StyleText(holder:CreateFontString(nil, "ARTWORK"), "text")
   mark:SetPoint("LEFT", button, "RIGHT", 8, 0)
   local stepRow = { step = step, button = button, mark = mark }
   items[#items + 1] = {
     region = holder,
-    indent = 0,
     gap = 8,
     shown = function() return not stepRow.done end,
-    load = function()
-      local isDone = Core.RunSafely(step.module, "checking a setup step", step.isDone) and true or false
-      stepRow.done = isDone
-      mark:SetText(
-        isDone and (Options.GetCode("good") .. "Done|r")
-          or (Options.GetCode("dim") .. (step.optional and "Optional" or "To do") .. "|r")
-      )
-      Options.SetGlow(button, not isDone and not step.optional)
-    end,
+    load = function() RefreshStepRow(stepRow) end,
   }
 
   return stepRow
+end
+
+--- Check whether a step that isn't optional is still to do. An optional one alone doesn't count
+local function HasStepToDo(stepRows)
+  for _, stepRow in ipairs(stepRows) do
+    if not (stepRow.done or stepRow.step.optional) then
+      return true
+    end
+  end
+
+  return false
 end
 
 --- Add Getting started, which folds away once only optional steps are left. Gives the anchor for the next section
@@ -62,6 +79,7 @@ end
 ---@return RoboTools.Anchor
 function S.AddGettingStarted(page, anchor)
   local header = page:AddHeader(anchor, "Getting started")
+
   local items = {}
   page.stepRows = {}
   for _, step in ipairs(S.gettingStartedSteps) do
@@ -72,24 +90,19 @@ function S.AddGettingStarted(page, anchor)
   end
 
   -- What the next section hangs under. It moves every time the page loads
-  local finish = page:AddMarker(nil)
+  local marker = page:AddMarker(nil)
   page:AddLoader(function()
     for _, item in ipairs(items) do item.load() end
-    local isShown = false -- an optional step alone doesn't count
-    for _, stepRow in ipairs(page.stepRows) do
-      isShown = isShown or not (stepRow.done or stepRow.step.optional)
-    end
-
+    local isShown = HasStepToDo(page.stepRows)
     header:SetShown(isShown)
-    finish:ClearAllPoints()
+    marker:ClearAllPoints()
     if isShown then
-      local last, lastIndent = StackItems(header, items)
-      finish:SetPoint("TOPLEFT", last, "BOTTOMLEFT", -lastIndent, 0)
+      marker:SetPoint("TOPLEFT", StackItems(header, items), "BOTTOMLEFT", 0, 0)
     else
       for _, item in ipairs(items) do item.region:Hide() end
-      finish:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, 0)
+      marker:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, 0)
     end
   end)
 
-  return finish
+  return marker
 end

@@ -13,6 +13,7 @@ local MINIMAP_NAME = "RoboTools_TSMSuite" -- the minimap button's name in LibDat
 -- The minimap button's hover
 local MINIMAP_TIP_TITLE, MINIMAP_TIP_CLICK = "RoboTools", "Click: open settings"
 local LOGIN_DELAY = 3 -- seconds after login before our settings open again after a reload
+local FIRST_COMMAND = "setup" -- the first line of the help, for a new player
 
 local spec = ns.SuiteSaved
 spec.title = TITLE
@@ -20,7 +21,19 @@ local S = Core:NewModule("Suite", spec)
 ns.Suite = S
 S.LOGIN_DELAY = LOGIN_DELAY
 
---- The saved number is the slider's own, and UI.CalculateOpacityAlpha turns it into what's drawn
+-- What chat says when the link with the player's other accounts ends by itself. Linked Accounts says it too
+S.LINK_ENDED_LINES = {
+  [Core.AccountSync.ENDED.COPIED] = "This account isn't linked any more: its settings are a copy of another account's. "
+    .. "Link it again.",
+  [Core.AccountSync.ENDED.UNLINKED] = "This account was unlinked from your other accounts. It keeps its settings.",
+  [Core.AccountSync.ENDED.DAMAGED] = "This account isn't linked any more: what was saved about the link is damaged. "
+    .. "Link it again.",
+}
+
+--[[
+  Get how solid our windows are drawn. The saved number is the slider's own, so it goes through
+  UI.CalculateOpacityAlpha.
+]]
 UI.GetOpacity = function()
   return UI.CalculateOpacityAlpha(S.db and S.db.global.opacity or Core.Config.PANEL_OPACITY)
 end
@@ -33,6 +46,8 @@ UI.GetSavedHelpTipChoice = function()
   return S.db and S.db.global.helpTips
 end
 
+--- Which modules are on
+
 --- Check whether a module can be turned off
 local function IsOptional(M)
   return M ~= S and not M.spec.alwaysOn and not Core.IsHidden(M)
@@ -42,10 +57,14 @@ end
 ---@param M RoboTools.Module
 ---@return RoboTools.Module|nil
 local function GetHost(M)
-  local name = M.spec and M.spec.partOf
-  return name and Core.modules[name] or nil
+  local hostName = M.spec and M.spec.partOf
+  if not hostName then
+    return nil
+  end
+  return Core.modules[hostName]
 end
 
+--- List the modules that only work inside this one
 ---@param M RoboTools.Module
 ---@return RoboTools.Module[]
 local function GetParts(M)
@@ -68,23 +87,22 @@ local function IsOn(M)
   return S.db.global.enabled[M.name] ~= false
 end
 
-S.IsOptional, S.IsOn, S.GetHost, S.GetParts = IsOptional, IsOn, GetHost, GetParts
-
 --- Turn a module on or off, and its parts with it
-local function SetOn(M, on)
-  local saved = S.db.global.enabled
-  local value = nil -- on saves nothing
-  if not on then
-    value = false
+local function SetOn(M, isOn)
+  local enabled = S.db.global.enabled
+  local savedValue = nil -- on saves nothing
+  if not isOn then
+    savedValue = false
   end
 
-  saved[M.name] = value
-  for _, part in ipairs(GetParts(M)) do saved[part.name] = value end
+  enabled[M.name] = savedValue
+  for _, part in ipairs(GetParts(M)) do enabled[part.name] = savedValue end
 end
 
+S.IsOptional, S.IsOn, S.GetHost, S.GetParts = IsOptional, IsOn, GetHost, GetParts
 S.SetOn = SetOn
 
---- Commands
+--- What modules add to the Suite
 
 S.commands, S.commandOrder, S.debugCommands, S.debugOrder = {}, {}, {}, {}
 
@@ -98,6 +116,12 @@ function S.AddCommand(name, M, help, callback, isHidden)
   if not isHidden then
     S.commandOrder[#S.commandOrder + 1] = name
   end
+end
+
+--- Add a tool to /rts debug, which only runs in debug mode
+function S.AddDebugCommand(name, M, help, callback)
+  S.debugCommands[name] = { module = M, help = help, callback = callback }
+  S.debugOrder[#S.debugOrder + 1] = name
 end
 
 S.gettingStartedSteps = {}
@@ -143,11 +167,7 @@ function S.AddSetupRow(M, row)
   table.sort(S.setupRows, function(a, b) return a.order < b.order end)
 end
 
---- Add a tool to /rts debug, which only runs in debug mode
-function S.AddDebugCommand(name, M, help, callback)
-  S.debugCommands[name] = { module = M, help = help, callback = callback }
-  S.debugOrder[#S.debugOrder + 1] = name
-end
+--- /rts
 
 --- Say why a module isn't running this session, or nil if it is
 local function GetOffMessage(M)
@@ -191,6 +211,7 @@ local function GetPageModules()
   return foundModules
 end
 
+--- Find the module that answers to a /rts word
 local function FindModuleByWord(word)
   for _, M in ipairs(GetPageModules()) do
     if GetModuleWord(M) == word then
@@ -209,8 +230,15 @@ function S.GetModuleWords()
   return words
 end
 
--- The first line of the help, for a new player
-local FIRST_COMMAND = "setup"
+--- Print the listed commands of the Suite itself, or else the modules'
+local function PrintCommandLines(isSuiteOwn)
+  for _, name in ipairs(S.commandOrder) do
+    local command = S.commands[name]
+    if name ~= FIRST_COMMAND and (command.module == S) == isSuiteOwn then
+      PrintHelpLine(name, command.help)
+    end
+  end
+end
 
 --- Print the setup, opt and the module words, then the modules' commands, then the Suite's own
 local function PrintHelp()
@@ -221,13 +249,8 @@ local function PrintHelp()
 
   PrintHelpLine("opt", "open the settings")
   PrintHelpLine("<module>", "open that module's settings: " .. table.concat(S.GetModuleWords(), ", "))
-  for _, ownCommands in ipairs({ false, true }) do
-    for _, name in ipairs(S.commandOrder) do
-      if name ~= FIRST_COMMAND and (S.commands[name].module == S) == ownCommands then
-        PrintHelpLine(name, S.commands[name].help)
-      end
-    end
-  end
+  PrintCommandLines(false)
+  PrintCommandLines(true)
 end
 
 local function OpenOptions()
@@ -255,8 +278,32 @@ S.AddCommand("clearlog", S, "empty the error log", function()
   OpenErrorLog("clear")
 end, true)
 
+--- Get a module's settings page. A turned-off one's says why it's off, with its Enable box
+local function GetModulePage(M)
+  if M.enabled and M.optionsPage then
+    return M.optionsPage
+  end
+  return M.offPage
+end
+
+--- Open the settings of the module with that word, or print the help when there's none
+local function OpenModuleOptions(word)
+  local M = FindModuleByWord(word)
+  if not M then
+    PrintHelp()
+    return
+  end
+
+  local page = GetModulePage(M)
+  if page then
+    Core.RunSafely(M, "opening its settings", function() page:Open() end)
+  else
+    S:Print(GetOffMessage(M) or ("%s has no settings page yet."):format(M.title))
+  end
+end
+
 --- Run a command, or else open the settings of the module with that word
-S:RegisterSlash(Core.SLASH_KEY, { "/robotools", "/rts" }, function(message)
+local function OnSlashCommand(message)
   local name, argument = strtrim(message or ""):match("^(%S*)%s*(.-)$")
   name = (name or ""):lower()
   if name == "opt" or name == "options" then
@@ -266,17 +313,7 @@ S:RegisterSlash(Core.SLASH_KEY, { "/robotools", "/rts" }, function(message)
 
   local command = S.commands[name]
   if not command then
-    local M = FindModuleByWord(name)
-    -- A turned-off module's page says why it's off, with its Enable box
-    local page = M and (M.enabled and M.optionsPage or M.offPage)
-    if not M then
-      PrintHelp()
-    elseif page then
-      Core.RunSafely(M, "opening its settings", function() page:Open() end)
-    else
-      S:Print(GetOffMessage(M) or ("%s has no settings page yet."):format(M.title))
-    end
-
+    OpenModuleOptions(name)
     return
   end
 
@@ -286,7 +323,9 @@ S:RegisterSlash(Core.SLASH_KEY, { "/robotools", "/rts" }, function(message)
   else
     Core.RunSafely(command.module, "running /rts " .. name, command.callback, argument)
   end
-end)
+end
+
+S:RegisterSlash(Core.SLASH_KEY, { "/robotools", "/rts" }, OnSlashCommand)
 
 --- What runs and the minimap button
 
@@ -295,27 +334,38 @@ Core.SetEnabledCheck(function(M)
   return not Core.IsHidden(M) and (not IsOptional(M) or IsOn(M))
 end)
 
-local minimapButtons -- LibDBIcon, once our button is registered with it. TSM loads it
+local minimapLibrary -- LibDBIcon, once our button is registered with it. TSM loads it
 
-local function ShowMinimapButton(show)
-  if not minimapButtons then
+local function SetMinimapButtonShown(isShown)
+  if not minimapLibrary then
     return
   end
 
-  if show then
-    minimapButtons:Show(MINIMAP_NAME)
+  if isShown then
+    minimapLibrary:Show(MINIMAP_NAME)
   else
-    minimapButtons:Hide(MINIMAP_NAME)
+    minimapLibrary:Hide(MINIMAP_NAME)
   end
 end
 
-local function SetMinimapHidden(hide)
-  S.db.global.minimap.hide = hide
-  ShowMinimapButton(not hide)
+local function SetMinimapHidden(isHidden)
+  S.db.global.minimap.hide = isHidden
+  SetMinimapButtonShown(not isHidden)
 end
 
 S.SetMinimapHidden = SetMinimapHidden
 
+local function OnMinimapButtonClick()
+  Core.RunSafely(S, "opening the options", OpenOptions)
+end
+
+local function ShowMinimapTip(tooltip)
+  local Theme = Core.Theme
+  tooltip:AddLine(MINIMAP_TIP_TITLE, Theme.GetColor("accent"))
+  tooltip:AddLine(MINIMAP_TIP_CLICK, Theme.GetColor("text"))
+end
+
+--- Put our button on the minimap, where the libraries for it are loaded
 local function CreateMinimapButton()
   if not LibStub then
     return
@@ -331,14 +381,8 @@ local function CreateMinimapButton()
     type = "launcher",
     text = TITLE,
     icon = ICON,
-    OnClick = function()
-      Core.RunSafely(S, "opening the options", OpenOptions)
-    end,
-    OnTooltipShow = function(tooltip)
-      local Theme = Core.Theme
-      tooltip:AddLine(MINIMAP_TIP_TITLE, Theme.GetColor("accent"))
-      tooltip:AddLine(MINIMAP_TIP_CLICK, Theme.GetColor("text"))
-    end,
+    OnClick = OnMinimapButtonClick,
+    OnTooltipShow = ShowMinimapTip,
   })
   -- Something else has that name already. No button then, since an error here would stop the rest of the Suite
   if not launcher then
@@ -346,7 +390,41 @@ local function CreateMinimapButton()
   end
 
   iconLibrary:Register(MINIMAP_NAME, launcher, S.db.global.minimap)
-  minimapButtons = iconLibrary
+  minimapLibrary = iconLibrary
+end
+
+--- Do Not Sell from an older version
+
+--- Say how many Do Not Sell groups wait for Sync to lose their operations
+local function SayQueuedDNS(queuedCount)
+  local noun, verb = "groups", "have"
+  if queuedCount == 1 then
+    noun, verb = "group", "has"
+  end
+
+  S:Print(
+    ("%d Do Not Sell %s still %s operations in TSM. Sync to fix that: under Groups on your bags, or /rts sync."):format(
+      queuedCount,
+      noun,
+      verb
+    )
+  )
+end
+
+--- Name the groups that are Do Not Sell from now on
+local function SayNowDNS(groupNames)
+  local verb, pronoun = "are", "them"
+  if #groupNames == 1 then
+    verb, pronoun = "is", "it"
+  end
+
+  S:Print(
+    ("%s %s Do Not Sell now. To sell from %s, add an operation in TSM."):format(
+      table.concat(groupNames, ", "),
+      verb,
+      pronoun
+    )
+  )
 end
 
 --[[
@@ -356,45 +434,55 @@ end
 function S.UpgradeDNS()
   local queuedCount, groupNames = Core.FileSystem.UpgradeDNS()
   if queuedCount > 0 then
-    local isOne = queuedCount == 1
-    -- stylua: ignore
-    S:Print((
-      "%d Do Not Sell %s still %s operations in TSM. Sync to fix that: under Groups on your bags, or "
-      .. "/rts sync."
-    ):format(queuedCount, isOne and "group" or "groups", isOne and "has" or "have"))
+    SayQueuedDNS(queuedCount)
   end
 
   if #groupNames > 0 then
-    local isOne = #groupNames == 1
-    S:Print(
-      ("%s %s Do Not Sell now. To sell from %s, add an operation in TSM."):format(
-        table.concat(groupNames, ", "),
-        isOne and "is" or "are",
-        isOne and "it" or "them"
-      )
-    )
+    SayNowDNS(groupNames)
   end
 end
 
--- What chat says when the link with the player's other accounts ends by itself. Linked Accounts says it too
-S.LINK_ENDED_LINES = {
-  [Core.AccountSync.ENDED.COPIED] = "This account isn't linked any more: its settings are a copy of another account's. "
-    .. "Link it again.",
-  [Core.AccountSync.ENDED.UNLINKED] = "This account was unlinked from your other accounts. It keeps its settings.",
-  [Core.AccountSync.ENDED.DAMAGED] = "This account isn't linked any more: what was saved about the link is damaged. "
-    .. "Link it again.",
-}
+--- Login
+
 Core.AccountSync.OnEnded(function(reason)
   S:Print(S.LINK_ENDED_LINES[reason])
 end)
 
---- Finish the login once every module had its turn: the core runs PLAYER_LOGIN after every OnEnable
-local function FinishLogin()
+local function CreateOffPages()
   for _, M in ipairs(Core.moduleOrder) do
     if IsOptional(M) and not M.enabled then
       S.CreateOffPage(M)
     end
   end
+end
+
+local function CheckSyncAtLogin()
+  Core.Sync.Check("login")
+end
+
+--- Set up the checks that have to wait until the game and TSM are ready
+local function StartLoginChecks()
+  --[[
+    An older version's Do Not Sell settings, on the next frame. By then RT Setup put this character on the account's TSM
+    profile, and last session's waiting changes are cleared (TSM.StartMoves). It's a whole check, since that reads a
+    rename made in TSM first, so a setting follows its group.
+  ]]
+  if Core.FileSystem.HasDNSUpgrade() then
+    C_Timer.After(0, Core.Guard(S, "bringing your Do Not Sell groups over from an earlier version", CheckSyncAtLogin))
+  end
+
+  -- Login's own check of TSM against RoboTools, once TSM's groups have loaded
+  C_Timer.After(S.LOGIN_DELAY + 2, Core.Guard(S, "checking that TSM and RoboTools agree", CheckSyncAtLogin))
+
+  -- The next frame, so the modules' own changes at login don't count as the player's
+  if Core.AccountSync.GetSavedLink() then
+    C_Timer.After(0, Core.Guard(S, "looking for your linked accounts", Core.AccountSync.Start))
+  end
+end
+
+--- Finish the login once every module had its turn: the core runs PLAYER_LOGIN after every OnEnable
+local function FinishLogin()
+  CreateOffPages()
 
   -- Every page is made by now. The Suite's own goes first, then the modules in their order
   Options.RegisterChildren(function(page)
@@ -409,33 +497,7 @@ local function FinishLogin()
 
   S.reopenPage, S.db.global.reopenPage = S.db.global.reopenPage, nil -- only once
   S.StartLoginLines()
-
-  --[[
-    An older version's Do Not Sell settings, on the next frame. By then RT Setup put this character on the account's TSM
-    profile, and last session's waiting changes are cleared (TSM.StartMoves). It's a whole check, since that reads a
-    rename made in TSM first, so a setting follows its group.
-  ]]
-  if Core.FileSystem.HasDNSUpgrade() then
-    C_Timer.After(
-      0,
-      Core.Guard(S, "bringing your Do Not Sell groups over from an earlier version", function()
-        Core.Sync.Check("login")
-      end)
-    )
-  end
-
-  -- Login's own check of TSM against RoboTools, once TSM's groups have loaded
-  C_Timer.After(
-    S.LOGIN_DELAY + 2,
-    Core.Guard(S, "checking that TSM and RoboTools agree", function()
-      Core.Sync.Check("login")
-    end)
-  )
-
-  -- The next frame, so the modules' own changes at login don't count as the player's
-  if Core.AccountSync.GetSavedLink() then
-    C_Timer.After(0, Core.Guard(S, "looking for your linked accounts", Core.AccountSync.Start))
-  end
+  StartLoginChecks()
 end
 
 function S:OnEnable()

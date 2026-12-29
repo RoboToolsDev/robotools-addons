@@ -10,6 +10,13 @@ local Core = ns.Core
 local UI, Options = Core.UI, Core.Options
 local S = ns.Suite
 
+local COMBAT_LINE = "The tour waits until you're out of combat."
+local FINISH_LINE = "That's the tour. Every setting: /rts opt."
+local WELCOME_POPUP, RELOAD_POPUP = "ROBOTOOLS_SUITE_WELCOME", "ROBOTOOLS_SUITE_TOUR_RELOAD"
+local WELCOME_TEXT = "Want a quick tour of the settings?\n\nIt walks you through the few that matter, one section "
+  .. "at a time. RoboTools' own defaults are already in place either way."
+local RELOAD_ASK = "Ready to finish? RoboTools will:\n\n%s\n\nYour UI will reload. That's the end of the tour."
+
 --- The steps
 
 S.setupSteps = {}
@@ -43,6 +50,11 @@ local function GetSetupOrder()
   return order
 end
 
+--- Check whether a module runs this session and is still on. The Suite always does
+local function IsRunning(M)
+  return M == S or (M.enabled == true and S.IsOn(M))
+end
+
 --- List a step's sections that its page shows now
 local function GetShownSections(step)
   local page, shownSections = GetStepPage(step.module), {}
@@ -64,8 +76,7 @@ function S.GetSetupFlow()
   local flow = {}
   for _, M in ipairs(GetSetupOrder()) do
     local step = stepOf[M]
-    local runs = M == S or (M.enabled == true and S.IsOn(M))
-    local sections = step and runs and GetShownSections(step) or {}
+    local sections = step and IsRunning(M) and GetShownSections(step) or {}
     if #sections > 0 then
       flow[#flow + 1] = { module = M, sections = sections, named = step.sections, texts = step.texts }
     end
@@ -84,6 +95,7 @@ local function GetTour()
   return S.db and S.db.global.tour
 end
 
+--- Find a value's place in a list
 local function FindIndex(list, value)
   for index, entry in ipairs(list) do
     if entry == value then
@@ -118,6 +130,25 @@ local function GetSectionIndex(step, name)
   return #step.sections
 end
 
+--- Get where a tour stands once its module left the flow. Nil for a name another version saved
+local function FindPlaceAfter(flow, moduleName)
+  local order = GetSetupOrder()
+  local rank = FindModuleRank(order, moduleName)
+  if not rank then
+    return
+  end
+
+  -- On to the next step still in the flow
+  for index, step in ipairs(flow) do
+    if (FindModuleRank(order, step.module.name) or 0) > rank then
+      return index, 1
+    end
+  end
+
+  -- With none after it, stay on the last section, so the tour still ends on a Finish that does what it holds
+  return #flow, #flow[#flow].sections
+end
+
 --- Get the step and section the tour is on, as numbers in this flow. Nil when the tour is over
 ---@return number|nil stepIndex, number|nil sectionIndex, table flow
 local function FindTourPlace()
@@ -133,21 +164,8 @@ local function FindTourPlace()
     end
   end
 
-  -- Its module left the flow, so go on to the next step still in it. Nil for a name another version saved
-  local order = GetSetupOrder()
-  local rank = FindModuleRank(order, tour.module)
-  if not rank then
-    return nil, nil, flow
-  end
-
-  for index, step in ipairs(flow) do
-    if (FindModuleRank(order, step.module.name) or 0) > rank then
-      return index, 1, flow
-    end
-  end
-
-  -- With none after it, stay on the last section, so the tour still ends on a Finish that does what it holds
-  return #flow, #flow[#flow].sections, flow
+  local stepIndex, sectionIndex = FindPlaceAfter(flow, tour.module)
+  return stepIndex, sectionIndex, flow
 end
 
 --- Save the place
@@ -233,22 +251,18 @@ function S.GetGuideText()
   end
 
   local step = flow[stepIndex]
-  local text = step.texts[step.sections[sectionIndex]]
-  if type(text) == "function" then
-    text = Core.RunSafely(step.module, "wording the tour's line", text)
+  local line = step.texts[step.sections[sectionIndex]]
+  if type(line) == "function" then
+    line = Core.RunSafely(step.module, "wording the tour's line", line)
   end
 
-  return type(text) == "string" and text or ""
+  if type(line) ~= "string" then
+    return ""
+  end
+  return line
 end
 
 --- Starting and ending it
-
-local COMBAT_LINE = "The tour waits until you're out of combat."
-local FINISH_LINE = "That's the tour. Every setting: /rts opt."
-local WELCOME_POPUP, RELOAD_POPUP = "ROBOTOOLS_SUITE_WELCOME", "ROBOTOOLS_SUITE_TOUR_RELOAD"
-local WELCOME_TEXT = "Want a quick tour of the settings?\n\nIt walks you through the few that matter, one section "
-  .. "at a time. RoboTools' own defaults are already in place either way."
-local RELOAD_ASK = "Ready to finish? RoboTools will:\n\n%s\n\nYour UI will reload. That's the end of the tour."
 
 -- What the window and the pages ask
 local guide = {
@@ -286,7 +300,7 @@ function S.SayTourEnd()
   S:Print(FINISH_LINE)
   for _, step in ipairs(S.setupSteps) do
     local M = step.module
-    if step.after and (M == S or (M.enabled == true and S.IsOn(M))) then
+    if step.after and IsRunning(M) then
       M:Print(step.after)
     end
   end
@@ -328,7 +342,8 @@ local function Finish()
   S.FinishTour()
 end
 
-UI.CreateConfirm(RELOAD_POPUP, RELOAD_ASK, function()
+--- Do what the tour held in its one reload, once the player accepts the ask
+local function ReloadAndFinish()
   -- The window closes on the way, and that isn't the player ending the tour
   S.guideReloading = true
 
@@ -348,7 +363,14 @@ UI.CreateConfirm(RELOAD_POPUP, RELOAD_ASK, function()
 
   -- Nothing needs a reload since the ask, so the rest is done and the tour is over
   S.FinishTour()
-end, { accept = "Finish and reload", module = S, context = "finishing the tour" })
+end
+
+UI.CreateConfirm(
+  RELOAD_POPUP,
+  RELOAD_ASK,
+  ReloadAndFinish,
+  { accept = "Finish and reload", module = S, context = "finishing the tour" }
+)
 
 --- Go on to the next section, or the next step's first. After the last one, it's Finish
 function S.ContinueGuide()

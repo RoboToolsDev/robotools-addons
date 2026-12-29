@@ -7,6 +7,12 @@ local S = ns.Suite
 local IsOptional, IsOn = S.IsOptional, S.IsOn
 local GetHost, GetParts = S.GetHost, S.GetParts
 
+local MODULE_ON_LINE, MODULE_OFF_LINE = "Turn %s on.", "Turn %s off."
+-- Seconds after login: after TSM's own lines, and before login's sync check (S.LOGIN_DELAY + 2)
+S.LOGIN_LINES_DELAY = 4
+-- Goes out under the Suite's name, so it doesn't say that again
+local SETUP_LINE = "Type /rts setup to take the setup tour."
+
 --- List the optional modules in the module order, each one's parts right under it
 ---@return table[] modules
 function S.GetModuleList()
@@ -21,13 +27,13 @@ function S.GetModuleList()
     return Core.CompareModules(firstModule, secondModule)
   end)
 
-  local list = {}
+  local modules = {}
   for _, M in ipairs(hosts) do
-    list[#list + 1] = M
-    for _, part in ipairs(GetParts(M)) do list[#list + 1] = part end
+    modules[#modules + 1] = M
+    for _, part in ipairs(GetParts(M)) do modules[#modules + 1] = part end
   end
 
-  return list
+  return modules
 end
 
 --- What the tour holds until its Finish. Everything else on it saves as it changes
@@ -58,10 +64,10 @@ end
 --- Read every row again that wasn't picked on the tour
 ---@param draft table
 function S.RefreshSetupDraft(draft)
-  local touchedParts = draft.touched or { rows = {} }
-  draft.touched = touchedParts
+  local touched = draft.touched or { rows = {} }
+  draft.touched = touched
   for _, row in ipairs(S.setupRows) do
-    if not touchedParts.rows[row.key] then
+    if not touched.rows[row.key] then
       draft.rows[row.key] = Core.RunSafely(row.module, "filling in the setup", row.fill)
     end
   end
@@ -86,37 +92,39 @@ end
 
 S.setupRowFrames = {}
 
+--- Find the added row with this key
+local function FindSetupRow(key)
+  for _, row in ipairs(S.setupRows) do
+    if row.key == key then
+      return row
+    end
+  end
+end
+
 --- Draw a setup row. Call it once per row: Finish skips one with a build until it's drawn. Nil with nothing to draw
 ---@param key string the row's key
 ---@param parent Frame
 ---@param onChange fun()
 ---@return Frame|nil
 function S.CreateSetupRowFrame(key, parent, onChange)
-  local row
-  for _, candidate in ipairs(S.setupRows) do
-    if candidate.key == key then
-      row = candidate
-    end
-  end
-
+  local row = FindSetupRow(key)
   if not (row and row.build) then
     return nil
   end
 
-  local frame = Core.RunSafely(
-    row.module,
-    "drawing its setup row",
-    row.build,
-    parent,
-    --- This makes no draft, since a row may ask while its page is built and no setup is open
-    function() return S.setupDraft and S.setupDraft.rows[row.key] end,
-    function(value, isQuiet)
-      S.SetDraftRow(S.GetSetupDraft(), row.key, value)
-      if not isQuiet then
-        onChange()
-      end
+  --- Get the row's picked value. It makes no draft, since a row may ask while its page is built and no setup is open
+  local function GetValue()
+    return S.setupDraft and S.setupDraft.rows[row.key]
+  end
+
+  local function SetValue(value, isQuiet)
+    S.SetDraftRow(S.GetSetupDraft(), row.key, value)
+    if not isQuiet then
+      onChange()
     end
-  )
+  end
+
+  local frame = Core.RunSafely(row.module, "drawing its setup row", row.build, parent, GetValue, SetValue)
   if type(frame) ~= "table" then
     return nil
   end
@@ -135,7 +143,11 @@ function S.IsSetupRowShown(frame)
   if not row then
     return false
   end
-  return row.shown == nil or Core.RunSafely(row.module, "checking its setup row", row.shown) and true or false
+
+  if row.shown == nil then
+    return true
+  end
+  return Core.RunSafely(row.module, "checking its setup row", row.shown) and true or false
 end
 
 --- Close the setup and end the guide. The next tour starts from what's set then
@@ -144,42 +156,56 @@ function S.CloseSetup()
   S.StopGuide()
 end
 
---- Check whether Finish runs a row. One that shows something has to be on a page, so the player could see it first
+--[[
+  Check whether Finish runs a row: its module is on, and one that shows something has been on a page, so the player
+  could see it first
+]]
 local function DoesRowRun(row)
-  return row.build == nil or row.drawn == true
+  local isSeen = row.build == nil or row.drawn == true
+  return isSeen and (not IsOptional(row.module) or IsOn(row.module))
 end
 
-local MODULE_ON_LINE, MODULE_OFF_LINE = "Turn %s on.", "Turn %s off."
+--- Add a row that has something to do, with its line and whether it needs the reload
+local function AddToPlan(plan, row, todo)
+  plan.rows[#plan.rows + 1] = row
+  if todo.reload then
+    plan.reload = true
+  end
+
+  if type(todo.line) == "string" then
+    plan.lines[#plan.lines + 1] = todo.line
+  end
+end
+
+--- Ask every row that runs what it has to do
+local function PlanRows(plan, draft)
+  for _, row in ipairs(S.setupRows) do
+    if DoesRowRun(row) then
+      local todo = Core.RunSafely(row.module, "checking what the setup changes", row.plan, draft.rows[row.key])
+      if type(todo) == "table" then
+        AddToPlan(plan, row, todo)
+      end
+    end
+  end
+end
+
+--- Add the modules that wait for a reload: a switch saves at once, but its module only follows after one
+local function PlanModuleSwitches(plan)
+  for _, M in ipairs(S.GetModuleList()) do
+    local isOn = IsOn(M)
+    if isOn ~= (M.enabled == true) then
+      plan.reload = true
+      plan.lines[#plan.lines + 1] = (isOn and MODULE_ON_LINE or MODULE_OFF_LINE):format(M.title)
+    end
+  end
+end
 
 --- Work out what Finish would do with a draft, without writing anything
 ---@return table plan { rows = { row, ... }, lines = { string, ... }, reload = boolean, empty = boolean }
 function S.PlanSetup(draft)
   local plan = { rows = {}, lines = {}, reload = false }
-  for _, row in ipairs(S.setupRows) do
-    if DoesRowRun(row) and (row.module == S or not IsOptional(row.module) or IsOn(row.module)) then
-      local todo = Core.RunSafely(row.module, "checking what the setup changes", row.plan, draft.rows[row.key])
-      if type(todo) == "table" then
-        plan.rows[#plan.rows + 1] = row
-        if todo.reload then
-          plan.reload = true
-        end
-
-        if type(todo.line) == "string" then
-          plan.lines[#plan.lines + 1] = todo.line
-        end
-      end
-    end
-  end
-
-  -- A module's switch saves at once, but the module only follows after a reload
-  for _, M in ipairs(S.GetModuleList()) do
-    local on = IsOn(M)
-    if on ~= (M.enabled == true) then
-      plan.reload = true
-      plan.lines[#plan.lines + 1] = (on and MODULE_ON_LINE or MODULE_OFF_LINE):format(M.title)
-    end
-  end
-
+  PlanRows(plan, draft)
+  PlanModuleSwitches(plan)
   plan.empty = #plan.rows == 0 and not plan.reload
   return plan
 end
@@ -213,7 +239,7 @@ function S.RunSetup(draft, beforeReload)
     return "combat"
   end
 
-  local first = S.IsSetupPending()
+  local isFirstSetup = S.IsSetupPending()
   local plan = S.PlanSetup(draft)
   if plan.empty then
     S.db.global.setupDone = true
@@ -230,7 +256,7 @@ function S.RunSetup(draft, beforeReload)
   end
 
   UI.Reload(nil, function()
-    S.db.global.setupRan = { first = first, lines = DoSetup(draft, plan) }
+    S.db.global.setupRan = { first = isFirstSetup, lines = DoSetup(draft, plan) }
     if beforeReload then
       beforeReload()
     end
@@ -253,11 +279,6 @@ end, true)
   setup's own line covers. Any other line is news, said once. Held back, it'd come a login late, about the wrong reload.
 ]]
 
--- Seconds after login: after TSM's own lines, and before login's sync check (S.LOGIN_DELAY + 2)
-S.LOGIN_LINES_DELAY = 4
--- Goes out under the Suite's name, so it doesn't say that again
-local SETUP_LINE = "Type /rts setup to take the setup tour."
-
 S.loginLines = {}
 
 --- Add a module's login line, from its OnEnable. getLine() is asked as the lines go out: a line, a list or nil
@@ -267,7 +288,7 @@ S.loginLines = {}
 ---@param skipWhenQuiet boolean|nil
 function S.AddLoginLine(M, context, getLine, skipWhenQuiet)
   S.loginLines[#S.loginLines + 1] =
-    { module = M, context = context, say = getLine, skipWhenQuiet = skipWhenQuiet == true }
+    { module = M, context = context, getLine = getLine, skipWhenQuiet = skipWhenQuiet == true }
 end
 
 --- Join what the setup's rows said into one line, or nil when they said nothing
@@ -286,22 +307,47 @@ function S.JoinSetupLines(lines)
   end
 end
 
+--- Ask a module for its login line and print what it gives
+local function SayEntryLines(entry)
+  local saidLines = Core.RunSafely(entry.module, entry.context, entry.getLine)
+  if type(saidLines) == "string" then
+    saidLines = { saidLines }
+  end
+
+  for _, line in ipairs(type(saidLines) == "table" and saidLines or {}) do
+    if type(line) == "string" and line ~= "" then
+      entry.module:Print(line)
+    end
+  end
+end
+
 --- Say the modules' lines. Each is asked on its own, so one that breaks stops nothing else
 local function SayModuleLines(isQuiet)
   for _, entry in ipairs(S.loginLines) do
     if not (isQuiet and entry.skipWhenQuiet) then
-      local saidLines = Core.RunSafely(entry.module, entry.context, entry.say)
-      if type(saidLines) == "string" then
-        saidLines = { saidLines }
-      end
-
-      for _, line in ipairs(type(saidLines) == "table" and saidLines or {}) do
-        if type(line) == "string" and line ~= "" then
-          entry.module:Print(line)
-        end
-      end
+      SayEntryLines(entry)
     end
   end
+end
+
+--- Say what the Suite itself has to tell. Gives whether that makes this a quiet login
+local function SaySetupNews(lastRun)
+  if type(lastRun) == "table" then
+    local line = S.JoinSetupLines(lastRun.lines)
+    if line then
+      S:Print(line)
+    end
+
+    S.SayTourEnd()
+    return true
+  end
+
+  if S.IsSetupPending() then
+    S:Print(SETUP_LINE)
+    return true
+  end
+
+  return false
 end
 
 --- Say what login has to tell, a few seconds in: the setup's line and the tour's closing ones, then the modules'
@@ -313,21 +359,7 @@ function S.StartLoginLines()
   C_Timer.After(
     S.LOGIN_LINES_DELAY,
     Core.Guard(S, "saying what RoboTools found at login", function()
-      local isQuiet = true
-      if type(lastRun) == "table" then
-        local line = S.JoinSetupLines(lastRun.lines)
-        if line then
-          S:Print(line)
-        end
-
-        S.SayTourEnd()
-      elseif S.IsSetupPending() then
-        S:Print(SETUP_LINE)
-      else
-        isQuiet = false
-      end
-
-      SayModuleLines(isQuiet)
+      SayModuleLines(SaySetupNews(lastRun))
     end)
   )
 end
