@@ -1,6 +1,6 @@
 --[[
   RT Mail: the panel beside the mailbox, docked to the right of whichever mail window shows, the game's or TSM's.
-  Grouped Items is what the open tab mails, Ungrouped Items every other item that could be mailed.
+  Grouped Items is what the open tab mails, Ungrouped Items what could be mailed but no tab mails.
 ]]
 
 local _, ns = ...
@@ -24,7 +24,7 @@ local panel, win, body
 local tabs, sendButton, sendList, heldList
 local sendBox, heldBox, sendHeader, heldHeader
 local splitHandle -- dragged to give one box more room
-local folded = { send = false, held = false } -- until a reload
+local folded = { send = false, held = false } -- which boxes are folded, kept until a reload
 local mailOpen = false
 
 -- TSM's own mail window takes over a frame or two after the mailbox opens. Past this, it isn't coming
@@ -53,7 +53,8 @@ local drawn = {}
 --[[
   Check whether TSM's mail window looks stuck, a bug of TSM's (seen in 4.15.11): one Esc that closes the game's Options
   and TSM's mail window together leaves TSM thinking the mail is still open. The next mailbox shows the game's inbox
-  without TSM's switch button, and once that's closed nothing opens until a reload.
+  without TSM's switch button, and once that's closed nothing opens until a reload. Only that inbox counts, since a
+  normal close has no mail window for a moment too.
 ]]
 local function TSMMailStuckLook()
   if not (mailShownAt and Core.Now() - mailShownAt >= TSM_STUCK_AFTER_SECONDS and M.TSMLoaded()) then

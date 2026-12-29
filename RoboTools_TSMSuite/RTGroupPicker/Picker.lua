@@ -1,4 +1,7 @@
---- RT Group Picker: the waiting changes in the sidebar's footer, and what this file shares with Sidebar.lua
+--[[
+  RT Group Picker: the waiting changes in the sidebar's footer. Loads before Locate.lua and Sidebar.lua, which read
+  M.pickerParts as they load.
+]]
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTGroupPicker
@@ -8,7 +11,7 @@ local SIZE = Theme.SIZE
 --- The core's Sync footer (UI.SyncFooter): in the sidebar's foot while that's open, else in RT Bags' bottom row
 
 --[[
-  Shared with Sidebar.lua as fields of the module
+  Shared with Locate.lua and Sidebar.lua as fields of the module
   M.panel: the sidebar beside the bags, a UI.SidePanel
   M.dockTarget: RT Bags' window while that's open
   M.RefreshOpenPanel(): shows the sidebar's groups and item again

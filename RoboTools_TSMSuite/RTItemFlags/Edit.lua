@@ -441,7 +441,7 @@ function M.IsSaved(name)
   return M.Sources()[name] ~= nil
 end
 
---- Delete a source after a backup, or drop a new one. The caller reloads
+--- Delete a saved source after a backup, and the caller reloads. A new one is only dropped, with no reload
 function M.Delete(name)
   local ok, why = M.CanDelete(name)
   if not ok then

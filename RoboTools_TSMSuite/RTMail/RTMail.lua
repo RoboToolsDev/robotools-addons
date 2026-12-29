@@ -141,7 +141,7 @@ local migrations = {
 
     saved.charProfile = nil
   end,
-  -- A carried over "Default" takes its realm and faction's name, when no other one uses it
+  -- "Default" takes its realm and faction's name, if only that one uses it and its own profile isn't set up
   [3] = function(saved)
     -- The realms and factions that use "Default"
     local realmsOnDefault = {}
@@ -166,7 +166,7 @@ local migrations = {
   [4] = function(saved)
     saved.panel = Core.Fill(saved.panel or {}, { collapsed = {}, opacity = OLD_OPACITY })
   end,
-  -- Account-wide settings live under global, and the characters 1.0 kept for everyone go in this realm's profile
+  -- Account-wide settings live under global. 1.0's characters go in this realm's profile where it has none
   [5] = function(saved)
     local home = Core.RealmFaction()
     local name = saved.assign[home] and saved.profiles[saved.assign[home]] and saved.assign[home] or home
@@ -206,7 +206,7 @@ local migrations = {
     panel.collapsed = (columns.ah == true and columns.de == true and ignoredCollapsed) and true or false
     panel.tab = "ah"
   end,
-  -- The minimap button and the panel's background are the Suite's now. That works since the Suite's settings load first
+  -- The old addon's minimap button and opacity go to the Suite's settings, which must have loaded first
   [7] = function(saved)
     local global = saved.global or {}
     if saved.fromOldAddon and ns.Suite and ns.Suite.db then
@@ -564,7 +564,7 @@ function M.IsOwnCharacter(name)
   return myCharacters[character:lower()] ~= nil
 end
 
---- Check whether to ask before mailing this kind's character, which isn't one of yours
+--- Check whether to ask before mailing this kind's character: only when TSM says it isn't one of yours
 function M.ShouldConfirmRecipient(kind)
   local alt = M.GetAlt(kind)
   return alt ~= nil and M.IsOwnCharacter(alt) == false

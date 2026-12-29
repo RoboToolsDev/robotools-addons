@@ -199,7 +199,7 @@ end
 
 --- Values
 
---- Get fn(name), the TSM text to put in for a source TSM doesn't have yet, so it can work out values before a save
+--- Get fn(name), the TSM text to put in for a source TSM lacks, has older text of, or that reads one of those
 function M.Subst(extra)
   local pending = SuiteOnly()
   for name, text in pairs(extra or {}) do pending[name] = text end
@@ -334,7 +334,7 @@ function M.Formats(extra)
   return formats
 end
 
---- Get a source's format, gold when it has none
+--- Get a source's format. A new one's comes from tree, its formula, when given, and gold is the fallback
 function M.FormatOf(name, tree)
   if M.Sources()[name] then
     return M.Formats()[name] or "gold"

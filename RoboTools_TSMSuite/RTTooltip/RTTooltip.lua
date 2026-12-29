@@ -533,6 +533,7 @@ function M.BuildLines(itemString)
       local value, reference = Core.Prices.Value(source, itemString, IsValid), nil
       local referenceSource = line.format == "trend" and M.TrendReference(source)
       if referenceSource and value then
+        -- false, never nil: FormatValue shows a dash for false, and only the price for nil
         reference = IsValid(referenceSource) and Core.Prices.Provided(referenceSource, itemString) or false
       end
 

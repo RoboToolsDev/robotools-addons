@@ -128,7 +128,7 @@ function M.RowsToDraw(rows)
     end
   end
 
-  -- A divider that shows once something follows it
+  -- waiting is a divider that shows once something follows it
   local drawn, waiting = {}, nil
   for _, row in ipairs(rows) do
     if row.section == "divider" then

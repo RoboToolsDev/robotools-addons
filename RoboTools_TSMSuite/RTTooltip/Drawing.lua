@@ -23,7 +23,7 @@ local overlays = {}
 local function FitOverlay(tooltip)
   local overlay = overlays[tooltip]
 
-  -- With nothing of ours on it, the game may keep a tooltip's size secret
+  -- With nothing of ours on it there's nothing to fit, and the game may keep its size secret
   if not overlay or (overlay.thinLines.used == 0 and overlay.cells.used == 0) then
     return
   end

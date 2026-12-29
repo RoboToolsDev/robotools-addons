@@ -237,7 +237,7 @@ local function AddBlock(tooltip, data)
     Theme.Refresh()
   end
 
-  -- More than 1 only while the stack key is held on a stack
+  -- More than 1 only on a stack, with the stack key held or set to Always
   local quantity = Quantity(tooltip, data)
 
   -- What gets drawn: { label, text, flag, color } for a line, { section, label, color, format } for a header or divider
@@ -252,7 +252,7 @@ local function AddBlock(tooltip, data)
   local suggestLine, suggestAt = nil, nil
   local pricedLines = M.BuildLines(itemString)
 
-  -- Asked through the core's entry for that slot, so the bags and the mail say the same
+  -- The Suggest for a copy in a bag slot is asked through the core's entry for it, so the bags and mail say the same
   local location = Core.Item.TooltipBagLocation(data)
   local entry = nil
   if location and location.GetBagAndSlot then

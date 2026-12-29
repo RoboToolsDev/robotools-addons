@@ -1,6 +1,6 @@
 --[[
-  The Flag Editor: writes TSM's tree (Core's Logic/Lang.lua) as Python. No game calls, so it's tested offline. TSM's
-  ifgte and check calls read "x if a >= b else y", and 90%x reads 0.9 * x.
+  The Flag Editor: writes TSM's tree (Core's Logic/Lang.lua) as Python. No game calls, so it's tested offline. ifgte(a,
+  b, x, y) reads "x if a >= b else y", check(a, x, y) reads "x if a > 0 else y".
 ]]
 
 local _, ns = ...
@@ -139,7 +139,7 @@ function Python.Lines(root)
   end
 
   local Emit
-  --- Add a node's lines. A condition inside a condition needs its own parentheses, or Python reads it another way
+  --- Add a node's lines. An if that's another if's value needs its own parentheses, or Python reads it another way
   function Emit(node, depth, prefix, suffix, guards, context)
     local inline = prefix .. Python.Inline(node, context) .. suffix
     if #inline + depth * 2 <= Python.width or (node.kind ~= "call" and node.kind ~= "op") then

@@ -152,7 +152,7 @@ local function AddSource(source, slot)
   PlaceAt(remembered or M.NewLine(source), slot or (#M.ShownLines(draft.lines) + 1))
 end
 
---- Take a line out of your lines. One that was saved is remembered, a new one or a header is dropped
+--- Take a line off. One from before the page opened is remembered. A newer one, a header or a divider is dropped
 local function RemoveLine(line)
   line.on = false
   if LineAtOpen(line.source or "") and not M.SectionOf(line.source) then

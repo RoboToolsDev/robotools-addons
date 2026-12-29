@@ -193,7 +193,7 @@ end
 
 --- Move an item into the group at path, or out of every group when path is nil
 function M.Assign(itemString, path, link)
-  -- Equipment takes only gear and Keys only keys
+  -- Equipment takes only gear and Keys only keys. Not in FileSystem.Move: RoboTools' own moves must skip this
   local refused = Core.DNSGroup.RefuseItem(itemString, path, link)
   if refused then
     M:Print(refused)
@@ -549,7 +549,7 @@ function M:OnEnable()
   M.CreateOptions()
   TSM.OnWaitingChanged(function() M.PendingChanged() end)
 
-  -- Sync's reload writes the changes. Any other exit cancels them first
+  -- Sync's reload writes the changes. Any other exit cancels them first, all but the Do Not Sell ones
   M:RegisterEvent("PLAYER_LOGOUT", OnLogout, "making your new TSM groups and moving your groups")
 
   -- TSM loaded the last session's moves as it started, so a login line says what it picked up

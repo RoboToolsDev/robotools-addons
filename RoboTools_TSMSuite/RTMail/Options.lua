@@ -28,7 +28,7 @@ local BAD_GROUPS = "Invalid group(s):" -- then their names, one a line
 local NOT_SEEN = "This might not be your character. Double check spelling."
 local REMOVE_TIP = "Remove row"
 
--- Its tip's title is "Enable" or "Disable" and these words
+-- "Show junk items": its tip's title is "Enable" or "Disable" and these words
 local JUNK_TOGGLES = "junk items in RT Mail"
 local JUNK_TIP = "Grey items. While off, they never show at the mailbox."
 
@@ -221,7 +221,7 @@ local function AddMinus(frame, spec, slot, box)
     "OnClick",
     Core.Guard(M, "removing a mail line", function()
       local typed = frame.TypedNames()
-      frame.removing = true
+      frame.removing = true -- else losing the focus saves that box by itself, which can move the lines
       for _, other in ipairs(frame.lines) do
         if other.box:HasFocus() then
           other.box:ClearFocus()

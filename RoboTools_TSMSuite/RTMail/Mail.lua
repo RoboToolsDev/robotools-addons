@@ -5,7 +5,7 @@ local Core, M = ns.Core, ns.RTMail
 local TSM, Item = Core.TSM, Core.Item
 local MAX_ATTACH = M.MAX_ATTACH
 
-M.pending = false -- until it's sent, it fails or the mailbox closes
+M.pending = false -- true while a mail is on its way
 
 --- Bags + TSM
 
