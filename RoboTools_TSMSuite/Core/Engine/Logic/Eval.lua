@@ -1,19 +1,8 @@
--- RoboToolsCore, back end: works a TSM custom string out in Lua, by TSM's own rules, so the Suite gets the value TSM
--- would. Pure Lua: the prices come in through a function the caller hands over (Core/Engine/TSM.lua's reads
--- in the game, fixtures in the tests); nothing here calls TSM or the game.
--- TSM's rules, read from its custom-string code (4.15) and held by the tests against that code itself:
---   * a source that is missing is nothing, and so is any sum with nothing in it;
---   * a named custom source is rounded to whole copper, and 0 or below reads as nothing; a TSM price source is used
---     as it comes (a 0 is a 0); below 0 is nothing;
---   * iflt / iflte / ifgt / ifgte / ifeq (and check(a, x, y) = ifgt(a, 0, x, y)): nothing when either side of the test
---     is nothing, or when the branch taken is nothing or missing (no else);
---   * first takes the first argument that is something; min, max and avg skip what is nothing;
---   * round / rounddown / roundup to a step (1 when left out), the last two with TSM's small nudge;
---   * TSM's optimizer folds constants first: anything times a constant 0 is 0 (even nothing), 0 divided by anything
---     is 0, anything to the power 0 is 1, and the same expression minus or divided by itself is 0 or 1;
---   * the end result is rounded with floor(x + 0.5) and is nothing when below 0, endless or not a number.
--- Not copied: TSM's reordering of constants inside longer sums (a half-copper tie can round the other way), and item
--- arguments (dbmarket(i:123), convert): no formula of ours uses them, so they read as nothing.
+--[[
+  Works a TSM custom string out in Lua by TSM's own rules, so the Suite gets the value TSM would. The rules are from TSM
+  4.15's code, and the tests hold this against that code. Two things aren't copied: how TSM reorders constants in longer
+  sums (half a copper can round the other way), and sources with an item argument or convert(), which read as nothing.
+]]
 
 local _, ns = ...
 local Core = ns.Core
@@ -23,7 +12,7 @@ local Eval = {}
 Core.Logic.Eval = Eval
 
 local MAX_DEPTH = 100 -- TSM's own guard against a source that reads itself
-local ROUND_NUDGE = 0.001
+local ROUND_NUDGE = 0.001 -- how far TSM nudges a rounddown or a roundup
 
 local COMPARE = {
   iflt = function(a, b) return a < b end,
@@ -33,7 +22,7 @@ local COMPARE = {
   ifeq = function(a, b) return a == b end,
 }
 
---- The value of a part made only of numbers (no source in it), or nil
+--- Work out a part made only of numbers, or nil when there's a source in it
 local function Constant(node)
   local kind = node.kind
   if kind == "num" or kind == "money" then
@@ -80,14 +69,14 @@ end
 
 local Raw
 
---- An operator: TSM's constant folds first, then plain math (nothing in, nothing out)
+--- Work out an operator. TSM folds constants first: 0 times nothing is 0. After that, nothing in = nothing out
 local function Operation(node, price)
   local operator, leftConstant, rightConstant = node.operator, Constant(node.left), Constant(node.right)
   if leftConstant and rightConstant then
     return Constant(node)
   end
 
-  -- (TSM reads a % b as a / 100 * b before it folds)
+  -- TSM reads a % b as a / 100 * b before it folds
   if (operator == "*" or operator == "%") and (leftConstant == 0 or rightConstant == 0) then
     return 0
   end
@@ -100,6 +89,7 @@ local function Operation(node, price)
     return 1
   end
 
+  -- The same thing minus or divided by itself is 0 or 1 to TSM, even when it has no value
   if not leftConstant and not rightConstant and Lang.Same(node.left, node.right) then
     if operator == "-" then
       return 0
@@ -143,6 +133,7 @@ local function Operation(node, price)
   return left ^ right
 end
 
+--- Round to a step, 1 when left out
 local function Round(name, args, price)
   local value = Raw(args[1], price)
   local step = args[2] and Raw(args[2], price) or 1
@@ -161,14 +152,17 @@ local function Round(name, args, price)
   return math.ceil(value / step - ROUND_NUDGE / step) * step
 end
 
+--- Work out a function, or nothing for one that isn't read here: a source with an item argument, or convert()
 local function Call(node, price)
   local name, args = node.value, node.args
+  -- check(a, x, y) is ifgt(a, 0, x, y)
   if name == "check" then
     name, args = "ifgt", { args[1], { kind = "num", value = 0 }, args[2], args[3] }
   end
 
   local test = COMPARE[name]
   if test then
+    -- Nothing when either side of the test is, or when the branch it takes is missing
     local left = Raw(args[1], price)
     if left == nil then
       return nil
@@ -222,7 +216,7 @@ local function Call(node, price)
     return Round(name, args, price)
   end
 
-  return nil -- a source with an item argument, or convert(): not read here
+  return nil
 end
 
 ---@param node table a tree
@@ -250,7 +244,7 @@ function Raw(node, price)
   return Call(node, price)
 end
 
----A tree's value before TSM's last rounding (nil = nothing)
+--- Work out a tree without TSM's last rounding. nil = nothing
 ---@param tree table a tree (Lang.Parse)
 ---@param price fun(name: string): number|nil a source's value, nil when it has none
 ---@return number|nil
@@ -258,7 +252,7 @@ function Eval.Raw(tree, price)
   return Raw(tree, price)
 end
 
----What TSM makes of a string's raw value: whole copper, nothing below 0, endless or not a number
+--- Round a value the way TSM ends a string: whole copper, and nothing when it's below 0, endless or not a number
 ---@param raw number|nil
 ---@return number|nil
 function Eval.Result(raw)
@@ -269,7 +263,7 @@ function Eval.Result(raw)
   return raw >= 0 and raw or nil
 end
 
----The value TSM gives a string (a 0 included)
+--- Work out what TSM gives for a string, 0 included
 ---@param tree table a tree (Lang.Parse)
 ---@param price fun(name: string): number|nil
 ---@return number|nil
@@ -277,7 +271,7 @@ function Eval.Value(tree, price)
   return Eval.Result(Raw(tree, price))
 end
 
----A number as TSM text: whole copper as money when `asMoney` ("5g", "1g50s", "20c"), else plain digits
+--- Write a number as TSM text. asMoney = whole copper as money ("5g", "1g50s", "20c")
 ---@param value number
 ---@param asMoney boolean|nil
 ---@return string
@@ -295,7 +289,7 @@ function Eval.NumberText(value, asMoney)
     return ("%d"):format(value)
   end
 
-  -- the shortest text that reads back as the very same number, never in exponent form
+  -- The shortest text that reads back as the very same number, never in exponent form
   for digits = 1, 17 do
     local text = ("%." .. digits .. "g"):format(value)
     if not text:find("e") and tonumber(text) == value then
@@ -306,14 +300,14 @@ function Eval.NumberText(value, asMoney)
   return (("%.17f"):format(value):gsub("0+$", ""))
 end
 
----The value of a part made only of numbers (no source in it), or nil: what TSM's optimizer folds before it runs
+--- Work out a part made only of numbers, which TSM folds before it runs, or nil when there's a source in it
 ---@param node table a tree
 ---@return number|nil
 function Eval.Constant(node)
   return Constant(node)
 end
 
----A copy of a tree with every lever ("rtvar<name>") typed in as its number
+--- Copy a tree with every lever ("rtvar<name>") typed in as its number
 ---@param tree table a tree (Lang.Parse)
 ---@param levers table<string, number> lever name -> value (Levers.Values)
 ---@return table
@@ -355,12 +349,12 @@ function Eval.Bind(tree, levers)
   return tree
 end
 
----Reads sources the way TSM does for one item: a name in `sources` is a custom source (worked out, rounded, 0 =
----nothing), any other name is asked of `builtIn` (a TSM price source: as it comes, below 0 = nothing). Levers are
----typed in from `levers`, always handed over (the values TSM's strings were written with, so the Suite and TSM
----agree). Each name is worked out once per reader. `trees` = a table the caller keeps for one set of sources and
----levers (name -> its tree with the levers typed in, filled as names are first read), so a reader per item doesn't
----parse every formula again; left out, the reader keeps its own.
+--[[
+  Get a read function for one item's sources, as TSM reads them. A name in `sources` is a custom source: worked out,
+  rounded, 0 = nothing. Any other name goes to `builtIn`, TSM's own prices: as it comes, only below 0 = nothing
+  levers: the values TSM's strings were written with, so the Suite and TSM agree
+  trees: a table the caller keeps for the same sources and levers, so a new item doesn't parse every formula again
+]]
 ---@param sources table<string, string> custom source name -> TSM string
 ---@param builtIn fun(name: string): number|nil
 ---@param levers table<string, number> lever name -> value

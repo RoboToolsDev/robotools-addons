@@ -1,17 +1,21 @@
--- RoboToolsCore, back end: the flag registry. The move flags (Vendor, Disenchant, AH) are rows of data, each
--- answered by a decider; Core.Suggest walks the rows by priority after its fixed steps (keep, junk).
--- A row: key (a saved name: the Suggest group's job, RT Bags' section, RT Mail's pick; it never changes), label,
--- suggestion (the words after "Suggest: "), source / oldSource (the flag's formula name in TSM now and before the
--- rename; optional for a player's row), priority (lowest first), readOnly, decider (the id of what answers it),
--- answersAs (the key its decider answers it under: a copy answers like the row it was copied from), takesJunk (the
--- row a grey item says), shape (it has a blank group under Suggest in TSM, Core.DNSGroup.SHAPE: RoboTools' three
--- only, so a row added later never makes a TSM group), groupName (the name that group is built with: written into
--- TSM and found there by it, so it never follows the label), icon (its group type's icon), move (what doing it is:
--- Flags.MOVE; RT Mail's disenchanter check reads it), color (RT Tooltip's default line color), meaning (RT
--- Tooltip's origin line) and holds (what its section in RT Bags holds: the hover tip of its row there).
--- RoboTools' three rows are read-only: changing or removing one is refused with a reason, and the registry only ever
--- hands out copies of a row. Flags.Copy makes an editable row that answers like its default. Nothing here is saved:
--- a player's own row, its editor and a Copy button come later.
+--[[
+  The flag registry: Vendor, Disenchant and AH as rows of data. A decider answers each row, and Core.Suggest takes the
+  first row by priority that says yes. RoboTools' own three can only be copied, and what this file hands out are copies.
+  Nothing here is saved yet.
+  key: the name that gets saved (a Suggest group's job, RT Bags' section, RT Mail's pick), so it never changes
+  label, suggestion: its name, and the words after "Suggest: "
+  source, oldSource: the flag's formula name in TSM, now and before the rename
+  priority: lowest first
+  readOnly: one of RoboTools' own
+  decider, answersAs: what answers it, and the key it's answered under. A copy is answered like the row it came from
+  takesJunk: the row a grey item says
+  shape: it has a blank group under Suggest in TSM (Core.DNSGroup.SHAPE). Never on a row added later
+  groupName: that group's name. TSM has it, and it's found there by it, so it never follows the label
+  icon: its group type's icon
+  move: what doing it is (Flags.MOVE)
+  color, meaning: RT Tooltip's default line color, and the line that says where it comes from
+  holds: what its section in RT Bags holds, for the row's tip
+]]
 
 local _, ns = ...
 local Core = ns.Core
@@ -20,7 +24,7 @@ local Config = Core.Config
 local Flags = {}
 Core.Flags = Flags
 
--- Why a change to the rows was refused (Flags.Add, Change, Remove, Copy, AddDecider)
+-- Why a change to the rows was refused
 Flags.WHY_READ_ONLY = "RoboTools' own flags can't be changed or removed, only copied."
 Flags.WHY_NO_ROW = "There's no flag by that name."
 Flags.WHY_KEY_TAKEN = "That name is taken: a flag or a RoboTools box already has it."
@@ -29,18 +33,18 @@ Flags.WHY_BAD_ROW = "A flag needs a name, a label, the words it suggests, a prio
 Flags.WHY_DECIDER_TAKEN = "A decider by that name is already there."
 Flags.WHY_BAD_DECIDER = "A decider needs a name, the answers it gives and a function."
 
--- What a player's row may change (Flags.Change); its key, readOnly and what it answers as never change
+-- What Flags.Change can change in a player's row
 local CHANGEABLE = { label = true, suggestion = true, priority = true, color = true }
 
--- What doing a flag is (a row's move): the words a reader compares with, never a flag's key
+-- What doing a flag is. Compare with these, never with a flag's key
 Flags.MOVE = { vendor = "vendor", disenchant = "disenchant", auction = "auction" }
 
-local rows = {} -- key -> row (never handed out: Flags.Row copies)
+local rows = {} -- key -> row
 local deciders = {} -- id -> { id, answers, inputs, decide }
-local order = {} -- the row keys by priority (then key, so a tie always walks the same way)
-local bySource = {} -- a flag's formula name, new or old, lowercase -> its key
+local order = {} -- the row keys by priority, then by key so a tie always goes the same way
+local bySource = {} -- a flag's formula name, new or old, in lowercase -> its key
 
--- told after a row is added, changed or removed (Core.Suggest asks again)
+-- Told after a row is added, changed or removed
 local changed = Core.Listeners.New(Flags, "asking again after the flag rows changed")
 
 local function Rebuild()
@@ -64,29 +68,26 @@ local function Rebuild()
   end)
 end
 
--- ============================================================================
--- The default decider: one rule over the five nets answers all three of RoboTools' rows together (the flags' own
--- formulas where a net has no value), then Blizzard's limits move an answer an item can't use.
--- ============================================================================
+--[[
+  The default decider: one rule over the five nets answers RoboTools' three rows. Where a net has no value the flags'
+  own formulas do. Then Blizzard's limits move an answer the item can't use.
+]]
 
--- The three flags worked out in Lua from the nets, the same way the rtauction, rtdisenchant and rtvendor formulas
--- do (Logic/Formulas.lua). The disenchant value only counts when the item can really be disenchanted:
--- TSM's destroy value also counts transforming, milling and prospecting, which would hand an essence, an herb or an
--- ore a disenchant flag it can't use. 1 = 1 copper.
+--- Work the three flags out from the nets, the way their formulas in Logic/Formulas.lua do. 1 = 1 copper
 ---@param inputs { ahNet: number, deNet: number, vendorNet: number, vendorFloor: number, vendorSell: number }
 ---@param canBeDisenchanted boolean
 ---@param isBound boolean|nil
 ---@return { ah: boolean, de: boolean, vendor: boolean }
 function Flags.NetsRule(inputs, canBeDisenchanted, isBound)
+  -- TSM's destroy value also counts transforming, milling and prospecting, so an essence, herb or ore would get a flag
   local deNet = canBeDisenchanted and inputs.deNet or 0
-  local bar = math.max(inputs.vendorFloor, deNet) -- (what the AH has to beat: the vendor bar or the disenchant net)
+  local bar = math.max(inputs.vendorFloor, deNet) -- what the AH has to beat
   local postToAH = inputs.ahNet > 1 and inputs.ahNet >= bar
   local disenchant = deNet > inputs.vendorNet and bar > inputs.ahNet
   local sellToVendor = inputs.vendorSell >= 1
     and inputs.vendorNet >= deNet
     and (inputs.vendorFloor > inputs.ahNet or inputs.ahNet <= 1)
-  -- (a soulbound item that can't be disenchanted and would have gone to the AH can't be posted: it's vendored, if it
-  -- has a vendor price)
+  -- Soulbound and not to disenchant, but the AH would pay the most: it can't be posted, so it's vendored if it can be
   if isBound and not canBeDisenchanted and postToAH and inputs.vendorSell >= 1 then
     sellToVendor = true
   end
@@ -94,11 +95,10 @@ function Flags.NetsRule(inputs, canBeDisenchanted, isBound)
   return { ah = postToAH, de = disenchant, vendor = sellToVendor }
 end
 
--- What the flags mean for one item after Blizzard's limits: { ah, de, vendor } (true = do that). A DE flag on
--- something that can't be disenchanted means post it (vendor it when it's soulbound, since a soulbound item can't be
--- posted); a soulbound DE item on a character without Enchanting means vendor it. A soulbound item never says post,
--- whatever its AH flag says (it can't be posted). The one rule RT Bags, RT Mail, RT Tooltip and RT Group Picker all
--- follow, through Core.Suggest.
+--[[
+  Move what the flags say to what the game allows. Disenchant on something that can't be means post it, or vendor it
+  when it's soulbound. A soulbound item to disenchant is vendored without Enchanting, and none is ever posted
+]]
 ---@param flagged { ah: boolean, de: boolean, vendor: boolean } what the nets rule (or the flags' formulas) said
 ---@param item string|number
 ---@param isBound boolean
@@ -118,17 +118,17 @@ function Flags.BlizzardLimits(flagged, item, isBound)
     disenchant, sell = false, true
   end
 
+  -- A soulbound item can't be posted
   if isBound then
     post = false
-  end -- (soulbound: can't be posted, so no AH whatever the flag says)
+  end
 
   return { ah = post, de = disenchant, vendor = sell }
 end
 
 local DEFAULT_ANSWERS = { "vendor", "de", "ah" }
 
--- The numbers the three flags are worked out from, by the Suite (Core.Prices: the default logic's formulas over
--- TSM's own prices), or nil when one of the nets has no value (an item with no price data at all)
+--- Read the nets for an item, or nil when one has no value (an item with no price data at all)
 local function NetInputs(read)
   local nets = Config.NET_SOURCES
   local ahNet, deNet = read(nets.ahNet), read(nets.deNet)
@@ -146,8 +146,7 @@ local function NetInputs(read)
   }
 end
 
--- What the three flags' own formulas say (each 1 or nothing): the answer for an item a net has no value for, as
--- the flag sources in TSM gave it before the Suite worked the flags out
+--- Read what the three flags' own formulas say, for an item where a net has no value
 local function FormulaAnswers(read)
   local flagged = {}
   for _, key in ipairs(DEFAULT_ANSWERS) do
@@ -173,10 +172,12 @@ end
 
 --- The deciders
 
--- Adds a decider: { id, answers = { the keys it answers under }, inputs = { the names it reads }, decide =
--- fn(ask) -> flagged, says }. ask = { itemString, item (the item ID, else the item string), isBound, read (the
--- Suite's price read for the item, Core.Prices.Reader) }; flagged = what it says before Blizzard's limits, says =
--- after, each { [answer key] = true / false }.
+--[[
+  Add a decider, which answers one or more rows
+  answers: the keys it answers under. inputs: the names of the prices it reads
+  decide: fn(ask) -> flagged, says. What it says before and after Blizzard's limits, each { [answer key] = boolean }
+    ask = { itemString, item = the item ID or else the item string, isBound, read = Core.Prices.Reader's }
+]]
 ---@param decider { id: string, answers: string[], inputs: string[]|nil, decide: fun(ask: table): table, table }
 ---@return boolean ok
 ---@return string|nil why
@@ -203,7 +204,7 @@ function Flags.AddDecider(decider)
   return true
 end
 
--- Runs a decider for one item (Core.Suggest keeps the answer for the session)
+--- Run a decider for one item
 ---@param id string the decider's id (Flags.AnsweredBy)
 ---@param ask table see Flags.AddDecider
 ---@return table flagged
@@ -212,7 +213,7 @@ function Flags.Decide(id, ask)
   return deciders[id].decide(ask)
 end
 
--- Which decider answers a row, and the key it answers it under; nil for no such row
+--- Get which decider answers a row, and the key it answers it under
 ---@param key string
 ---@return string|nil deciderId
 ---@return string|nil answerKey
@@ -224,8 +225,7 @@ function Flags.AnsweredBy(key)
   return row.decider, row.answersAs or row.key
 end
 
--- The names a row's decider reads (its declared inputs, sorted): what a change to a source would make it answer
--- again
+--- List the names of the prices a row's decider reads
 ---@param key string
 ---@return string[]
 function Flags.Inputs(key)
@@ -236,20 +236,19 @@ end
 
 --- The rows
 
--- A key a built-in box already has can't be a new flag's: a group type, Keep, or a name a module reserved
--- (Flags.Reserve: RT Bags' own boxes and sections, which share one list of keys with the flag rows)
+-- Keys a new flag can't have: a group type's, Keep, and what a module reserved
 local reserved = { keep = true }
 local function Reserved(key)
   return Config.GROUP_TYPES[key] ~= nil or reserved[key] == true
 end
 
--- Keeps names a module uses beside the flag keys (a section or box key) from ever being a new flag's
+--- Keep the names a module uses beside the flag keys, like RT Bags' boxes, from ever being a new flag's
 ---@param keys string[]
 function Flags.Reserve(keys)
   for _, key in ipairs(keys) do reserved[key] = true end
 end
 
--- (a key is a plain name, letters, digits and _, so it never reads like a group section's "group:<path>")
+--- Check a row's fields. A key is letters, digits and _, so it never reads like RT Bags' "group:<path>"
 local function CheckRow(row)
   return type(row) == "table"
     and type(row.key) == "string"
@@ -266,14 +265,12 @@ local function Put(row)
   changed.Tell()
 end
 
---- Whether a formula name (any case) is already another row's, new or old
+--- Check whether a formula name is already another row's, new or old
 local function SourceTaken(name)
   return type(name) == "string" and bySource[name:lower()] ~= nil
 end
 
--- Adds a player's row (editable, not saved yet). Refused when a field is missing, the decider isn't there, the key
--- is a row's or a built-in box's, or a formula name is another row's. A new row is never the junk row (a grey item
--- says RoboTools' Vendor) and never has a group in the shape (nothing is made in TSM for it).
+--- Add a player's row. It's never the junk row and never gets a group in TSM, so those fields don't count
 ---@param row table the row's fields (see the top of this file); readOnly, takesJunk, shape and groupName are ignored
 ---@return boolean ok
 ---@return string|nil why
@@ -296,7 +293,7 @@ function Flags.Add(row)
   return true
 end
 
--- Changes a player's row (label, suggestion, priority, color). RoboTools' own rows are refused.
+--- Change a player's row. Fields it can't change are skipped
 ---@param key string
 ---@param fields table
 ---@return boolean ok
@@ -326,7 +323,7 @@ function Flags.Change(key, fields)
   return true
 end
 
--- Removes a player's row. RoboTools' own rows are refused.
+--- Remove a player's row
 ---@param key string
 ---@return boolean ok
 ---@return string|nil why
@@ -346,9 +343,7 @@ function Flags.Remove(key)
   return true
 end
 
--- Copies a row under a new key: editable, answered by the same decider the same way, without the flag's formula
--- names (they stay the original's), not the junk row and with no group in the shape. fields = what the copy changes
--- (as Flags.Change).
+--- Copy a row under a new key, for the player to change. It's answered like the original, without its formula names
 ---@param key string the row to copy
 ---@param newKey string
 ---@param fields table|nil
@@ -363,7 +358,7 @@ function Flags.Copy(key, newKey, fields)
   local copy = Core.Copy(row)
   copy.key, copy.answersAs = newKey, row.answersAs or row.key
   copy.source, copy.oldSource, copy.takesJunk, copy.shape, copy.groupName = nil, nil, nil, nil, nil
-  copy.holds = nil -- (its words name the original: a copy's RT Bags tip reads from its own label)
+  copy.holds = nil -- its words name the original
   for field, value in pairs(fields or {}) do
     if CHANGEABLE[field] then
       copy[field] = value
@@ -373,23 +368,20 @@ function Flags.Copy(key, newKey, fields)
   return Flags.Add(copy)
 end
 
--- A copy of one row, or nil
+--- Get a copy of a row
 ---@param key string
 ---@return table|nil
 function Flags.Row(key)
   return rows[key] and Core.Copy(rows[key]) or nil
 end
 
--- The row keys by priority: the order the Suggest walks them, and the one order every list shows them in (Vendor,
--- Disenchant, AH)
+--- List the row keys by priority, the one order every list shows them in
 ---@return string[]
 function Flags.Keys()
   return Core.Copy(order)
 end
 
--- The keys of the rows with a group in the shape (blank groups under Suggest in TSM), by priority: RoboTools' three,
--- Vendor, Disenchant, AH. Fixed once the file has loaded (a row added later never has one), so the shape reads it
--- at load.
+--- List the keys of the rows with a group in TSM, by priority. The same from the moment this file has loaded
 ---@return string[]
 function Flags.ShapeKeys()
   local keys = {}
@@ -402,49 +394,49 @@ function Flags.ShapeKeys()
   return keys
 end
 
--- Whether a key is a row's
+--- Check whether a key is a row's
 ---@param key string|nil
 ---@return boolean
 function Flags.Has(key)
   return key ~= nil and rows[key] ~= nil
 end
 
--- A row's label ("Disenchant"); nil for no such row
+--- Get a row's label ("Disenchant")
 ---@param key string|nil
 ---@return string|nil
 function Flags.Label(key)
   return key and rows[key] and rows[key].label
 end
 
--- What doing a row's flag is (one of Flags.MOVE); nil for no such row or a row that doesn't say
+--- Get what doing a row's flag is, one of Flags.MOVE
 ---@param key string|nil
 ---@return string|nil
 function Flags.Move(key)
   return key and rows[key] and rows[key].move
 end
 
--- The name a row's blank group under Suggest is built with in TSM; nil for a row with no group in the shape
+--- Get the name a row's group under Suggest is built with, or nil when it has none
 ---@param key string|nil
 ---@return string|nil
 function Flags.GroupName(key)
   return key and rows[key] and rows[key].groupName
 end
 
--- A row's group type icon; nil for no such row or a row without one
+--- Get a row's icon
 ---@param key string|nil
 ---@return string|nil
 function Flags.Icon(key)
   return key and rows[key] and rows[key].icon
 end
 
--- Whether a row is one of RoboTools' own (read-only)
+--- Check whether a row is one of RoboTools' own
 ---@param key string
 ---@return boolean
 function Flags.IsDefault(key)
   return rows[key] ~= nil and rows[key].readOnly == true
 end
 
--- Which row a formula name is, under its new or its old name (any case, spaces trimmed); nil for any other name
+--- Get which row a formula name is, by its new or its old name
 ---@param source string|nil
 ---@return string|nil
 function Flags.KeyOf(source)
@@ -454,15 +446,14 @@ function Flags.KeyOf(source)
   return bySource[strtrim(source):lower()]
 end
 
--- A row's formula name in TSM now (nil for a row without one)
+--- Get a row's formula name in TSM
 ---@param key string
 ---@return string|nil
 function Flags.Source(key)
   return rows[key] and rows[key].source
 end
 
--- Every name a row goes by: its formula name now, then the one before the rename (for a list of every source that
--- is that flag, like the Flag Editor's)
+--- List the formula names a row goes by, the new one first
 ---@param key string
 ---@return string[]
 function Flags.Names(key)
@@ -478,22 +469,21 @@ function Flags.Names(key)
   return names
 end
 
--- What a row's section in RT Bags holds, in words (its row's hover tip); nil for no such row or a row that doesn't
--- say
+--- Get what a row's section in RT Bags holds, in words
 ---@param key string|nil
 ---@return string|nil
 function Flags.Holds(key)
   return key and rows[key] and rows[key].holds
 end
 
--- What a row suggests, in words (the words after "Suggest: "); nil for no such row
+--- Get what a row suggests, the words after "Suggest: "
 ---@param key string|nil
 ---@return string|nil
 function Flags.Suggestion(key)
   return key and rows[key] and rows[key].suggestion
 end
 
--- The row a grey item says (junk is vendored, whatever the flags say)
+--- Get the row a grey item says
 ---@return string
 function Flags.JunkKey()
   for _, key in ipairs(order) do
@@ -503,18 +493,13 @@ function Flags.JunkKey()
   end
 end
 
--- fn() runs after a row is added, changed or removed
+--- Run fn() after a row is added, changed or removed
 ---@param fn fun()
 function Flags.OnChanged(fn)
   changed.Add(fn)
 end
 
--- ============================================================================
--- RoboTools' own rows: Vendor beats Disenchant beats AH (the default logic flags one action by gold value, so the
--- priority only breaks a tie between custom formulas). color = its RT Tooltip line's default color (r, g, b from 0
--- to 1), a saved-settings default the player can change on that page, like Config.LINE_COLORS. Each has its blank
--- group under Suggest in TSM, with Suggest's gold coin.
--- ============================================================================
+-- RoboTools' own rows. Priority only breaks a tie between custom formulas: the default ones flag one action by gold
 
 Flags.AddDecider({ id = "default", answers = DEFAULT_ANSWERS, inputs = DefaultInputs(), decide = DefaultDecide })
 for _, row in ipairs({
@@ -528,7 +513,7 @@ for _, row in ipairs({
     priority = 10,
     takesJunk = true,
     move = Flags.MOVE.vendor,
-    color = Config.LINE_COLORS.vendorSell, -- (green, like Vendor Sell)
+    color = Config.LINE_COLORS.vendorSell, -- green, like Vendor Sell
     meaning = "Flag: selling to a vendor pays the most.",
     holds = "Items your vendor flag says to sell to a vendor.",
   },
@@ -541,7 +526,7 @@ for _, row in ipairs({
     groupName = "Disenchant",
     priority = 20,
     move = Flags.MOVE.disenchant,
-    color = { 0.459, 0.016, 0.494 }, -- (purple)
+    color = { 0.459, 0.016, 0.494 }, -- purple
     meaning = "Flag: disenchanting pays more than the AH or vendor.",
     holds = "Items your disenchant flag says to disenchant.",
   },
@@ -554,7 +539,7 @@ for _, row in ipairs({
     groupName = "AH",
     priority = 30,
     move = Flags.MOVE.auction,
-    color = { 0.969, 0.388, 0 }, -- (orange)
+    color = { 0.969, 0.388, 0 }, -- orange
     meaning = "Flag: posting on the AH pays the most.",
     holds = "Items your auction flag says to post on the auction house.",
   },

@@ -1,27 +1,21 @@
--- RoboToolsCore, back end: numbering TSM's groups. `Order.Plan` works out which groups would be renamed to
--- carry their place (`010 - Equipment`) and nothing else: it never deletes, never merges and never writes.
--- `Order.Apply` queues those renames as waiting changes (Core.FileSystem: backup first, kept only by Sync).
--- The default order of the top level: Equipment, Suggest, Other, Quest, the player's own groups
--- (A to Z among themselves; item class groups an earlier build made count as theirs), Junk, Full Inventory, Keys. Below
--- the top level a group keeps the order it has (the numbered ones by number, then A to Z; Suggest's parts in theirs:
--- Vendor, Disenchant, AH), so one move or one new group changes one name when a gap is left.
+--[[
+  Numbers TSM's groups so they keep their place ("010 - Equipment"). Order.Plan only works out the renames, Order.Apply
+  queues them as waiting changes. Nothing here deletes or merges a group.
+]]
 
 local _, ns = ...
 local Core = ns.Core
 local TSM, FileSystem, Order = Core.TSM, Core.FileSystem, Core.Order
 
-local OWN_RANK = 5 -- the rank of a top-level group with no job: the player's own
-local MADE_RANK = 99 -- a group with no job just made in a RoboTools window: after the last group
--- Where a group with a job goes by default: the top level's, then Suggest's parts (ranked among themselves, in the
--- shape's order: Core.DNSGroup.SHAPE). Only a group with no number yet is placed by this: once a group has a number,
--- TSM's numbers are the order.
+local OWN_RANK = 5 -- a top-level group with no job is the player's own
+local MADE_RANK = 99 -- one just made in a RoboTools window goes after the last group
+-- Where a group with a job goes, and Suggest's parts among themselves. It places only a group with no number yet
 local RANK_OF_ROLE = { equipment = 1, suggest = 2, other = 3, quest = 4, junk = 6, inventory = 7, key = 8 }
 for _, entry in ipairs(Core.DNSGroup.SHAPE) do
   for place, part in ipairs(entry.parts or {}) do RANK_OF_ROLE[part] = place end
 end
 
--- Where a group goes by its job. A top-level group with none is the player's own (an item class group an earlier
--- build made counts as theirs); below the top level one with none keeps its place (0).
+--- Get where a group goes by its job. 0 = it keeps its place
 ---@param path string
 ---@param isTop boolean
 ---@return integer rank
@@ -31,7 +25,7 @@ local function RoleRank(path, isTop)
     return rank
   end
 
-  -- (one the player just made here, waiting for the reload: it goes where the Picker shows it, after the last group)
+  -- Just made here and waiting for the reload: it goes where the Group Picker shows it, last
   if TSM.IsGroupWaiting(path) then
     return MADE_RANK
   end
@@ -44,13 +38,12 @@ local function LastLevel(path)
   return levels[#levels] or path
 end
 
--- The numbers for one level's groups, in the order they should have (a list of their names as TSM has them). A group
--- whose number already fits keeps it; the ones without one (or out of order) get a number in the gap between their
--- neighbours; with no gap left the whole level is numbered again, in gaps of 10 (closer when there are many).
--- fixed = { [index] = true } for groups of the player's that are never renamed: each keeps its number whatever its
--- neighbours have, and when one is on the level nothing is numbered again: a group with no free number between its
--- neighbours stays unnumbered.
--- Returns a number per group (nil = left unnumbered: past the last number, or no free number).
+--[[
+  Pick the numbers for one level's groups, given in the order they should have. One whose number fits keeps it, the rest
+  get one between their neighbours. With no room the whole level is numbered again, in gaps of 10 or less
+  fixed: { [index] = true } for the player's own groups, which are never renamed. With one of those on the level nothing
+    is numbered again, so a group with no room stays without a number (nil)
+]]
 ---@param levels string[]
 ---@param fixed table<integer, boolean>|nil
 ---@return (integer|nil)[]
@@ -91,9 +84,10 @@ local function AssignNumbers(levels, fixed)
         for offset = 0, gaps - 1 do
           assigned[index + offset] = low + step * (offset + 1)
         end
+      -- No free number and one of the player's own groups is here: these stay without one
       elseif next(fixed) == nil then
         return NumberAll()
-      end -- (else no free number here: these stay unnumbered, and the player's groups keep theirs)
+      end
 
       index = after
     end
@@ -102,12 +96,11 @@ local function AssignNumbers(levels, fixed)
   return assigned
 end
 
--- One level's groups in the order they should have (the skipped ones left out). TSM's numbers are the order: the
--- numbered groups keep their places, by number, so a drag in RoboTools or a
--- renumber in /tsm is never undone. Only a group with no number yet is placed by its job: right after the last group
--- whose job comes before or with its own (Equipment, Quest, the player's own, Keys), so a fresh profile still gets
--- the default order and a new group of the player's lands after their others. Several groups just made in a
--- RoboTools window go in the order they were made (`place`), the way the tree shows them.
+--[[
+  Put one level's groups in the order they should have, without the skipped ones. TSM's numbers are the order, so a drag
+  here or a new number in /tsm is never undone. Only a group with no number is placed by its job, after the last one
+  whose job comes before it or is the same. Several just made go in the order they were made (`place`)
+]]
 ---@param entries table[] { path, level, rank, skipped, place }
 ---@return table[]
 local function OrderLevel(entries)
@@ -153,12 +146,12 @@ local function OrderLevel(entries)
   return result
 end
 
--- The renames that would number RoboTools' groups: { renames = { { from, to, made } ... } }. Parents come before the
--- groups in them, and each `from` is the path the group has by the time its turn comes (its parents already renamed),
--- so the list can be applied in order. The player's own top-level groups (and everything in them) are never renamed
--- by it: a numbered one keeps its number, and ours take the numbers theirs leave free. A group just made in a
--- RoboTools window (waiting for the reload) is ours to number and goes after the last group of its level: the reload
--- that makes it numbers it there, so the check after that reload finds nothing to rename.
+--[[
+  Work out the renames that number RoboTools' groups: { renames = { { from, to, made } } }, to apply in order. Parents
+  come first, and each `from` already has its parent's new name. The player's own top-level groups, and what's in them,
+  are never renamed: ours take the numbers they leave free. A group waiting for the reload is numbered by that reload,
+  so the check after it finds nothing to rename
+]]
 ---@return table plan
 function Order.Plan()
   local children = {}
@@ -181,7 +174,7 @@ function Order.Plan()
     for _, path in ipairs(children[parent] or {}) do
       local rank = RoleRank(path, parent == "")
       local level = LastLevel(path)
-      -- (a group of the player's: left as it is. One with a number still holds that number, so ours never take it)
+      -- The player's own group is left as it is, but the number it has is taken
       local left = parent == "" and rank == OWN_RANK
       entries[#entries + 1] = {
         path = path,
@@ -224,12 +217,11 @@ function Order.Plan()
   return plan
 end
 
--- The names new groups get at one level when nothing already there may be renamed (a write straight into the player's
--- own TSM profile, Core.DNSGroup.PlanInto): every numbered group there keeps its number, and each new one takes a
--- number its neighbours leave free, placed by its job like Order.Plan places a group with no number (Equipment,
--- Suggest, Other and Quest before the player's own groups, Junk, Full Inventory and Keys after them). With no free
--- number at its place a new group keeps its plain name. Groups there with no number are left out: TSM lists them after
--- every numbered one anyway. Changes nothing.
+--[[
+  Get the names for new groups at a level where nothing may be renamed (Core.DNSGroup.PlanInto writes straight into the
+  player's profile). Each is placed by its job and takes a number its neighbours leave free, or keeps its plain name
+  when there's none. Groups there without a number don't count: TSM lists those last anyway
+]]
 ---@param isTop boolean the top level (below it a group of the player's keeps its place: ours go after theirs)
 ---@param existing { level: string, role: string|nil }[] the level's groups now, each one's last level and job
 ---@param added { name: string, role: string }[] the groups to make, by plain name and job
@@ -264,15 +256,13 @@ function Order.FreeLevels(isTop, existing, added)
   return result
 end
 
--- ============================================================================
--- Moving one group among its siblings (a drag in the Group Picker or on the RT Bags page): the moved
--- group takes a number in the gap at its new place, so one drag is one rename while there's room. With no gap the
--- level is numbered again up to the moved group; siblings after it that have no number (the player said No to
--- numbering theirs) stay as they are, since they sort after every numbered one anyway. Any group moves, Equipment,
--- Quest and Keys included: the new order is TSM's, and the picker and the bags follow it.
--- ============================================================================
+--[[
+  Moving a group among its siblings: a drag in RT Group Picker or on RT Bags' page. It takes a number between its new
+  neighbours, so one drag is one rename while there's room. Siblings after it with no number stay as they are (the
+  player said No to numbering), because TSM lists them last anyway.
+]]
 
---- The group's siblings (itself included) in the order they're shown, and where it is among them
+--- List a group's siblings, itself included, in the order they're shown, and get its place among them
 local function SiblingsOf(path)
   local parent = FileSystem.Parent(path)
   local siblings = {}
@@ -296,7 +286,7 @@ local function SiblingsOf(path)
   return siblings, place, parent
 end
 
---- The siblings in the order they'd have with `path` moved next to `beside` (below = after it), or nil + why not
+--- Get the siblings' order with `path` moved next to `beside`, or nil and why not. No why = it's already there
 local function Reordered(path, beside, below)
   if type(path) ~= "string" or type(beside) ~= "string" then
     return nil, "Nothing to move."
@@ -336,12 +326,12 @@ local function Reordered(path, beside, below)
   table.insert(order, target, path)
   if target == place then
     return nil
-  end -- (where it already is)
+  end
 
   return order, target
 end
 
--- Whether `path` can be moved next to `beside` (below = right after it, else right before it). Nothing changes.
+--- Check whether `path` can move right before `beside`, or right after it with `below`. No why = it's already there
 ---@param path string
 ---@param beside string a group with the same parent
 ---@param below boolean|nil
@@ -351,10 +341,10 @@ function Order.CanMove(path, beside, below)
   return order ~= nil, why
 end
 
--- Moves `path` next to `beside` (below = right after it) by renaming the groups that need a new number, as waiting
--- changes (backup first, kept only by Sync). Returns how many were queued, why it stopped (nil when all
--- were, or when it was already there), and the renames { { from, to } ... } so the caller can carry what it keys by
--- path (open groups) over to the new names.
+--[[
+  Move `path` right before `beside`, or right after it with `below`, as waiting renames. Gets how many were queued, why
+  it stopped, and the renames { { from, to } }, so the caller can carry what it keeps by path to the new names
+]]
 ---@param path string
 ---@param beside string
 ---@param below boolean|nil
@@ -365,7 +355,7 @@ function Order.Move(path, beside, below)
     return 0, target, {}
   end
 
-  -- Up to the moved group, plus the numbered siblings after it (the unnumbered ones after it stay unnumbered)
+  -- Up to the moved group, and the numbered ones after it
   local levels, count = {}, #order
   for index = target + 1, #order do
     if not Order.NumberOf(LastLevel(order[index])) then
@@ -376,7 +366,7 @@ function Order.Move(path, beside, below)
 
   for index = 1, count do
     local level = LastLevel(order[index])
-    levels[index] = index == target and Order.PlainName(level) or level -- (its old number is no hint)
+    levels[index] = index == target and Order.PlainName(level) or level -- its old number would pull it back
   end
 
   local numbers = AssignNumbers(levels)
@@ -397,9 +387,7 @@ function Order.Move(path, beside, below)
   return queued, why, done
 end
 
--- Queues the plan's renames as waiting changes, in order (a backup is made first, by the first one). Stops at the
--- first one that can't be queued: what was queued before waits like any change, and Cancel takes it back. Never
--- deletes anything. Returns how many were queued, and why it stopped (nil when all were).
+--- Queue a plan's renames, in order. The first one that can't be stops it, and the ones before it wait like any change
 ---@param plan table from Order.Plan
 ---@return integer queued, string|nil why
 function Order.Apply(plan)

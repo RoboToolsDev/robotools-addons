@@ -1,10 +1,9 @@
--- RoboToolsCore, back end: the default logic's formulas, the one home of the math behind the Suggest and TSM's post
--- prices. Each is a TSM custom string; a lever is named "rtvar<name>" (Core/Engine/Levers.lua) with its value from the
--- registry. The Suite works every formula out itself (Logic/Eval.lua) from TSM's own price sources; only the names
--- in SHORT_LIST are written into TSM, with every other formula and every lever typed into them
--- (Logic/Generate.lua). rtvendor and rtdisenchant stay here as the record of the rule: the Suggest works those two
--- out in Lua and TSM never gets them.
--- Pure data, no game calls.
+--[[
+  The default logic's formulas, the one home of the math behind the Suggest and TSM's post prices, as TSM custom
+  strings. A lever is written "rtvar<name>" (Levers.lua). The Suite works them out itself. TSM gets only the names in
+  SHORT_LIST, everything else typed into them (Generate.lua). rtvendor and rtdisenchant are here as the record of the
+  rule: the Suggest works those two out in Lua, and TSM never gets them.
+]]
 
 local _, ns = ...
 local Core = ns.Core
@@ -16,9 +15,10 @@ Formulas.SOURCES = {
   -- The nets: what an item brings in each way
   vendornet = "first(vendorsell,1c)",
   vendorfloor = "rtvarvendorbar%vendornet",
-  -- (nothing for an item that stacks: gear never does, and TSM's destroy value also counts turning an essence into
-  -- its lesser or greater one, which would shut TSM's post gate on it. While TSM doesn't know the stack size, the
-  -- destroy value counts.)
+  --[[
+    Nothing for an item that stacks: TSM's destroy value also counts turning an essence into its lesser or greater one,
+    which would shut TSM's post gate on it. While TSM doesn't know the stack size, the destroy value counts
+  ]]
   denet = "first(ifgt(maxstack,1,1c),destroy*0.95,1c)",
   ahprofit = "predictedsaleprice*0.95-depositloss",
   ahnet = "first(ifgte(predictedsaleprice,rtvarhighvalue,ifgte(saleratepct,rtvarhighsaleratemin,ahprofit)),"
@@ -34,9 +34,10 @@ Formulas.SOURCES = {
   hardcrashing = "iflt(dbrecent,(100-rtvarhardmovepct)/100*dbmarket,1)",
   -- The price we expect to sell at
   mktavgprice = "first((rtvarrecentweight*dbrecent+dbmarket)/(rtvarrecentweight+1),dbrecent,dbmarket)",
-  -- (the lowest buyout held between the floor and the cap of the average price, so a troll-low listing never sets the
-  -- price; while crashing the floor is the crashfloor lever's share instead of buyoutfloor's. The average price is
-  -- read three times; the floor is one read, its share picked first)
+  --[[
+    The lowest buyout, held between a floor and a cap of the average price, so one troll listing never sets the price.
+    While prices crash the floor is the crashfloor lever's
+  ]]
   minbuyoutcorrected = "first(check(dbminbuyout,max("
     .. "first(check(crashing,rtvarcrashfloor),rtvarbuyoutfloor)%mktavgprice,"
     .. "min(rtvarbuyoutcap%mktavgprice,dbminbuyout))),mktavgprice,dbregionmarketavg)",
@@ -50,29 +51,29 @@ Formulas.SOURCES = {
     .. "check(crashing,rtvarminpostcrashing%predictedsaleprice),rtvarminpoststeady%predictedsaleprice))",
   normalpostprice = "rtvarnormalpost%minpostprice",
   maxpostprice = "rtvarmaxpost%minpostprice",
-  -- The flags (rtauction is also TSM's post gate)
+  -- The flags. rtauction is also TSM's post gate
   rtauction = "ifgt(ahnet,1c,ifgte(ahnet,max(vendorfloor,denet),1))",
   rtdisenchant = "ifgt(denet,vendornet,ifgt(max(vendorfloor,denet),ahnet,1))",
   rtvendor = "ifgte(vendorsell,1c,ifgte(vendornet,denet,first(ifgt(vendorfloor,ahnet,1),iflte(ahnet,1c,1))))",
   -- What TSM's Crafting and Destroying settings read
   craftvalue = "ifgte(ahnet,max(vendorfloor,denet),ahnet,max(vendornet,denet))",
-  -- (the cheapest way to get a material: AH, crafting or vendor. A crafting cost far under the AH price isn't a
-  -- price you can buy at again, like a craft on a cooldown (Mooncloth: 2 Felcloth against its AH price), so crafting
-  -- counts only from the craftfloor lever's share of the AH price up; under it the material costs its AH price. With
-  -- no AH price, crafting counts as it is. TSM reads a source once per string, so naming crafting three times is one
-  -- read.)
+  --[[
+    The cheapest way to get a material: AH, crafting or vendor. A crafting cost far under the AH price isn't one you can
+    buy at again (Mooncloth, a craft on a cooldown), so it counts only from the craftfloor lever's share of the AH price
+    up, or with no AH price. TSM reads a source once per string, so naming crafting three times is one read
+  ]]
   matcostestimate = "min(minbuyoutcorrected,first(ifgte(crafting,rtvarcraftfloor%minbuyoutcorrected,crafting,"
     .. "minbuyoutcorrected),crafting),vendorbuy)",
-  -- (TSM's Destroying window lists gear whose destroy value is at least this, and everything when it is missing. The
-  -- net disenchanting has to beat, before the AH cut, plus 1c so a tie isn't listed, as the Disenchant flag has it.
-  -- An operation price is missing when the item's group lists no such operation, as a Do Not Sell group does: that
-  -- item, or one a net is missing for, gets a bar nothing reaches.)
+  --[[
+    TSM's Destroying window lists gear worth at least this to destroy, and everything when it's missing. It's what
+    disenchanting has to beat before the AH cut, plus 1c so a tie isn't listed. An operation price is missing when the
+    group lists no such operation (Do Not Sell): that item gets a bar nothing reaches
+  ]]
   defloor = "first(ifgte(first(auctioningopmin,auctioningopnormal,auctioningopmax,shoppingopmax,sniperopmax),0,"
     .. "ifgte(ahnet,vendorfloor,ahnet,vendornet)/0.95+1c),9999999g)",
 }
 
--- The ones written into TSM by name, in this order: the seven TSM's operations and settings read, then four
--- building blocks kept by name so no string runs long
+-- The ones written into TSM by name: the seven its operations and settings read, then four that keep the strings short
 Formulas.SHORT_LIST = {
   "rtauction",
   "minpostprice",
@@ -87,7 +88,7 @@ Formulas.SHORT_LIST = {
   "ahprofit",
 }
 
--- How a value reads (the Flag Editor and the tooltip): "gold", "number" or "pct"
+-- How a value reads in the Flag Editor and the tooltip
 Formulas.FORMATS = {
   ahnet = "gold",
   ahprofit = "gold",
@@ -115,12 +116,14 @@ Formulas.FORMATS = {
   vendornet = "gold",
 }
 
--- What a formula's value can be, for typing it into another one the way TSM reads a named source (rounded to
--- whole copper, 0 or below read as missing): "flag" = 1 or missing, typed in as it is; "whole" = always a whole
--- number of at least 1, as it is; "round" = only rounded, because it is never below 1, or because everywhere it is
--- read a 0 gives what missing gives; anything else is rounded and checked above 0. (listweight: its levers are
--- whole and at least 1; vendorfloor: at least 100% of a vendor net that is at least 1c; depositloss: never below its
--- 1c; saleratepct: read only against the sale-rate levers, at least 1, and by max(..., 5).)
+--[[
+  How a formula may be typed into another one, where TSM reads a named source rounded to whole copper, 0 or below as
+  missing. Left out = rounded and checked above 0, which is always right
+  "flag": 1 or missing, typed in as it is
+  "whole": always a whole number of at least 1, typed in as it is (listweight: so are its levers)
+  "round": only rounded, because it's never below 1 (vendorfloor: at least 100% of at least 1c. depositloss: its 1c) or
+    a 0 gives what missing gives wherever it's read (saleratepct: next to levers of at least 1, and max(..., 5))
+]]
 Formulas.SHAPES = {
   rising = "flag",
   hardrising = "flag",

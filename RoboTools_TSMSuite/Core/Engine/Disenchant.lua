@@ -1,8 +1,8 @@
--- RoboToolsCore, back end: Core.Disenchant, what a weapon or a piece of armor can disenchant into. The game has no call
--- for it, so the table below is RoboTools' own, put together from the public guides and checked by hand (see CHECKED).
--- Where the guides disagree the row says "about" and holds the widest range any of them gives, and an item level none
--- of them covers has no row at all: "not known" is an answer here, never a guess. The total is the price provider's
--- own number (TSM's destroy value), so it is the same total TSM shows. Nothing here draws, prints or writes.
+--[[
+  What a weapon or a piece of armor can disenchant into. The game can't say, so the table is ours, from the public
+  guides and checked by hand. Where they disagree a row says "about" and has the widest range, and an item level none of
+  them covers has no row: "not known" is an answer, never a guess. The total is TSM's own destroy value.
+]]
 
 local _, ns = ...
 local Core = ns.Core
@@ -12,14 +12,14 @@ local CLASS = Item.CLASS
 local Disenchant = {}
 Core.Disenchant = Disenchant
 
--- When the table was last checked and the game build it was checked for: look again after a game patch
+-- When the table was last checked, and for which game build. Look again after a game patch
 Disenchant.CHECKED = { build = "1.60.1", date = "2026-12-21" }
 
 local TOTAL_SOURCE = "destroy" -- TSM's price source for what an item breaks down into
 local GREEN, BLUE, EPIC = 2, 3, 4 -- the item qualities that can be disenchanted
 local NEVER_SLOTS = { INVTYPE_BODY = true, INVTYPE_TABARD = true } -- a shirt and a tabard never can
 
--- The materials, by the game's item ID
+-- The materials' item IDs
 local DUST = { strange = 10940, soul = 11083, vision = 11137, dream = 11176, illusion = 16204 }
 local ESSENCE = {
   lesserMagic = 10938,
@@ -58,8 +58,7 @@ local NEXUS_CRYSTAL = 20725
 ---@field worth number|nil what the row adds to an average disenchant: its chance (half of it for an "under" row), the
 ---  middle of its range, its price
 
--- Uncommon (green): one band of item levels a row, with the dust, the essence and the shard it can give and how many
--- of the first two (always one shard). `odds` = which row of GREEN_ODDS it goes by.
+-- Green items by item level: the dust and essence with how many, always one shard, and the chances (GREEN_ODDS)
 local GREEN_BANDS = {
   { from = 5, to = 15, dust = { DUST.strange, 1, 2 }, essence = { ESSENCE.lesserMagic, 1, 2 }, odds = "noShard" },
   {
@@ -144,21 +143,21 @@ local GREEN_BANDS = {
   },
 }
 
--- The chances of a green item's dust, essence and shard. Armor gives mostly dust, a weapon mostly essence.
+-- The chances for a green item. Armor gives mostly dust, a weapon mostly essence
 local GREEN_ODDS = {
   noShard = { armor = { dust = 80, essence = 20 }, weapon = { dust = 20, essence = 80 } },
   usual = { armor = { dust = 75, essence = 20, shard = 5 }, weapon = { dust = 20, essence = 75, shard = 5 } },
   moreShards = { armor = { dust = 75, essence = 15, shard = 10 }, weapon = { dust = 15, essence = 75, shard = 10 } },
-  -- (a weapon from item level 51: the guides give 20 or 22% dust and 3 or 5% shards)
+  -- For a weapon from item level 51 the guides give 20 or 22% dust and 3 or 5% shards
   high = {
     armor = { dust = 75, essence = 20, shard = 5 },
     weapon = { dust = 20, essence = 75, shard = 4, isAbout = true },
   },
 }
 
--- Rare (blue) and epic, weapons and armor alike: each band's rows as they are
+-- Rare (blue) and epic, weapons and armor alike
 local RARE_BANDS = {
-  -- (nothing under 21: only one guide names anything there)
+  -- Nothing under 21: only one guide names anything there
   { from = 21, to = 25, { itemID = SHARD.smallGlimmering, chance = 100, least = 1, most = 1 } },
   { from = 26, to = 30, { itemID = SHARD.largeGlimmering, chance = 100, least = 1, most = 1 } },
   { from = 31, to = 35, { itemID = SHARD.smallGlowing, chance = 100, least = 1, most = 1 } },
@@ -176,7 +175,7 @@ local RARE_BANDS = {
 local EPIC_BANDS = {
   { from = 40, to = 45, { itemID = SHARD.smallRadiant, chance = 100, least = 2, most = 4 } },
   { from = 46, to = 50, { itemID = SHARD.largeRadiant, chance = 100, least = 2, most = 4 } },
-  -- (the guides disagree on which Brilliant Shard)
+  -- The guides disagree on which Brilliant Shard
   {
     from = 51,
     to = 55,
@@ -193,7 +192,7 @@ local EPIC_BANDS = {
   { from = 61, to = 88, { itemID = NEXUS_CRYSTAL, chance = 100, least = 1, most = 2 } },
 }
 
---- The band an item level falls in, or nil
+--- Get the band an item level falls in
 local function BandFor(bands, itemLevel)
   for _, band in ipairs(bands) do
     if itemLevel >= band.from and itemLevel <= band.to then
@@ -204,7 +203,7 @@ local function BandFor(bands, itemLevel)
   return nil
 end
 
---- One row of a green item: a drop ({ item ID, least, most }) with its chance
+--- Make one row of a green item from a drop, { item ID, least, most }, and its chance
 local function GreenMat(drop, odds, name)
   return {
     itemID = drop[1],
@@ -215,8 +214,7 @@ local function GreenMat(drop, odds, name)
   }
 end
 
--- What an item of this quality, class and item level can disenchant into, the likeliest first, or nil when no guide
--- covers it
+--- List what an item of this quality, class and level can give, the likeliest first, or nil when no guide covers it
 ---@param quality number the game's item quality (2 uncommon, 3 rare, 4 epic)
 ---@param classID number Item.CLASS.weapon or Item.CLASS.armor
 ---@param itemLevel number
@@ -248,11 +246,10 @@ function Disenchant.Mats(quality, classID, itemLevel)
   return mats
 end
 
--- An "under 1%" row counts as half of that, which is where the sources put it (disenchant.md)
+-- An "under 1%" row counts as half of that, which is where the sources put it
 local UNDER_SHARE = 0.5
 
--- A row with its price and what it adds on average. The total stays the provider's, so the rows can miss it by a
--- little: the table holds a range, not a measured average.
+--- Copy a row with its price and what it adds on average. The rows can miss TSM's total by a little: they hold ranges
 local function PricedMat(mat, method)
   local priced = Core.Copy(mat)
   priced.price = not mat.orItemID and Prices.Provided(method, Item.Key(mat.itemID)) or nil
@@ -264,8 +261,7 @@ local function PricedMat(mat, method)
   return priced
 end
 
--- Whether every material has a price. TSM values an item only when they all do, so all priced and still no value from
--- TSM means it knows the item can't be disenchanted (the game has no call that says so).
+--- Check whether every material has a price. If so and TSM still has no value, the item can't be disenchanted
 local function AreAllPriced(mats, method)
   local function IsPriced(itemID)
     local price = Prices.Provided(method, Item.Key(itemID))
@@ -281,10 +277,10 @@ local function AreAllPriced(mats, method)
   return true
 end
 
--- What disenchanting an item is worth and gives: { total = copper, or nil when a material has no price, mats = its
--- rows, or nil when they aren't known }, or nil when it can't be disenchanted, there is nothing to say, or the game
--- hasn't loaded it yet. TSM's destroy value also counts milling, prospecting and the rest, so only a weapon or armor of
--- the three qualities is asked about.
+--[[
+  Get what disenchanting an item is worth and gives, or nil when it can't be, nothing is known, or it isn't loaded yet
+  total: copper, nil when a material has no price. mats: nil when they aren't known
+]]
 ---@param itemString string|nil
 ---@return { total: number|nil, mats: RoboTools.DisenchantMat[]|nil }|nil
 function Disenchant.For(itemString)
@@ -301,6 +297,7 @@ function Disenchant.For(itemString)
     return nil
   end
 
+  -- TSM's destroy value also counts milling, prospecting and the rest, so only gear gets this far
   local total = Prices.Provided(TOTAL_SOURCE, itemString)
   local mats, method = Disenchant.Mats(info.quality, info.classID, info.itemLevel), TSM.DestroyPriceMethod()
   if not total or total <= 0 then

@@ -1,5 +1,4 @@
--- RoboToolsCore, back end: items, bags, money and chat (game helpers that more than one module needs), as
--- Core.Item. Nothing here calls TSM: that's Core/Engine/TSM.lua. The walk over the bag slots is Core.Bags (Bags.lua).
+--- Game helpers for items, bags, money and chat that more than one module needs. Nothing here calls TSM (TSM.lua does)
 
 local _, ns = ...
 local Core = ns.Core
@@ -7,7 +6,7 @@ local Core = ns.Core
 local Item = {}
 Core.Item = Item
 
--- (the game's own functions: newer clients keep them under C_Item, older ones as globals)
+-- Newer clients keep these under C_Item, older ones as globals
 local GetItemInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
 local RequestItemLoad = C_Item and C_Item.RequestLoadItemDataByID
 local DEFAULT_CHAT_LIMIT = 255 -- a chat message's length where the chat box doesn't say its own limit
@@ -15,7 +14,7 @@ local LINK_CHAT_LIMIT = 1000 -- raw bytes a message with links may use, where th
 local COPPER_PER_SILVER, COPPER_PER_GOLD = 100, 10000
 local DEFAULT_BAG_SLOTS = 4 -- bags 1-4 next to the backpack (bag 0), where the client doesn't say
 
--- The game's item classes (Enum.ItemClass), as Item.ClassID returns them. Typed here only.
+-- The game's item classes (Enum.ItemClass). Typed here only
 Item.CLASS = {
   consumable = 0,
   container = 1,
@@ -37,28 +36,28 @@ Item.CLASS = {
 }
 local CLASS = Item.CLASS
 
--- How many reagent bags this client has (WoW Forever: 1; older clients: 0)
+--- Count this client's reagent bags (1 on WoW Forever, 0 on older clients)
 ---@return number
 function Item.ReagentBagCount()
   local inventory = Constants and Constants.InventoryConstants
   return inventory and inventory.NumReagentBagSlots or 0
 end
 
--- The last bag you carry: bags run from 0 (the backpack) to this, the reagent bag included
+--- Get the last bag you carry, the reagent bag included. Bags run from 0, the backpack
 ---@return number
 function Item.LastBag()
   return (NUM_BAG_SLOTS or DEFAULT_BAG_SLOTS) + Item.ReagentBagCount()
 end
 
---- The digits of the item ID in an item link ("|Hitem:9292:...", or a bare "item:9292:..."), or nil
+--- Get the digits of the item ID in an item link, or in a bare "item:9292:..."
 local function LinkDigits(link)
   return link:match("|Hitem:(%d+)") or link:match("^item:(%d+)")
 end
 
--- An item's key: the one key the Suite files an item under, its base item string: "i:9292" for the item string
--- "i:9292::1:12750", a link to it or the game's item ID 9292; "p:123" for a pet. Every variant of an item is the same
--- file. nil when it isn't an item. This, Item.ItemID and Item.LinkItemID are the core's only places that take an
--- item string or a link apart.
+--[[
+  Get the one key the Suite files an item under, its base item string: "i:9292" for "i:9292::1:12750", a link to it or
+  the item ID 9292, "p:123" for a pet, nil for anything else. Only this file takes an item string or a link apart
+]]
 ---@param item string|number|nil an item string, a link or the game's item ID
 ---@return string|nil
 function Item.Key(item)
@@ -84,8 +83,7 @@ function Item.Key(item)
   return petID and ("p:" .. petID) or nil
 end
 
--- The game's own ID for an item (a number), which is what most of the game's item functions take. nil for a pet or
--- anything that isn't an item.
+--- Get the game's own ID for an item, which most of its item functions take, or nil for a pet or no item
 ---@param item string|number|nil an item string, a link or the ID itself
 ---@return number|nil
 function Item.ItemID(item)
@@ -96,15 +94,14 @@ function Item.ItemID(item)
   return key and tonumber(key:match("^i:(%d+)")) or nil
 end
 
--- The item ID of an item link, for a caller that takes a link only: nil for an item string, a pet's link, a number or
--- anything else.
+--- Get the item ID of an item link, for a caller that takes a link only: nil for anything else
 ---@param link any
 ---@return number|nil
 function Item.LinkItemID(link)
   return type(link) == "string" and tonumber(LinkDigits(link)) or nil
 end
 
--- The item's name as its link says it, or nil (a link the game made before it had loaded the item says "[]")
+--- Get the item's name as its link says it. A link made before the game had loaded the item says "[]": nil
 ---@param link string|any
 ---@return string|nil
 function Item.LinkName(link)
@@ -112,24 +109,22 @@ function Item.LinkName(link)
   return name ~= "" and name or nil
 end
 
--- A name in the game's color for an item quality ("ff1eff00", the call's 4th answer),
--- as is when the game doesn't say one
+--- Put a name in the game's color for an item quality, or leave it as it is when the game doesn't say one
 ---@param name string
 ---@param quality number|nil
 ---@return string
 function Item.QualityText(name, quality)
   local hex
   if quality and C_Item.GetItemQualityColor then
-    hex = select(4, C_Item.GetItemQualityColor(quality))
+    hex = select(4, C_Item.GetItemQualityColor(quality)) -- its 4th answer, "ff1eff00"
   end
   return type(hex) == "string" and ("|c%s%s|r"):format(hex, name) or name
 end
 
--- What the game says about an item (its Blizzard attributes, the layer under every flag and group): { name, link,
--- quality, itemLevel, requiredLevel, itemType, itemSubType, stackSize, equipLoc, sellPrice, classID, subclassID,
--- bindType, expansionID, isReagent (the reagent bag takes it) }, or nil when it isn't an item or the game hasn't
--- loaded it yet (the name and the rest come once it has; the class and where it's worn come at once). This is the
--- Suite's one read of the game's item info (test_layout).
+--[[
+  Get what the game says about an item, or nil when it isn't one. Until the game has loaded it, only the class and where
+  it's worn are there. This is the Suite's one read of the game's item info (test_layout)
+]]
 ---@param item string|number|nil an item string, a link or the game's item ID
 ---@return table|nil
 function Item.Info(item)
@@ -158,12 +153,12 @@ function Item.Info(item)
       subclassID = subclassID,
       bindType = bindType,
       expansionID = expansionID,
-      isReagent = isReagent,
+      isReagent = isReagent, -- the reagent bag takes it
     }
   end
 
   if info.classID == nil and C_Item and C_Item.GetItemInfoInstant then
-    -- (the 4th return is where it's worn, the 6th and 7th its class and subclass)
+    -- The 4th return is where it's worn, the 6th and 7th its class and subclass
     local _, _, _, equipLoc, _, classID, subclassID = C_Item.GetItemInfoInstant(itemID)
     info.equipLoc, info.classID, info.subclassID = equipLoc, classID, subclassID
   end
@@ -171,24 +166,22 @@ function Item.Info(item)
   return next(info) and info or nil
 end
 
--- Whether the game binds an item to you the moment you have it (Item.Info's bindType: 1 = bind on pickup, 4 = a
--- quest item), so no copy of it can be mailed or posted
+--- Check whether the game binds an item to you the moment you have it, so no copy of it can be mailed or posted
 ---@param bindType number|nil
 ---@return boolean
 function Item.BindsOnPickup(bindType)
-  return bindType == 1 or bindType == 4
+  return bindType == 1 or bindType == 4 -- 1 = bind on pickup, 4 = a quest item
 end
 
--- Whether the game binds an item when it's worn, "BoE" (Item.Info's bindType)
 local BIND_ON_EQUIP = (Enum and Enum.ItemBind and Enum.ItemBind.OnEquip) or 2
+--- Check whether the game binds an item when it's worn ("BoE")
 ---@param bindType number|nil
 ---@return boolean
 function Item.BindsOnEquip(bindType)
   return bindType == BIND_ON_EQUIP
 end
 
--- An item's bag family: a bit per kind of special bag it fits (soul shards, arrows, herbs, ...), 0 for none. An item
--- that is a bag says the family of what it holds. nil where the client doesn't say.
+--- Get an item's bag family, a bit per kind of special bag it fits, 0 for none. A bag says the family of what it holds
 ---@param item number|string the game's item ID, a link or the item's name
 ---@return number|nil
 function Item.Family(item)
@@ -196,13 +189,12 @@ function Item.Family(item)
   return type(family) == "number" and family or nil
 end
 
--- Copper as money text, the one look everywhere (RT Bags' gold, RT Tooltip's prices, the Flag Editor's values): the
--- game's coin text with thousands separators on the gold ("12,345g 6s 7c" with icons), else plain text. A value
--- under zero (a profit source can be) is the same text after a minus: the game's helper only reads amounts above zero
+--- Write copper as money text, the one look everywhere: the game's coin text, or plain text where it has none
 ---@param copper number
 ---@return string
 function Item.MoneyText(copper)
   copper = math.floor(copper + 0.5)
+  -- The game's helper only reads amounts above zero
   if copper < 0 then
     return "-" .. Item.MoneyText(-copper)
   end
@@ -214,17 +206,17 @@ function Item.MoneyText(copper)
   return Item.PlainMoney(copper)
 end
 
--- The game's coin icons, at the text's own height (the markup the game's money text uses)
+-- The game's coin icons, at the text's own height
 local COIN_ICONS = {
   gold = "|TInterface\\MoneyFrame\\UI-GoldIcon:0:0:2:0|t",
   silver = "|TInterface\\MoneyFrame\\UI-SilverIcon:0:0:2:0|t",
   copper = "|TInterface\\MoneyFrame\\UI-CopperIcon:0:0:2:0|t",
 }
 
--- Copper as money text for a column of amounts (RT Bags' gold hover): silver and copper always two digits, so set
--- right-aligned in a font with even digits (Theme's number font) every coin lines up under the one above it
--- (kitchen T62, N23). Gold has thousands separators and shows only when there is some. isShort = start at the first
--- coin there is any of ("51c", "7s 08c"), for a table of small amounts; an amount under zero has a minus.
+--[[
+  Write copper as money text for a column of amounts. Silver and copper always have two digits, so right-aligned in
+  Theme's number font every coin lines up. isShort = start at the first coin there is any of ("51c", "7s 08c")
+]]
 ---@param copper number
 ---@param isShort boolean|nil
 ---@return string
@@ -234,11 +226,12 @@ function Item.MoneyColumns(copper, isShort)
     return "-" .. Item.MoneyColumns(-copper, true)
   end
 
+  -- Only the short kind shows an amount under zero
   copper = math.max(copper, 0)
   local gold = math.floor(copper / COPPER_PER_GOLD)
   local silver = math.floor(copper / COPPER_PER_SILVER) % 100
   local copperLeft = copper % COPPER_PER_SILVER
-  local withIcons = GetMoneyString ~= nil -- (where the game draws coins; plain letters where it can't)
+  local withIcons = GetMoneyString ~= nil -- where the game draws coins. Plain letters where it can't
   local goldMark = withIcons and COIN_ICONS.gold or "g"
   local silverMark = withIcons and COIN_ICONS.silver or "s"
   local copperMark = withIcons and COIN_ICONS.copper or "c"
@@ -259,7 +252,7 @@ function Item.MoneyColumns(copper, isShort)
   return goldText .. goldMark .. " " .. text
 end
 
--- Copper as plain text, "1g 2s 3c": the fallback wherever the game's own money text isn't there
+--- Write copper as plain text, "1g 2s 3c"
 ---@param copper number
 ---@return string
 function Item.PlainMoney(copper)
@@ -278,11 +271,11 @@ function Item.PlainMoney(copper)
   return ("%dc"):format(copperLeft)
 end
 
--- Icon for an item ID, link or "i:123" item string
+--- Get the icon of an item ID, link or item string
 ---@param item number|string
 ---@return number|string|nil icon a texture the game can show
 function Item.Icon(item)
-  -- (only an item string becomes its ID: a link goes to the game as it is, which knows that copy's own look)
+  -- Only an item string becomes its ID: a link goes to the game as it is, which knows that copy's own look
   local itemID = type(item) == "string" and item:match("^i:(%d+)")
   if itemID then
     item = tonumber(itemID)
@@ -297,36 +290,36 @@ function Item.Icon(item)
   end
 end
 
--- The link of the item on the cursor (picked up from a bag, held for a drop), or nil when it holds no item
+--- Get the link of the item on the cursor
 ---@return string|nil
 function Item.CursorLink()
   if not GetCursorInfo then
     return nil
   end
 
-  -- (for an item the game gives: "item", its ID, its link)
+  -- For an item the game gives "item", its ID and its link
   local kind, _, link = GetCursorInfo()
   return kind == "item" and type(link) == "string" and link or nil
 end
 
---- Puts what's on the cursor back where it came from (an item goes back to its bag slot)
+--- Put what's on the cursor back where it came from
 function Item.ClearCursor()
   if ClearCursor then
     ClearCursor()
   end
 end
 
---- Check if a tooltip's kind (item, spell, unit) can be read: the game can keep a buff's secret in a fight
+--- Check whether a tooltip's kind (item, spell, unit) can be read: the game can keep a buff's secret in a fight
 local function IsKindReadable(tooltip)
   local data = Core.Readable(tooltip:GetPrimaryTooltipData())
   return data ~= nil and Core.Readable(data.type) ~= nil
 end
 
--- The link of the item a tooltip is showing, or nil
+--- Get the link of the item a tooltip is showing
 ---@param tooltip GameTooltip
 ---@return string|nil
 function Item.TooltipLink(tooltip)
-  -- (both calls give the item's name first, then its link)
+  -- Both calls give the item's name first, then its link
   if TooltipUtil and TooltipUtil.GetDisplayedItem then
     -- The game compares the kind to find the item, and that errors on a secret one
     if not IsKindReadable(tooltip) then
@@ -347,8 +340,7 @@ function Item.TooltipLink(tooltip)
   end
 end
 
--- How the game filled a tooltip: { getterName = the game function that filled it ("GetBagItem" for a bag
--- slot, "GetInboxItem" for mail), getterArgs = what it was called with }, or nil when the client doesn't say
+--- Get how the game filled a tooltip: getterName = its function ("GetBagItem"), getterArgs = what it was called with
 ---@param tooltip GameTooltip
 ---@return { getterName: string|nil, getterArgs: table|nil }|nil
 function Item.TooltipSource(tooltip)
@@ -359,15 +351,14 @@ function Item.TooltipSource(tooltip)
   return type(info) == "table" and info or nil
 end
 
--- Where the copy an item tooltip shows is (the game's ItemLocation, found through the item's GUID: a bag or bank slot,
--- or worn), or nil
+--- Find where the copy an item tooltip shows is, in a bag or worn, by the item's GUID (the game's ItemLocation)
 local function TooltipLocation(data)
   if type(data) == "table" and data.guid and C_Item and C_Item.GetItemLocation then
     return C_Item.GetItemLocation(data.guid)
   end
 end
 
--- The bag or bank slot an item tooltip's data points at (its ItemLocation), or nil when the item isn't in one
+--- Get the bag or bank slot of the copy an item tooltip shows, or nil when it isn't in one
 ---@param data table|nil what the game hands an item tooltip's hooks
 ---@return table|nil location
 function Item.TooltipBagLocation(data)
@@ -377,7 +368,7 @@ function Item.TooltipBagLocation(data)
   end
 end
 
--- Whether the copy an item tooltip shows is one you're wearing: your gear, or a bag in a bag slot
+--- Check whether the copy an item tooltip shows is one you're wearing: your gear, or a bag in a bag slot
 ---@param data table|nil what the game hands an item tooltip's hooks
 ---@return boolean
 function Item.TooltipIsWorn(data)
@@ -385,8 +376,7 @@ function Item.TooltipIsWorn(data)
   return location and location.IsEquipmentSlot and location:IsEquipmentSlot() and true or false
 end
 
--- Whether the item an item tooltip shows is a soulbound copy in a bag or bank slot, or one you wear; false anywhere
--- else, or when the game can't say
+--- Check whether an item tooltip shows a soulbound copy in a bag or bank slot, or one you wear. false when it can't say
 ---@param data table|nil what the game hands an item tooltip's hooks
 ---@return boolean
 function Item.TooltipIsBound(data)
@@ -425,9 +415,9 @@ function Item.TooltipSellPrice(data)
   end
 end
 
--- Whether this character can disenchant (knows Enchanting's Disenchant spell). Asked each time, so learning
--- Enchanting counts right away. true when the client can't say (then nothing changes because of it).
-local DISENCHANT_SPELL = 13262
+local DISENCHANT_SPELL = 13262 -- Enchanting's Disenchant
+
+--- Check whether this character can disenchant. Asked each time, so learning Enchanting counts right away
 ---@return boolean
 function Item.CanDisenchant()
   if IsPlayerSpell then
@@ -438,24 +428,19 @@ function Item.CanDisenchant()
     return IsSpellKnown(DISENCHANT_SPELL) and true or false
   end
 
-  return true
+  return true -- the client can't say, so nothing changes because of it
 end
 
--- Whether a soulbound item that TSM says to disenchant should be vendored here instead: it can't be mailed to a
--- disenchanter, so on a character without Enchanting selling is what's left. One rule for RT Bags (it
--- goes in Vendor), RT Tooltip and RT Group Picker (they say Vendor Item).
+--- Check whether a soulbound item to disenchant should be vendored here: it can't be mailed to a disenchanter
 ---@param isBound boolean
 ---@return boolean
 function Item.VendorInsteadOfDisenchant(isBound)
   return isBound == true and not Item.CanDisenchant()
 end
 
--- Whether an item can be disenchanted at all: weapons and armor, uncommon (green) or better. TSM's "destroy"
--- price counts every way to destroy an item, transforming too, so an enchanting mat that turns into three
--- lesser ones gets a disenchant value and a DE flag it can't use. Unknown (the game hasn't loaded it) counts
--- as yes, so nothing changes until it can tell.
 local MIN_DISENCHANT_QUALITY = 2 -- Enum.ItemQuality.Uncommon
 local QUALITY_RETURN = 3 -- GetItemInfo's quality return
+--- Check whether an item can be disenchanted: weapons and armor, green or better. Not loaded yet counts as yes
 ---@param item string|number an item string ("i:123..."), link or ID
 ---@return boolean
 function Item.CanBeDisenchanted(item)
@@ -465,6 +450,7 @@ function Item.CanBeDisenchanted(item)
     return true
   end
 
+  -- TSM's "destroy" price counts transforming too, so a mat that turns into lesser ones gets a disenchant value
   if classID ~= CLASS.weapon and classID ~= CLASS.armor then
     return false
   end
@@ -477,9 +463,7 @@ function Item.CanBeDisenchanted(item)
   return quality == nil or quality >= MIN_DISENCHANT_QUALITY
 end
 
--- A real Blizzard item link. TSM_API.GetItemLink hand-builds links ("|Hitem:123|h"),
--- which look fine in UI but the chat server silently drops messages containing them.
--- Returns link, name; or nil, nil, true while the client is still loading the item.
+--- Get a real Blizzard item link. TSM's are built by hand, and the chat server silently drops a message with one
 ---@param itemString string
 ---@return string|nil link, string|nil name, boolean|nil loading
 function Item.ChatLink(itemString)
@@ -500,18 +484,17 @@ function Item.ChatLink(itemString)
   return nil, nil, true
 end
 
--- Text you'd actually see in chat: link codes stripped, "[Black Pearl]x1"
+--- Get the text you'd see in chat, with the link codes stripped ("[Black Pearl]x1")
 ---@param text string
 ---@return string
 function Item.VisibleText(text)
-  -- color codes (hex, item-quality and named), then links, color resets and inline icons
+  -- Color codes (hex, item quality and named), then links, color resets and inline icons
   text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cnIQ%d:", ""):gsub("|cn[^:|]*:", "")
   text = text:gsub("|H.-|h", ""):gsub("|h", ""):gsub("|r", ""):gsub("|A.-|a", "")
   return text
 end
 
--- Limits from the real chat box, so a message is exactly what you could type yourself.
--- Modern clients cap the *visible* text at 255 and allow more raw bytes for links.
+--- Get the chat box's own limits. Newer clients cap the visible text at 255 and allow more raw bytes for links
 ---@return number visible, number raw
 function Item.ChatLimits()
   local editBox = (DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.editBox) or ChatFrame1EditBox
@@ -533,18 +516,13 @@ function Item.ChatLimits()
   return visible, raw
 end
 
--- ============================================================================
--- Equipment sets (the character panel's Equipment Manager): an item in one counts as Equipment everywhere in
--- the Suite, whether or not it's in a TSM group (the bags, the RT Group Picker, RT Mail, the Suggest).
--- ============================================================================
+--- Equipment sets: an item in one counts as Equipment everywhere in the Suite, whether or not it's in a TSM group
 
--- What a set's item locations hold besides real places (-1 = an empty slot, 0 = a slot the set ignores, 1 =
--- a slot the set leaves alone)
+-- What a set holds besides real places: -1 = an empty slot, 0 = a slot the set ignores, 1 = one it leaves alone
 local NOT_AN_ITEM = { [-1] = true, [0] = true, [1] = true }
 local setItemIDs -- { [item ID] = true } for every item in a set, worked out once until the sets change
 
--- The bag slots holding an item from one of your equipment sets (in your bags, not the bank or worn):
--- { [bag] = { [slot] = true } }
+--- Find the bag slots that hold an item of an equipment set, not the bank or worn: { [bag] = { [slot] = true } }
 ---@return table<number, table<number, boolean>>
 function Item.EquipmentSetSlots()
   local setSlots = {}
@@ -565,7 +543,7 @@ function Item.EquipmentSetSlots()
           end
         elseif EquipmentManager_UnpackLocation then
           local _, _, isInBags, _, itsSlot, itsBag = EquipmentManager_UnpackLocation(location)
-          inBags, slot, bag = isInBags, itsSlot, itsBag -- (the returns: player, bank, bags, void storage, slot, bag)
+          inBags, slot, bag = isInBags, itsSlot, itsBag -- the returns: player, bank, bags, void storage, slot, bag
         end
 
         if inBags and bag and slot then
@@ -579,8 +557,7 @@ function Item.EquipmentSetSlots()
   return setSlots
 end
 
--- Whether an item (its ID) is in one of your equipment sets. By item, not by bag slot: where only the slot
--- will do (two of the same ring, one in a set), use Item.EquipmentSetSlots.
+--- Check whether an item is in one of your equipment sets. For one of two same rings, use Item.EquipmentSetSlots
 ---@param itemID number|nil
 ---@return boolean
 function Item.IsInEquipmentSet(itemID)
@@ -606,21 +583,21 @@ function Item.IsInEquipmentSet(itemID)
   return setItemIDs[itemID] == true
 end
 
--- The game's item class (one of Item.CLASS) and subclass of an item (nil while the client hasn't loaded it)
+--- Get the game's class (Item.CLASS) and subclass of an item, or nil when the client can't say
 ---@param item string|number a link, an item ID or an item's name
 ---@return number|nil classID, number|nil subclassID
 function Item.ClassID(item)
   if not (C_Item and C_Item.GetItemInfoInstant) then
     return nil
   end
-  local _, _, _, _, _, classID, subclassID = C_Item.GetItemInfoInstant(item) -- (its 6th and 7th returns)
+  local _, _, _, _, _, classID, subclassID = C_Item.GetItemInfoInstant(item) -- its 6th and 7th returns
   return classID, subclassID
 end
 
--- Whether an item is a quest item: class Quest, or the game's own container quest flag for that slot (some quest
--- items sit in another class). classID = Item.ClassID(link), passed in so a scan asks the game once per item.
--- questInfo = the slot's quest facts the caller has already read (Core.Bags.SlotAt's `quest`; false = it has none),
--- so the slot isn't asked twice.
+--[[
+  Check whether an item is a quest item: class Quest, or marked so on its slot (some have another class). questInfo =
+  the slot's quest facts when the caller has read them, false when it has none, so the game isn't asked twice
+]]
 ---@param bag number|nil
 ---@param slot number|nil
 ---@param classID number|nil
@@ -643,7 +620,7 @@ function Item.IsQuestItem(bag, slot, classID, questInfo)
   return false
 end
 
--- Whether an item is a key: class Key, or anything in the keyring
+--- Check whether an item is a key: class Key, or anything in the keyring
 ---@param bag number|nil
 ---@param classID number|nil
 ---@return boolean
@@ -655,11 +632,10 @@ function Item.IsKey(bag, classID)
 end
 
 local QUALITY_POOR = 0 -- Enum.ItemQuality.Poor: a grey item
--- The equip slots that mean "can't be worn": the game gives "" or this one for a potion or an herb
+-- The equip slots that mean "can't be worn": the game gives one of these for a potion or an herb
 local NO_EQUIP_SLOT = { [""] = true, INVTYPE_NON_EQUIP_IGNORE = true }
 
--- Whether an item can be worn: it has an equip slot (weapon, armor, ring, trinket, a bag...). An item the game hasn't
--- described yet counts as wearable (no refusing on a guess).
+--- Check whether an item can be worn, a bag included. One the game hasn't described yet counts as wearable
 ---@param itemString string|nil
 ---@return boolean
 function Item.IsWearable(itemString)
@@ -670,9 +646,7 @@ function Item.IsWearable(itemString)
   return not NO_EQUIP_SLOT[info.equipLoc]
 end
 
--- Whether an item is junk (the rtjunk flag): quality Poor (grey) only. quality = what the bag slot already says,
--- when the caller has it (a scan; -1 or nil = not known); else the game's item info (nil while the game hasn't
--- loaded it: not junk yet).
+--- Check whether an item is junk (grey), by the bag slot's quality or the item's. Not known yet counts as not junk
 ---@param itemString string|nil
 ---@param quality number|nil
 ---@return boolean
@@ -684,18 +658,14 @@ function Item.IsJunk(itemString, quality)
   return quality == QUALITY_POOR
 end
 
--- What the game says about one copy of an item: the `facts` Core.Suggest.For, Core.FileSystem.Stat and
--- Core.MailTargets.For take. The one place the game is asked for them, so every window starts from the same
--- facts: { itemID, classID, subclassID, isBound, inSet (in one of your equipment sets), isWorn (you're wearing
--- this copy, or it's a bag in one of the bank's bag slots), isQuest, isKey, quality (the slot's, nil without one) }.
--- bag, slot = where the copy sits, when the caller knows (a bag scan, a bag item's tooltip). Some facts belong to
--- the slot, not the item: a spare of a ring that's in a set isn't in the set, and the game marks some quest items
--- only on their slot. Without a slot the answer is by the item alone.
--- isBound and setSlots are what the caller's scan has already read, so the game is asked once per scan, not once
--- per item. entry = the core's entry for that slot (Core.Bags.SlotAt; a bag copy is asked only through
--- Core.Bags.FactsOf, which hands it over): the slot's own answers win (game data first), its item ID (a caged pet's
--- slot says Pet Cage, its link names the species), its quality (facts.quality: a grey item the game hasn't loaded yet
--- is junk at once) and its quest facts (read once, with the slot).
+--[[
+  Ask what the game says about one copy of an item, the facts Core.Suggest.For, Core.FileSystem.Stat and
+  Core.MailTargets.For take. The game is asked for them here only, so every window starts from the same ones. A bag copy
+  goes through Core.Bags.FactsOf
+  bag, slot: where the copy sits, when the caller knows. A spare of a ring that's in a set isn't in the set, and the
+    game marks some quest items only on their slot. Without a slot the answer is by the item alone
+  isBound, setSlots, entry: what the caller's scan has already read, so the game is asked once per scan
+]]
 ---@param link string the copy's link
 ---@param bag number|nil
 ---@param slot number|nil
@@ -705,6 +675,7 @@ end
 ---@param isWorn boolean|nil whether this copy is in use (Item.TooltipIsWorn; Core.Bags.FactsOf for the bank's bags)
 ---@return table facts
 function Item.SlotFacts(link, bag, slot, isBound, setSlots, entry, isWorn)
+  -- The slot's own answers win: a caged pet's slot says Pet Cage, its link names the species
   local itemID = entry and entry.itemID or Item.ItemID(link)
   local classID, subclassID = Item.ClassID(link)
   local inSet
@@ -717,7 +688,7 @@ function Item.SlotFacts(link, bag, slot, isBound, setSlots, entry, isWorn)
 
   local questInfo = nil
   if entry then
-    questInfo = entry.quest or false
+    questInfo = entry.quest or false -- false = read, and it has none
   end
 
   return {
@@ -725,15 +696,15 @@ function Item.SlotFacts(link, bag, slot, isBound, setSlots, entry, isWorn)
     classID = classID,
     subclassID = subclassID,
     isBound = isBound and true or false,
-    inSet = inSet,
-    isWorn = isWorn and true or false,
+    inSet = inSet, -- in one of your equipment sets
+    isWorn = isWorn and true or false, -- you're wearing it, or it's a bag in one of the bank's bag slots
     isQuest = Item.IsQuestItem(bag, slot, classID, questInfo),
     isKey = Item.IsKey(bag, classID),
-    quality = entry and entry.quality or nil,
+    quality = entry and entry.quality or nil, -- so a grey item the game hasn't loaded yet is junk at once
   }
 end
 
--- (a set saved, changed or deleted: worked out again the next time it's asked)
+-- A set was saved, changed or deleted
 Core.RegisterEvent(Item, "EQUIPMENT_SETS_CHANGED", function()
   setItemIDs = nil
 end, "noting your equipment sets changed")

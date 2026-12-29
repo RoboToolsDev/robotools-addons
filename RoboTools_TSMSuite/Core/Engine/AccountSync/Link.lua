@@ -1,13 +1,13 @@
--- RoboToolsCore, back end: linking a player's WoW accounts. What linked accounts do from then on is Meet.lua's, the
--- list of them Members.lua's.
---
--- Linking. The player types the name of a character logged in on the other account, once on each side (LinkTo).
--- Only then does either listen to the other. Each says how it stands ("link"), and then:
---   one of them is linked already: the other joins it, and with it every account in that link;
---   neither is: the player picks which account's settings to start from, on the side that typed last (StartFrom);
---   both are, and not to each other: nothing happens until one is unlinked.
--- The one that is linked, or was picked, hands over its list ("welcome"). The other enters itself in it and goes to say
--- hello to every account there.
+--[[
+  Linking a player's WoW accounts. What linked accounts do from then on is Meet.lua's.
+
+  The player types the name of a character logged in on the other account, once on each side (LinkTo). Only then does
+  either listen to the other. Each says how it stands ("link"), and then:
+    one of them is linked already: the other joins it, and with it every account in that link
+    neither is: the player picks whose settings to start from, on the side that typed last (StartFrom)
+    both are, and not to each other: nothing happens until one is unlinked
+  The one that is linked, or was picked, sends its list ("welcome"). The other enters itself and greets everyone in it
+]]
 
 local _, ns = ...
 local Core = ns.Core
@@ -32,8 +32,10 @@ local ENDED, LINKING = AccountSync.ENDED, AccountSync.LINKING
 -- The kinds of message
 local LINK, HOST, WELCOME = "link", "host", "welcome"
 
--- The linking under way: { character, key, at = when it was typed, state, theirs = what the other account last said,
---   isTold = it has read what we said, tellNumber, isHosting = our welcome is on its way, isDone }
+--[[
+  The linking under way: { character, key, at = when it was typed, state, theirs = what the other account last said,
+  isTold = it has read what we said, tellNumber, isHosting = our welcome is on its way, isDone }
+]]
 local linking
 
 local function IsPartner(character)
@@ -44,15 +46,15 @@ local function Finish(state)
   linking.state, linking.isDone = state, true
 end
 
--- Whether the player typed this character's name to link it. Also once linking is over: it may still ask whether its
--- last message arrived.
+--- Check whether the player typed this character's name to link it
 ---@param character string
 ---@return boolean
 function AccountSync.IsTyped(character)
+  -- Also once linking is over: it may still ask whether its last message arrived
   return linking ~= nil and linking.key == Messages.CharacterKey(character)
 end
 
--- A linked account was met on this character: the one being linked is in, also when its last answer got lost
+--- Finish linking when this character is met as a linked account, also when its last answer got lost
 ---@param character string
 function AccountSync.NoteMet(character)
   if IsPartner(character) then
@@ -62,7 +64,7 @@ end
 
 local Decide
 
---- Tells the other account how we stand. What we said before may be on its way still: only the last answer counts.
+--- Tell the other account how we stand
 local function Tell()
   local this, link = linking, AccountSync.Saved()
   if link and link.leaving then
@@ -77,6 +79,7 @@ local function Tell()
     isLinked = AccountSync.IsLinked(),
     knowsYou = link ~= nil and Members.HasCharacter(link.members[link.id], this.character),
   }, function(ok, why)
+    -- What we said before may still be on its way: only the last answer counts
     if linking ~= this or this.isDone or this.tellNumber ~= number then
       return
     end
@@ -92,7 +95,7 @@ local function Tell()
   end)
 end
 
---- Hands our list to the account that joins. With no link yet, this account starts one.
+--- Send our list to the account that joins, starting a link when there is none yet
 local function Host()
   local this, link = linking, AccountSync.Saved()
   if this.isHosting then
@@ -124,17 +127,17 @@ local function Host()
   end)
 end
 
--- Both have the same ID: one runs on a copy of the other's file. The copy is the one that has the other's character
--- among its own. When both have, or neither, it can't be told, and both links end.
+--- Settle two accounts with the same ID: one runs on a copy of the other's file
 local function SettleCopy(link, theirs)
+  -- The copy has the other's character among its own. When both have, or neither, it can't be told, and both links end
   if theirs.knowsYou and not Members.HasCharacter(link.members[link.id], linking.character) then
     return
   end
   Meeting.End(ENDED.COPIED)
-  Tell() -- (it goes on from there as an account with no link)
+  Tell() -- it goes on from there as an account with no link
 end
 
---- Once each knows how the other stands: what happens next
+--- Decide what happens next, once each knows how the other stands
 function Decide()
   local this, link = linking, AccountSync.Saved()
   local theirs = this.theirs
@@ -156,8 +159,8 @@ function Decide()
       return Finish(LINKING.TWO_LINKS)
     end
 
-    Finish(LINKING.LINKED) -- (to each other, already. The player typed both names: this is that account, so it gets our
-    -- list, whatever character and key it came with.)
+    -- Linked to each other already. The player typed both names, so it gets our list whatever its character and key are
+    Finish(LINKING.LINKED)
     Meeting.Meet(link, theirs.id, this.character)
     Meeting.SendList(link, theirs.id, this.character)
   elseif isLinked then
@@ -172,6 +175,7 @@ function Decide()
 end
 
 local function OnLink(data, character)
+  -- Said again, and we were done with it already
   if
     AccountSync.IsTyped(character)
     and linking.isDone
@@ -179,7 +183,7 @@ local function OnLink(data, character)
     and type(data) == "table"
     and data.at == linking.theirs.at
   then
-    return true -- (said again, and we were done with it already)
+    return true
   end
 
   if
@@ -191,11 +195,11 @@ local function OnLink(data, character)
     return
   end
 
-  linking.character = character -- (the way the game spells it, whatever was typed)
+  linking.character = character -- the way the game spells it, whatever was typed
   local before = linking.theirs
   linking.theirs = { at = data.at, id = data.id, isLinked = data.isLinked == true, knowsYou = data.knowsYou == true }
   local isFirst, isTypedAgain = not before, before ~= nil and before.at ~= data.at
-  -- (the first word from there: what we said before it listened is lost. Typed again: it has to hear from us again.)
+  -- What we said before it listened is lost, and one that typed our name again has to hear from us again
   if isTypedAgain or (isFirst and not linking.isTold) then
     Tell()
   else
@@ -213,14 +217,13 @@ local function OnHost(_, character)
   return true
 end
 
--- The other account's list: we enter it as a new account. Of an older link of ours only the unlinked accounts are kept:
--- they stay out.
+--- Enter this account in the other one's list
 local function OnWelcome(data, character)
   if not IsPartner(character) or AccountSync.IsLinked() then
     return
   end
 
-  local link = Members.Read(data) -- (the list, and from here on the link)
+  local link = Members.Read(data) -- the list, and from here on the link
   if not link or not Members.IsID(data.from) or not link.members[data.from] then
     return
   end
@@ -228,16 +231,17 @@ local function OnWelcome(data, character)
   local old = AccountSync.Saved()
   AccountSync.StopWatching()
   Meeting.Forget()
-  -- (let in by one that is new itself, its settings still count for less than that one's)
+  -- Let in by one that is new itself, our settings count for even less than that one's
   local hostNew = type(data.isNew) == "number" and data.isNew or 0
   link.id, link.isNew = Members.NewID(), math.max(1, math.min(math.floor(hostNew) + 1, AccountSync.Settings.MOST_NEW))
   Members.Add(link, link.id, Core.CharacterKey(), data.from)
+  -- Of an older link of ours only the unlinked accounts are kept: they stay out
   if old then
     for id, removedAt in pairs(type(old.removed) == "table" and old.removed or {}) do
       link.removed[id] = math.min(link.removed[id] or removedAt, removedAt)
     end
 
-    link.removed[old.id] = GetServerTime() -- (ours, from before: it may be in this list still)
+    link.removed[old.id] = GetServerTime() -- ours from before: it may still be in this list
   end
 
   Members.Settle(link)
@@ -263,9 +267,7 @@ local function SpellName(typed)
   return name .. realm
 end
 
--- Links this account to the one this character is logged in on. The same has to be done over there, with this
--- character's name; either can come first. AccountSync.Linking says how it goes. Returns false for a name that can't
--- be one.
+--- Start linking to the account this character is on, or return false for a name that can't be one. Both sides type
 ---@param character string its full name
 ---@return boolean
 function AccountSync.LinkTo(character)
@@ -286,8 +288,7 @@ function AccountSync.LinkTo(character)
   return true
 end
 
--- The player's pick when neither account was linked (the state is CHOOSE): mine = every account starts from this one's
--- settings, else from the other one's
+--- Pick whose settings every account starts from while the state is CHOOSE: this one's (mine) or the other one's
 ---@param mine boolean
 function AccountSync.StartFrom(mine)
   if not linking or linking.state ~= LINKING.CHOOSE then
@@ -307,12 +308,12 @@ function AccountSync.StartFrom(mine)
   end)
 end
 
---- Stops linking (a link already made stays)
+--- Stop linking. A link already made stays
 function AccountSync.StopLinking()
   linking = nil
 end
 
--- How linking stands: the character typed and one of AccountSync.LINKING, or nil when nothing was typed
+--- Get the character typed and how linking stands, or nil when nothing was typed
 ---@return string|nil character
 ---@return string|nil state
 function AccountSync.Linking()

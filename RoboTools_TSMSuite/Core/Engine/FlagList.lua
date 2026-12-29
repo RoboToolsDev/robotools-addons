@@ -1,7 +1,7 @@
--- RoboToolsCore, back end: a per-item flag the player sets by hand. The list of items on it is the truth, saved
--- account-wide in the Suite's settings (the Suite offers where, with list.UseStore; the list is read each time, so
--- a profile or settings reload is picked up). Equipment (Core.EquipmentList) is one; the Flags registry later builds
--- on the same shape.
+--[[
+  A flag the player sets on items by hand: a saved list of items, account-wide in the Suite's settings. Equipment
+  (Core.EquipmentList) is one.
+]]
 
 local _, ns = ...
 local Core = ns.Core
@@ -9,7 +9,7 @@ local Core = ns.Core
 local FlagList = {}
 Core.FlagList = FlagList
 
--- A new list. description = what an error or a log line calls it ("DNS list").
+--- Make a list. description = what an error line calls it ("equipment list")
 ---@param description string
 ---@return table list
 function FlagList.New(description)
@@ -17,22 +17,23 @@ function FlagList.New(description)
   local getStore -- fn() -> the saved list { [base item string] = true }, or nil
   local listeners = Core.Listeners.New(list, "redrawing after the " .. description .. " changed")
 
-  -- The Suite offers where the list is saved (called once when the Suite loads)
+  --- Take where the list is saved from the Suite, once as it loads
   ---@param get fun(): table|nil
   function list.UseStore(get) getStore = get end
 
-  -- Whoever shows these items asks to hear when the list changes (RT Bags redraws)
+  --- Run fn() when the list changes
   ---@param fn fun()
   function list.OnChanged(fn) listeners.Add(fn) end
 
   local function Changed() listeners.Tell() end
 
+  --- Get the saved list. Asked each time, so a settings reload is picked up
   local function Store()
     local saved = getStore and getStore()
     return type(saved) == "table" and saved or nil
   end
 
-  -- An item is on the list in every variant: its base item string is the key ("i:9292" for "i:9292::1:12750")
+  --- Get an item's key on the list, its base item string, so every variant is on it ("i:9292" for "i:9292::1:12750")
   ---@param itemString string|nil
   ---@return string|nil
   function list.Key(itemString)
@@ -49,8 +50,7 @@ function FlagList.New(description)
     return saved ~= nil and key ~= nil and saved[key] ~= nil
   end
 
-  -- Puts an item on the list. `quiet` = don't tell the windows (a batch: the caller asks for one redraw with
-  -- list.Refresh). Returns true when it wasn't on the list yet.
+  --- Put an item on the list, and say whether it's new there. quiet = tell nobody: call list.Refresh after the batch
   ---@param itemString string
   ---@param quiet boolean|nil
   ---@return boolean
@@ -68,7 +68,7 @@ function FlagList.New(description)
     return true
   end
 
-  -- Takes an item off the list. Returns true when it was on it.
+  --- Take an item off the list, and say whether it was on it
   ---@param itemString string
   ---@return boolean
   function list.Remove(itemString)
@@ -82,10 +82,10 @@ function FlagList.New(description)
     return true
   end
 
-  --- The windows redraw (after a batch of quiet Adds)
+  --- Tell everyone the list changed, after a batch of quiet Adds
   function list.Refresh() Changed() end
 
-  -- Every item on the list (its key), sorted
+  --- Get the key of every item on the list, sorted
   ---@return string[]
   function list.Keys()
     local keys = {}
@@ -94,7 +94,7 @@ function FlagList.New(description)
     return keys
   end
 
-  -- How many items are on the list
+  --- Count the items on the list
   ---@return integer
   function list.Count()
     local count = 0

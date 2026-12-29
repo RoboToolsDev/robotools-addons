@@ -1,19 +1,18 @@
--- RoboToolsCore, back end: linked accounts telling each other their settings (what wins is Settings.lua's, who is in
--- the game Meet.lua's). Nobody presses anything, and nothing is sent while all agree.
+--[[
+  Linked accounts telling each other their settings. What wins is Settings.lua's, who is in the game Meet.lua's. Nothing
+  is sent while all agree.
+]]
 --
--- A change the player makes goes to every account we met, at once ("give").
--- Accounts that meet compare: one says how its settings stand, in one short text ("state"). The same on the other one:
---   it says so too, and that was all. Else it answers with a text for each line of settings ("lines"), gets the times
---   of the lines that differ ("have"), and sends what is later on its side and asks for the rest ("give", which the
---   last "give" answers).
--- An account that took something from another compares with the others it knows to stand differently, a little later:
--- so a change passes on through any account that has it, also when the one that made it left halfway.
---
--- What a "give" brings is saved and shown at once, but never while the player is typing, dragging or in a fight: then
--- it waits here, and lands within a second after. The game logging out meanwhile saves it too.
---
--- Each "give" stands on its own, so one that stops halfway loses nothing: what was read is saved with its stamps, and
--- the next time the two meet they compare again.
+--[[
+  give: a change the player makes goes to every account we met, at once
+  Accounts that meet compare:
+    state: one says how its settings stand, in one short text. The same on the other one: it says so too, and that's all
+    lines: else the other one answers with a text for each line of settings
+    have: the first one sends its stamps of the lines that differ
+    give: the other one sends what is later on its side and asks for the rest, which comes back in a give too
+  An account that took something compares with the others a little later, so a change passes on through any that has it
+  Each give stands on its own, so one that stops halfway loses nothing: the two compare again the next time they meet
+]]
 
 local _, ns = ...
 local Core = ns.Core
@@ -25,47 +24,49 @@ local Settings = AccountSync.Settings
 local Sharing = {}
 AccountSync.Sharing = Sharing
 
-local OWNER = "Linked Accounts" -- (what an error here is logged under)
+local OWNER = "Linked Accounts" -- what an error here is logged under
 local MEET_SECONDS = 1 -- after meeting an account, until we compare
 local PASS_ON_SECONDS = 5 -- after taking something, until we compare with the others: they mostly have it by then
 local SPREAD_SECONDS = 3 -- up to this much more, by account: the others hear one of two, and not both at once
 local JUST_SECONDS = 60 -- how long after an account read a setting it isn't told it again
 local GIVING_SECONDS = 60 -- how long after one part of what an account gives the next one may take
-local GIVE_LENGTH = 2000 -- characters of settings in one message, about: a long list goes in several
+local GIVE_LENGTH = 2000 -- bytes of settings in one message, about: a long list goes in several
 
 -- The kinds of message
 local STATE, LINES, HAVE, GIVE = "state", "lines", "have", "give"
 
--- This session's, by account ID
--- { character, state = how it last said it stands, saidAt = the number of that, isNew = whether it was new then,
---   schemas = { [module name] = its schema }, givingAt = when it last gave with more to come }
+--[[
+  This session's, by account ID: { character, state = how it last said it stands, saidAt = the number of that, isNew =
+  whether it was new then, schemas = { [module name] = its schema }, givingAt = when it last gave with more to come }
+]]
 local heard = {}
 local owed = {} -- the settings it still has to get: { [module name] = { [path] = { [key] = true } } }
 local wanted = {} -- the settings we still have to ask it for, the same way
 local sending = {} -- the "give" on its way to it
--- What it was told, by the same three keys: { said = the entry it was given, readAt = when it had read it, nil while
--- that is on its way }. Two accounts that meet both compare, so each would tell and be asked the same things twice. One
--- that asks how we stand starts over: it may have lost what it was told.
+--[[
+  What it was told, by the same three keys: { said = the entry it was given, readAt = when it had read it, nil while
+  that is on its way }. Two accounts that meet both compare, so each would tell and be asked the same things twice
+]]
 local told = {}
-local waiting = {} -- what came while the player was busy, in order: { { id, data = the "give" }, ... }
+local waiting = {} -- the gives that came while the player was busy, in order: { { id, data }, ... }
 
 local isPlayerBusy -- fn() -> whether the player is in the middle of something
 
-local checkAt -- when we next compare; nil = not planned
+local checkAt -- when we next compare, nil when it isn't planned
 local lastSaid = 0 -- the number of the last thing we said of how we stand
 
---- Everything about the others
+--- Forget everything about the others
 function Sharing.Forget()
   heard, owed, wanted, sending, told, waiting, checkAt = {}, {}, {}, {}, {}, {}, nil
 end
 
--- The Suite says how to tell that the player is in the middle of something (called once, as it loads)
+--- Take how to tell that the player is in the middle of something from the Suite, once as it loads
 ---@param isBusy fun(): boolean
 function AccountSync.UseBusyCheck(isBusy)
   isPlayerBusy = isBusy
 end
 
--- Whether settings from another account have to wait now
+--- Check whether settings from another account have to wait, because the player is in the middle of something
 ---@return boolean
 function AccountSync.IsPlayerBusy()
   return isPlayerBusy ~= nil and isPlayerBusy()
@@ -76,7 +77,7 @@ local function Heard(id)
   return heard[id]
 end
 
---- Sends something to an account. onDone(isRead) runs later; one that isn't there any more is looked for again.
+--- Send something to an account, and look for it again when it's gone. onDone(isRead) can run before this returns
 local function Send(link, id, kind, data, onDone)
   local character = Meeting.CharacterOf(id) or Heard(id).character
   local isSent = character
@@ -99,15 +100,15 @@ local function Send(link, id, kind, data, onDone)
   end
 end
 
--- Adds how this account stands to a message. Two messages can arrive in either order: the higher number is the later
--- one, after a new login too.
+--- Add how this account stands to a message
 local function WithState(link, data)
+  -- Two messages can arrive in either order: the higher number is the later one, after a new login too
   lastSaid = math.max(lastSaid + 1, GetServerTime() * 1000)
   data.state, data.saidAt, data.isNew = Settings.State(link), lastSaid, link.isNew
   return data
 end
 
---- isAnswer = the other side doesn't have to say anything back
+--- Say how this account stands. isAnswer = the other side doesn't have to say anything back
 local function SendState(link, id, isAnswer)
   Send(link, id, STATE, WithState(link, { isAnswer = isAnswer }))
 end
@@ -116,6 +117,7 @@ end
 
 local CheckLater
 
+--- Compare with every account we met that, as far as we know, stands differently
 local function CheckAll()
   AccountSync.NoteChanges()
   local link = AccountSync.Saved()
@@ -127,8 +129,7 @@ local function CheckAll()
   for id in pairs(Meeting.Met()) do
     local them = Heard(id)
     if link.members[id] and them.state ~= state then
-      -- (one that is still giving would hear that we stand differently, and give what is on its way again: it is asked
-      -- once it is done)
+      -- One that is still giving would give what is on its way again, so it's asked once it's done
       local isGiving = them.givingAt ~= nil and Core.Now() - them.givingAt < GIVING_SECONDS
       if isGiving then
         isAnyGiving = true
@@ -143,7 +144,7 @@ local function CheckAll()
   end
 end
 
--- Compares with every account that, as far as we know, stands differently, in a moment
+--- Compare with them in a moment, unless that is planned sooner already
 ---@param seconds number
 function CheckLater(seconds)
   local link = AccountSync.Saved()
@@ -169,26 +170,26 @@ function CheckLater(seconds)
   )
 end
 
---- Settings changed that no account was told about: something was taken, or given up
+--- Compare with the others soon. Call it when settings were taken or given up, which no account was told about
 function Sharing.PassOn()
   CheckLater(PASS_ON_SECONDS)
 end
 
--- An account came into the game, or on another character. What we knew of it is old.
+--- Forget what we knew of an account that came into the game or changed characters, and compare soon
 ---@param id string
 function Sharing.Met(id)
   heard[id], owed[id], wanted[id], sending[id], told[id] = nil, nil, nil, nil, nil
   CheckLater(MEET_SECONDS)
 end
 
---- The settings are watched from now on: accounts we met before that are waiting
+--- Compare with the accounts we met before the settings were watched
 function Sharing.Started()
   CheckLater(MEET_SECONDS)
 end
 
 --- Giving
 
---- Takes settings off a list of them until there is enough for one message. Returns what it says of them.
+--- Take settings off a list until there is enough for one message, and make what it says of them
 local function NextEntries(link, list)
   local modules, length = {}, 0
   local function AddModule(moduleName)
@@ -217,7 +218,7 @@ local function NextEntries(link, list)
   return modules
 end
 
---- target[key], made when it isn't there yet
+--- Get target[key], made when it isn't there yet
 local function Under(target, key)
   if target[key] == nil then
     target[key] = {}
@@ -225,8 +226,7 @@ local function Under(target, key)
   return target[key]
 end
 
--- Notes that an account is told the settings in a "give". isRead = it has read them, false = it didn't, nil = they are
--- on their way
+--- Note that an account is told the settings in a give. isRead = nil while they're on their way, false when it didn't
 local function NoteTold(id, modules, isRead)
   for moduleName, module in pairs(modules) do
     for path, entries in pairs(module.lines) do
@@ -238,7 +238,7 @@ local function NoteTold(id, modules, isRead)
   end
 end
 
---- The settings on a list that an account isn't being told already, nor just was, the way they are now
+--- List the settings of a list, as they are now, that an account isn't being told already and wasn't just told
 local function NotTold(link, id, settings)
   local list = {}
   for moduleName, lines in pairs(settings) do
@@ -261,7 +261,7 @@ local function NotTold(link, id, settings)
   return list
 end
 
---- Sends an account what it still has to get, one message after the other
+--- Send an account what it still has to get, one message after the other
 local function Give(link, id)
   if sending[id] then
     return
@@ -293,7 +293,7 @@ local function Give(link, id)
   end)
 end
 
---- Adds settings, a list as Settings.Compare gives it, to another
+--- Add settings, a list as Settings.Compare gives it, to an account's list
 local function AddTo(lists, id, list)
   for moduleName, lines in pairs(list) do
     for path, keys in pairs(lines) do
@@ -303,7 +303,7 @@ local function AddTo(lists, id, list)
   end
 end
 
--- The player changed settings: every account we met gets them. changes = { { M = module, setting, key }, ... }
+--- Give every account we met what the player changed. changes = { { M = module, setting, key }, ... }
 ---@param link table
 ---@param changes table[]
 function Sharing.Push(link, changes)
@@ -325,17 +325,19 @@ end
 
 --- What the others say
 
---- How an account says it stands. When that is how we stand, and it isn't new itself, we have the others' settings.
+--- Note how an account says it stands
 local function NoteState(link, id, data)
   if type(data.state) ~= "string" or type(data.saidAt) ~= "number" then
     return
   end
 
   local them = Heard(id)
-  if data.saidAt >= (them.saidAt or 0) then -- (else it has said something newer since)
+  -- Else it has said something newer since
+  if data.saidAt >= (them.saidAt or 0) then
     them.state, them.saidAt, them.isNew = data.state, data.saidAt, data.isNew
   end
 
+  -- It stands as we do and isn't new itself, so we have the others' settings
   if link.isNew and not them.isNew and them.state == Settings.State(link) then
     link.isNew = nil
   end
@@ -353,11 +355,12 @@ local function OnState(link, id, data)
   end
 
   NoteState(link, id, data)
-  Heard(id).givingAt = nil -- (it gave all it had, or starts over)
+  Heard(id).givingAt = nil -- it gave all it had, or starts over
   if data.isAnswer then
     return true
   end
 
+  -- One that asks how we stand starts over: it may have lost what it was told
   told[id] = nil
   if data.state == Settings.State(link) then
     SendState(link, id, true)
@@ -402,7 +405,7 @@ local function OnHave(link, id, data)
   return true
 end
 
---- A list of settings another account asks for, or nil when it isn't one
+--- Read the settings another account asks for, or nil when there are none or it isn't a list of them
 local function ReadWanted(list)
   if type(list) ~= "table" then
     return nil
@@ -429,7 +432,7 @@ local function ReadWanted(list)
   return next(list) and list or nil
 end
 
---- Takes what one or more "give" messages bring: { { id, data }, ... }. Returns false when none can be read.
+--- Save what one or more gives bring: { { id, data }, ... }. Returns false when none can be read
 local function TakeGiven(link, given, isLeaving)
   local messages = {}
   for index, one in ipairs(given) do messages[index] = one.data.modules end
@@ -446,8 +449,7 @@ local function TakeGiven(link, given, isLeaving)
   return true
 end
 
--- What came while the player was busy lands, once they aren't, all of it together (the watch asks once a second).
--- isLeaving = the game is logging out: saved now, whatever the player is doing.
+--- Save what came while the player was busy, all of it together, once they aren't. isLeaving = the game logs out: now
 ---@param isLeaving boolean|nil
 function Sharing.LandWaiting(isLeaving)
   if #waiting == 0 or (not isLeaving and AccountSync.IsPlayerBusy()) then
@@ -461,16 +463,18 @@ function Sharing.LandWaiting(isLeaving)
   end
 
   for _, one in ipairs(came) do
+    -- Else it was unlinked meanwhile
     if link.members[one.id] then
       given[#given + 1] = one
-    end -- (else unlinked meanwhile)
+    end
   end
 
   if not TakeGiven(link, given, isLeaving) or isLeaving then
     return
   end
 
-  local isTold = {} -- (they heard how we stood before this, and may have changed since themselves: they answer)
+  -- They heard how we stood before this and may have changed since, so they have to answer
+  local isTold = {}
   for _, one in ipairs(given) do
     if not isTold[one.id] then
       SendState(link, one.id)
@@ -505,7 +509,7 @@ local function OnGive(link, id, data)
   return true
 end
 
---- Reads a kind of message, from linked accounts only
+--- Read a kind of message, from linked accounts only
 local function Read(kind, fn)
   Messages.Read(kind, function(data, character)
     local link = AccountSync.Saved()
@@ -514,10 +518,11 @@ local function Read(kind, fn)
       return
     end
 
-    AccountSync.NoteChanges() -- (what the player changed in the last second counts)
+    AccountSync.NoteChanges() -- what the player changed in the last second counts
+    -- Not watching yet: we compare once we do (Sharing.Started)
     if not AccountSync.IsWatching() then
       return true
-    end -- (we compare once we do: Sharing.Started)
+    end
 
     Heard(id).character = character
     return fn(link, id, data)
@@ -531,7 +536,7 @@ Read(GIVE, OnGive)
 
 --- For the page
 
--- Whether an account that is in the game has the same settings as this one
+--- Check whether an account in the game has the same settings as this one
 ---@param id string
 ---@return boolean
 function Sharing.IsUpToDate(id)
@@ -539,8 +544,7 @@ function Sharing.IsUpToDate(id)
   return link ~= nil and AccountSync.IsWatching() and heard[id] ~= nil and heard[id].state == Settings.State(link)
 end
 
--- Which side needs a RoboTools update before all settings can cross: "here", "there", or nil for none (as far as we
--- know: we ask when the two stand differently)
+--- Get which side needs a RoboTools update before all settings can cross: "here", "there", or nil for none we know of
 ---@param id string
 ---@return string|nil
 function Sharing.NeedsUpdate(id)

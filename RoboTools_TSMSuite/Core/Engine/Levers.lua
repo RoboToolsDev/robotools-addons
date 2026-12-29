@@ -1,22 +1,20 @@
--- RoboToolsCore, back end: the levers, every number in the default logic that is our choice (the old TSM knobs and
--- the rest), in one registry. The formulas name a lever as "rtvar<name>" (Logic/Formulas.lua); the Suite's math
--- and the strings written for TSM both take its value from here, never the other way round. A number the game sets
--- (the auction house's 5% cut, the deposit rate) and the 1c "nothing" markers are not levers.
--- Account-wide, like TSM's custom sources. Every lever is a whole number between its bounds: an old knob below 1
--- would read as missing in TSM, so those start at 1. Saved values come through a store the Suite hands over
--- (`Levers.UseStore`); without one every lever is its default. Pure Lua, no game calls.
+--[[
+  The levers: every number in the default logic that is our choice. The Suggest and the strings written into TSM both
+  take it from here. A number the game sets, like the auction house's 5% cut, isn't a lever. They're whole numbers, and
+  account-wide like TSM's custom sources.
+]]
 
 local _, ns = ...
 local Core = ns.Core
 local Levers = {}
 Core.Levers = Levers
 
--- What a lever is named as inside a formula: "rtvar" .. name
+-- A formula writes a lever as this and its name: "rtvarhighvalue"
 Levers.PREFIX = "rtvar"
 
 local GOLD = 10000
 
--- The levers page's sections, in its order: key -> the header players read
+-- The levers page's sections, in its order
 Levers.SECTIONS = {
   { key = "demand", title = "When the AH Counts" },
   { key = "trend", title = "Price Trend" },
@@ -26,10 +24,14 @@ Levers.SECTIONS = {
   { key = "material", title = "What a Material Costs" },
 }
 
--- The levers, in the order the levers page lists them. title = what players read, section = its SECTIONS key,
--- kind: "money" (copper), "percent" (a whole percent), "number". old = the TSM custom source the knob was before
--- (read into the levers once, by RT Setup). shipped = the number the old custom sources typed in, where the default
--- moved since (`Levers.Shipped`).
+--[[
+  The levers, in the levers page's order
+  title, line: what players read. section: its key in SECTIONS
+  kind: "money" (copper), "percent" (a whole percent) or "number"
+  old: the TSM custom source the knob was before, read into the lever once. TSM reads one below 1 as missing, so its min
+    is 1
+  shipped: the number the old custom sources had typed in, where the default moved since
+]]
 Levers.LIST = {
   {
     name = "highvalue",
@@ -298,23 +300,23 @@ Levers.LIST = {
 local byName = {}
 for _, lever in ipairs(Levers.LIST) do byName[lever.name] = lever end
 
-local store -- fn() -> { [name] = value } of the values a player changed, or nil
+local store -- fn() -> { [name] = value }, only what the player changed
 
----The lever by its name, or nil
+--- Get a lever by its name
 ---@param name string
 ---@return table|nil
 function Levers.Info(name)
   return byName[name]
 end
 
----What a formula calls a lever: "highvalue" -> "rtvarhighvalue"
+--- Get what a formula calls a lever: "highvalue" -> "rtvarhighvalue"
 ---@param name string a lever's name
 ---@return string
 function Levers.Placeholder(name)
   return Levers.PREFIX .. name
 end
 
----The lever a formula's source name stands for, or nil when it isn't one
+--- Get the lever a formula's source name stands for, or nil when it isn't one
 ---@param sourceName string
 ---@return string|nil
 function Levers.FromPlaceholder(sourceName)
@@ -325,7 +327,7 @@ function Levers.FromPlaceholder(sourceName)
   return byName[name] and name or nil
 end
 
----Whether a value can be a lever's: a whole number between its bounds. false + why when not.
+--- Check whether a value can be a lever's: a whole number between its bounds
 ---@param name string
 ---@param value any
 ---@return boolean ok
@@ -347,13 +349,13 @@ function Levers.Check(name, value)
   return true
 end
 
----Where the values a player changed are kept (the Suite hands over a function that returns that table)
+--- Set where the player's values are kept. Without it every lever is its default
 ---@param get fun(): table|nil
 function Levers.UseStore(get)
   store = get
 end
 
----A lever's value: what the player set, when it is still a value the lever can take, else its default
+--- Get what the player set a lever to, or its default. A saved value the lever no longer takes counts as not set
 ---@param name string
 ---@return number
 function Levers.Get(name)
@@ -371,9 +373,7 @@ function Levers.Get(name)
   return lever.default
 end
 
----Saves what the player wants a lever at (its default saves as nothing). false + why when the value can't be the
----lever's, or no store was handed over. This is the wanted value: the Suggest and TSM's strings move to it together
----at the next write into TSM (Core.Prices.Levers says which values TSM was written with).
+--- Save what the player wants a lever at. It's in use only after the next write into TSM (Core.Prices.Levers)
 ---@param name string
 ---@param value number
 ---@return boolean ok
@@ -389,20 +389,22 @@ function Levers.Set(name, value)
     return false, "RoboTools' settings aren't loaded yet."
   end
 
+  -- The default is saved as nothing, so a later RoboTools can move it
   if value == byName[name].default then
     saved[name] = nil
   else
     saved[name] = value
   end
 
+  -- Which levers are in use has to be worked out again
   if Core.Prices then
     Core.Prices.Clear()
-  end -- (its levers are worked out again)
+  end
 
   return true
 end
 
----Every lever's value, by name (the defaults when `defaults` is true)
+--- Get every lever's value by name. defaults = as if the player set none
 ---@param defaults boolean|nil
 ---@return table<string, number>
 function Levers.Values(defaults)
@@ -413,8 +415,7 @@ function Levers.Values(defaults)
   return values
 end
 
----Every lever's value as the old custom sources had it typed in (a lever's default, or its `shipped` number where
----the default moved since): what TSM's old strings were made from
+--- Get every lever's value as the old custom sources had it, which TSM's old strings were made from
 ---@return table<string, number>
 function Levers.Shipped()
   local values = {}
@@ -424,8 +425,7 @@ function Levers.Shipped()
   return values
 end
 
----A lever's value as players read it: money as gold, silver and copper ("5g"), a percent with its sign ("120%"), a
----number as it is
+--- Write a lever's value as players read it: "5g", "120%" or a plain number
 ---@param name string
 ---@param value number
 ---@return string
@@ -446,8 +446,7 @@ function Levers.Text(name, value)
   return ("%d"):format(value)
 end
 
----What a player typed for a lever, as its value: money as TSM reads it ("5g", "5g 20s", or copper alone), a
----percent with or without its sign ("120" or "120%"), a number. nil + why when it isn't a value the lever can take.
+--- Read what a player typed for a lever: "5g 20s" or copper alone, "120" or "120%", or a number
 ---@param name string
 ---@param text string
 ---@return number|nil value
@@ -472,7 +471,7 @@ function Levers.Parse(name, text)
       return nil, "Type an amount like 5g or 5g 20s."
     end
   else
-    -- (a percent's sign is only how it reads: "120%" is 120 here, never TSM's 1.2)
+    -- The sign is only how it reads: "120%" is 120 here, never TSM's 1.2
     value = tonumber(lever.kind == "percent" and text:gsub("%s*%%$", "") or text)
     if not value then
       return nil, "Type a whole number."

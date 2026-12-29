@@ -1,17 +1,23 @@
--- RoboToolsCore, back end: Account Sync's list of accounts (AccountSync.lua is the start of it, Link.lua sends the list
--- around). Every linked account keeps the whole list, and two lists that meet become one, the same one whichever
--- account does it and in whatever order they meet. This file is only that list: it sends nothing and saves nothing.
+--[[
+  Account Sync's list of accounts. Every linked account keeps the whole list, and two lists that meet become one, the
+  same whichever account does it and in whatever order. This file sends nothing and saves nothing.
+]]
 --
--- The list, inside the saved link (AccountSync.lua says where):
---   key = a secret all linked accounts know, keyAt = when it was made. A character nobody has seen yet proves with it
---     that it belongs to a linked account. Unlinking an account makes a new one, which that account never hears.
---   members[account's ID] = { characters = { names seen on it, oldest first }, others = { its characters by TSM's list
---     that weren't seen yet, nil: none }, at = when that account last changed this entry, joined = when it was linked,
---     host = the ID of the account that let it in (nil: the first one) }. The others only say whose a character is:
---     they never prove a message, end a link, or get a whisper.
---   removed[account's ID] = when it was unlinked. Never taken back and never forgotten: an account linked again gets
---     a new ID, so an old list that turns up late can't bring an unlinked one back.
--- Times are the server's.
+--[[
+  The list, inside the saved link (AccountSync.lua). Times are the server's
+  key: a secret all linked accounts know. A character nobody has seen proves with it that it belongs to one of them.
+    Unlinking an account makes a new key, which that account never hears
+  keyAt: when the key was made
+  members: { [account's ID] = its entry }
+    characters: the names seen on it, oldest first
+    others: its characters on TSM's list that weren't seen yet, nil for none. They only say whose a character is: they
+      never prove a message, end a link, or get a whisper
+    at: when that account last changed this entry
+    joined: when it was linked
+    host: the ID of the account that let it in, nil for the first one
+  removed: { [account's ID] = when it was unlinked }. Never forgotten, so an old list can't bring an unlinked account
+    back. One that is linked again gets a new ID
+]]
 
 local _, ns = ...
 local Core = ns.Core
@@ -22,15 +28,16 @@ local Members = {}
 Core.AccountSync.Members = Members
 
 local ID_PATTERN = "^" .. ("%x"):rep(16) .. "$"
-Members.MAX_AHEAD = 86400 -- (seconds) a time further ahead than this isn't one the server gave
-local MAX_NAME = 100 -- characters in a name, realm included, well over the game's own limit
-local MAX_OTHERS = 100 -- names in an account's others, well over the characters one account can have
+Members.MAX_AHEAD = 86400 -- seconds. A time further ahead than this isn't one the server gave
+local MAX_NAME = 100 -- bytes in a name, realm included, well over the game's own limit
+local MAX_OTHERS = 100 -- names in an account's others, well over what one account can have
 
 --- Making and checking one
 
--- A new ID or key: 16 hex digits nobody made before. The random half alone could repeat (two games started together).
+--- Make a new ID or key: 16 hex digits nobody made before
 ---@return string
 function Members.NewID()
+  -- The random half alone could repeat, when two games start together
   local seed = ("%s %s %s"):format(Core.CharacterKey(), GetServerTime(), GetTime())
   return ("%s%04x%04x"):format(DataText.Checksum(seed), math.random(0, 0xffff), math.random(0, 0xffff))
 end
@@ -41,7 +48,7 @@ function Members.IsID(id)
   return type(id) == "string" and id:find(ID_PATTERN) ~= nil
 end
 
---- Whether a value is a time, and (latest) none that is still to come: one far ahead would win over every real change
+--- Check whether a value is a time, and not after latest: one far ahead would win over every real change
 local function IsTime(value, latest)
   return type(value) == "number" and value >= 0 and value == math.floor(value) and (not latest or value <= latest)
 end
@@ -68,8 +75,7 @@ local function ReadNames(names)
   return #copy > 0 and copy or nil
 end
 
--- A list from outside, or from the saved file: a clean copy with nothing in it but what is named at the top, or nil
--- when any of it isn't right. isSaved = from the saved file.
+--- Copy a list from outside or from the saved file, with nothing else in it, or nil when any of it isn't right
 ---@param data any
 ---@param isSaved boolean|nil
 ---@return table|nil list
@@ -118,14 +124,14 @@ function Members.Read(data, isSaved)
   return list
 end
 
--- The list alone, as it is sent (the saved link holds more)
+--- Get the list alone, as it's sent. The saved link holds more, so never send that
 ---@param link table
 ---@return table list
 function Members.ListOf(link)
   return { key = link.key, keyAt = link.keyAt, members = link.members, removed = link.removed }
 end
 
--- A short text that is the same on two accounts whose lists are
+--- Get a short text that is the same on two accounts whose lists are
 ---@param link table
 ---@return string
 function Members.Digest(link)
@@ -145,7 +151,7 @@ local function HasName(names, character)
   return false
 end
 
---- Say whether a character was seen on a member's account
+--- Check whether a character was seen on a member's account
 ---@param record table one of the members
 ---@param character string
 ---@return boolean
@@ -153,7 +159,7 @@ function Members.HasCharacter(record, character)
   return HasName(record.characters, character)
 end
 
---- Say whether a character is on a member's account, seen or only in its TSM's list
+--- Check whether a character is on a member's account, seen or only on its TSM's list
 ---@param record table one of the members
 ---@param character string
 ---@return boolean
@@ -161,7 +167,7 @@ function Members.IsOn(record, character)
   return HasName(record.characters, character) or HasName(record.others or {}, character)
 end
 
--- The ID of the linked account this character was seen on, or nil
+--- Find the linked account this character was seen on
 ---@param link table
 ---@param character string
 ---@return string|nil id
@@ -180,7 +186,7 @@ local function MarkRemoved(link, id, removedAt)
   link.removed[id] = math.min(link.removed[id] or removedAt, removedAt)
 end
 
---- Whether two members were seen with the same character
+--- Check whether two members were seen with the same character
 local function ShareCharacter(record, other)
   for _, name in ipairs(record.characters) do
     if Members.HasCharacter(other, name) then
@@ -191,16 +197,16 @@ local function ShareCharacter(record, other)
   return false
 end
 
--- When a member has to go, by the list itself, or nil. It was unlinked; or an account let it in after being unlinked
--- itself (it didn't know yet, or it is no longer the player's); or one of its characters was linked again
--- later: a character is on one account only, so the older entry is what is left of a link that is gone.
+--- Get when a member has to go, by the list itself, or nil when it stays
 local function RemovedAt(link, id, record)
   local removedAt = link.removed[id]
+  -- Let in by an account after that was unlinked itself: it didn't know yet, or it isn't the player's any more
   local hostRemovedAt = record.host and link.removed[record.host]
   if hostRemovedAt and record.joined > hostRemovedAt then
     removedAt = math.min(removedAt or record.joined, record.joined)
   end
 
+  -- A character is on one account only, so the older entry with it is what is left of a link that is gone
   for otherID, other in pairs(link.members) do
     local isLater = other.joined > record.joined or (other.joined == record.joined and otherID > id)
     if otherID ~= id and isLater and ShareCharacter(record, other) then
@@ -211,7 +217,7 @@ local function RemovedAt(link, id, record)
   return removedAt
 end
 
--- Takes out every member that has to go. Each one gone can make another go, so until nothing changes.
+--- Take out every member that has to go. Each one gone can make another go, so until nothing changes
 ---@param link table
 function Members.Settle(link)
   repeat
@@ -228,7 +234,7 @@ local function CreateKey(link)
   link.key, link.keyAt = Members.NewID(), math.max(GetServerTime(), link.keyAt + 1)
 end
 
---- Whether one list of unlinked accounts names one the other doesn't
+--- Check whether one list of unlinked accounts names one the other doesn't
 local function KnowsMore(removed, other)
   for id in pairs(removed) do
     if other[id] == nil then
@@ -239,12 +245,11 @@ local function KnowsMore(removed, other)
   return false
 end
 
--- Brings another account's list (Members.Read) into this one. An account writes only its own entry, so the later one of
--- two is right; unlinked wins over linked. The later key wins too, unless who made it hadn't heard of every unlinked
--- account: it may have given it to one of them, so there is a new one.
+--- Bring another account's list into this one. It has to come from Members.Read
 ---@param link table
 ---@param list table
 function Members.Merge(link, list)
+  -- The later key wins. Who made it may have given it to an account it didn't know was unlinked: then make a new one
   if list.key ~= link.key then
     local isTheirs = list.keyAt > link.keyAt or (list.keyAt == link.keyAt and list.key > link.key)
     local winner, loser = link.removed, list.removed
@@ -262,13 +267,15 @@ function Members.Merge(link, list)
     end
   end
 
+  -- Unlinked wins over linked
   for id, removedAt in pairs(list.removed) do
     MarkRemoved(link, id, removedAt)
   end
 
+  -- An account writes only its own entry, so the later one of two is right
   for id, record in pairs(list.members) do
     local mine = link.members[id]
-    -- (the same time and not the same entry = a copied saved file: any rule does, as long as every account has it)
+    -- The same time but not the same entry is a copied saved file: any rule does, as long as every account has it
     local isLater = not mine
       or record.at > mine.at
       or (record.at == mine.at and DataText.Serialize(record) > DataText.Serialize(mine))
@@ -280,13 +287,13 @@ function Members.Merge(link, list)
   Members.Settle(link)
 end
 
--- A new member's entry, with the one character it is linked from. Its time is later than every other member's, so an
--- old entry for the same character is the one that goes.
+--- Add a new member with the one character it's linked from
 ---@param link table
 ---@param id string
 ---@param character string
 ---@param host string|nil the ID of the account that let it in
 function Members.Add(link, id, character, host)
+  -- Later than every other member's, so an old entry for the same character is the one that goes
   local joined = GetServerTime()
   for _, record in pairs(link.members) do
     joined = math.max(joined, record.joined + 1)
@@ -294,18 +301,18 @@ function Members.Add(link, id, character, host)
   link.members[id] = { characters = { character }, at = joined, joined = joined, host = host }
 end
 
--- Notes a character in this account's own entry. An older entry of this account that still has it (its link was lost,
--- in a crash say) goes.
+--- Note a character in this account's own entry
 ---@param link table
 ---@param character string
 function Members.AddCharacter(link, character)
   local record = link.members[link.id]
   record.characters[#record.characters + 1] = character
   record.at = math.max(GetServerTime(), record.at + 1)
+  -- An older entry of this account that still has it goes: its link was lost, in a crash say
   Members.Settle(link)
 end
 
---- Note this account's characters by TSM's list in its own entry, the ones not seen yet
+--- Note this account's characters on TSM's list in its own entry, the ones not seen yet
 ---@param link table
 ---@param names string[]
 function Members.NoteOthers(link, names)
@@ -316,7 +323,7 @@ function Members.NoteOthers(link, names)
   end
 
   for _, name in ipairs(names) do
-    -- The others take none of a list with a bad name in it, so one never goes in
+    -- The other accounts refuse a whole list with a bad name in it, so one never goes in
     if IsName(name) and not Members.HasCharacter(record, name) and #others < MAX_OTHERS then
       others[#others + 1] = name
     end
@@ -330,7 +337,7 @@ function Members.NoteOthers(link, names)
   record.at = math.max(GetServerTime(), record.at + 1)
 end
 
--- Unlinks an account, and makes a new key: it knows the old one
+--- Unlink an account, and make a new key: it knows the old one
 ---@param link table
 ---@param id string
 function Members.Remove(link, id)
