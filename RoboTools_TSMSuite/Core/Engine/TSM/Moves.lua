@@ -1,42 +1,26 @@
--- RoboToolsCore, back end: the waiting group moves, the one path a change to TSM's groups made in a RoboTools
--- window goes through (an item moved, a group made, moved, renamed or deleted, Do Not Sell turned on or off). RT
--- Setup's Apply and Restore are the other writer of groups: whole tables of them at once (TSM.WriteGroupData, and
--- the shape through DNSGroup.BuildInto), after cancelling what waits here. TSM_API can read groups but not change
--- them, so a change is written where TSM keeps them, in the saved data of a TSM profile. TSM only reads it when it
--- loads, so the change waits for Sync (a reload or logout without it cancels the changes,
--- TSM.CancelWaitingOnExit), and until then the Suite shows it already (Core/Engine/TSM/Groups.lua's overlay).
+--[[
+  The waiting group moves: every change to TSM's groups made in a RoboTools window goes through here (RT Setup's Apply
+  and Restore write whole tables instead, after cancelling these). TSM only reads its saved data when it loads, so a
+  change waits for Sync, and a reload or logout without it cancels the change.
+  Nothing in here prints. A call that can't do it returns why.
+]]
 --
--- A batch is the changes made since the last reload: items moved into groups, new groups, groups moved inside
--- groups, renamed or deleted, groups whose operations go or come back (Do Not Sell). Each batch belongs to ONE TSM
--- profile (the one TSM was on when its first change was made). Its writes and its Cancel go to that profile's
--- tables, and the Suite shows it only while TSM is on that profile. The first change of a batch takes a backup of
--- the player's TSM setup (Core.Backups' setup shelf, kind "moves"; RT Setup offers the shelf): no backup, no change.
--- This file: the batch, its reads and the changes. Core/Engine/TSM/MovesWrite.lua: writing it, Cancel, and login.
---
--- Where the batch is saved is the Suite's call (Core.UseMovesStore, the FlagList.UseStore pattern); the table
--- holds:
---   profile      the TSM profile the waiting batch belongs to (nil = nothing waiting)
---   pending      { [item key in TSM's items table] = { to = group path or false (ungrouped), from = group path or
---                  false, link = the item's link, rev = how many group moves were waiting when it was made } }
---   newGroups    { [group path] = rev }: groups made but not in TSM yet (written as the UI reloads or the game closes)
---   groupMoves   { { from = path, to = new path }, ... } oldest first; to = false deletes the group (and the groups in
---                it; their items go up a level)
---   dnsChanges   { [group path] = { on = true or false, rev = n } }: the waiting Do Not Sell edits, one per group:
---                  on = its operations come off at the next write, off = they come back. (A bare number is an
---                  edit an older build saved, with no direction: nothing here counts, reads or clears it; the
---                  upgrade takes them, TSM.TakeOldDNSChanges)
---   dnsStash     { [TSM profile] = { [group path] = its operations before Do Not Sell took them off } }: kept
---                  across sessions, so turning Do Not Sell off gives them back; under the path TSM has the group at
---   dnsGiven     { [TSM profile] = { [group path] = true } }: groups set to not Do Not Sell inside a Do Not Sell group
---                  that RoboTools gave operations of their own; they aren't the player's own, so Do Not Sell on a
---                  group above can take them away again (a new key with no default: no schema bump)
---                (Both are looked after in Core/Engine/TSM/Operations.lua: they follow a group TSM renamed, and a check
---                  point drops what belongs to a group that is gone or that the player gave operations in TSM)
---   (lastMoves and lastProfile, the group moves the last reload wrote, were kept for an Undo that is gone: the
---                Suite's schema 10 took them out. Never reuse those keys)
---   cancelledOnExit  how many waiting changes the last reload or logout cancelled (it came without Sync), until
---                    the next login says so once (TSM.TakeCancelledOnExit)
--- Nothing in here prints: a call that can't do it returns why (the module that asked says it in chat).
+--[[
+  The batch: what changed since the last reload, saved where the Suite says (Core.UseMovesStore)
+  profile: the TSM profile it was made in, nil when nothing waits. Its writes and its Cancel go to that profile
+  pending: { [item key in TSM's items table] = { to, from, link, rev } }. to and from are a group path, or false for
+    none. rev is how many group moves were waiting when it was made
+  newGroups: { [group path] = rev }, groups TSM doesn't have yet
+  groupMoves: { { from, to }, ... } oldest first. to = false deletes the group and the groups in it
+  dnsChanges: { [group path] = { on, rev } }, the Do Not Sell edits. on = its operations come off at the next write, not
+    on = they come back. A bare number is an older build's edit, left alone for the upgrade (TSM.TakeOldDNSChanges)
+  dnsStash: { [profile] = { [group path] = the operations Do Not Sell took off } }, kept to give them back, under the
+    path TSM has the group at
+  dnsGiven: { [profile] = { [group path] = true } }, groups whose own operations came from RoboTools, not the player, so
+    Do Not Sell above them may take those away
+  cancelledOnExit: how many changes the last reload or logout cancelled, until the next login says so
+  lastMoves and lastProfile were an old Undo's. Never reuse those keys
+]]
 
 local _, ns = ...
 local Core = ns.Core
@@ -44,27 +28,24 @@ local TSM = Core.TSM
 
 local NAME_SEPARATOR = ">" -- typed between a group and one inside it: "Food > Fish"
 
-local getStore -- fn() -> the saved table above, or nil
--- told after the waiting changes changed
+local getStore -- gives the batch's saved table, or nil
 local changeListeners = Core.Listeners.New("TSM groups", "redrawing the waiting changes")
--- The order new groups were made in this session, { [saved path in newGroups] = n }: several go last in the order
--- made. Not saved: a waiting new group never outlives a reload but by Sync, and Sync
--- numbers it in this order before the reload writes it (Suite/Sync.lua's UI.OnReload).
+-- The order new groups were made in, by their path in newGroups. Not saved: Sync numbers them before its reload
 local madeOrder, madeCount = {}, 0
 
--- The Suite offers where the batch is saved (called once when the Suite loads; Core.UseDebugStore's pattern)
+--- Take where the batch is saved from the Suite, once as it loads
 ---@param get fun(): table|nil
 function Core.UseMovesStore(get)
   getStore = get
 end
 
--- fn() runs after the waiting changes changed (a move made or cancelled, a new login): the bar and the sidebar redraw
+--- Run fn() after the waiting changes changed
 ---@param fn fun()
 function TSM.OnWaitingChanged(fn)
   changeListeners.Add(fn)
 end
 
---- The saved batch (its tables made when missing), or nil when the Suite hasn't offered one
+--- Get the batch, with any missing table made, or nil when the Suite hasn't offered one
 local function Store()
   local saved = getStore and getStore()
   if type(saved) ~= "table" then
@@ -86,7 +67,7 @@ local function Count(entries)
   return count
 end
 
---- The waiting Do Not Sell edits of a batch: { [group path] = { on, rev } } (an older build's bare numbers left out)
+--- Get the batch's Do Not Sell edits, without an older build's bare numbers
 local function DNSEdits(store)
   local edits = {}
   for path, edit in pairs(store.dnsChanges) do
@@ -102,7 +83,7 @@ local function WaitingTotal(store)
   return Count(store.pending) + Count(store.newGroups) + #store.groupMoves + Count(DNSEdits(store))
 end
 
---- The saved batch while it applies to the profile TSM is on now (the Suite shows its changes), else nil
+--- Get the batch if it was made in the profile TSM is on now
 local function ShownStore()
   local store = Store()
   if store and (store.profile == nil or store.profile == TSM.Profile()) then
@@ -110,22 +91,20 @@ local function ShownStore()
   end
 end
 
--- The core hears every waiting change (so the bags, the tooltip and the mailbox show an item in its new group
--- before TSM has loaded the move), then whoever asked to hear
+--- Show the waiting changes all over the Suite, then tell the listeners
 local function Changed()
   local store = Store()
   if not store then
     return
   end
 
+  -- An emptied batch is over, so the next one takes a new backup
   if WaitingTotal(store) == 0 then
     store.profile = nil
-  end -- (an emptied batch is over: the next one backs up again)
+  end
 
   TSM.SetWaitingProfile(store.profile)
-  -- Every path is shown under the name the waiting group moves give it by now: a path made before a move (its
-  -- rev says how many moves there were) goes through the moves after it
-  -- (a new group a waiting delete took away again isn't shown)
+  -- A path made before a group move goes through the moves after it, which its rev counts. A deleted one drops out
   local newPaths = {}
   for path, rev in pairs(store.newGroups) do
     newPaths[#newPaths + 1] = TSM.MovedGroupPath(path, store.groupMoves, tonumber(rev) or 0)
@@ -143,15 +122,13 @@ local function Changed()
   changeListeners.Tell()
 end
 
--- (what Core/Engine/TSM/MovesWrite.lua, the second part of this file, takes: it lists them at its top)
+-- For MovesWrite.lua
 TSM.parts.Moves = { Store = Store, Changed = Changed, WaitingTotal = WaitingTotal, DNSEdits = DNSEdits }
 
--- Why an off edit can't be made: nothing kept for the group, and no group above lists an operation (the grayed
--- entry's tip; the write's chat line has its own words, in MovesWrite.lua)
+-- Why Do Not Sell can't be taken off: nothing kept for the group, and no group above lists an operation
 TSM.WHY_NOTHING_TO_GIVE = "no group above it has a TSM operation to give it. Give it one in TSM."
 
--- Whether the operations a group sets of its own are ones RoboTools gave it (it was set to not Do Not Sell inside
--- a Do Not Sell group), not the player's: Do Not Sell can still take those away
+--- Check whether a group's own operations came from RoboTools, so Do Not Sell may take them away again
 ---@param path string
 ---@param profile string|nil the TSM profile (the active one when left out)
 ---@return boolean
@@ -163,43 +140,42 @@ end
 
 --- Counts and reads
 
--- How many items are waiting to move
+--- Count the items waiting to move
 ---@return integer
 function TSM.WaitingItemCount()
   local store = Store()
   return store and Count(store.pending) or 0
 end
 
--- How many new groups are waiting for the reload
+--- Count the new groups waiting for the reload
 ---@return integer
 function TSM.WaitingNewGroupCount()
   local store = Store()
   return store and Count(store.newGroups) or 0
 end
 
--- How many group moves are waiting for the reload
+--- Count the group moves waiting for the reload
 ---@return integer
 function TSM.WaitingGroupMoveCount()
   local store = Store()
   return store and #store.groupMoves or 0
 end
 
--- Everything waiting for a reload: the item moves, the new groups, the group moves and the Do Not Sell changes
+--- Count everything that waits for the reload
 ---@return integer
 function TSM.WaitingCount()
   local store = Store()
   return store and WaitingTotal(store) or 0
 end
 
--- The item moves waiting while TSM is on the batch's profile: { [item key] = { to, from, link, rev } }. A read
--- only: change them with TSM.AssignGroup and TSM.CancelWaiting.
+--- Get the item moves that wait in the profile TSM is on. Only read them: TSM.AssignGroup and TSM.CancelWaiting write
 ---@return table<string, table>
 function TSM.WaitingMoves()
   local store = ShownStore()
   return store and store.pending or {}
 end
 
--- The waiting move for an item, or nil
+--- Get the waiting move of an item, or nil
 ---@param itemString string
 ---@return table|nil
 function TSM.WaitingMove(itemString)
@@ -213,7 +189,7 @@ function TSM.WaitingMove(itemString)
   return key and store.pending[key] or (not key and store.pending[TSM.NewItemKey(itemString)]) or nil
 end
 
--- How many items are waiting to move into the group at `path` (as shown now)
+--- Count the items waiting to move into the group shown at a path
 ---@param path string
 ---@return integer
 function TSM.WaitingInto(path)
@@ -229,7 +205,7 @@ function TSM.WaitingInto(path)
   return count
 end
 
--- Whether the group at `path` (as shown now) is a new one waiting to be made
+--- Check whether the group shown at a path is a new one
 ---@param path string
 ---@return boolean
 function TSM.IsGroupWaiting(path)
@@ -243,8 +219,7 @@ function TSM.IsGroupWaiting(path)
   return false
 end
 
--- Where the group at `path` (as shown now) comes among the new groups waiting to be made, in the order they were
--- made (1 = first), or nil when it isn't one. One made before this session's start (none should be) answers 0.
+--- Get a new group's place in the order they were made, or nil for any other group
 ---@param path string
 ---@return integer|nil place
 function TSM.WaitingGroupPlace(path)
@@ -258,7 +233,7 @@ function TSM.WaitingGroupPlace(path)
   return nil
 end
 
---- The saved path of the waiting Do Not Sell edit for the group at `path` (as shown now), or nil
+--- Get the saved path of the Do Not Sell edit on the group shown at a path
 local function DNSChangeOf(store, path)
   for changedPath, edit in pairs(store and DNSEdits(store) or {}) do
     if TSM.MovedGroupPath(changedPath, store.groupMoves, tonumber(edit.rev) or 0) == path then
@@ -267,8 +242,7 @@ local function DNSChangeOf(store, path)
   end
 end
 
--- The waiting Do Not Sell edit of the group at `path` (as shown now): true = on (its operations come off at the next
--- write), false = off (they come back), nil = none waits for this group itself
+--- Get a group's own Do Not Sell edit: true for on, false for off, nil when none waits for it
 ---@param path string
 ---@return boolean|nil on
 function TSM.DNSEdit(path)
@@ -281,15 +255,14 @@ function TSM.DNSEdit(path)
   return nil
 end
 
--- Whether the group at `path` (as shown now) has a Do Not Sell edit TSM hasn't heard yet
+--- Check whether a Do Not Sell edit waits for a group
 ---@param path string
 ---@return boolean
 function TSM.IsDNSChangeWaiting(path)
   return TSM.DNSEdit(path) ~= nil
 end
 
--- Whether the group at `path` (as shown now) has a change TSM doesn't have yet: it's new, it was moved or renamed
--- to here, items wait to move in or out of it, or its operations wait to go. (The picker's sync mark.)
+--- Check whether a group has a change TSM doesn't have yet: its own, or an item moving in or out
 ---@param path string
 ---@return boolean
 function TSM.GroupHasWaiting(path)
@@ -321,14 +294,12 @@ function TSM.GroupHasWaiting(path)
   return false
 end
 
--- The groups (as shown now) a waiting change took a group out of: a group in them was deleted, or moved or renamed
--- away. { [group path] = true }. Nothing of their own waits (TSM.GroupHasWaiting says no), but a change waits in
--- their branch, and the group it was made on may not be there to show it (FileSystem.Tree's sync mark).
+--- List the groups a group was moved, renamed or deleted out of, so their branch can still show that a change waits
 ---@return table<string, boolean>
 function TSM.WaitingLeftParents()
   local store, left = ShownStore(), {}
   for index, move in ipairs(store and store.groupMoves or {}) do
-    -- (the move's own path is in the names the moves before it gave; the ones after it give today's)
+    -- A move's own path has the names from the moves before it. The ones after it give today's
     local parent = TSM.MovedGroupPath(TSM.ParentGroup(move.from), store.groupMoves, index)
     if parent and parent ~= "" then
       left[parent] = true
@@ -338,8 +309,7 @@ function TSM.WaitingLeftParents()
   return left
 end
 
--- The group an item is in as it's shown now: the path saved for it, under the names the waiting group moves
--- give. (An item put in a group after a move already has the new name; one saved before the move has the old.)
+--- Get a saved item path under the names the waiting group moves give. An item put there after a move has them already
 ---@param key string the item's key in TSM's items table
 ---@param savedPath string|nil
 ---@return string|nil
@@ -353,7 +323,7 @@ local function ShownPath(key, savedPath)
   return TSM.MovedPath(savedPath, store and store.groupMoves or {}, move and move.rev or 0)
 end
 
--- The item's group right now, including moves TSM hasn't loaded yet (they're in the same table)
+--- Get the item's group right now, waiting moves included
 ---@param itemString string
 ---@return string|nil
 function TSM.CurrentGroup(itemString)
@@ -366,8 +336,7 @@ function TSM.CurrentGroup(itemString)
   return key and ShownPath(key, items[key]) or nil
 end
 
--- How many items each group holds as shown now, its own and not its subgroups': { [group path] = count }. Read from
--- TSM's items table (the waiting moves are in it), under the names the waiting group moves give.
+--- Count the items in each group as shown now, without its subgroups'
 ---@return table<string, number>
 function TSM.GroupItemCounts()
   local counts, items = {}, TSM.ProfileTable("groupItems")
@@ -385,10 +354,7 @@ function TSM.GroupItemCounts()
   return counts
 end
 
---- Starting a batch: the backup comes first
-
--- The batch a change goes into, started (backup first) when none is waiting. Returns the saved batch, or nil +
--- why not (said in plain words).
+--- Get the batch a change goes into, or nil + why. A new one backs up the TSM setup first: no backup, no change
 ---@return table|nil store, string|nil why
 local function OpenBatch()
   local store = Store()
@@ -414,7 +380,7 @@ local function OpenBatch()
     return store
   end
 
-  -- (the backup before group moves, on the setup shelf: one is kept, the older one goes)
+  -- One of these is kept: a new one takes the older one's place
   local Backups = Core.Backups
   local made, whyNot = Core.SafeCall(
     "TSM groups",
@@ -437,10 +403,7 @@ end
 
 --- The item move
 
--- Puts the item (TSM item string) in `path`, or takes it out of its group when path is nil. The first change of
--- a batch takes a backup first. Returns true when it was written, false when there was nothing to change, or
--- false + why when it couldn't be done. link is kept for the after-reload message.
--- (In the saved moves, `false` stands for "not in a group": a saved table can't hold nil.)
+--- Put an item in a group, or take it out of its group when path is nil. False with no reason: nothing to change
 ---@param itemString string
 ---@param path string|nil
 ---@param link string|nil
@@ -459,13 +422,14 @@ function TSM.AssignGroup(itemString, path, link)
   local groupBefore = key and items[key] or nil
   if not key then
     if not path then
+      -- Not grouped, so there's nothing to take out
       return false
-    end -- not grouped, nothing to take out
+    end
 
     key = TSM.NewItemKey(itemString)
   end
 
-  -- (compared as shown: a group a waiting move renamed is the same group under either name)
+  -- Compared as shown: a renamed group is the same one under either name
   if ShownPath(key, groupBefore) == path then
     return false
   end
@@ -476,7 +440,7 @@ function TSM.AssignGroup(itemString, path, link)
   end
 
   items[key] = path
-  -- Remember where it was before this batch's first move, so moving it back cancels the move
+  -- Remember the group from before the batch, so moving the item back cancels the move
   local pending = store.pending
   local originalGroup = pending[key] and pending[key].from
   if originalGroup == nil then
@@ -485,10 +449,11 @@ function TSM.AssignGroup(itemString, path, link)
 
   local originalNow = originalGroup and TSM.MovedPath(originalGroup, store.groupMoves, 0) or false
   if originalNow == (path or false) then
-    items[key] = originalGroup or nil -- (back to exactly what TSM has: a group move still waiting renames it)
+    -- The path TSM has, not the shown one, since a waiting group move still renames it
+    items[key] = originalGroup or nil
     pending[key] = nil
   else
-    -- rev: how many group moves are waiting now, so `path` is read in the names they gave by then
+    -- `path` has the names the group moves gave by now. rev says how many there were
     pending[key] = { to = path or false, from = originalGroup, link = link, rev = #store.groupMoves }
   end
 
@@ -500,8 +465,7 @@ end
 
 local GONE, PARENT_GONE = Core.Config.WHY_GROUP_GONE, Core.Config.WHY_PARENT_GONE
 
--- The group a new group goes inside: `parent` when TSM has a group by that path (waiting ones count), else ""
--- (the top level)
+--- Get the group a new group goes in: `parent` if it's there, waiting ones too, else the top level ("")
 ---@param parent string|nil
 ---@return string
 function TSM.NewGroupParent(parent)
@@ -511,9 +475,7 @@ function TSM.NewGroupParent(parent)
   return ""
 end
 
--- A new group inside `parent` (the top level when left out), waiting for the reload. name = its name, or several
--- with > between them for a group inside a group ("Food > Fish"; the ones above it are made too). Returns its
--- path, or nil + why not.
+--- Make a new group, waiting for the reload. "Food > Fish" makes a group inside a group. Gives its path, or nil + why
 ---@param name string
 ---@param parent string|nil
 ---@return string|nil path, string|nil why
@@ -532,7 +494,7 @@ function TSM.AddWaitingGroup(name, parent)
   end
 
   local path = table.concat(levels, TSM.GROUP_SEPARATOR)
-  -- (TSM's own separator can't be part of a name: it would be read as another level)
+  -- TSM's own separator in a name would be read as another level
   if #TSM.GroupLevels(path) ~= #levels then
     return nil, "A group's name can't have a ` in it."
   end
@@ -546,15 +508,15 @@ function TSM.AddWaitingGroup(name, parent)
     return nil, why
   end
 
-  store.newGroups[path] = #store.groupMoves -- (its path is in the names the moves so far gave)
+  -- Its path has the names the moves so far gave
+  store.newGroups[path] = #store.groupMoves
   madeCount = madeCount + 1
   madeOrder[path] = madeCount
   Changed()
   return path
 end
 
--- Whether a group could be moved inside another (or to the top level, toParent = ""), and the path it would
--- have then. Nothing is changed. Returns the new path, or nil + why not.
+--- Check whether a group could move inside another. Changes nothing. Gives the path it would get, or nil + why
 ---@param from string the group's path as shown now
 ---@param toParent string the group it would go inside, "" for the top level
 ---@return string|nil path, string|nil why
@@ -584,9 +546,7 @@ function TSM.CheckGroupMove(from, toParent)
   return path
 end
 
--- Moves a group, and everything in it, inside another group (or to the top level, toParent = ""). It waits for
--- the reload like every other change: the Suite shows it right away, TSM gets it as the UI reloads or the game
--- closes. Returns the group's new path, or nil + why not.
+--- Move a group and all in it inside another, waiting for the reload. Gives its new path, or nil + why
 ---@param from string the group's path as shown now
 ---@param toParent string the group it goes inside, "" for the top level
 ---@return string|nil path, string|nil why
@@ -606,8 +566,7 @@ function TSM.MoveWaitingGroup(from, toParent)
   return path
 end
 
--- Renames a group (it keeps its place; every group and item in it follows), waiting for the reload like a move:
--- it is one, to a new name in the same group. Returns the group's new path, or nil + why not.
+--- Rename a group, waiting for the reload like a move. Gives its new path, or nil + why
 ---@param from string the group's path as shown now
 ---@param name string its new name
 ---@param exact boolean|nil name is the whole level as TSM should have it, number included (the sync numbering groups)
@@ -627,7 +586,7 @@ function TSM.RenameWaitingGroup(from, name, exact)
   end
 
   local parent = TSM.ParentGroup(from)
-  -- (a numbered group keeps its number: the player renames the plain name)
+  -- The player renames the plain name, so a numbered group keeps its number
   local levels = TSM.GroupLevels(from)
   local number = Core.Order.NumberOf(levels[#levels])
   if number and not exact then
@@ -653,9 +612,7 @@ function TSM.RenameWaitingGroup(from, name, exact)
   return path
 end
 
--- Deletes a group and the groups in it, waiting for the reload like a move: the Suite stops showing them right
--- away, their items show in the group above (out of every group for a top-level one), the way TSM's Groups page
--- deletes. Returns true, or false + why not.
+--- Delete a group and the groups in it, waiting for the reload. Its items show in the group above, like in TSM
 ---@param path string the group's path as shown now
 ---@return boolean deleted, string|nil why
 function TSM.DeleteWaitingGroup(path)
@@ -673,11 +630,11 @@ function TSM.DeleteWaitingGroup(path)
   return true
 end
 
--- A group's Do Not Sell edit: on = at the next write its operations come off it and the groups in it (kept, to give
--- back), off = they come back. One edit per group, and it carries its value, so asking for the same thing twice
--- leaves the one edit as it is (never a toggle back). Whether the edit is needed at all (TSM may say the same
--- already) is the file system's call: it drops an edit that isn't with TSM.DropDNSEdit. Returns true, or false + why
--- not (the group is gone, no backup, another profile's batch).
+--[[
+  Turn Do Not Sell on or off for a group at the next write. On takes the operations off it and the groups in it, off
+  brings them back. Asking for the same thing twice changes nothing. The caller checks whether the edit is needed at
+  all, and drops one that isn't with TSM.DropDNSEdit.
+]]
 ---@param path string the group's path as shown now
 ---@param on boolean
 ---@return boolean set, string|nil why
@@ -703,13 +660,13 @@ function TSM.SetDNSEdit(path, on)
     return false, whyNot
   end
 
-  store.dnsChanges[path] = { on = on, rev = #store.groupMoves } -- (its path is in the names the moves so far gave)
+  -- Its path has the names the moves so far gave
+  store.dnsChanges[path] = { on = on, rev = #store.groupMoves }
   Changed()
   return true
 end
 
--- Takes a group's waiting Do Not Sell edit back (TSM says the same already, so nothing has to be written). Returns
--- whether one was waiting.
+--- Drop a group's waiting Do Not Sell edit, because TSM says the same already
 ---@param path string the group's path as shown now
 ---@return boolean dropped
 function TSM.DropDNSEdit(path)
@@ -724,8 +681,7 @@ function TSM.DropDNSEdit(path)
   return true
 end
 
--- The Do Not Sell edits an older build left waiting, which have no direction (it saved a bare number): handed over
--- once and taken out of the batch. The upgrade gives each its direction and queues it again (TSM.SetDNSEdit).
+--- Hand over the edits an older build left, once. They have no direction, so the upgrade queues them again with one
 ---@return string[] paths the group paths, sorted
 function TSM.TakeOldDNSChanges()
   local store, paths = Store(), {}

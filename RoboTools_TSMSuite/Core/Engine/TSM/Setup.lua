@@ -1,24 +1,20 @@
--- RoboToolsCore, back end: where each part of a TSM setup lives in TSM's saved data, and the reads of those parts
--- (RT Setup's backups, preview and layout check ask here; it kept its own key map once). A setup's parts are the
--- ones RT Setup's snapshots carry ("sources", "sourceFormats", "groups", "items", "operations", "gatheringSources")
--- and the account-wide TSM settings, each named "namespace@key". The writes are SavedData.lua's and Groups.lua's;
--- nothing outside Core/Engine/TSM asks for TSM's table.
+--[[
+  Where each part of a TSM setup lives in TSM's saved data, and the reads of those parts. The parts are the ones RT
+  Setup's snapshots carry, and TSM's account-wide settings by "namespace@key".
+  Nothing outside Core/Engine/TSM asks for TSM's table.
+]]
 
 local _, ns = ...
 local Core = ns.Core
 local TSM = Core.TSM
 local KEYS = TSM.KEYS
 
--- ============================================================================
--- Key map: where each part lives in TradeSkillMasterDB, by TSM's saved-data version
--- (TradeSkillMasterDB._version, which TSM bumps when it changes its layout). Newest first: a TSM update that
--- moves a key gets a new entry with minDB = the version it moved in, and older backups keep restoring.
--- The keys themselves are TSM.KEYS (Core/Engine/TSM.lua).
--- Each part says its scope and key:
---   scope "global" = account-wide, "profile" = a TSM profile (the active one unless one is named),
---   "operations" = TSM's "store operations globally" setting picks shared or per-profile operations
---   (operationsAreGlobal = that setting's key; sharedOperations / profileOperations = the two places).
--- ============================================================================
+--[[
+  Where each part lives, by the version of TSM's saved data. The newest goes first. When a TSM update moves a key, add
+  an entry with minDB = the version it moved in, so older backups still restore.
+  scope: "global" is account-wide, and "profile" is a TSM profile, the active one unless one is named
+  scope "operations": TSM's own setting (operationsAreGlobal) picks sharedOperations or profileOperations
+]]
 
 local KEY_MAPS = {
   {
@@ -35,10 +31,10 @@ local KEY_MAPS = {
   },
 }
 
--- The parts TSM keeps per profile (a new profile gets an empty one of each it's missing: TSM.CreateSetupProfile)
+-- The parts TSM keeps per profile
 local PROFILE_PARTS = { "groups", "items", "operations", "gatheringSources" }
 
---- The key map for the installed TSM's saved-data version
+--- Get the key map for the installed TSM
 local function KeyMap()
   local dbVersion = TSM.DBVersion() or 0
   for _, map in ipairs(KEY_MAPS) do
@@ -50,14 +46,13 @@ local function KeyMap()
   return KEY_MAPS[#KEY_MAPS]
 end
 
--- Whether TSM's saved data is there to read (TSM is loaded)
+--- Check whether TSM's saved data is there to read
 ---@return boolean
 function TSM.HasSavedData()
   return TSM.DB() ~= nil
 end
 
--- TSM's full key for a setup part ("groups") or a setting ("namespace@key"), or nil + why not in plain words.
--- Who asks: RT Setup (its writes hand the key to SavedData.lua; its preview and backups name a part by it).
+--- Get TSM's full key for a setup part or a setting, or nil + why not
 ---@param part string a setup part, or a TSM setting as "namespace@key"
 ---@param profile string|nil the TSM profile a per-profile part is asked for (the active one when left out)
 ---@return string|nil key
@@ -68,9 +63,10 @@ function TSM.SetupKey(part, profile)
     return nil, TSM.WHY_NO_TSM
   end
 
+  -- A setting is always account-wide
   if part:find("@", 1, true) then
     return TSM.GlobalKey(part)
-  end -- (a setting: they're all account-wide)
+  end
 
   local map = KeyMap()
   local location = map[part]
@@ -99,9 +95,10 @@ function TSM.SetupKey(part, profile)
   return profileKey
 end
 
--- What TSM holds for a setup part or a setting right now: TSM's own value, never to be written into (a write is
--- TSM.WriteSaved, TSM.MergeOperations or TSM.WriteGroupData; copy it to keep it). nil + why when there's no key
--- for it, nil alone when TSM has none saved there.
+--[[
+  Get what TSM has for a setup part or a setting. It's TSM's own table, so copy it to keep it, and never write into it.
+  TSM.WriteSaved, TSM.MergeOperations and TSM.WriteGroupData do the writes.
+]]
 ---@param part string a setup part, or a TSM setting as "namespace@key"
 ---@param profile string|nil the TSM profile a per-profile part is read from (the active one when left out)
 ---@return any value
@@ -114,8 +111,7 @@ function TSM.SetupPart(part, profile)
   return TSM.DB()[key]
 end
 
--- Whether TSM keeps a part once for every profile (operations, when its store-operations-globally setting is on;
--- the custom sources and their formats always), not per profile
+--- Check whether TSM keeps a part once for every profile: always the custom sources, and operations by a TSM setting
 ---@param part string a setup part
 ---@return boolean
 function TSM.IsSharedSetupPart(part)
@@ -123,9 +119,7 @@ function TSM.IsSharedSetupPart(part)
   return type(key) == "string" and key:sub(1, 2) == "g@"
 end
 
--- The key a part TSM keeps per profile goes at in profile `name`, and the empty value TSM.CreateSetupProfile puts
--- there (operations: one table per TSM module, like the active profile's); nil for a part that isn't kept per
--- profile, or is kept where the active profile's is (operations stored globally)
+--- Get the key and the empty value of a part in a new profile. Nil for a part TSM keeps once for every profile
 local function NewPart(part, name)
   local isProfilePart = false
   for _, profilePart in ipairs(PROFILE_PARTS) do
@@ -140,6 +134,7 @@ local function NewPart(part, name)
   end
 
   local value, active = {}, TSM.DB()[activeKey]
+  -- Operations get one table per TSM module, like the active profile's
   if part == "operations" and type(active) == "table" then
     for module in pairs(active) do value[module] = {} end
   end
@@ -147,9 +142,7 @@ local function NewPart(part, name)
   return key, value
 end
 
--- Makes a TSM profile if TSM doesn't have it yet (TSM.CreateProfile), with an empty table for each per-profile part
--- it's missing (operations: one per TSM module, like the active profile's), so a setup has somewhere to go. TSM
--- fills in everything else itself when it next loads. Who asks: RT Setup's Apply, for Start fresh's empty profile.
+--- Make a TSM profile if it's missing, with an empty table for each part. TSM fills in the rest at its next load
 ---@param name string
 ---@return boolean ok
 ---@return string|nil whyNot
@@ -170,10 +163,7 @@ function TSM.CreateSetupProfile(name)
   return true
 end
 
--- What TSM holds for a setup part in a profile, as TSM.SetupPart, except that a part of a profile TSM doesn't have
--- yet reads as what TSM.CreateSetupProfile would give it (an empty table; operations one per TSM module), so a plan
--- worked out before the profile is made says what the write into it will do. Who asks: RT Setup's plan
--- (RTSetup/Plan.lua), for Start fresh's preview. nil + why when there's no key for it.
+--- Get what TSM.SetupPart gives. A profile TSM doesn't have yet reads as if it was just made, for RT Setup's preview
 ---@param part string a setup part, or a TSM setting as "namespace@key"
 ---@param profile string|nil the TSM profile (the active one when left out)
 ---@return any value

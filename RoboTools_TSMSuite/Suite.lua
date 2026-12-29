@@ -1,10 +1,7 @@
--- RoboTools: TSM Enhancement Suite: QOL tools for TradeSkillMaster, one module per folder (RTMail/, RTMatLink/,
--- RTTooltip/, RTGroupPicker/, RTSetup/, RTBags/, RTItemFlags/).
--- This file is the Suite itself: which modules are on, /rts, the minimap button and login. It loads before the
--- modules, so it's the first module the core sets up at login. The rest of the Suite is in Suite/: Saved.lua (its
--- saved settings and their migrations, loaded before this file), Stores.lua (where the core's shared pieces keep
--- their data), Options.lua (its settings pages), Setup.lua (the setup's logic and the login lines), Guide.lua (the
--- tour), GettingStarted.lua, Debug.lua (debug mode), Sync.lua (the sync with TSM).
+--[[
+  RoboTools: TSM Enhancement Suite, QOL tools for TradeSkillMaster. This file is the Suite itself: which modules are on,
+  /rts, the minimap button and login. It loads before the modules, so the core sets it up first at login.
+]]
 
 local _, ns = ...
 local Core = ns.Core
@@ -13,18 +10,17 @@ local UI, Options = Core.UI, Core.Options
 local TITLE = Core.Config.TITLE
 local ICON = "Interface\\Icons\\INV_Misc_Gear_01"
 local MINIMAP_NAME = "RoboTools_TSMSuite" -- the minimap button's name in LibDataBroker / LibDBIcon
--- The minimap button's hover, two lines: the short name, what a click does
+-- The minimap button's hover
 local MINIMAP_TIP_TITLE, MINIMAP_TIP_CLICK = "RoboTools", "Click: open settings"
-local LOGIN_DELAY = 3 -- seconds after login before the settings open again after one of our reloads (it settles first)
+local LOGIN_DELAY = 3 -- seconds after login before our settings open again after a reload
 
 local spec = ns.SuiteSaved
 spec.title = TITLE
 local S = Core:NewModule("Suite", spec)
 ns.Suite = S
 S.LOGIN_DELAY = LOGIN_DELAY
--- (where the core's shared pieces keep their data, the backups' own table included: Suite/Stores.lua)
 
--- (the slider's number, saved as the player sees it; drawn through the curve)
+--- The saved number is the slider's own, and OpacityAlpha turns it into what's drawn
 UI.Opacity = function()
   return UI.OpacityAlpha(S.db and S.db.global.opacity or Core.Config.PANEL_OPACITY)
 end
@@ -37,13 +33,12 @@ UI.HelpTips = function()
   return S.db and S.db.global.helpTips
 end
 
---- Tell whether a module can be turned off
+--- Check whether a module can be turned off
 local function IsOptional(M)
   return M ~= S and not M.spec.alwaysOn and not Core.IsHidden(M)
 end
 
--- A module that only works inside another one (spec.partOf = that module's name; RT Group Picker docks on RT
--- Bags): it's listed right under it, and it's off whenever that one is
+--- Get the module this one only works inside (spec.partOf). It's off whenever that one is
 ---@param M RoboTools.Module
 ---@return RoboTools.Module|nil
 local function HostOf(M)
@@ -64,8 +59,7 @@ local function PartsOf(M)
   return parts
 end
 
--- The saved on / off setting (missing = on), and off while the module it's a part of is off. A change takes effect
--- after a reload: M.enabled is what's running.
+--- Check whether a module is set to on. A change needs a reload, and M.enabled is what's running now
 local function IsOn(M)
   local host = HostOf(M)
   if host and not IsOn(host) then
@@ -74,13 +68,12 @@ local function IsOn(M)
   return S.db.global.enabled[M.name] ~= false
 end
 
--- (Suite/Setup.lua's tour lists the modules that are on, its module checkboxes put each part under its module)
 S.IsOptional, S.IsOn, S.HostOf, S.PartsOf = IsOptional, IsOn, HostOf, PartsOf
 
---- Turning a module off turns its parts off too; turning it on brings them back on (each can be unticked after)
+--- Turn a module on or off, and its parts with it
 local function SetOn(M, on)
   local saved = S.db.global.enabled
-  local value = nil -- (on = nothing saved)
+  local value = nil -- on saves nothing
   if not on then
     value = false
   end
@@ -91,18 +84,15 @@ end
 
 S.SetOn = SetOn
 
--- ============================================================================
--- Commands: /rts (long name /robotools). Modules add theirs with S.AddCommand at load time, so a
--- turned-off module's command can still say it's off.
--- ============================================================================
+--- Commands
 
 S.commands, S.commandOrder, S.debugCommands, S.debugOrder = {}, {}, {}, {}
 
---- name = "mail"; M = its module; help = one line for /rts; fn(rest); hidden = an old name, works but isn't listed
+--- Add a /rts command as a file loads, so a turned-off module's can say it's off. hidden: it works, but isn't listed
 function S.AddCommand(name, M, help, fn, hidden)
   if Core.IsHidden(M) then
     return
-  end -- (a hidden module's commands don't exist: not listed, not run)
+  end
 
   S.commands[name] = { module = M, help = help, fn = fn }
   if not hidden then
@@ -110,11 +100,12 @@ function S.AddCommand(name, M, help, fn, hidden)
   end
 end
 
--- Getting started: steps a new player does once, listed on the Suite page with a button and Done / To do.
--- Modules add theirs at load time. label = what to do; isDone() = true when done; open() = take them there;
--- order = where it goes in the list (lowest first). opts (optional) = { optional = true for a step nothing asks for
--- (it says Optional, never glows, and alone it doesn't keep Getting started on the page) }.
 S.gettingStartedSteps = {}
+
+--[[
+  Add a step to Getting started on the Suite's page, as a file loads. The lowest order goes first.
+  opts.optional: it says Optional, never glows, and doesn't keep Getting started on the page by itself
+]]
 function S.AddGettingStartedStep(M, label, isDone, open, order, opts)
   opts = opts or {}
   S.gettingStartedSteps[#S.gettingStartedSteps + 1] = {
@@ -128,48 +119,44 @@ function S.AddGettingStartedStep(M, label, isDone, open, order, opts)
   table.sort(S.gettingStartedSteps, function(a, b) return a.order < b.order end)
 end
 
--- The setup's rows: what the tour holds until its Finish, which does them in one go with the one reload
--- (Suite/Setup.lua holds the draft and the click; everything else on the tour saves as it changes). Only for what
--- can't be done live: a write to TSM, another add-on switched off. Modules add theirs at load time and draw them
--- with S.SetupRowFrame (shown on the Suite's page while the tour runs); the Suite only runs what it was given:
---   S.AddSetupRow(M, { key (one per row), order (lowest first),
---     fill = fn() -> the row's value in a new draft: what is in place now, so a rerun clears nothing,
---     plan = fn(value) -> nil when Finish has nothing to do for that value, else { reload = true when it needs the
---       reload, line = what the ask before that reload says it does, in plain words }. Only reads: it is asked
---       before the reload is, so it never writes,
---     apply = fn(value) -> nil, or a line to say (inside the click, after the reload is asked for when there is one;
---       a row that can fail checks in plan first, since a line said here is said after the reload),
---     build = fn(parent, get, set) -> frame (optional, from the module's UI file: what the row shows on its page,
---       drawn once into its own frame by S.SetupRowFrame, which sets its own height; get() is the draft's value,
---       set(value) picks one and redraws the page, set(value, true) picks one without a redraw; frame.Refresh(), if
---       there is one, is the page's to run as it loads),
---     shown = fn() -> false folds the row away on its page (optional; what it shows only: plan still decides),
---     underModule = true: the Suite draws it under the module's box in its page's Modules while the tour runs (RT
---       Bags' note about another bag add-on), not the module's own page })
--- A row is asked and run only while its module is on (the Suite's and an always-on module's always), and a row with
--- a build only once a page drew it (nothing happens at the reload that the player couldn't see first).
 S.setupRows = {}
+
+--[[
+  Add a setup row, as a file loads: something the tour's Finish does in one go, with the one reload. It's only for what
+  can't be done live, like a write to TSM or another add-on going off. Only runs while its module is on, and a row with
+  a build only once a page drew it, so nothing happens that the player couldn't see first.
+  key, order: one key per row, and the lowest order goes first
+  fill(): the value a new draft starts with. It's what's in place now, so a rerun clears nothing
+  plan(value): nil when there's nothing to do, else { reload, line }, with what the ask before the reload says. It runs
+    before that ask, so it only reads
+  apply(value): does it, after the reload is asked for, and gives a line to say or nil. That line comes after the
+    reload, so what can fail is checked in plan
+  build(parent, get, set): draws it once and gives its frame, with its height set. set(value) redraws the page, and
+    set(value, true) doesn't. The page runs frame.Refresh, if there is one, as it loads
+  shown(): false folds it away on its page. plan still decides what runs
+  underModule: the Suite draws it under the module's box in Modules, while the tour runs
+]]
 function S.AddSetupRow(M, row)
   row.module = M
   S.setupRows[#S.setupRows + 1] = row
   table.sort(S.setupRows, function(a, b) return a.order < b.order end)
 end
 
--- Troubleshooting tools: /rts debug <name> [rest], kept out of the normal help list and only run while debug mode is
--- on (/rts debug on).
+--- Add a tool to /rts debug, which only runs in debug mode
 function S.AddDebugCommand(name, M, help, fn)
   S.debugCommands[name] = { module = M, help = help, fn = fn }
   S.debugOrder[#S.debugOrder + 1] = name
 end
 
---- Why a module isn't running this session, or nil if it is
+--- Say why a module isn't running this session, or nil if it is
 local function OffMessage(M)
   if M.enabled then
     return
   end
 
+  -- Its own switch doesn't matter while the module it's in is off
   local host = HostOf(M)
-  if host and not host.enabled then -- (its own box doesn't matter while the module it's a part of is off)
+  if host and not host.enabled then
     return ("%s is off while %s is off. Turn %s on first: /rts opt."):format(M.title, host.title, host.title)
   end
 
@@ -178,22 +165,20 @@ end
 
 S.OffMessage = OffMessage
 
---- One help line under the header (the Suite's name is on the header only, so the list stays short)
+--- Print a help line. The Suite's name is only on the header, so the list stays short
 local function PrintHelpLine(name, help)
   print(("  %s/rts %s|r - %s"):format(Options.Code("key"), name, help))
 end
 
-S.PrintHelpLine = PrintHelpLine -- (Suite/Debug.lua lists the debug tools with it)
+S.PrintHelpLine = PrintHelpLine
 
--- /rts <module>: every module with a settings page of its own (a CreateOptions) answers to its name on screen
--- without "RT " and spaces ("RT Mat Link" -> "matlink"), so a module added later gets its word with no code of its
--- own. A command of the same name wins.
+--- Get a module's own word for /rts: its name on screen without "RT " and spaces, so "RT Mat Link" gives "matlink"
 local function ModuleWord(M)
   return (M.title:gsub("^RT ", ""):gsub("%s", ""):lower())
 end
 
-local function PageModules() -- (in module order, like every module list: Core.CompareModules; never the Suite
-  -- itself, nor a module hidden from this build)
+--- List the modules that have settings of their own, in the module order
+local function PageModules()
   local found = {}
   for _, M in ipairs(Core.moduleOrder) do
     if M ~= S and M.CreateOptions and not Core.IsHidden(M) then
@@ -213,7 +198,7 @@ local function ModuleByWord(word)
   end
 end
 
--- Every module word, in module order ({ "bags", "grouppicker", ... }): the help line and the tests read it
+--- List every module's word, in the module order
 ---@return string[]
 function S.ModuleWords()
   local words = {}
@@ -221,11 +206,10 @@ function S.ModuleWords()
   return words
 end
 
--- The help's first command, right under the version line (a new player's first stop)
+-- The first line of the help, for a new player
 local FIRST_COMMAND = "setup"
 
--- The setup first, then opt and the module words, the modules' commands in the order they load, then the Suite's
--- own (sync, errors) at the bottom
+--- Print the setup, opt and the module words, then the modules' commands, then the Suite's own
 local function PrintHelp()
   S:Print(("v%s. Commands:"):format(Core.Version()))
   if S.commands[FIRST_COMMAND] then
@@ -243,8 +227,6 @@ local function PrintHelp()
   end
 end
 
--- The Suite's page (the top of the list; a new player's setup still to do begins as the window opens, and a guided
--- setup shows its step's page: Suite/Guide.lua, Core/Toolkit/OptionsWindow.lua)
 local function OpenOptions()
   if S.page then
     S.page:Open()
@@ -253,8 +235,7 @@ end
 
 S.OpenOptions = OpenOptions
 
--- The error log as copyable text (Core/Engine/Errors.lua); "/rts errors clear" (or the old "/rts clearlog") empties it
--- (kept, but off the help line)
+--- Show the error log as text to copy, or empty it with "clear"
 local function OpenErrorLog(rest)
   if strtrim(rest or ""):lower() ~= "clear" then
     UI.OpenCopyWindow(TITLE .. ": error log", Core.Errors.Report())
@@ -265,15 +246,13 @@ local function OpenErrorLog(rest)
   S:Print("Error log cleared.")
 end
 
-S.OpenErrorLog = OpenErrorLog -- (the Suite page's Help section and the Debug page each have a button for it)
+S.OpenErrorLog = OpenErrorLog
 S.AddCommand("errors", S, "show a copyable error log", OpenErrorLog)
 S.AddCommand("clearlog", S, "empty the error log", function()
   OpenErrorLog("clear")
 end, true)
 
--- "/rts <name> <rest>" runs that command with `rest`, or opens the settings page of the module with that word; while
--- the tour runs, a page ahead of its step opens the step's page instead (Core/Toolkit/OptionsWindow.lua).
--- (/robotools is the long name for /rts, and works the same)
+--- Run a command, or else open the settings of the module with that word
 S:RegisterSlash(Core.SLASH_KEY, { "/robotools", "/rts" }, function(message)
   local name, rest = strtrim(message or ""):match("^(%S*)%s*(.-)$")
   name = (name or ""):lower()
@@ -285,8 +264,8 @@ S:RegisterSlash(Core.SLASH_KEY, { "/robotools", "/rts" }, function(message)
   local command = S.commands[name]
   if not command then
     local M = ModuleByWord(name)
-    local page = M and (M.enabled and M.optionsPage or M.offPage) -- (a turned-off module's page is its off page,
-    -- which says why and has its Enable box)
+    -- A turned-off module's page says why it's off, with its Enable box
+    local page = M and (M.enabled and M.optionsPage or M.offPage)
     if not M then
       PrintHelp()
     elseif page then
@@ -306,16 +285,14 @@ S:RegisterSlash(Core.SLASH_KEY, { "/robotools", "/rts" }, function(message)
   end
 end)
 
---- Which modules run this session
+--- What runs and the minimap button
 
--- A module runs unless it's turned off (parts of the Suite itself, like RT Setup, always run) or hidden
+-- Parts of the Suite itself, like RT Setup, always run
 Core.SetEnabledCheck(function(M)
   return not Core.IsHidden(M) and (not IsOptional(M) or IsOn(M))
 end)
 
---- Minimap button (uses the LibDataBroker/LibDBIcon copies TSM already loads; none if missing)
-
-local minimapButtons -- LibDBIcon (the library that draws minimap buttons), once ours is registered with it
+local minimapButtons -- LibDBIcon, once our button is registered with it. TSM loads it
 
 local function ShowMinimapButton(show)
   if not minimapButtons then
@@ -334,7 +311,7 @@ local function SetMinimapHidden(hide)
   ShowMinimapButton(not hide)
 end
 
-S.SetMinimapHidden = SetMinimapHidden -- (the Suite page's "Hide minimap button" box, Suite/Options.lua)
+S.SetMinimapHidden = SetMinimapHidden
 
 local function CreateMinimapButton()
   if not LibStub then
@@ -351,7 +328,6 @@ local function CreateMinimapButton()
     type = "launcher",
     text = TITLE,
     icon = ICON,
-    -- (any click opens the settings: the right-click's RT Mail status went with /rts status)
     OnClick = function()
       Core.SafeCall(S, "opening the options", OpenOptions)
     end,
@@ -361,8 +337,7 @@ local function CreateMinimapButton()
       tooltip:AddLine(MINIMAP_TIP_CLICK, Theme.Color("text"))
     end,
   })
-  -- (no launcher: something else already took that name with the data broker. No button then, rather than an
-  -- error that would stop the rest of the Suite's startup.)
+  -- Something else has that name already. No button then, since an error here would stop the rest of the Suite
   if not launcher then
     return
   end
@@ -371,11 +346,10 @@ local function CreateMinimapButton()
   minimapButtons = iconLibrary
 end
 
--- The Do Not Sell settings an earlier version saved per group, brought over for the TSM profile in use
--- (Core/Engine/FileSystem/DNSUpgrade.lua has the rule: never a Keep into a sell without the player). Run on the frame
--- after login and at every check point (a TSM profile switched to later is done the first time it's in use); it does
--- nothing once every profile is done. The core queues and returns, the Suite says it: one line when changes wait for
--- Sync, one naming the groups that were set to sell but list no operation in TSM, so they are Do Not Sell now.
+--[[
+  Bring over an older version's Do Not Sell settings, and say what came of it (FileSystem/DNSUpgrade.lua has the rules).
+  It runs at every check point, since a TSM profile is only done once it's in use.
+]]
 function S.UpgradeDNS()
   local queued, named = Core.FileSystem.UpgradeDNS()
   if queued > 0 then
@@ -399,8 +373,7 @@ function S.UpgradeDNS()
   end
 end
 
--- The link with the player's other accounts ended by itself: one chat line, when it happens (Linked Accounts on the
--- Suite's page says it too: Suite/AccountSync.lua)
+-- What chat says when the link with the player's other accounts ends by itself. Linked Accounts says it too
 S.LINK_ENDED_LINES = {
   [Core.AccountSync.ENDED.COPIED] = "This account isn't linked any more: its settings are a copy of another account's. "
     .. "Link it again.",
@@ -410,8 +383,7 @@ S.LINK_ENDED_LINES = {
 }
 Core.AccountSync.OnEnded(function(why) S:Print(S.LINK_ENDED_LINES[why]) end)
 
--- After every module had its turn at login (the core runs PLAYER_LOGIN handlers after every OnEnable):
--- child pages for the ones that are off; the settings again after one of our reloads; the login lines
+--- Finish the login once every module had its turn: the core runs PLAYER_LOGIN after every OnEnable
 local function AfterModules()
   for _, M in ipairs(Core.moduleOrder) do
     if IsOptional(M) and not M.enabled then
@@ -419,23 +391,25 @@ local function AfterModules()
     end
   end
 
-  -- Every page is made: under RoboTools: TSM Enhancement Suite, the Suite's own (Levers) first, then the modules in
-  -- their order
+  -- Every page is made by now. The Suite's own goes first, then the modules in their order
   Options.RegisterChildren(function(page)
     return page.M == S
   end, "Module Options")
 
-  S.SetupDebugPage() -- (Suite/Debug.lua: the Debug page, listed only while debug mode is on)
+  S.SetupDebugPage()
+
   if S.db.global.reopenPage then
     C_Timer.After(S.LOGIN_DELAY, Core.Guard(S, "opening the settings again", S.ReopenPage))
   end
 
-  S.reopenPage, S.db.global.reopenPage = S.db.global.reopenPage, nil -- (once)
-  S.StartLoginLines() -- (Suite/Setup.lua: the modules' lines, or the setup's one line)
-  -- An earlier version's Do Not Sell settings, on the next frame: by then RT Setup has put this character on the
-  -- account's TSM profile, and the last session's waiting changes are cleared (TSM.StartMoves, in a module's OnEnable).
-  -- A whole check point, not the step alone: it reads a rename made in TSM since the last session first, so what is
-  -- held follows its group (S.UpgradeDNS is the check's last listener, S:OnEnable).
+  S.reopenPage, S.db.global.reopenPage = S.db.global.reopenPage, nil -- only once
+  S.StartLoginLines()
+
+  --[[
+    An older version's Do Not Sell settings, on the next frame. By then RT Setup put this character on the account's TSM
+    profile, and last session's waiting changes are cleared (TSM.StartMoves). It's a whole check, since that reads a
+    rename made in TSM first, so a setting follows its group.
+  ]]
   if Core.FileSystem.HasDNSUpgrade() then
     C_Timer.After(
       0,
@@ -445,40 +419,39 @@ local function AfterModules()
     )
   end
 
-  -- The first sync of TSM and RoboTools (Suite/Sync.lua), once the TSM groups have loaded. On every profile, one
-  -- these settings never saw included: RoboTools' groups that are in TSM already get their jobs back there.
+  -- The first check of TSM against RoboTools, once TSM's groups have loaded
   C_Timer.After(
     S.LOGIN_DELAY + 2,
     Core.Guard(S, "checking that TSM and RoboTools agree", function()
       Core.Sync.Check("login")
     end)
   )
-  -- While this account is linked to others: finding them, and noticing the settings the player changes from here on
-  -- (the next frame: every module's own login work is done by then)
+
+  -- The next frame, so the modules' own changes at login don't count as the player's
   if Core.AccountSync.Saved() then
     C_Timer.After(0, Core.Guard(S, "looking for your linked accounts", Core.AccountSync.Start))
   end
 end
 
 function S:OnEnable()
-  -- (before the RT Group Picker's exit hook, which writes or cancels what waits: this module starts first)
+  -- This has to run before RT Group Picker's exit hook, which writes or cancels what waits. The Suite starts first
   S:RegisterEvent("PLAYER_LOGOUT", Core.ProfileMatch.Run, "following a TSM profile renamed just before a reload")
-  S.CreateOptions() -- (Suite/Options.lua: the Suite's page, then Profiles)
+  S.CreateOptions()
   CreateMinimapButton()
   S:RegisterEvent("PLAYER_LOGIN", AfterModules, "adding pages for turned-off modules")
-  -- (registered here, not as the file loads, so it runs after Suite/Sync.lua's own check: that one reads a rename
-  -- made in TSM first and carries what the upgrade holds to the new path)
+  -- Added here and not as the file loads, so it runs after Suite/Sync.lua's check. That one reads a rename in TSM first
   Core.Sync.OnCheck(function() S.UpgradeDNS() end)
-  -- The old TSM knobs a player tuned become their levers, once (TSM's saved data is loaded before us), and the next
-  -- login lines say which
+
+  -- The older TSM knobs a player tuned become their levers, once
   Core.SafeCall(S, "reading your tuned TSM knobs into RoboTools' levers", Core.Prices.ImportOldLevers)
   S.AddLoginLine(S, "saying which TSM knobs RoboTools read", Core.Prices.TakeImportLine)
+
   S:RegisterEvent("PLAYER_ENTERING_WORLD", function(...)
     S.DevStart(...)
   end, "starting a dev build in dev mode")
 
-  UI.RefreshDevTooltip() -- (debug mode and the dev tooltip are saved: the box is ready again after a reload)
-  -- (a dev build's own start-up line says debug is on: one line, not two)
+  UI.RefreshDevTooltip()
+  -- A dev build says it in its own line
   if Core.IsDebugOn() and not ns.devStart then
     S:Print("Debug is on. /rts debug off.")
   end

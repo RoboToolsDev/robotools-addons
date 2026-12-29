@@ -1,6 +1,7 @@
--- RoboToolsCore, back end: TSM's Crafting window's own frames. TSM has no API for its crafting queue list, so a
--- Shift-click on a queue line finds the line under the mouse here, by its texts. These are TSM's private frames:
--- a TSM update can change them, and then this finds no line (nothing happens), never more than that.
+--[[
+  Finds the line of TSM's crafting queue under the mouse, by its texts, since TSM has no API for that list.
+  These are TSM's private frames: a TSM update can change them, and then it finds no line.
+]]
 
 local _, ns = ...
 local Core = ns.Core
@@ -9,8 +10,7 @@ local TSM = Core.TSM
 local MAX_PARENT_STEPS = 4 -- how far up from the frame under the mouse a queue line's frame can be
 local QUEUE_COUNT_TEXT = "^%d+ / (%d+)$" -- a queue line's "can craft / queued" text (the recipe list has none)
 
--- A text with its color codes, icons and link codes taken out ("" for one the game keeps secret: what's under the
--- mouse can be anyone's frame)
+--- Strip a text of its color, icon and link codes. Empty for one the game keeps secret, since any frame can be there
 local function PlainText(text)
   text = Core.Readable(text)
   if type(text) ~= "string" then
@@ -22,7 +22,7 @@ local function PlainText(text)
   return strtrim(text)
 end
 
---- The shown texts on a frame (its font strings), plain
+--- Get the shown texts on a frame, plain
 local function FrameTexts(frame)
   local texts = {}
   if type(frame) ~= "table" or not frame.GetRegions then
@@ -39,7 +39,7 @@ local function FrameTexts(frame)
   return texts
 end
 
---- The name TSM shows on a queued craft's line: the crafted item's name, or the recipe's (enchants)
+--- Get the name TSM shows on a queued craft's line: the item's name, or the recipe's for an enchant
 local function CraftName(craft)
   local name = craft.item and TSM.ItemName(craft.item)
   if name then
@@ -53,9 +53,7 @@ local function CraftName(craft)
     or nil
 end
 
--- The queued craft a frame's texts are a queue line for: a "can craft / queued" text, and a name text that is a
--- queued craft's name. nil when the texts aren't a queue line. (No guessing by the count alone: TSM's mats list
--- shows "have / need" counts too.)
+--- Find the queued craft these texts are the line of. A count alone won't do: TSM's mats list shows counts too
 local function MatchCraft(texts, queue)
   local isQueueLine
   for _, text in ipairs(texts) do
@@ -75,7 +73,7 @@ local function MatchCraft(texts, queue)
   end
 end
 
---- The frames under the mouse, topmost first
+--- Get the frames under the mouse, topmost first
 local function FramesUnderMouse()
   if GetMouseFoci then
     return GetMouseFoci() or {}
@@ -83,16 +81,14 @@ local function FramesUnderMouse()
   return { GetMouseFocus and GetMouseFocus() }
 end
 
---- What a frame is, in a few words, for the RT Mat Link probe
+--- Describe a frame in a few words, for the RT Mat Link probe
 local function Describe(frame, texts)
   local name = frame.GetName and frame:GetName()
   local kind = frame.GetObjectType and frame:GetObjectType() or "?"
   return ("%s%s: %s"):format(tostring(kind), name and (" " .. name) or "", table.concat(texts, " | "))
 end
 
--- The line of TSM's crafting queue under the mouse, and its queued craft ({ recipe, item, quantity } from
--- TSM.Queue). nil when the mouse isn't on a queue line. describe = also return what it looked at, in words
--- (a list of lines), for the RT Mat Link probe.
+--- Find the line of TSM's crafting queue under the mouse and its queued craft. describe also lists what it looked at
 ---@param describe boolean|nil
 ---@return Frame|nil row, table|nil craft, string[]|nil seen
 function TSM.QueueRowAt(describe)

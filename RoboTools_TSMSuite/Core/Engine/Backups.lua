@@ -1,32 +1,11 @@
--- RoboToolsCore, back end: Core.Backups, the one service that takes, lists, renames, deletes and prunes backups.
--- A backup sits on a shelf; whoever knows what a backup of that kind holds offers the shelf once
--- when it loads (Backups.AddShelf: where its list is kept, how it captures one, how many are kept), and everyone else
--- asks the service by the shelf's name, core to core: the waiting group moves (Core/Engine/TSM/Moves.lua) back up the
--- setup shelf before they change anything, and RT Setup's Apply, Restore, Update TSM and Back up now use it too. The
--- Flag Editor's Save and Delete back up on its own shelf. A reset of RoboTools' own settings makes none.
---
--- Shelves:
---   Backups.SETUP  TSM setups, each with what RoboTools keeps for its groups (RT Setup offers it; RTSetup/Saves.lua).
---     Its entries keep the shape RT Setup's saves always had. One kind: Backups.MOVES_KIND (the one before the first
---     group move of a batch): one is kept, a new one replaces it, and it doesn't count toward the shelf's max. An
---     older version made one before a reset too (kind "reset"): it stays, not counted, until the player deletes it.
---   Backups.SOURCES  custom sources: what each source one Flag Editor save, delete or undo touched held just before
---     (RT Item Flags offers it; RTItemFlags/Edit.lua). 10 kept, no numbers, no kinds; Undo last save puts the newest
---     back. Not listed in RT Setup's Backups.
---
--- A refused write leaves every backup as it was: Backups.Before takes the backup, runs the write,
--- and puts the backup on its shelf (numbering it and pruning the oldest) only when the write went in. A write that
--- stops on an error may have written part of it, so its backup is kept.
---
--- Where they're kept: a saved table of their own, never the Suite's main settings (RoboTools_TSMSuiteDB). The Suite
--- names it (Backups.UseFile, Suite/Stores.lua; it's on the TOC's SavedVariables line, so the game keeps it in the same
--- saved file as the settings, as its own table) and the core opens it at login (Backups.OpenFile, Core.lua), before
--- any module's settings load:
---   RoboTools_TSMSuiteBackupsDB = { schema = 1, shelves = { [shelf name] = { entries = { newest first },
---     lastNumber = the last number given (numbered shelves only: a deleted entry's number never comes back) } } }
---   schema = 1 (1: first layout; the setup shelf's entries came from RT Setup's global.saves, the sources
---     shelf's from RT Item Flags' global.undo, each adopted at the first login after its module's upgrade)
--- A file saved by a newer version is left alone: no shelf is ready this session. Nothing here prints.
+--[[
+  Core.Backups: takes, lists, renames, deletes and prunes backups. A backup sits on a shelf, which the module that knows
+  what's in it offers (Backups.AddShelf). Nothing in here prints.
+  They're saved in a table of their own, RoboTools_TSMSuiteBackupsDB:
+  schema: the file's own layout. A file from a newer version is left alone, and then no shelf is ready this session
+  shelves: { [shelf name] = { entries, lastNumber } }. entries has the newest first, and lastNumber is the last number
+    given, so a deleted backup's number never comes back
+]]
 
 local _, ns = ...
 local Core = ns.Core
@@ -35,15 +14,15 @@ local Backups = {}
 Core.Backups = Backups
 
 local FILE_SCHEMA = 1
-local FILE_MIGRATIONS = {} -- [n] = fn(file): upgrades the file's own layout to schema n (never edit an old one)
-local fileName -- the saved table's global name (Backups.UseFile)
-local file -- that table this session, once opened; nil before login or when a newer version saved it
+local FILE_MIGRATIONS = {} -- [n] = fn(file), upgrades the file to schema n. Never edit an old one
+local fileName -- the saved table's global name
+local file -- that table once opened, or nil before login or when a newer version saved it
 local fileWhy -- why there's no file this session
 
-Backups.SETUP = "setup" -- the shelf of whole setups
-Backups.SOURCES = "sources" -- the shelf of custom sources (the Flag Editor's)
-Backups.MOVES_KIND = "moves" -- an entry's `kind`: the backup before group moves (one kept, not counted)
--- why a write that stopped on an error didn't go through (its backup is kept)
+Backups.SETUP = "setup" -- the shelf of TSM setups, offered by RT Setup
+Backups.SOURCES = "sources" -- the shelf of custom sources, offered by RT Item Flags
+Backups.MOVES_KIND = "moves" -- the kind made before group moves. One is kept, and it isn't counted
+-- For a write that stopped on an error. Its backup is kept
 Backups.WHY_STOPPED = "it stopped on an error (type /rts errors to see it)"
 local NO_SHELF = "there's nowhere to keep it yet"
 local NEWER_FILE = "your backups were saved by a newer version of RoboTools"
@@ -56,24 +35,22 @@ local NEWER_FILE = "your backups were saved by a newer version of RoboTools"
 ---@field capture fun(kind: string|nil, opts: table): table|nil, string|nil a new entry, or nil + why it can't be made
 ---@field numbered (fun(entry: table): boolean)|nil whether an entry gets the next number when it joins
 
-local shelves = {} -- name -> RoboTools.Shelf
+local shelves = {} -- by name
 
--- The owner of a shelf offers it (called once when its file loads)
+--- Take a shelf from its owner, once as it loads
 ---@param name string
 ---@param spec RoboTools.Shelf
 function Backups.AddShelf(name, spec)
   shelves[name] = spec
 end
 
--- Names the saved table the backups are kept in (the Suite, once, when its file loads; the TOC's SavedVariables line
--- lists the same name)
+--- Take the name of the saved table from the Suite. The TOC's SavedVariables line has to list the same one
 ---@param globalName string
 function Backups.UseFile(globalName)
   fileName = globalName
 end
 
--- At login (Core.lua, before any module's settings load): opens the saved table, made when missing, and upgrades its
--- own layout. One a newer version saved is left exactly as it is, and no shelf is ready this session.
+--- Open the saved table at login, before any module's settings load
 function Backups.OpenFile()
   file, fileWhy = nil, nil
   if not fileName then
@@ -99,8 +76,7 @@ function Backups.OpenFile()
   file = saved
 end
 
--- The shelf's spec and the table holding its entries (made when missing), or nil + why there's none this session.
--- Doesn't ask the owner whether it's ready (Open does).
+--- Get a shelf and the table with its entries, without asking its owner if it's ready. Nil, nil + why when there's none
 local function Holder(name)
   local spec = shelves[name]
   if not spec then
@@ -124,7 +100,7 @@ local function Holder(name)
   return spec, holder
 end
 
---- The shelf's spec and its holder, or nil + why it isn't ready (no file, or its owner says not now)
+--- Get a shelf and the table with its entries if its owner says it's ready
 local function Open(name)
   local spec, holder, why = Holder(name)
   if not spec then
@@ -141,7 +117,7 @@ local function Open(name)
   return spec, holder
 end
 
--- Whether a backup can be kept on this shelf now (offered, and its store ready). Changes nothing.
+--- Check whether a backup can be kept on a shelf now
 ---@param name string
 ---@return boolean ok, string|nil why
 function Backups.Ready(name)
@@ -152,7 +128,7 @@ function Backups.Ready(name)
   return true
 end
 
--- The shelf's entries, newest first ({} when it isn't ready). The shelf's own list: read it, never change it.
+--- List a shelf's entries, newest first. It's the shelf's own list, so never change it
 ---@param name string
 ---@return table[]
 function Backups.List(name)
@@ -160,7 +136,6 @@ function Backups.List(name)
   return spec and holder.entries or {}
 end
 
--- The entry at index, or nil
 ---@param name string
 ---@param index number
 ---@return table|nil
@@ -168,8 +143,7 @@ function Backups.Get(name, index)
   return Backups.List(name)[index]
 end
 
--- Where an entry sits on the shelf right now, or nil once it's gone (the list shifts as backups are made and
--- deleted, so anything that asks first, a popup, holds on to the entry and looks its spot up after)
+--- Get where an entry sits now, or nil once it's gone. The list shifts, so a popup holds the entry and asks this after
 ---@param name string
 ---@param entry table
 ---@return number|nil
@@ -181,8 +155,7 @@ function Backups.Index(name, entry)
   end
 end
 
--- Too many counted entries: the oldest automatic one goes first, else the oldest. Never the newest (index 1): that's
--- the one just made, and the write it came before counts on it being there. One of a kind isn't counted.
+--- Take out what's over the max, automatic ones first. Never the newest: the write it was made for counts on it
 local function Prune(list, max)
   local function Counted()
     local count = 0
@@ -211,8 +184,7 @@ local function Prune(list, max)
   end
 end
 
--- A new backup, not on its shelf yet (Backups.Commit puts it there): the shelf's own capture. kind = one of the
--- shelf's kinds, or nil; opts = what the capture reads (the setup shelf: auto, label, profile). Changes nothing.
+--- Make a new backup that isn't on its shelf yet (Backups.Commit puts it there)
 ---@param name string
 ---@param kind string|nil
 ---@param opts table|nil
@@ -231,9 +203,7 @@ function Backups.Take(name, kind, opts)
   return entry
 end
 
--- Puts a backup Take made on its shelf, newest first: it gets the next number when the shelf numbers it, an older
--- one of its kind goes, and the oldest counted ones past the max go.
--- An entry already on the shelf is left where it is.
+--- Put a backup on its shelf. It takes the place of an older one of its kind, and the oldest over the max go
 ---@param name string
 ---@param entry table
 ---@return table|nil entry, string|nil why
@@ -268,7 +238,7 @@ function Backups.Commit(name, entry)
   return entry
 end
 
--- A backup made and put on its shelf at once (Back up now, the one before group moves)
+--- Make a backup and put it on its shelf
 ---@param name string
 ---@param kind string|nil
 ---@param opts table|nil
@@ -281,10 +251,11 @@ function Backups.Make(name, kind, opts)
   return Backups.Commit(name, entry)
 end
 
--- A write with a backup first: takes the backup (refused: nothing runs), then write(entry) -> true, or false + why.
--- The backup joins its shelf when the write went in, and when it stopped on an error (caught and logged here, with
--- opts.context; part of it may be written); a refusal leaves the shelf exactly as it was. Returns what write did, or
--- false + Backups.WHY_STOPPED.
+--[[
+  Run a write with a backup first: no backup, no write. The backup is kept when the write went in, and when it stopped
+  on an error, since part of it may be written. A refused write leaves the shelf as it was, so nothing old gets pushed
+  out.
+]]
 ---@param name string
 ---@param kind string|nil
 ---@param opts table|nil also context = what the write is doing, for a caught error ("applying a setup to TSM")
@@ -313,7 +284,7 @@ function Backups.Before(name, kind, opts, write)
   return ok and true or false, whyNot
 end
 
--- Gives the entry at index a name of its own (blank: left as it was)
+--- Rename a backup. A blank name changes nothing
 ---@param name string
 ---@param index number
 ---@param label string|nil
@@ -325,7 +296,6 @@ function Backups.Rename(name, index, label)
   end
 end
 
--- Takes the entry at index off its shelf
 ---@param name string
 ---@param index number
 function Backups.Delete(name, index)
@@ -335,7 +305,7 @@ function Backups.Delete(name, index)
   end
 end
 
---- Whether two entries are the same backup (a list adopted twice would hold copies, not the same tables)
+--- Check whether two entries are the same backup, since a list taken over twice has copies
 local function SameBackup(first, second)
   return first.date == second.date
     and first.label == second.label
@@ -343,11 +313,10 @@ local function SameBackup(first, second)
     and first.kind == second.kind
 end
 
--- At login, a module's own older list moves onto its shelf (the owner calls it while that list still waits, so the
--- owner's own ready check isn't asked): every entry as it was, numbers, names and kinds included, nothing renumbered
--- or pruned. Entries already on the shelf were made after, so they stay in front; one that's already there isn't
--- added twice. lastNumber = the last number the old list gave (the shelf's own counter keeps the higher). The owner
--- clears its old list only once this says true.
+--[[
+  Move a module's older list onto its shelf at login, just as it was: nothing renumbered or pruned, and nothing added
+  twice. The owner clears its old list only once this says true.
+]]
 ---@param name string
 ---@param entries table[]|nil newest first
 ---@param lastNumber number|nil
@@ -379,20 +348,17 @@ function Backups.Adopt(name, entries, lastNumber)
   return true
 end
 
--- The global key a module's upgrade sets its old list aside under ({ entries, lastNumber }) until the login moves it
--- onto the shelf: the module lists it in keepGlobal, so a Reset never touches it meanwhile
+-- Where an upgrade leaves a module's old list until login. It has to be in its keepGlobal, or a reset deletes it
 Backups.WAITING_KEY = "backupsToMove"
 
--- Whether a module's settings still hold an old list waiting to move in (its shelf isn't ready until it has)
+--- Check whether an old list still waits to move onto its shelf
 ---@param global table|nil the module's account-wide settings
 ---@return boolean
 function Backups.Waiting(global)
   return type(global) == "table" and global[Backups.WAITING_KEY] ~= nil
 end
 
--- At login (the owner's OnSettingsLoaded): the old list its upgrade set aside moves onto the shelf (Backups.Adopt),
--- then leaves the module's settings. Kept there when it can't move this session (the file is a newer version's), so
--- a later login tries again. Returns true when nothing waits any more.
+--- Move the old list a module's upgrade left onto its shelf. It stays for a later login when it can't move now
 ---@param name string
 ---@param global table|nil
 ---@return boolean moved, string|nil why

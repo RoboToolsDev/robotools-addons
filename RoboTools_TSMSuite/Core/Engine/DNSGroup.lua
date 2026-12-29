@@ -1,16 +1,9 @@
--- RoboToolsCore, back end: the shape, RoboTools' own groups in TSM (the file keeps the name of its first job, the
--- Do Not Sell group). RT Bags' boxes are TSM groups, 1:1: Equipment, Suggest (Vendor, Disenchant, AH under it),
--- Other, Quest, Junk, Full Inventory and Keys, numbered from the start so TSM lists them in our order (010 -
--- Equipment...). Equipment, Quest and Keys are kept-item groups: Do Not Sell, so TSM can't post what's in them, and
--- the kept items in Base Group move in. The rest are blank shape groups: they never take an item (their boxes fill on
--- their own), and an item put in one in TSM is taken back out at the next Sync.
--- Built at /rts setup (RT Setup's Apply writes it straight into a profile: DNSGroup.BuildInto in
--- Core/Engine/DNSGroupWrite.lua), or, for a profile without it, offered in the Sync footer (DNSGroup.Build: waiting
--- changes through Core.FileSystem, backup first, kept only by Sync). A group of the player's that has a shape name
--- and can't take the job is never touched: ours is made beside it with the (RT) tag on its name (DNSGroup.Spot).
--- Nothing in here prints. A group's job is a folder attribute (FileSystem.ROLE_ATTR), saved per TSM profile, so a
--- rename or a drag carries it along. (A "class:<item class ID>" job, on a group an
--- earlier build made per item class, is no job now: that group counts as the player's own.)
+--[[
+  The shape: RoboTools' own groups in TSM, one for each of RT Bags' boxes. Equipment, Quest and Keys keep their items,
+  so they're Do Not Sell. The rest are blank: they never take an item. A group's job is a folder attribute
+  (FileSystem.ROLE_ATTR), so a rename or a move keeps it. A group of the player's that can't take a job is never
+  touched. Nothing in here prints.
+]]
 
 local _, ns = ...
 local Core = ns.Core
@@ -21,12 +14,10 @@ Core.DNSGroup = DNSGroup
 
 local NOT_LOADED = Config.WHY_NOT_LOADED
 
--- The kept-item groups (their items are kept), in the order they're made
+-- The groups that keep their items, in the order they're made
 DNSGroup.ROLES = { "equipment", "quest", "key" }
 local IS_ROLE = { equipment = true, quest = true, key = true }
--- The whole shape, top level in its default order, Suggest's parts under it (the flag rows that have a group in the
--- shape, by priority: Core.Flags.ShapeKeys; a row added later never gets one). kept = a kept-item group; the rest
--- are blank shape groups.
+-- The whole shape in its default order. kept = its items are kept, parts = the groups inside Suggest
 DNSGroup.SHAPE = {
   { role = "equipment", kept = true },
   { role = "suggest", parts = Core.Flags.ShapeKeys() },
@@ -36,10 +27,10 @@ DNSGroup.SHAPE = {
   { role = "inventory" },
   { role = "key", kept = true },
 }
--- The names the blank shape groups are built with (Suggest's parts: their flag rows' groupName, never the label)
+-- What the blank groups are called. Suggest's parts take their flag row's groupName, never its label
 local BLANK_NAMES = { suggest = "Suggest", other = "Other", junk = "Junk", inventory = "Full Inventory" }
-local PART_OF = {} -- a Suggest part's job -> the job of the group it sits under
-local PART_TYPES = {} -- a Suggest part's job -> its group type ({ name, icon }, FileSystem.GroupTypeInfo)
+local PART_OF = {} -- a Suggest part's job, and the job of the group above it
+local PART_TYPES = {} -- a Suggest part's job, and its name and icon
 for _, entry in ipairs(DNSGroup.SHAPE) do
   for _, part in ipairs(entry.parts or {}) do
     BLANK_NAMES[part] = Core.Flags.GroupName(part)
@@ -48,17 +39,20 @@ for _, entry in ipairs(DNSGroup.SHAPE) do
   end
 end
 
--- The job of the group a shape part sits under (Suggest, for its flag rows), or nil for a top-level job or none
+--- Get the job of the group a shape part sits under, or nil for a top-level one
 ---@param role string|nil
 ---@return string|nil
 function DNSGroup.PartOf(role)
   return role and PART_OF[role]
 end
 
--- What's been offered and built, saved per TSM profile: { profiles = { [profile] = "waiting" (queued, not written
--- yet) or "built" }, made = { [profile] = the roles a waiting build made }, skipped = { [profile] = { [role] = true } }
--- (groups of the player's own hold both of that job's names, DNSGroup.Spot) }. (An older build also saved a "Not
--- now" to the shape, declined and before it shapeDeclined: the Suite's schema 10 took them out. Never reuse them)
+--[[
+  What was built, per TSM profile
+  profiles: { [profile] = "waiting" (not written yet) or "built" }
+  made: { [profile] = the roles a waiting build made }
+  skipped: { [profile] = { [role] = true } }, the jobs left out because the player's groups have both of their names
+  declined and shapeDeclined were an older build's. Never reuse them
+]]
 local function Section()
   local section = FileSystem.Section("dnsGroup")
   if section and type(section.profiles) ~= "table" then
@@ -67,9 +61,9 @@ local function Section()
   return section
 end
 
-local ProfileName = TSM.ProfileName -- (the name the profile in use is saved under)
+local ProfileName = TSM.ProfileName
 
--- "waiting", "built", or nil (never built for the TSM profile in use)
+--- Get "waiting" or "built" for the TSM profile in use, or nil when the shape was never built there
 ---@return string|nil
 function DNSGroup.State()
   local section = Section()
@@ -78,14 +72,14 @@ end
 
 --- Where things are
 
--- The path of the group that has that job (a role of the shape: "equipment", "suggest", "key"...), or nil when
--- there's none
+--- Get the path of the group with a job, or nil
 ---@param role string|nil
 ---@return string|nil
 function DNSGroup.PathOf(role)
+  -- Without this, the first group that has no job would match
   if role == nil then
     return nil
-  end -- (no job asked for: without this, the first group that has none would match)
+  end
 
   for _, path in ipairs(FileSystem.FolderPaths()) do
     if FileSystem.FolderAttr(path, FileSystem.ROLE_ATTR) == role then
@@ -96,8 +90,7 @@ function DNSGroup.PathOf(role)
   return nil
 end
 
--- An item's role from where it sits: "equipment", "quest" or "key" when it's in (or under) that group, else nil (any
--- other group or none: plain Do Not Sell or a flag)
+--- Get "equipment", "quest" or "key" for an item in that group or under it
 ---@param itemString string|nil
 ---@return string|nil
 function DNSGroup.ItemRole(itemString)
@@ -112,16 +105,16 @@ end
 
 --- Who goes in
 
--- The role of the group a kept item belongs in: the Suggest's own reason (equipment, quest, key), or a quest or key
--- item by its class; nil for any other kept item (it stays where it is)
+--- Get the role a kept item belongs in, or nil when it stays where it is
 local function RoleFor(sub, classID)
   if IS_ROLE[sub or ""] then
     return sub
   end
 
+  -- By its class alone, since there's no slot to ask
   if Item.IsQuestItem(nil, nil, classID) then
     return "quest"
-  end -- (no slot to ask: by its class alone)
+  end
 
   if Item.IsKey(nil, classID) then
     return "key"
@@ -130,7 +123,6 @@ local function RoleFor(sub, classID)
   return nil
 end
 
---- A shape group's name: a kept-item group's (Config.DNS_SUBTYPES) or a blank one's
 local function NameFor(role)
   if IS_ROLE[role] then
     return Config.DNS_SUBTYPES[role]
@@ -138,16 +130,15 @@ local function NameFor(role)
   return BLANK_NAMES[role]
 end
 
--- The name a shape group is built with ("AH" for the AH flag's group), or nil for a role the shape hasn't got
+--- Get the name a shape group is built with, or nil for a role the shape doesn't have
 ---@param role string
 ---@return string|nil
 DNSGroup.DefaultName = NameFor
 
--- Who would move: { items = { { itemString, link, role } }, roles = the kept-item roles (DNSGroup.ROLES), names =
--- { [role] = group name }, counts = { items, groups, byRole = { [role] = n } } }. The items are the ones in your bags
--- that the Suggest keeps and that sit in no group (Base Group): the player's own groups are never touched, and an
--- item already in a DNS group is where it should be. isFree(itemString) says whether an item sits in no group
--- (default: in the active profile, waiting moves counted).
+--[[
+  List the kept items in your bags that sit in no group, for the group each belongs in. The player's own groups are
+  never touched. isFree(itemString) says whether an item sits in no group, by the profile in use when left out.
+]]
 ---@param isFree (fun(itemString: string): boolean)|nil
 ---@return table
 function DNSGroup.Candidates(isFree)
@@ -161,7 +152,7 @@ function DNSGroup.Candidates(isFree)
   end
 
   local setSlots, seen = Item.EquipmentSetSlots(), {}
-  for _, entry in ipairs(Bags.Read("bags").entries) do -- (the keyring included)
+  for _, entry in ipairs(Bags.Read("bags").entries) do -- the keyring too
     local itemString = TSM.ItemString(entry.link)
     local key = itemString and Item.Key(itemString)
     if key and not seen[key] then
@@ -183,8 +174,7 @@ end
 
 --- The build
 
--- Whether any item sits in a group: waiting moves counted, or, given a TSM profile, as that profile's saved items
--- have it
+--- Check whether any item sits in a group, waiting moves counted. With a profile it's that one's saved items instead
 local function HasItems(path, profile)
   local items = TSM.ProfileTable("groupItems", profile)
   for itemString, itemPath in pairs(items or {}) do
@@ -196,16 +186,15 @@ local function HasItems(path, profile)
   return false
 end
 
--- Whether a group that goes by one of the shape's names can take that job: the one test for Sync's build, for the
--- check point's take-back and for the setup's write into a profile, so all agree on which group is ours. It holds no
--- job of the shape yet, and it is in TSM under that very path: a group waiting to be made, renamed or moved can still
--- be cancelled, which would leave the job on the wrong group. Only Sync's build passes waitingToo (the waiting change
--- is written in the same reload), and even then a kept-item group must be in TSM. A kept-item group (Equipment,
--- Quest, Keys): TSM lists no operation in its whole branch (Do Not Sell would take them). A blank one: no operation
--- of its own (only what it takes from the group above, like the build makes it) and no items. profile = read that
--- TSM profile's saved groups and items as they are, nothing waiting laid over them (the setup cancels what waits
--- before it writes). heldToo = asked of a group that already holds a job (the setup's write, in a profile the shape
--- was never built in: whether that group really fits it there), so holding one doesn't refuse it.
+--[[
+  Check whether a group with one of the shape's names can take that job. Sync's build, the check point and RT Setup's
+  write all ask here, so they agree on which group is ours. A kept one can't have an operation anywhere in its branch,
+  since Do Not Sell would take it. A blank one can't have its own operations, or items.
+  waitingToo: a waiting group may take a blank job. Only for Sync's build, which writes both in the same reload. A
+    Cancel would leave the job on the wrong group
+  profile: read that profile's saved groups as they are, with nothing waiting laid over
+  heldToo: a group that already has a job can take it too
+]]
 ---@param path string
 ---@param role string a role of the shape ("equipment", "suggest", a Suggest part's flag key...)
 ---@param waitingToo boolean|nil
@@ -240,19 +229,18 @@ function DNSGroup.CanTakeJob(path, role, waitingToo, profile, heldToo)
   return (saved == nil or TSM.GroupHasOwnOperations(saved, profile) == false) and not HasItems(path, profile)
 end
 
---- A group's last level as TSM names it, number and all ("010 - Equipment"; FileSystem.Name gives the plain name)
+--- Get a group's last level as TSM names it, number and all
 local function LevelOf(path)
   local levels = TSM.GroupLevels(path)
   return levels[#levels] or ""
 end
 
--- Where a job of the shape goes among one level's groups (`siblings`, their paths): the one rule for Sync's build, the
--- check point's take-back and the setup's write. The job's own name first, then that name with the (RT) tag
--- ("Other (RT)"): a group by that name that can take the job (canTake(path); numberedOnly: only one with an order
--- number, which every group RoboTools makes carries) is taken; when no group has the name, ours is made with it; when
--- a group of the player's has it and can't take the job, the next name is tried, so theirs is never touched and never
--- doubled. Returns { take = path } or { name = the plain name to make it with }, and `clash` = the player's group whose
--- name made ours take the tag; {} with only clash when both names are the player's.
+--[[
+  Find where a job goes among one level's groups: a group to take, or the name to make ours with. It tries the job's
+  own name, then that name with the (RT) tag, so a group of the player's is never touched or doubled.
+  numberedOnly: only take a group with an order number, which every group RoboTools makes has
+  clash: the player's group that made ours take the tag. With both names taken, clash is all it gives
+]]
 ---@param role string
 ---@param siblings string[]
 ---@param canTake fun(path: string): boolean
@@ -261,9 +249,10 @@ end
 function DNSGroup.Spot(role, siblings, canTake, numberedOnly)
   local ordered = {}
   for index, path in ipairs(siblings) do ordered[index] = path end
+  -- Numbered first
   table.sort(ordered, function(a, b)
     return Core.Order.Compare(LevelOf(a), LevelOf(b))
-  end) -- (numbered first)
+  end)
 
   local clash
   for _, name in ipairs({ NameFor(role), NameFor(role) .. " " .. Config.RT_TAG }) do
@@ -288,7 +277,7 @@ function DNSGroup.Spot(role, siblings, canTake, numberedOnly)
   return { clash = clash }
 end
 
---- One level's groups as shown now (waiting changes counted): `parent` = its path, "" for the top level
+--- List one level's groups as shown now. "" is the top level
 local function ShownIn(parent)
   local siblings = {}
   for _, path in ipairs(FileSystem.FolderPaths()) do
@@ -300,9 +289,7 @@ local function ShownIn(parent)
   return siblings
 end
 
--- Makes the group with that job under `parent` (or adopts one of that name there, DNSGroup.Spot), and gives it the
--- job (and Do Not Sell, for a kept-item group). Returns its path; nil when both of its names belong to groups of the
--- player's that can't take the job, so nothing is touched; or nil + why when something couldn't be queued.
+--- Make or adopt the group with a job. Nil alone: the player's groups have both names. Nil + why: it couldn't be queued
 local function EnsureGroup(role, parent, kept)
   local path = DNSGroup.PathOf(role)
   if not path then
@@ -330,7 +317,8 @@ local function EnsureGroup(role, parent, kept)
   end
 
   if kept then
-    done, why = FileSystem.SetDNS(path, true) -- (a waiting edit; none when TSM lists no operation for it already)
+    -- Waits for Sync, unless TSM lists no operation for it already
+    done, why = FileSystem.SetDNS(path, true)
     if not done then
       return nil, why
     end
@@ -339,7 +327,7 @@ local function EnsureGroup(role, parent, kept)
   return path
 end
 
---- Calls fn(role, parentRole, place, kept) for every group of the shape, top level first, each one's parts after it
+--- Run fn(role, parentRole, place, kept) for every shape group, each one's parts right after it
 local function EachShapeGroup(fn)
   for place, entry in ipairs(DNSGroup.SHAPE) do
     fn(entry.role, nil, place, entry.kept)
@@ -349,13 +337,12 @@ local function EachShapeGroup(fn)
   end
 end
 
--- The shape's groups this profile hasn't got (a Suggest part counts once Suggest is there or not), in shape order,
--- leaving out any Build left out (groups of the player's hold both of its names)
+--- List the jobs no group has in this profile, but for the ones Build left out
 ---@return string[] roles
 function DNSGroup.Missing()
   local section, missing = Section(), {}
   local skipped = section and type(section.skipped) == "table" and section.skipped[ProfileName()] or {}
-  -- (one read of the groups for the whole shape; DNSGroup.PathOf would list them again for every job)
+  -- PathOf would list every group again for each job
   local hasJob = {}
   for _, path in ipairs(FileSystem.FolderPaths()) do
     local role = FileSystem.FolderAttr(path, FileSystem.ROLE_ATTR)
@@ -373,13 +360,10 @@ function DNSGroup.Missing()
   return missing
 end
 
--- Gives a job of the shape that no group has back to a group with its default name (or that name with the (RT) tag,
--- DNSGroup.Spot) and an order number in the shape's place (the top level; a Suggest part under the group that has
--- the Suggest job), the first that can take it (DNSGroup.CanTakeJob). Every group RoboTools makes carries a number
--- (010 - Equipment), so a plain-named group of the player's is left alone. For RoboTools settings that never knew
--- these groups: a new PC, a lost or older settings file, another copy of the addon. Saved in RoboTools only: nothing
--- is written into TSM, nothing waits, nothing prints. A job the build left out (both its names are the player's,
--- skipped) stays out until a Sync looks again. Returns how many jobs were given back.
+--[[
+  Give the shape's jobs back to groups that look like ours: the right name, place and order number, and it can take the
+  job. For settings that never knew them, like on a new PC. It's saved in RoboTools only: nothing is written into TSM.
+]]
 ---@return integer taken
 function DNSGroup.TakeBack()
   local section = Section()
@@ -423,15 +407,14 @@ function DNSGroup.TakeBack()
   return taken
 end
 
--- Whether a group is a blank shape group (its own job: Suggest and its parts, Other, Junk, Full Inventory)
+--- Check whether a group is a blank shape group
 ---@param path string|nil
 ---@return boolean
 function DNSGroup.IsBlank(path)
   return type(path) == "string" and BLANK_NAMES[FileSystem.FolderAttr(path, FileSystem.ROLE_ATTR) or ""] ~= nil
 end
 
--- Whether a group is one of RoboTools' default groups: a job of the shape is its own (a group the player made inside
--- one is theirs), in the TSM profile in use or the one given. The "(RT)" tag shows on it (UI.RTTag).
+--- Check whether a group is one of RoboTools' own. One the player made inside it isn't
 ---@param path string|nil
 ---@param profile string|nil
 ---@return boolean
@@ -443,8 +426,7 @@ function DNSGroup.IsDefault(path, profile)
   return IS_ROLE[role] == true or BLANK_NAMES[role] ~= nil
 end
 
--- The items that sit in a blank shape group (put there in TSM): { { itemString, path } }, sorted. One walk of TSM's
--- items table (TSM.EachGroupedItem), no TSM call per item: it runs every time the Sync footer's line is worked out.
+--- List the items that sit in a blank shape group. It runs often, so it's one walk of TSM's items, no call per item
 ---@return table[]
 function DNSGroup.Strays()
   local strays = {}
@@ -458,7 +440,7 @@ function DNSGroup.Strays()
   return strays
 end
 
---- Say how to keep an item Equipment or Keys won't take, or that it is kept already
+--- Say how to keep an item Equipment or Keys won't take
 local function KeepAdvice(itemString)
   if FileSystem.IsDNS(itemString) then
     return "It's Do Not Sell already, so RoboTools keeps it."
@@ -467,7 +449,7 @@ local function KeepAdvice(itemString)
   return "To keep it, put it in a Do Not Sell group."
 end
 
---- Say why an item that can't be worn isn't Equipment: the one line for a drop on that group and the picker's entry
+--- Say why an item that can't be worn isn't Equipment
 ---@param name string the item's link or name
 ---@param itemString string
 ---@return string
@@ -475,10 +457,10 @@ function DNSGroup.NotWearableLine(name, itemString)
   return ("%s can't be worn, so it isn't %s. %s"):format(name, Config.EQUIPMENT_NAME, KeepAdvice(itemString))
 end
 
--- Equipment and Keys take only what fits them: real gear in Equipment (or a group inside it), a key in Keys. Returns
--- why not in plain words (pointing to Do Not Sell), or nil when it fits or the game hasn't described the item yet (no
--- refusing on a guess). Quest isn't checked: a quest item can sit in another class, and only its bag slot says so.
--- name = the item's link or name for the line.
+--[[
+  Say why an item doesn't fit in Equipment or Keys, or nil when it does or the game hasn't described it yet. Quest isn't
+  checked, since only an item's bag slot can say it's a quest item.
+]]
 ---@param itemString string
 ---@param path string|nil
 ---@param name string|nil
@@ -500,8 +482,7 @@ function DNSGroup.RefuseItem(itemString, path, name)
     folder = FileSystem.Parent(folder)
   end
 
-  -- (an item in one of Blizzard's equipment sets is in Equipment already, by default: a drop on Equipment itself only
-  -- says so; a group inside it can still take it)
+  -- Equipment has the sets' items by default. A group inside it can still take one
   local itemID = Item.ItemID(itemString)
   if FileSystem.FolderAttr(path, FileSystem.ROLE_ATTR) == "equipment" and itemID and Item.IsInEquipmentSet(itemID) then
     return ("%s is already in %s."):format(name, Config.EQUIPMENT_NAME)
@@ -521,9 +502,9 @@ function DNSGroup.RefuseItem(itemString, path, name)
   return nil
 end
 
--- A group's kept kind ("equipment", "quest", "key": the job of it or a group above it), or nil. The file system's tree
--- puts it on each row, for the RT Group Picker's kind column. (This and the two functions after it are the file
--- system's, defined here because the shape's jobs answer them; Core/Engine/FileSystem.lua checks they're there.)
+-- The next four belong to the file system, but only the shape's jobs can answer them
+
+--- Get "equipment", "quest" or "key" from a group's job or the one above it
 ---@param path string|nil
 ---@return string|nil
 function FileSystem.KindOf(path)
@@ -534,8 +515,7 @@ function FileSystem.KindOf(path)
   return IS_ROLE[role] and role or nil
 end
 
--- A group type's name and icon: { name, icon, atlas } (Config.GROUP_TYPES' entry, or a Suggest part's from its flag
--- row), or nil for no such type. Every reader of a type's look asks here.
+--- Get a group type's name and icon
 ---@param groupType string|nil
 ---@return { name: string, icon: string, atlas: string|nil }|nil
 function FileSystem.GroupTypeInfo(groupType)
@@ -545,10 +525,7 @@ function FileSystem.GroupTypeInfo(groupType)
   return Config.GROUP_TYPES[groupType] or PART_TYPES[groupType]
 end
 
--- A group's type (FileSystem.GroupTypeInfo's key), or nil for no group: its own job or the job of a group above it
--- (the shape's: Equipment, Suggest and its parts, Other, Quest, Junk, Full Inventory, Keys), else "dns" when it is Do
--- Not Sell (FileSystem.IsDNSGroup: a waiting edit counts at once), else "own" (a group of the player's RoboTools has
--- no job for).
+--- Get a group's type: its job or the one above it, else "dns" for Do Not Sell, else "own" for the player's
 ---@param path string|nil
 ---@return string|nil
 function FileSystem.GroupTypeOf(path)
@@ -568,8 +545,7 @@ function FileSystem.GroupTypeOf(path)
   return "own"
 end
 
--- A blank shape group never takes an item: the file system asks this before every move. Returns why, in plain
--- words, or nil when the group can take it.
+--- Say why a group takes no items, or nil. The file system asks before every move
 ---@param path string
 ---@return string|nil
 function FileSystem.RefuseItems(path)
@@ -582,12 +558,11 @@ function FileSystem.RefuseItems(path)
   )
 end
 
--- Queues what this profile is missing of the shape (a backup first, then every change waits for Sync), numbers it
--- (Core/Engine/OrderPlan.lua: in the gaps TSM's numbered groups leave; the player's own groups are never renamed),
--- moves the kept Base Group items into their groups and
--- takes any item out of a blank shape group. Returns the Candidates counts plus added (groups made) and strays (items
--- taken out), or nil + why (in plain words) when something couldn't be queued; what was queued before then waits like
--- any change and Cancel takes it back.
+--[[
+  Queue what's missing of the shape for Sync, after a backup, then number it, put the kept items in and take items out
+  of the blank groups. The player's groups are never renamed. Gives counts, or nil + why. What was queued before it
+  failed still waits, and Cancel takes it back.
+]]
 ---@return table|nil counts, string|nil why
 function DNSGroup.Build()
   local section = Section()
@@ -606,9 +581,10 @@ function DNSGroup.Build()
     end
 
     local parent = parentRole and DNSGroup.PathOf(parentRole)
+    -- Its Suggest was left out
     if parentRole and not parent then
       return
-    end -- (its Suggest was left out: both its names are the player's)
+    end
 
     local path, why = EnsureGroup(role, parent or "", kept)
     if path then
@@ -631,7 +607,7 @@ function DNSGroup.Build()
   end
 
   for _, entry in ipairs(candidates.items) do
-    local path = DNSGroup.PathOf(entry.role) -- (its path now, number and all)
+    local path = DNSGroup.PathOf(entry.role) -- its path now, with the number
     if path then
       local _, whyNot = FileSystem.Move(entry.itemString, path, entry.link)
       if whyNot then
@@ -658,14 +634,12 @@ function DNSGroup.Build()
   return candidates.counts
 end
 
--- (what Core/Engine/DNSGroupWrite.lua, the setup's write straight into a profile, shares with this file)
+-- For DNSGroupWrite.lua
 DNSGroup.parts = { Section = Section, EachShapeGroup = EachShapeGroup, NameFor = NameFor, LevelOf = LevelOf }
 
 --- At login
 
--- Groups that were waiting are built once TSM has all of them (the reload was Sync), and forgotten when it was
--- cancelled and a group is missing (the Sync footer offers what is missing again). Called at login, after the
--- waiting moves are loaded.
+--- Mark a waiting build as built once TSM has all of it, or forget it. Call at login, after the waiting moves load
 function DNSGroup.Reconcile()
   local section = Section()
   if not section or DNSGroup.State() ~= "waiting" then

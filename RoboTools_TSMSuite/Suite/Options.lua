@@ -1,6 +1,4 @@
--- The Suite, part of Suite.lua: its settings pages. The Suite's own page (the parent of every module's page), the page
--- a turned-off module still gets, and the Enable checkbox on every module's own page.
--- Loads right after Suite.lua; S:OnEnable there calls S.CreateOptions.
+-- The Suite's own settings page, a turned-off module's page, and the Enable row on every module's page
 
 local _, ns = ...
 local Core = ns.Core
@@ -9,19 +7,21 @@ local S = ns.Suite
 local IsOptional, IsOn, SetOn, OffMessage = S.IsOptional, S.IsOn, S.SetOn, S.OffMessage
 
 local TITLE = Core.Config.TITLE
-local TSM_SYNC = "TSM Sync" -- the group that holds the Preferred settings and the TSM profile pick
+local TSM_SYNC = "TSM Sync" -- the group with the Preferred settings and the TSM profile pick
 local MODULES = "Modules" -- the section of module boxes
-local HELP_TOOLTIPS = "Help tooltips" -- the section of the one switch for help hovers
+local HELP_TOOLTIPS = "Help tooltips" -- the section of the help hovers' switch
 local HELP_TOOLTIPS_TIP = "Tips that explain buttons and settings. Prices, gold and group info always show."
--- The tour's line for TSM Sync: its second sentence asks for a pick only while a setup row shows one
+-- The tour's line for TSM Sync. Its second half depends on whether there's a pick to make
 local TSM_LINE = "RoboTools works from TSM's prices and groups. "
 local TSM_PICK = "Pick how its settings go into your TSM when the tour finishes."
 local TSM_NO_PICK = "Nothing to pick here right now."
 local ENABLE_ROW_WIDTH = 200 -- a module page's Enable row (its checkbox and label)
-local BUG_LINK_TEXT = "Report it on GitHub" -- (Help's gold link: a click opens the address to copy)
+local BUG_LINK_TEXT = "Report it on GitHub" -- the gold link in Help
 local BUG_LINK_POPUP = "ROBOTOOLS_SUITE_BUG_LINK"
--- (centered on the settings window, which it dims; Ctrl+C copies the address and closes it, as do Esc and the X)
+
+-- Ctrl+C copies the address and closes it
 local BUG_LINK_LINE = "Copy the Bug Report URL below. Send your error log with it (/rts errors)."
+
 UI.Confirm(BUG_LINK_POPUP, BUG_LINK_LINE, function() end, {
   copy = true,
   title = "Report a Bug: Link to GitHub",
@@ -29,9 +29,10 @@ UI.Confirm(BUG_LINK_POPUP, BUG_LINK_LINE, function() end, {
   context = "closing the bug link",
 })
 
--- Reset RoboTools Settings (Core.ResetSettings): asks first, and says it can't be undone (no backup is made of our
--- settings); on Accept it resets, and only then asks for the reload (RT Setup's Apply shape: nothing shown or hidden
--- before it). It stopped on an error = nothing reset, no reload, a chat line says so. TSM is never read or written.
+--[[
+  Reset RoboTools Settings. No backup is made, so the ask says it can't be undone. The reset comes first and the reload
+  right after, with nothing shown or hidden in between, since that could block the reload. TSM is never read or written.
+]]
 local RESET_BUTTON = "Reset RoboTools Settings"
 local RESET_POPUP = "ROBOTOOLS_SUITE_RESET"
 local CANT_BE_UNDONE = "\n\nThis can't be undone."
@@ -41,10 +42,10 @@ local RESET_ASK = "Reset RoboTools Settings?\n\nEvery RoboTools setting goes bac
   .. "\n\nYour TSM is not touched. Kept: your Equipment marks."
   .. CANT_BE_UNDONE
   .. "%s\n\nYour UI will reload."
--- (the ask's %s, said only when it applies: the reload cancels group changes waiting to sync, as every reload
--- without Sync does, but for moves into a Do Not Sell group: RT Group Picker's exit hook keeps those and writes them)
+-- Any reload without Sync cancels these. RT Group Picker's exit hook only keeps moves into a Do Not Sell group
 local WAITING_CANCELLED = "\n\nGroup changes waiting to sync are cancelled, as on any reload "
   .. "(moves into a Do Not Sell group stay). Sync first to keep them."
+
 local function WaitingNote()
   return S.WaitingChanges() > 0 and WAITING_CANCELLED or ""
 end
@@ -58,11 +59,7 @@ UI.Confirm(RESET_POPUP, RESET_ASK, function()
   end
 end, { accept = "Reset", module = S, context = "resetting RoboTools' settings" })
 
--- Reset <Module> Settings, on every module's own page beside its Enable box (Core.ResetSettings(M)): the same
--- rules for one module. It asks first (what resets, the module's own line when it has one, spec.resetNote, and that
--- it can't be undone), resets that module only, then reloads. A module already on its defaults says so in chat and
--- asks nothing. Not on the Suite's own pages (Reset RoboTools Settings
--- is theirs) or a turned-off module's page (opts.noReset).
+-- The same for one module, from its own page. A module's spec.resetNote is its own line in the ask
 local RESET_MODULE_BUTTON = "Reset %s Settings"
 local RESET_MODULE_POPUP = "ROBOTOOLS_SUITE_RESET_MODULE"
 local RESET_MODULE_ASK = "Reset %s Settings?\n\nEvery %s setting goes back to its default.%s"
@@ -72,9 +69,10 @@ local RESET_MODULE_ASK = "Reset %s Settings?\n\nEvery %s setting goes back to it
 local RESET_MODULE_TIP = "Puts every %s setting back to its default. Your TSM is not touched."
 local ALREADY_DEFAULT = "%s is already on its defaults."
 local RESET_MODULE_WIDTH = 200 -- the button at its narrowest
--- (its right end, from the Enable row's left: the page's width less the title's inset on both sides)
+-- the button's right end from the row's left: the page's width less the title's inset on both sides
 local RESET_MODULE_RIGHT = Options.PAGE_WIDTH - 32
--- (the popup's text is the whole ask, built per module at the click; its data is the module)
+
+-- The ask is written at the click, for the module that's passed along
 UI.Confirm(RESET_MODULE_POPUP, "%s", function(_, M)
   local reset, why = Core.ResetSettings(M)
   if reset then
@@ -86,10 +84,12 @@ end, { accept = "Reset", module = S, context = "resetting a module's settings" }
 
 --- What the pages share with the modules
 
--- Sections other modules put on the Suite's page, in the "TSM Sync" group: the first one's parts go into its RoboTools
--- Preferred TSM Settings section (RT Setup's), one after it starts a section of its own with page:Header (RT Setup's
--- TSM Backups). build(page, anchor) adds them and returns the new anchor. Added at load time, built with the page.
 S.pageSections = {}
+
+--[[
+  Add a module's part to the Suite page's TSM Sync group, as a file loads. The first one fills the Preferred settings
+  section, and one after it starts its own. build(page, anchor) gives the new anchor.
+]]
 function S.AddPageSection(M, build)
   table.insert(S.pageSections, { module = M, build = build })
 end
@@ -101,7 +101,7 @@ local function AddModuleSections(page, anchor)
   return anchor
 end
 
--- Whether a module was turned on or off since login: the change waits for a reload (M.enabled is what's running)
+--- Check whether a module was turned on or off since login, so it waits for a reload
 ---@return boolean
 function S.NeedsReload()
   for _, M in ipairs(Core.moduleOrder) do
@@ -113,13 +113,12 @@ function S.NeedsReload()
   return false
 end
 
---- Shows / hides the Reload UI button on every page, by whether a module on / off change waits for a reload
+--- Show the Reload UI button on every page while a module change waits
 function S.RefreshReloadNeeded()
   Options.SetReloadNeeded(S.NeedsReload())
 end
 
--- A tick in a module's box: saved at once (it runs after a reload). While the tour runs, its steps follow: a module
--- unticked loses its step, and the tour's Finish does the reload.
+--- Turn a module on or off from its box. It's saved at once, and a running tour's steps follow
 local function TickModule(M, on)
   SetOn(M, on)
   S.TourModulesChanged()
@@ -127,11 +126,11 @@ end
 
 local ShownOn = IsOn
 
---- A module page's Reset <Module> Settings button, at the right end of its Enable row (page.resetModuleButton)
+--- Add a module page's Reset button, at the right end of its Enable row
 local function AddResetButton(page, row)
   local M = page.M
   local button = Options.SmallButton(page.panel, RESET_MODULE_BUTTON:format(M.title), RESET_MODULE_WIDTH)
-  Options.FitButton(button, RESET_MODULE_WIDTH) -- (as wide as its text needs: the module's name is in it)
+  Options.FitButton(button, RESET_MODULE_WIDTH)
   button:SetPoint("RIGHT", row, "LEFT", RESET_MODULE_RIGHT, 0)
   button:SetScript(
     "OnClick",
@@ -153,9 +152,7 @@ local function AddResetButton(page, row)
   page.resetModuleButton = button
 end
 
--- Every module's own page gets a row under its title and description (the page puts page.enableRow just above its
--- first section): an Enable checkbox on the left, the same setting as its box in the Suite page's Modules list (they
--- always match), and Reset <Module> Settings on the right
+--- Add the row under a module page's title: its Enable box and its Reset button
 Options.EnableRow = function(page)
   local M = page.M
   local canReset = M ~= S and not page.opts.noReset
@@ -187,7 +184,7 @@ Options.EnableRow = function(page)
       S.RefreshReloadNeeded()
     end)
   )
-  -- (on the box: "Disable <module>" / "Enable <module>" by its state, the module's one line under it)
+  -- The tip is titled Enable or Disable, with the module's one line under it
   Options.AddTip(checkbox, function()
     return Options.ToggleTitle(M.title, ShownOn(M))
   end, function()
@@ -198,17 +195,12 @@ Options.EnableRow = function(page)
   page:Loader(function() checkbox:SetChecked(ShownOn(M)) end)
 end
 
--- ============================================================================
--- The Suite's page (parent of every module's page), section by section. Each part adds its section under
--- `anchor` and returns the anchor for what comes next (Help is the last one and returns nothing).
--- ============================================================================
+--- The Suite's page. Each part adds its section under `anchor` and gives the anchor for the next
 
--- Getting started (the steps a new player does once) is Suite/GettingStarted.lua's S.AddGettingStarted
-
--- Look and Feel: the settings every module's windows share. The minimap box shows the saved "hide" turned
--- around (nothing saved changes, so an old choice carries over as it was).
+--- Add Look and Feel, the settings our windows share
 local function AddLookAndFeel(page, anchor)
   anchor = page:Header(anchor, Options.LOOK_AND_FEEL)
+  -- The box shows the saved "hide" turned around
   local minimapRow = page:CheckRow(anchor, "Show minimap button", function()
     return not S.db.global.minimap.hide
   end, function(show)
@@ -229,11 +221,9 @@ local function AddLookAndFeel(page, anchor)
   return opacityRow
 end
 
--- A module's setup rows that sit under its box while the tour runs (S.AddSetupRow's underModule: RT Bags' note
--- about another bag add-on), each shown while the module is ticked and the row has something to say. Each
--- hangs in a holder at the boxes' left edge, folded to nothing while it's hidden, so the next box hangs under it.
--- Returns what the next box hangs under.
-local UNDER_MODULE_INDENT = Options.CHECKBOX_ROW + 6 -- (under the module's name, not its box)
+local UNDER_MODULE_INDENT = Options.CHECKBOX_ROW + 6 -- under the module's name, not its box
+
+--- Add a module's setup rows under its box, for the tour. Each one folds to nothing while it's hidden
 local function AddRowsUnder(page, M, anchor)
   for _, row in ipairs(S.setupRows) do
     if row.module == M and row.underModule and row.build then
@@ -266,14 +256,12 @@ local function AddRowsUnder(page, M, anchor)
   return anchor
 end
 
--- Modules: each one on or off (a change shows the Reload UI button; on the tour, its Finish reloads);
--- what each does is in its tooltip; on the tour, a module's own setup rows under its box (AddRowsUnder)
+--- Add Modules, a box for each one. On the tour, a module's own setup rows go under its box
 local function AddModuleChecks(page, anchor)
   anchor = page:Header(anchor, MODULES)
   for _, M in ipairs(S.ModuleList()) do
     if IsOptional(M) then
-      -- (its tip: "Disable <module>" / "Enable <module>" on the box, its one line under it, plus anything it has to
-      -- say right now: spec.statusNote() -> text or nil. A note stays when help tooltips are off)
+      --- Get what the module has to say right now. Its tip shows this even with help tooltips off
       local function Note()
         return M.spec.statusNote and Core.SafeCall(M, "checking its status", M.spec.statusNote) or nil
       end
@@ -284,8 +272,7 @@ local function AddModuleChecks(page, anchor)
         return note and (line .. "\n\n" .. Options.Code("bad") .. note .. "|r") or line
       end
 
-      -- (a part, RT Group Picker, sits right under its module and goes off with it: the page redraws so its box
-      -- follows)
+      -- A part goes off with its module, so the page redraws and its box follows
       anchor = page:CheckRow(anchor, M.title, function()
         return ShownOn(M)
       end, function(on)
@@ -305,7 +292,7 @@ local function AddModuleChecks(page, anchor)
   return anchor
 end
 
---- Help tooltips: when the hovers that explain a button or a setting show (UI/Tips.lua says what counts as help)
+--- Add the switch for help tooltips. UI/Tips.lua says what counts as help
 local function AddHelpTooltips(page, anchor)
   anchor = page:Header(anchor, HELP_TOOLTIPS)
   local row = page:DropdownRow(
@@ -326,16 +313,19 @@ local function AddHelpTooltips(page, anchor)
   return row
 end
 
--- Help: the commands, where to report a bug (a click opens the address in the copy window: a page's text can't be
--- selected), the error log and how many errors it holds, then Reset RoboTools Settings
+--- Add Help: the commands, the bug link, the error log and Reset
 local function AddHelp(page, anchor)
   anchor = page:Header(anchor, "Help")
   anchor = page:Text(anchor, "Commands: /rts (or /robotools). Found a bug?")
-  anchor:SetWidth(0) -- (as wide as its words, so the link sits right after them)
-  -- (the line's own font, in gold, so the two sit on one baseline)
+  -- As wide as its words, so the link sits right after them
+  anchor:SetWidth(0)
+
+  -- In the line's own font, so both sit on one baseline
   local linkText = Core.Theme.Text(page.panel:CreateFontString(nil, "ARTWORK"), "text")
   linkText:SetPoint("LEFT", anchor, "RIGHT", 4, 0)
   linkText:SetText(Options.Code("key") .. BUG_LINK_TEXT .. "|r")
+
+  -- A page's text can't be selected, so a click opens the address in a window to copy from
   local link = CreateFrame("Button", nil, page.panel)
   link:SetAllPoints(linkText)
   UI.SetDevName(link, BUG_LINK_TEXT)
@@ -347,15 +337,16 @@ local function AddHelp(page, anchor)
   )
   Options.AddTip(link, nil, "Opens the address to copy.", S)
   page.bugLink, page.bugLinkText = link, linkText
+
   local errorsButton = Options.SmallButton(page.panel, "Show error log", 160)
   errorsButton:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10)
   errorsButton:SetScript(
     "OnClick",
     Core.Guard(S, "showing the error log", function() S.OpenErrorLog() end)
   )
+
   local errorsText = Core.Theme.Text(page.panel:CreateFontString(nil, "ARTWORK"), "dim")
   errorsText:SetPoint("LEFT", errorsButton, "RIGHT", 10, 0)
-  -- (Reset under the error log)
   local resetButton = Options.SmallButton(page.panel, RESET_BUTTON, 200)
   resetButton:SetPoint("TOPLEFT", errorsButton, "BOTTOMLEFT", 0, -10)
   resetButton:SetScript(
@@ -366,6 +357,7 @@ local function AddHelp(page, anchor)
   )
   Options.AddTip(resetButton, nil, "Puts every RoboTools setting back to its default. Your TSM is not touched.", S)
   page.resetButton = resetButton
+
   page:Loader(function()
     local thisSession, earlier = Core.Errors.Split()
     local text = #thisSession == 0 and "No errors this session."
@@ -378,8 +370,7 @@ local function AddHelp(page, anchor)
   end)
 end
 
--- Whether TSM Sync has a pick to make on the tour: a setup row drawn on the page itself (not one under a
--- module's box in Modules) that shows now. With none, the section only says where things stand.
+--- Check whether TSM Sync has a pick to make on the tour. A row under a module's box doesn't count
 local function HasSetupPick()
   for _, drawn in ipairs(S.setupRowFrames) do
     if not drawn.row.underModule and S.SetupRowShown(drawn.frame) then
@@ -390,16 +381,12 @@ local function HasSetupPick()
   return false
 end
 
--- The page, top to bottom: Getting started (the steps still to do; folded away otherwise), TSM Sync (the Preferred
--- TSM Settings, the TSM profile and the TSM backups), Look and Feel, the modules on and off, Help tooltips (after the
--- sections the tour lights, so those stay together), Linked Accounts (Suite/AccountSync.lua), then Help. The tour
--- (/rts setup) walks it first: TSM Sync (RT Setup shows the setup's TSM box there in place of its controls that write
--- TSM; the backups hide meanwhile), Look and Feel, Modules.
+--- Make the Suite's page, top to bottom. The three sections the tour lights stay together
 local function CreateSuitePage()
-  -- Named by the TOC's title when it adds to ours (a local test build's longer title), so the Options list
-  -- shows which copy this is; otherwise the usual name
+  -- A dev copy's TOC has a longer title, and the list shows it, so you can tell which copy this is
   local tocTitle = Core.Meta("Title")
   local name = type(tocTitle) == "string" and tocTitle:find(TITLE, 1, true) == 1 and tocTitle or TITLE
+
   local page = Options.NewPage(S, { title = name, shortTitle = "Suite" })
   S.page = page
   local anchor =
@@ -407,7 +394,6 @@ local function CreateSuitePage()
 
   anchor = S.AddGettingStarted(page, anchor)
 
-  -- (this group is what we write into TSM: the Preferred settings, the TSM profile and the backups, from RT Setup)
   anchor = page:Group(anchor, TSM_SYNC)
   anchor = page:Header(anchor, Core.Config.PREFERRED_SETUP)
   anchor = AddModuleSections(page, anchor)
@@ -416,7 +402,7 @@ local function CreateSuitePage()
   anchor = AddLookAndFeel(page, anchor)
   anchor = AddModuleChecks(page, anchor)
   anchor = AddHelpTooltips(page, anchor)
-  -- (only in the dev copy until groups cross too: without it nobody can link accounts, so nothing of it runs)
+  -- Only in the dev copy until groups cross too. Without this nobody can link accounts, so nothing of it runs
   if ns.devStart then
     anchor = S.AddLinkedAccounts(page, anchor)
   end
@@ -425,7 +411,8 @@ local function CreateSuitePage()
 
   page:Loader(S.RefreshReloadNeeded)
   page:Register()
-  -- (the tour's first step lights these, in the page's order; the other sections have no part in it)
+
+  -- What the tour's first step lights, in the page's order
   S.AddSetupStep(S, { TSM_SYNC, Options.LOOK_AND_FEEL, MODULES }, {
     [TSM_SYNC] = function()
       return TSM_LINE .. (HasSetupPick() and TSM_PICK or TSM_NO_PICK)
@@ -435,14 +422,13 @@ local function CreateSuitePage()
   })
 end
 
---- The Suite's pages, made when it starts (S:OnEnable): its own, then Levers (Suite/Levers.lua) under it
+--- Make the Suite's pages as it starts: its own, then Levers
 function S.CreateOptions()
   CreateSuitePage()
   S.CreateLeversPage()
 end
 
--- A turned-off module still gets a child page, saying why it's off, with its Enable box to turn it back on (and no
--- Reset button: that is on the page it gets while it runs)
+--- Make a turned-off module's page: why it's off, and its Enable box to turn it back on
 ---@param M RoboTools.Module
 function S.CreateOffPage(M)
   local page = Options.NewPage(M, { parent = S.page, noReset = true })

@@ -1,20 +1,20 @@
--- RoboToolsCore, back end: TSM's groups as a tree, the part of Core/Engine/TSM/Groups.lua that lists them (nodes for
--- anything that draws or walks the groups; UI.GroupTree draws it). Split out of Groups.lua to keep both files short.
+-- TSM's groups as a tree of nodes, for anything that draws or walks them (UI.GroupTree draws it)
 
 local _, ns = ...
 local Core = ns.Core
 local TSM = Core.TSM
 
--- "Sell > Mats" from "Sell`Mats"
+--- Format a group's path for the screen: "Sell`Mats" gives "Sell > Mats"
 ---@param path string
 ---@return string
 function TSM.FormatGroup(path)
   return table.concat(TSM.PlainLevels(path), " > ")
 end
 
--- { name, level, path, children = { ... } } nodes for every group, in TSM's order at every level (Core.Order.Compare:
--- the numbered ones by number, then the rest a-z); name = its plain name, level = its name as TSM has it (numbered).
--- paths = the paths to build it from; left out, every group as shown now (TSM.GroupPaths).
+--[[
+  Build the group tree, every level in TSM's order: numbered groups first, then a-z. Without paths, it's every group.
+  A node is { name, level, path, children }. name is the plain name, and level is TSM's own, with its number.
+]]
 ---@param paths string[]|nil
 ---@return table[] nodes the top-level groups
 function TSM.GroupTree(paths)
@@ -29,7 +29,7 @@ function TSM.GroupTree(paths)
   end
 
   Core.SortNames(paths)
-  --- The node for a path, made (with the nodes above it) the first time it's asked for
+  --- Get the node for a path. The first ask makes it, and the ones above it
   local function Node(path)
     if byPath[path] then
       return byPath[path]
@@ -50,8 +50,8 @@ function TSM.GroupTree(paths)
   end
 
   for _, path in ipairs(paths) do Node(path) end
-  -- (a new group with no number, waiting to be made, goes after the rest of its level, in the order they were made:
-  -- the place the Sync reload numbers it at, Order.Plan)
+
+  --- Sort a level. A new group with no number goes last, in the order made, where Sync's reload will number it
   local function Sort(node)
     local made = {}
     for _, child in ipairs(node.children) do
@@ -78,8 +78,7 @@ function TSM.GroupTree(paths)
   return root.children
 end
 
--- The rows a group list shows: the tree without collapsed groups' subgroups, indented by depth; or, while
--- searching, every group whose name matches, flat with its full path (like TSM's own group tree).
+--- List the rows a group list shows: the open part of the tree, or while searching every match, with its full path
 ---@param tree table[] from TSM.GroupTree
 ---@param collapsed table<string, boolean> group paths whose subgroups are folded away
 ---@param filter string|nil the search text
@@ -91,7 +90,7 @@ function TSM.GroupRows(tree, collapsed, filter)
     for _, node in ipairs(nodes) do
       if filter ~= "" then
         if node.name:lower():find(filter, 1, true) then
-          -- (a file node, an item in a group: its own name)
+          -- An item in a group shows its own name
           rows[#rows + 1] = { node = node, depth = 0, label = node.isFile and node.name or TSM.FormatGroup(node.path) }
         end
 
@@ -109,17 +108,17 @@ function TSM.GroupRows(tree, collapsed, filter)
   return rows
 end
 
--- Groups that start collapsed: every one with subgroups, except the branch holding `current` and the top
--- `openLevels` levels (2 = the top-level groups and their subgroups start open; default 0). A group that lists items
--- (file nodes, the Group Picker's sidebar) starts shut at any level; a branch holding `current` or an item whose move
--- waits for Sync starts open.
+--[[
+  Pick the groups that start folded: all with subgroups, but for the top `openLevels` levels (0 when left out).
+  A branch that holds `current`, or an item that waits for Sync, starts open.
+]]
 ---@param tree table[] from TSM.GroupTree
 ---@param current string|nil a group path
 ---@param openLevels number|nil
 ---@return table<string, boolean>
 function TSM.CollapsedGroups(tree, current, openLevels)
   local collapsed = {}
-  --- Whether an item whose move waits for Sync is listed anywhere in this branch
+  --- Check whether a branch holds an item whose move waits for Sync
   local function HoldsWaiting(node)
     for _, child in ipairs(node.children) do
       if child.isFile then
@@ -137,8 +136,7 @@ function TSM.CollapsedGroups(tree, current, openLevels)
   local function Walk(nodes, depth)
     for _, node in ipairs(nodes) do
       if #node.children > 0 then
-        -- (a group that lists items starts shut: on a big profile they'd bury the groups. A branch with an item
-        -- whose move waits for Sync starts open, so the move shows where it went)
+        -- A group that lists items starts folded at any level. On a big profile they'd bury the groups
         local holdsItems = node.children[1].isFile
         local startsOpen = (depth < (openLevels or 0) and not holdsItems)
           or TSM.IsUnder(current, node.path)

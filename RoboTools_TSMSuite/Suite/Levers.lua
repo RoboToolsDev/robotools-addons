@@ -1,9 +1,7 @@
--- The Suite, part of Suite.lua: the Levers page, under the Suite's. Every number of the default logic that is our
--- choice (Core.Levers), section by section, each with its value, its default, one line in its tip and a Reset;
--- account-wide, saved as soon as it's typed. A lever change waits for Update TSM, so the Suggest and TSM's custom
--- sources switch together (Core.Prices.Waiting says which levers wait). The write is RT Setup's, offered with
--- S.SetLeverWriter (the Suite never calls a module). Loads after Suite/Options.lua; S.CreateOptions there calls
--- S.CreateLeversPage.
+--[[
+  The Levers page: every number of the default logic that's our choice. A change waits for Update TSM, so the Suggest
+  and TSM's custom sources switch together.
+]]
 
 local _, ns = ...
 local Core = ns.Core
@@ -17,13 +15,16 @@ local UPDATE_WIDTH = 140
 local RESET_BUTTON = "Reset"
 local RESET_WIDTH = 60
 
--- What RT Setup offers: plan() -> what Update TSM would do (RTSetup's M.PlanLeverWrite) or nil, check() -> true, or
--- false + why (asked before the ask; changes nothing), write() -> runs inside the reload (UI.Reload's prepare) and
--- keeps what stopped it for the line after the reload, waitingNote() -> the ask's line about group moves it cancels
--- ("" for none)
+-- What RT Setup gave S.SetLeverWriter
 local updater
 
----RT Setup offers the write behind Update TSM (once, when its files load)
+--[[
+  Take the write behind Update TSM from RT Setup, once as its files load.
+  plan(): what Update TSM would do, or nil
+  check(): true, or false + why. It's asked before the ask, and changes nothing
+  write(): runs inside the reload, and keeps what stopped it for a line after the reload
+  waitingNote(): the ask's line about the group moves it cancels, "" for none
+]]
 ---@param M RoboTools.Module
 ---@param offer { plan: function, check: function, write: function, waitingNote: function }
 function S.SetLeverWriter(M, offer)
@@ -34,8 +35,7 @@ local function Plural(count, one, many)
   return count == 1 and one or many
 end
 
--- The ask, from the plan: which levers change in TSM (from what to what), RoboTools' old sources it takes out, the
--- player's same-named sources it leaves, the backup, waiting group moves, the reload
+--- Write the ask from the plan: the levers that change in TSM, what goes, what stays, and the reload
 local function AskText(plan)
   local lines = {}
   for _, waiting in ipairs(plan.waiting) do
@@ -83,17 +83,14 @@ local function AskText(plan)
   return text .. (note or "") .. "\n\nYour UI will reload."
 end
 
--- The Accept: the reload is asked for first and the write runs in it (UI.Reload's prepare: the
--- write cancels waiting group moves, which redraws footers, and a reload asked for after that can be blocked). What
--- stops it is said after the reload; the check before the ask makes that rare.
+-- The reload is asked for first and the write runs in it. The write redraws footers, and that could block a later ask
 UI.Confirm(UPDATE_POPUP, "%s", function()
   if updater then
     UI.Reload(nil, updater.write)
   end
 end, { accept = UPDATE_BUTTON, module = S, context = "updating TSM with your levers" })
 
--- The Update TSM section: one line on where TSM stands with the levers, and the button (lit while it has something
--- to write: a lever waits, TSM's short list isn't a write of ours, or a formula changed since that write)
+--- Add Update TSM: a line on where TSM stands with the levers, and the button, lit while there's something to write
 local function AddUpdateSection(page, anchor)
   anchor = page:Header(anchor, "Your Levers in TSM")
   local stateNote = page:Note(anchor)
@@ -108,7 +105,7 @@ local function AddUpdateSection(page, anchor)
         return page:Reload()
       end
 
-      -- (a write that would be refused says why now, before the ask)
+      -- A write that would be refused says why now, before the ask
       local ok, why = updater.check()
       if not ok then
         return S:Print(why)
@@ -118,8 +115,8 @@ local function AddUpdateSection(page, anchor)
     end)
   )
   page.updateButton, page.updateNote = button, stateNote
-  -- (also the page's onChange: a lever typed or reset moves the line and the button at once). A line that asks for
-  -- a look is a state note (warn: Update TSM has work; bad: it can't); the all-is-well lines stay plain.
+
+  --- Show where TSM stands. It's the page's onChange too, so a lever that's typed or reset moves it at once
   function page.RefreshUpdate()
     local waiting, from, text, state = Prices.Waiting(), Prices.LeversFrom(), nil, nil
     if not updater then
@@ -159,8 +156,7 @@ local function AddUpdateSection(page, anchor)
   return button
 end
 
--- One lever's row: its value (typed as players read it), its default beside it (or why what was typed can't be its
--- value), Reset while it isn't the default; its line, default and bounds in the tip
+--- Add a lever's row: its value, the default or why the typed one won't do, and Reset while it isn't the default
 local function AddLeverRow(page, anchor, lever)
   local name, errorText = lever.name, nil
   local defaultText = Levers.Text(name, lever.default)
@@ -208,7 +204,7 @@ local function AddLeverRow(page, anchor, lever)
   )
 end
 
----The Levers page, under the Suite's (S.CreateOptions)
+--- Make the Levers page, under the Suite's
 function S.CreateLeversPage()
   local page = Options.NewPage(S, { title = PAGE_TITLE, parent = S.page, noEnable = true })
   S.leversPage = page

@@ -1,34 +1,19 @@
--- RoboToolsCore, back end: the Suite's file system. An item is a file, a group is a folder that holds files and
--- other groups, and a flag is an attribute. Every module asks here what an item is and where it sits, so they can't
--- disagree, and the Flag Editor reads the same values by name (FileSystem.Get).
---
--- Groups. The Suite's groups ARE TSM's groups: TSM is the disk, our windows are views of it. Every change made here
--- (a new group, rename, move, delete, an item in or out, Do Not Sell) shows at once and reaches TSM only at Sync
--- (Core/Engine/TSM/Moves.lua: one batch, backup first, Cancel).
--- Files. An item is in at most one group (TSM's own rule). Attributes: a group's covers every file and group under it
--- until a deeper group answers. Do Not Sell is not one of them: it is read from TSM's operations, and a click on it
--- here is an edit that waits for Sync like the rest (Core/Engine/FileSystem/DNS.lua has it all, an item's Do Not Sell
--- included). The hand-set file attribute is the Equipment list; the game's own facts (Core.Item.Info) are an item's
--- Blizzard layer. What an earlier build saved (its own folders, the hand-set Do Not Sell list) is read only by the
--- upgrade, Core/Engine/FileSystem/Upgrade.lua.
---
--- Where it's saved is the Suite's call (Core.UseFileSystemStore, global.fileSystem, account-wide):
---   groupAttrs = { [TSM profile] = { [group path] = { dnsRole = "equipment" } } }  group attributes, per TSM profile
---             (a group in one profile never takes a job from a same-named group in another), under the path
---             as shown (a waiting rename takes them along at once; a Cancel brings them back in the batch's profile,
---             TSM.OnWaitingCancelled)
---   attrs   = what an earlier build saved for the whole account, the same shape without the profile: handed out to the
---             profiles once (Core/Engine/FileSystem/JobUpgrade.lua), then gone; until then every profile reads it,
---             as before.
---             An earlier build also saved `dns` here: the Suite's settings upgrade moved those out, into dnsBefore
---   jobsHeld = { [TSM profile] = that table } a profile TSM couldn't read at the hand-out keeps its share here (and
---             reads it) until it can
---   dnsBefore = those saved Do Not Sell settings, held until each is compared with TSM once per TSM profile
---             (Core/Engine/FileSystem/DNSUpgrade.lua says what it holds); gone once every profile is done
---   profilesSeen = the TSM profiles listed at the last check, to tell a renamed or copied one (Core/Engine/
---             ProfileMatch.lua says what it holds)
---   folders, files: an earlier build's RoboTools-only folders, read only by Upgrade
--- Nothing in here prints: a call that can't do it returns why (the module that asked says it in chat).
+--[[
+  The Suite's file system: an item is a file, and a group is a folder. Every module asks here where an item sits.
+  The groups are TSM's own. A change made here shows at once and reaches TSM only at Sync (Core/Engine/TSM/Moves.lua).
+  Do Not Sell isn't an attribute: it's read from TSM's operations (FileSystem/DNS.lua). Nothing in here prints.
+]]
+
+--[[
+  Saved where the Suite says (Core.UseFileSystemStore), in global.fileSystem
+  groupAttrs: { [TSM profile] = { [group path] = { dnsRole } } }, a group's job, by its path as shown
+  attrs: an older build's jobs for the whole account. Every profile reads it until JobUpgrade.lua hands it out
+  jobsHeld: { [TSM profile] = its share of attrs }, for a profile TSM couldn't read at the hand-out
+  dnsGroup: what was built of the shape (DNSGroup.lua has its layout)
+  dnsBefore: an older build's Do Not Sell settings, until each is compared with TSM (DNSUpgrade.lua has its layout)
+  profilesSeen: the TSM profiles at the last check (ProfileMatch.lua has its layout)
+  folders, files: an older build's own folders, read only by the upgrades
+]]
 
 local _, ns = ...
 local Core = ns.Core
@@ -39,30 +24,29 @@ Core.FileSystem = FileSystem
 
 local NOT_LOADED, GONE = Core.Config.WHY_NOT_LOADED, Core.Config.WHY_GROUP_GONE
 local PARENT_GONE = Core.Config.WHY_PARENT_GONE
-local NOT_AN_ATTR = "Do Not Sell isn't a saved group setting." -- (SetFolderAttr's answer for the retired name)
-local NO_PROFILE = "TSM can't say which profile is in use. Nothing was changed." -- (a job is saved per TSM profile)
-FileSystem.DNS_ATTR = "dns" -- the name Do Not Sell had as a saved attribute: the two calls that save one refuse it
-FileSystem.ROLE_ATTR = "dnsRole" -- a group's job inside the DNS tree: "root", "equipment", "quest" or "key" (DNSGroup)
-FileSystem.DNS_BLIZZARD = "blizzard" -- DNSFrom's answer for an item Blizzard makes DNS (no group needed)
+local NOT_AN_ATTR = "Do Not Sell isn't a saved group setting." -- for the old name of Do Not Sell
+local NO_PROFILE = "TSM can't say which profile is in use. Nothing was changed." -- a job is saved per TSM profile
+FileSystem.DNS_ATTR = "dns" -- Do Not Sell's old name as an attribute. It's never saved
+FileSystem.ROLE_ATTR = "dnsRole" -- a group's job, one of the shape's roles (DNSGroup.SHAPE)
+FileSystem.DNS_BLIZZARD = "blizzard" -- FileSystem.DNSFrom's answer for an item that Blizzard leaves no way out
 
-local getStore -- fn() -> the saved table above, or nil
--- told after a group, a file's group or an attribute changed
+local getStore -- gives the saved table above, or nil
 local listeners = Core.Listeners.New(FileSystem, "redrawing after your groups changed")
 
--- The Suite offers where the file system is saved (called once when the Suite loads; Core.UseMovesStore's pattern)
+--- Take where the file system is saved from the Suite, once as it loads
 ---@param get fun(): table|nil
 function Core.UseFileSystemStore(get)
   getStore = get
 end
 
--- fn() runs after the file system changed (RT Bags and the sidebar redraw)
+--- Run fn() after a group, an item's group or an attribute changed
 ---@param fn fun()
 function FileSystem.OnChanged(fn)
   listeners.Add(fn)
 end
 
 local function Changed()
-  -- (Core/Engine/FileSystem/DNS.lua, loaded next: what it kept of the groups' Do Not Sell is read again)
+  -- FileSystem/DNS.lua loads after this file
   if FileSystem.ClearInferred then
     FileSystem.ClearInferred()
   end
@@ -77,11 +61,12 @@ local function Store()
   return saved
 end
 
--- A TSM profile's group attributes, { [group path] = { dnsRole } } (profile nil = the one in use). make = made when
--- missing, for a write. nil while the Suite's settings aren't ready, or TSM can't name the profile (nothing is ever
--- saved under no name). Until an earlier build's account-wide table is handed out (FileSystem.UpgradeJobs, the first
--- read once TSM lists its profiles), every profile reads that one table, as it did: a login step that reads jobs
--- before TSM can list its profiles must not see none. A profile TSM couldn't read at the hand-out reads its held share.
+--[[
+  Get a profile's attributes, by group path. Nil when the settings aren't ready or TSM can't name the profile, so
+  nothing is ever saved under no name. An older build's table answers for every profile until it's handed out, or a
+  login step that asks before TSM lists its profiles would find no jobs.
+  make: make the table when it's missing, for a write
+]]
 local function JobsOf(profile, make)
   local store = Store()
   if not store then
@@ -103,7 +88,8 @@ local function JobsOf(profile, make)
 
   local held = type(store.jobsHeld) == "table" and store.jobsHeld[name]
   if type(held) == "table" and FileSystem.UpgradeJobs and TSM.ProfileTable("groups", name) then
-    FileSystem.UpgradeJobs() -- (TSM can read that profile now: its share is handed out before anything reads it)
+    -- TSM can read this profile now, so hand its share out before anything reads it
+    FileSystem.UpgradeJobs()
     held = type(store.jobsHeld) == "table" and store.jobsHeld[name]
   end
 
@@ -132,7 +118,7 @@ local function JobsOf(profile, make)
   return jobs
 end
 
---- Every attribute in that table moves to the path where(path) gives it, in place (the table stays the one saved)
+--- Move every attribute to the path where(path) gives, in place, since this is the saved table
 local function Repath(jobs, where)
   local moved = {}
   for path, values in pairs(jobs) do moved[where(path) or path] = values end
@@ -140,10 +126,9 @@ local function Repath(jobs, where)
   for path, values in pairs(moved) do jobs[path] = values end
 end
 
-FileSystem.parts = { Store = Store, Changed = Changed } -- (what Core/Engine/FileSystem/Upgrade.lua takes at its top)
+FileSystem.parts = { Store = Store, Changed = Changed }
 
--- A small table the file system keeps beside its attributes for a core piece of its own (Core.DNSGroup keeps what it
--- has offered and built here), made when first asked. nil until the Suite's settings are ready.
+--- Get a saved table for one of the core's own pieces, made when it's missing
 ---@param name string
 ---@return table|nil
 function FileSystem.Section(name)
@@ -161,14 +146,14 @@ end
 
 --- Paths
 
--- The group a path sits in ("Mats`Herbs" -> "Mats"; a top-level one's is "")
+--- Get the path of the group above. A top-level group's is ""
 ---@param path string
 ---@return string
 function FileSystem.Parent(path)
   return TSM.ParentGroup(path)
 end
 
--- A path's last level, its name
+--- Get a group's plain name, without its order number
 ---@param path string
 ---@return string
 function FileSystem.Name(path)
@@ -176,9 +161,9 @@ function FileSystem.Name(path)
   return levels[#levels] or ""
 end
 
-FileSystem.IsUnder = TSM.IsUnder -- (path, folder): whether `path` is `folder` itself or inside it
+FileSystem.IsUnder = TSM.IsUnder -- (path, folder)
 
---- Every attribute saved under `from` (the group and the ones in it) moves to `to`'s place, in the profile in use
+--- Move the attributes of a group and the groups in it to a new path, in the profile in use
 local function RepathAttrs(from, to)
   local jobs = JobsOf()
   if jobs then
@@ -186,8 +171,7 @@ local function RepathAttrs(from, to)
   end
 end
 
--- A group renamed in TSM keeps its attributes, and the groups in it theirs, in the profile in use (Core.Sync matched
--- the old path to the new)
+--- Move them for a group that was renamed in TSM
 ---@param from string
 ---@param to string
 function FileSystem.CarryAttrs(from, to)
@@ -197,19 +181,18 @@ function FileSystem.CarryAttrs(from, to)
   end
 
   RepathAttrs(from, to)
-  -- (Core/Engine/FileSystem/DNSUpgrade.lua, loaded later: an earlier build's Do Not Sell setting it holds follows)
+  -- DNSUpgrade.lua loads after this file
   if FileSystem.CarryDNSUpgrade then
     FileSystem.CarryDNSUpgrade(from, to)
   end
 end
 
---- TSM's groups changed under us (an edit made in TSM, or a Cancel): what was kept is forgotten and the views redraw
+--- Redraw after TSM's groups changed under us, by an edit in TSM or a Cancel
 function FileSystem.Refresh()
   Changed()
 end
 
--- A Cancel took waiting renames and moves back: their groups' attributes go back with them, in the profile the batch
--- was made in (whichever profile TSM is on now)
+-- After a Cancel, the attributes go back too, in the profile the changes were made in, whichever TSM is on now
 TSM.OnWaitingCancelled(function(unmove, profile)
   local jobs = JobsOf(profile)
   if not jobs or not next(jobs) then
@@ -222,13 +205,13 @@ end)
 
 --- Groups
 
--- Every group's path, as shown now (TSM's groups with the waiting changes)
+--- List every group's path as shown now
 ---@return string[]
 function FileSystem.FolderPaths()
   return TSM.GroupPaths()
 end
 
--- Whether there's a group at this path (anyCase = whatever its letter case)
+--- Check whether a group shows at a path
 ---@param path string|nil
 ---@param anyCase boolean|nil
 ---@return boolean
@@ -236,11 +219,9 @@ function FileSystem.Exists(path, anyCase)
   return TSM.GroupExists(path, anyCase)
 end
 
--- The items the tree lists: { [item string] = a link to it, or true }: what is in your bags now, keyring included, plus
--- every item whose move waits for Sync, wherever it is, so a change can be seen until TSM has it. (Everything every
--- character owns would bury what is in the bags.)
+--- List the items for the tree: what's in your bags, and everything waiting to move, so a change shows until TSM has it
 local function TreeItems()
-  local items, listed = {}, {} -- listed[a waiting move] = its item is in the bags, under the bags' own item string
+  local items, listed = {}, {} -- listed: the waiting moves of items in the bags
   for _, entry in ipairs(Core.Bags.Read("bags").entries) do
     local itemString = TSM.ItemString(entry.link)
     if itemString then
@@ -261,30 +242,25 @@ local function TreeItems()
   return items
 end
 
-local NAME_LOADING = "Loading..." -- an item the game hasn't told us the name of yet
+local NAME_LOADING = "Loading..."
 
--- The group tree, for a file browser (UI.GroupTree draws it): { name, path, children } nodes in TSM's order,
--- each with what its columns show: isDNS (FileSystem.IsDNSGroup), ownDNS (the group itself makes it so, not a
--- waiting edit on a group above), synced (nothing about
--- it or its branch waits for Sync, a subgroup deleted or moved away included; ownSynced = the group alone) and
--- itemCount (its items in TSM, its
--- subgroups' included; ownItemCount = the group alone). withFiles: each group's
--- children start with the items of it in your bags right now (plus any item with a waiting move), a-z, one per item,
--- then its subgroups:
--- { isFile = true, itemString, path = its group, name, link, isDNS, dnsFrom (FileSystem.DNSFrom), synced,
--- children = {} }. nodes.loading = { [item ID] = true } for each item the game hasn't told the name of yet (nil when
--- none): the caller draws again once it has.
--- Every node has kind: equipment, quest, key or nil (FileSystem.KindOf, Core/Engine/DNSGroup.lua),
--- and groupType: its group's type, GroupTypeInfo's key (FileSystem.GroupTypeOf, Core/Engine/DNSGroup.lua).
+--[[
+  Build the group tree, with what a file browser shows. Every node has name, path, children, isDNS, kind, groupType and:
+  synced: nothing in its whole branch waits for Sync. ownSynced is for the group alone
+  itemCount: the items in its whole branch. ownItemCount is for the group alone
+  ownDNS: the group itself makes it Do Not Sell, not a waiting edit above it
+  With withFiles, a group's items from your bags come before its subgroups, with isFile, itemString, link and dnsFrom.
+  nodes.loading has the item IDs with no name from the game yet, or is nil. The caller draws again once they load.
+]]
 ---@param withFiles boolean|nil
 ---@return table[] nodes the top-level groups
 function FileSystem.Tree(withFiles)
   local tree, counts, left = TSM.GroupTree(), TSM.GroupItemCounts(), TSM.WaitingLeftParents()
-  local files, loading = {}, {} -- files[group path] = its file nodes
+  local files, loading = {}, {} -- the item nodes by group path
   if withFiles then
     for itemString, link in pairs(TreeItems()) do
       local folder = FileSystem.FolderOf(itemString)
-      -- (a grey item is junk by Blizzard's own quality, whatever its group: never a row here)
+      -- Grey items are junk, whatever group they're in
       if folder and not Item.IsJunk(itemString) then
         local info = Item.Info(itemString) or {}
         local name = info.name or Item.LinkName(link)
@@ -318,10 +294,7 @@ function FileSystem.Tree(withFiles)
       local isDNS, from = FileSystem.IsDNSGroup(node.path)
       node.isDNS, node.ownDNS = isDNS, isDNS and from == node.path
       node.ownSynced, node.ownItemCount = FileSystem.IsSynced(node.path), counts[node.path] or 0
-      -- (like a folder: a change waiting anywhere under a group grays its mark, and its count is its whole branch.
-      -- Its subgroups are done already and are all its children here; an item's own waiting move already shows in
-      -- the group it moves into or out of; a subgroup deleted or moved away is no child any more, so the group it
-      -- left is asked for)
+      -- A subgroup that was deleted or moved away isn't a child any more, so `left` says which group it was in
       node.synced, node.itemCount = node.ownSynced and not left[node.path], node.ownItemCount
       for _, group in ipairs(node.children) do
         node.synced = node.synced and group.synced
@@ -332,7 +305,7 @@ function FileSystem.Tree(withFiles)
       node.groupType = FileSystem.GroupTypeOf and FileSystem.GroupTypeOf(node.path)
       local list = files[node.path]
       if list then
-        -- (a group's own items first, then its subgroups, the way a file explorer lists a folder)
+        -- A group's own items first, like in a file explorer
         table.sort(list, function(a, b)
           return a.name:lower() < b.name:lower()
         end)
@@ -348,7 +321,7 @@ function FileSystem.Tree(withFiles)
   return tree
 end
 
--- One group's node of that tree (its groups only, no items), or nil when there's no group at this path
+--- Get one group's node of that tree, without its items
 ---@param path string
 ---@return table|nil node
 function FileSystem.TreeNode(path)
@@ -364,15 +337,14 @@ function FileSystem.TreeNode(path)
   return Find(FileSystem.Tree())
 end
 
--- Whether TSM has everything the Suite shows for this group (nothing about it waits for Sync)
+--- Check whether nothing about a group waits for Sync
 ---@param path string
 ---@return boolean
 function FileSystem.IsSynced(path)
   return not TSM.GroupHasWaiting(path)
 end
 
--- Makes a group inside `parent` ("" or nil = the top level), waiting for Sync (backup first). name can
--- name several levels ("Food > Fish"). Returns the new path, or nil + why not.
+--- Make a group, waiting for Sync. "Food > Fish" makes one inside the other. Gives its path, or nil + why
 ---@param name string
 ---@param parent string|nil
 ---@return string|nil path, string|nil why
@@ -390,7 +362,7 @@ function FileSystem.NewFolder(name, parent)
   return path, why
 end
 
--- Renames a group (everything in it keeps its place in it), waiting like a move. Returns the new path, or nil + why.
+--- Rename a group, waiting for Sync. Gives its new path, or nil + why
 ---@param path string
 ---@param name string the new name
 ---@param exact boolean|nil the name is the whole level, number too (the order's numbering, Core/Engine/OrderPlan.lua)
@@ -411,8 +383,7 @@ function FileSystem.RenameFolder(path, name, exact)
   return newPath
 end
 
--- Moves a group inside another (toParent = "" for the top level), waiting like every change. Returns the new path,
--- or nil + why not.
+--- Move a group inside another, waiting for Sync. "" is the top level. Gives its new path, or nil + why
 ---@param path string
 ---@param toParent string
 ---@return string|nil path, string|nil why
@@ -432,7 +403,7 @@ function FileSystem.MoveFolder(path, toParent)
   return newPath
 end
 
--- Whether a group could be moved inside another (nothing changes). Returns the new path, or nil + why not.
+--- Check whether a group could move inside another. Changes nothing. Gives the path it would get, or nil + why
 ---@param path string
 ---@param toParent string
 ---@return string|nil path, string|nil why
@@ -440,9 +411,7 @@ function FileSystem.CheckMoveFolder(path, toParent)
   return TSM.CheckGroupMove(path, toParent)
 end
 
--- Deletes a group and the groups in it, waiting for Sync: their items go up to the group above (out of
--- every group at the top level), the way TSM's Groups page deletes. Its attributes stay saved until then, so a
--- Cancel brings it back as it was. Returns true, or false + why not.
+--- Delete a group and the groups in it, waiting for Sync. Its attributes stay saved, so a Cancel brings it all back
 ---@param path string
 ---@return boolean deleted, string|nil why
 function FileSystem.DeleteFolder(path)
@@ -460,7 +429,7 @@ end
 
 --- Attributes
 
--- A group's own attribute (nil when it doesn't set it), in the TSM profile in use or the one given
+--- Get a group's own attribute
 ---@param path string
 ---@param name string
 ---@param profile string|nil
@@ -475,8 +444,7 @@ function FileSystem.FolderAttr(path, name, profile)
   return nil
 end
 
--- Saves one attribute of a group as it is, in that profile (a group left with no attribute isn't kept in the table)
--- (true when saved, or when there was nothing to clear; false when TSM can't name the profile it belongs to)
+--- Save one attribute. False when TSM can't name the profile it belongs to
 local function SaveAttr(path, name, value, profile)
   local jobs = JobsOf(profile, value ~= nil)
   if not jobs then
@@ -489,9 +457,10 @@ local function SaveAttr(path, name, value, profile)
   return true
 end
 
--- Saves a group's attribute with no check and nothing queued, for a group TSM gets in the same write (the shape
--- written straight into a profile: the group is there after the reload; the take-back). Everything else uses
--- SetFolderAttr. profile = the TSM profile it belongs to (nil = the one in use).
+--[[
+  Save a group's attribute with no check, for a group TSM only has after this same write, and for one we take back.
+  Everything else uses SetFolderAttr.
+]]
 ---@param path string
 ---@param name string
 ---@param value any
@@ -499,14 +468,14 @@ end
 function FileSystem.SaveFolderAttr(path, name, value, profile)
   if name == FileSystem.DNS_ATTR then
     return
-  end -- (not an attribute any more: nothing saves it)
+  end
   SaveAttr(path, name, value, profile)
 end
 
--- A TSM profile's copy (Core.DNSGroup.CopyProfile) gets a copy of what the file system saves for the profile's
--- groups: their jobs, and an earlier build's Do Not Sell settings held there (Core/Engine/FileSystem/DNSUpgrade.lua),
--- so a group in the copy is ours, or kept, exactly as in the profile it came from. `from` keeps its own. While an
--- earlier build's account-wide jobs aren't handed out yet there is nothing to copy: every profile reads that one table.
+--[[
+  Copy the jobs and an older build's held Do Not Sell settings to a TSM profile's copy. While an older build's jobs
+  aren't handed out yet, there are none to copy: every profile reads that one table.
+]]
 ---@param from string the TSM profile copied
 ---@param to string its copy
 function FileSystem.CopyJobs(from, to)
@@ -530,8 +499,7 @@ function FileSystem.CopyJobs(from, to)
   end
 end
 
--- Sets (or clears, value nil / false) a group's attribute. Returns true, or false + why not. Do Not Sell isn't
--- one (FileSystem.SetDNS, FileSystem/DNS.lua: an edit that waits for Sync), so that name is refused.
+--- Set a group's attribute, or clear it with nil or false. Do Not Sell isn't one (FileSystem.SetDNS)
 ---@param path string
 ---@param name string
 ---@param value any
@@ -562,8 +530,7 @@ function FileSystem.SetFolderAttr(path, name, value)
   return true
 end
 
--- The attribute a group has, its own or from a group above it (the nearest one that sets it), and the group that
--- set it, in the TSM profile in use or the one given
+--- Get a group's attribute, its own or from the nearest group above that sets it, and the group that set it
 ---@param path string|nil
 ---@param name string
 ---@param profile string|nil
@@ -593,7 +560,7 @@ end
 
 --- Files
 
--- The group an item is in as shown now (a waiting move counts), or nil when it's in none
+--- Get the group an item is in as shown now, or nil
 ---@param itemString string|nil
 ---@return string|nil
 function FileSystem.FolderOf(itemString)
@@ -603,14 +570,14 @@ function FileSystem.FolderOf(itemString)
   return TSM.GroupPath(itemString)
 end
 
--- Moves an item (TSM item string) into a group, or out of every group (path nil): a waiting move, backed up first.
--- Returns true when something changed, false when it was there already, or false + why not.
+--- Move an item into a group, or out of every group, waiting for Sync. False with no reason: it was there already
 ---@param itemString string
 ---@param path string|nil
 ---@param link string|nil kept for the after-reload message
 ---@return boolean changed, string|nil why
 function FileSystem.Move(itemString, path, link)
-  local refused = path and FileSystem.RefuseItems and FileSystem.RefuseItems(path) -- (a blank shape group: DNSGroup)
+  -- From DNSGroup.lua, which loads after this file
+  local refused = path and FileSystem.RefuseItems and FileSystem.RefuseItems(path)
   if refused then
     return false, refused
   end
@@ -627,13 +594,11 @@ function FileSystem.Move(itemString, path, link)
   return changed
 end
 
---- The one record and the one read
-
--- Everything the Suite knows about an item, in one record. facts = what only the bag slot knows ({ isBound, inSet,
--- isQuest, isKey, itemID, quality }: Core.Bags.FactsOf for a bag copy), when the caller has a slot; left out, they're
--- false. Returns
--- { key, itemString, folder, grouped, isDNS, dnsFrom (FileSystem.DNS_BLIZZARD, the group that made it DNS, or nil),
--- isEquipment, isBound, inSet, isQuest, isKey, info (the game's facts, Core.Item.Info), suggest (Suggest.For's) }.
+--[[
+  Get everything the Suite knows about an item, in one record.
+  facts: what only a bag slot knows, from Core.Bags.FactsOf. Without a slot they count as false
+  dnsFrom: FileSystem.DNS_BLIZZARD, the group that makes it Do Not Sell, or nil
+]]
 ---@param itemString string
 ---@param facts table|nil
 ---@return table
@@ -669,7 +634,7 @@ function FileSystem.Stat(itemString, facts)
   return record
 end
 
--- The names FileSystem.Get answers from the record itself ("key" is a Key item; "id" the item's own key) ...
+-- The names FileSystem.Get answers from the record. "key" is a Key item, and "id" is the item's own key
 local RECORD_NAMES = {
   id = "key",
   folder = "folder",
@@ -682,7 +647,7 @@ local RECORD_NAMES = {
   key = "isKey",
 }
 FileSystem.RECORD_NAMES = RECORD_NAMES
--- ... and from the game's facts (record.info); any other name is read as a price source
+-- The names it answers from the game's facts. Any other name is read as a price source
 local INFO_NAMES = {
   name = "name",
   quality = "quality",
@@ -700,11 +665,10 @@ local INFO_NAMES = {
 }
 FileSystem.INFO_NAMES = INFO_NAMES
 
--- One value for an item, by name: a record field ("folder", "dns", "equipment", "bound", "quest", "key", ...), one
--- of the game's facts ("quality", "itemlevel", "sellprice", ...), the Suggest ("suggest" = its kind; "verdict" is
--- its old name), or any price source ("dbmarket", "ahnet", "rtauction": its value, nil when there is none; the
--- default logic's names are the Suite's when TSM doesn't keep them, Core.Prices.Value). The variable read the Flag
--- Editor builds on.
+--[[
+  Get one value of an item by name, for the Flag Editor: a name from the record or the game's facts, a price source, or
+  "suggest" (its old name is "verdict").
+]]
 ---@param itemString string
 ---@param name string
 ---@param facts table|nil
@@ -731,10 +695,7 @@ function FileSystem.Get(itemString, name, facts)
   return Core.Prices.Value(name, itemString)
 end
 
--- What the core's group tree (UI.GroupTree's opts.model) reads its groups through, so the widget itself never asks
--- where the folders come from: TSM's groups today. Nodes() = the default tree (TSM.GroupTree's shape), Rows(nodes,
--- collapsed, filter) = the rows shown, Collapsed(nodes, current, openLevels) = what starts shut, IsUnder(path, group),
--- Parent(path), Format(path) = a group's name as the tree shows it. Each asks TSM when it is called.
+-- What UI.GroupTree reads its groups through (opts.model), so the widget never asks TSM itself
 local treeModel = {
   Nodes = function() return TSM.GroupTree() end,
   Rows = function(nodes, collapsed, filter)

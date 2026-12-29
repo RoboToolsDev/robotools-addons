@@ -1,21 +1,15 @@
--- RoboToolsCore, back end: Reset RoboTools Settings, and Reset <Module> Settings. The settings are what the player sets
--- on a settings page or by moving a window, on every realm and faction. Kept out of them: every global key a module's
--- spec lists in keepGlobal (what keeps RoboTools and TSM in step, records, setup marked done). TSM is never read or
--- written here, so a reset works with TSM off. There is no backup of a setting and no way back: the ask says so.
---   Core.ResetSettings: puts every setting back to what a new install starts with, all of them or (it stopped on an
---     error) none. Handed a module, it resets that module's settings only (a module page's own Reset button).
--- It changes the saved tables in place (modules hold M.db.global and M.db.profile) and prints nothing; the caller
--- reloads after, so every module starts again on what it now has.
---
--- spec.keepGlobal = { "key", ... } on a module (Core:NewModule): the global keys a reset leaves as they are.
--- spec.loginRecords = { "key", ... }: global keys a login writes as a record of what it did (not a setting): Reset
--- clears them, but no compare counts them (Core.SettingsAtDefaults), so a relog that writes one isn't a change.
+--[[
+  Reset RoboTools Settings, for everything or one module. It never touches TSM. It makes no backup and there's no way
+  back, so the caller asks first, and reloads after.
+  A module's spec can list global keys to treat differently:
+  keepGlobal: a reset leaves them alone
+  loginRecords: a reset clears them, but they don't count as a change (Core.SettingsAtDefaults)
+]]
 
 local _, ns = ...
 local Core = ns.Core
 
--- The modules these touch, and Account Sync: every module whose saved settings are its own this session (one running
--- on defaults because its settings are from a newer version, or failed to upgrade, is left alone)
+--- List the modules whose saved settings are their own this session, not a newer version's or broken ones
 ---@return RoboTools.Module[]
 function Core.ModulesOnOwnSettings()
   local list = {}
@@ -34,14 +28,14 @@ local function KeptKeys(M)
   return kept
 end
 
---- The kept keys plus the module's login records (spec.loginRecords): what a compare of settings leaves out
+--- Get the keys a compare of settings leaves out
 local function NotCompared(M)
   local skip = KeptKeys(M)
   for _, key in ipairs(M.spec.loginRecords or {}) do skip[key] = true end
   return skip
 end
 
---- Empties a table in place, but for the keys in keep
+--- Empty a table in place, but for the keys in keep
 local function Wipe(target, keep)
   for key in pairs(target) do
     if not (keep and keep[key]) then
@@ -50,7 +44,7 @@ local function Wipe(target, keep)
   end
 end
 
---- Puts source's entries into target (copies), but for the keys in skip
+--- Copy source's entries into target, but for the keys in skip
 local function PutIn(target, source, skip)
   for key, value in pairs(source) do
     if not (skip and skip[key]) then
@@ -59,16 +53,14 @@ local function PutIn(target, source, skip)
   end
 end
 
--- What a new install of this module starts with: its migrations from nothing, then its defaults (the same path a
--- first login takes, so a default a migration sets for a new install is there too)
+--- Make what a new install starts with. The migrations run too, since one can set a default
 local function NewInstallGlobal(M)
-  local fresh = { profiles = {} } -- (as a first login hands it over)
+  local fresh = { profiles = {} } -- like a first login has it
   Core.Migrate(fresh, M.spec.schema or 0, M.spec.migrations)
   return Core.Fill(fresh.global or {}, M.spec.defaults and M.spec.defaults.global)
 end
 
--- A copy without its empty tables, at every depth (nil when nothing is left): a module that makes a table the first
--- time it reads it (RT Bags' shown eyes at login) hasn't changed a setting
+--- Copy a value without its empty tables. A module can make one just by reading, and that's no change of a setting
 local function Pruned(value)
   if type(value) ~= "table" then
     return value
@@ -79,7 +71,7 @@ local function Pruned(value)
   return next(copy) ~= nil and copy or nil
 end
 
---- Whether one module's settings are a new install's already
+--- Check whether a module's settings are a new install's
 local function ModuleAtDefaults(M)
   local saved, kept = M.db.saved, NotCompared(M)
   local now, fresh = {}, {}
@@ -98,8 +90,7 @@ local function ModuleAtDefaults(M)
   return true
 end
 
--- Whether every setting is a new install's already (a reset would change nothing). only = a module: just its own
--- (one a reset leaves alone this session reads as nothing to change).
+--- Check whether a reset would change nothing, for everything or one module
 ---@param only RoboTools.Module|nil
 ---@return boolean
 function Core.SettingsAtDefaults(only)
@@ -112,19 +103,18 @@ function Core.SettingsAtDefaults(only)
   return true
 end
 
--- (a module running on defaults this session, its saved settings a newer version's or unreadable: left alone)
+-- For a module on defaults because its saved settings are a newer version's or broken
 local NOT_THIS_SESSION = "%s's saved settings can't be changed this session, so nothing was reset."
 
--- What stops with nothing changed: the reset broke on the way, and every table was put back
+-- For a reset that broke on the way, after every table was put back
 local STOPPED = "Nothing was reset: %s."
 
--- Works out one module's settings as a new install has them, changing nothing yet. Returns { Reset = puts them in, in
--- every realm + faction, in place (its kept keys stay), Undo = takes that back }.
+--- Work out a module's reset, changing nothing yet. Every table is emptied in place, because the modules hold them
 ---@return { Reset: fun(), Undo: fun() }
 local function PlanReset(M)
   local saved, kept = M.db.saved, KeptKeys(M)
   local fresh, before = NewInstallGlobal(M), {}
-  -- (the tables inside aren't copied: a reset replaces them whole, and a module may be holding one)
+  --- The tables inside aren't copied: a reset replaces them whole, and a module may be holding one
   local function Remember(target)
     before[target] = {}
     for key, value in pairs(target) do before[target][key] = value end
@@ -152,8 +142,7 @@ local function PlanReset(M)
   return plan
 end
 
--- Whether a reset can change this module's settings this session (they're its own: not a newer version's, not
--- unreadable). true, or false + why, in words for the player.
+--- Check whether a module's settings can be reset this session. False comes with why
 ---@param M RoboTools.Module
 ---@return boolean canReset
 ---@return string|nil why
@@ -167,9 +156,7 @@ function Core.CanResetSettings(M)
   return false, NOT_THIS_SESSION:format(tostring(M.title))
 end
 
--- Puts every module's settings back to a new install's, on every realm + faction. only = a module: just that
--- module's settings (every other module stays as it is). Returns true, or false + why (that module's settings
--- aren't its own this session, or it stopped on an error, caught and logged: then nothing changed).
+--- Reset every module's settings on every realm and faction, or just one module's. On an error, nothing changes
 ---@param only RoboTools.Module|nil
 ---@return boolean reset
 ---@return string|nil why

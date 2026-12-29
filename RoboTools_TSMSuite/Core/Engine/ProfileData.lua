@@ -1,8 +1,7 @@
--- RoboToolsCore, back end: what RoboTools saves for one TSM profile's groups (their jobs, the shape's state, the
--- operations kept while a group is Do Not Sell), as one piece. The groups are TSM's, so this only fits groups it was
--- taken with: a backup of a TSM profile holds both and a Restore puts both back, and a profile renamed or
--- copied in TSM takes it along (Core/Engine/ProfileMatch.lua). Each store keeps, reads and writes its own part. Never
--- in it: what waits for Sync, the syncing mark, a profile's name.
+--[[
+  What RoboTools saves for one TSM profile's groups, as one piece, for backups and for a profile renamed or copied in
+  TSM. It only fits the groups it was taken with. What waits for Sync is never in it.
+]]
 
 local _, ns = ...
 local Core = ns.Core
@@ -13,10 +12,9 @@ Core.ProfileData = ProfileData
 
 local WHY_NOT_SAVED = "RoboTools' saved settings couldn't be read"
 
-local isSaved -- fn() -> whether the stores are the saved ones
+local isSaved -- says whether the stores are the saved ones
 
--- The Suite says whether its stores are the saved ones (called once when the Suite loads). In a session where its
--- settings can't be read they are empty tables that go at logout: nothing there to keep, and nothing put there stays.
+--- Take the check from the Suite. When its settings can't be read, the stores are empty tables that go at logout
 ---@param fn fun(): boolean
 function ProfileData.UseSavedCheck(fn)
   isSaved = fn
@@ -27,7 +25,7 @@ end
 ---@field kept table TSM's kept operations (TSM.KeptForProfile)
 ---@field snapshot table|nil the sync's reading of the groups these belong to (Sync.Capture); only in a backup
 
--- What a copy of this profile would start with, or nil when RoboTools saves nothing for it
+--- Get what a copy of this profile would start with, or nil when nothing is saved for it
 ---@param profile string
 ---@return RoboTools.ProfileData|nil
 function ProfileData.SavedFor(profile)
@@ -38,8 +36,7 @@ function ProfileData.SavedFor(profile)
   return { files = files, kept = kept }
 end
 
--- The same for a backup: with the snapshot of TSM's groups as they are, and a table also when nothing is saved (so a
--- Restore puts "nothing" back too). nil when what is saved can't be read this session.
+--- Get the same for a backup. With nothing saved it's an empty one, so a Restore puts "nothing" back too
 ---@param profile string
 ---@return RoboTools.ProfileData|nil
 function ProfileData.Capture(profile)
@@ -53,7 +50,7 @@ function ProfileData.Capture(profile)
   return data
 end
 
--- Keeps every store as it is now: the function returned puts them all back
+--- Take a copy of every store. Gives a function that puts them all back
 ---@return fun() undo
 function ProfileData.Keep()
   local undoFiles, undoSync = Core.KeepTable(FileSystem.parts.Store()), Core.KeepTable(Sync.parts.Store())
@@ -65,8 +62,7 @@ function ProfileData.Keep()
   end
 end
 
--- Makes a captured piece this profile's, in place of what is saved for it now: all of it, or (an error, caught and
--- logged) none of it. Returns true, or false + why (nil when it was an error).
+--- Put a captured piece in place of all that's saved for a profile, or none of it when it hits an error
 ---@param profile string
 ---@param data RoboTools.ProfileData
 ---@return boolean, string|nil

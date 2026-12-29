@@ -1,6 +1,7 @@
--- RoboToolsCore, back end: the recipes TSM has learned from your characters' profession windows, and the price
--- method it values a crafted item by, both read from TSM's saved data (the keys are in TSM.KEYS). TSM_API has no
--- call for either. Nothing is written. Who asks: Core.Recipes (Core/Engine/Recipes.lua), and nobody else.
+--[[
+  The recipes TSM learned from your characters' profession windows, and the prices it values crafts and mats by.
+  They're read from TSM's saved data, since TSM_API has no call for either. Nothing is written.
+]]
 
 local _, ns = ...
 local Core = ns.Core
@@ -8,8 +9,8 @@ local TSM = Core.TSM
 
 local DESTROY_PRICE_DEFAULT = "dbmarket" -- TSM's own default for it
 local CRAFTING = "Crafting" -- TSM's name for its crafting operations
-local CHECK_SECONDS = 10 -- how often TSM's recipes are counted again: a newly opened profession shows up this soon
-local MAX_LINKS = 10 -- how many operations a linked setting is followed through (TSM allows no loop)
+local CHECK_SECONDS = 10 -- how often TSM's recipes are counted again, so how soon a new one shows up
+local MAX_LINKS = 10 -- how many links a setting is followed through, in case they loop
 
 ---@class RoboTools.TSMRecipe
 ---@field spell string TSM's name for the recipe ("c:<spell>")
@@ -17,11 +18,10 @@ local MAX_LINKS = 10 -- how many operations a linked setting is followed through
 ---@field makes number how many one cast makes
 ---@field hasCooldown boolean
 
--- Which recipes make an item, by TSM's names for them ({ [item string] = { spell, ... } }). Names only: a player can
--- have thousands of recipes, so one is read when its item is asked about.
+-- Which recipes make an item: spells = { [item string] = { spell, ... } }. Only names, since there can be thousands
 local index = { crafts = nil, count = 0, checkedAt = 0, spells = nil }
 
---- One saved recipe in our words, or nil when it has no plain material (nothing to price)
+--- Read a saved recipe, or nil when it has no plain material to price
 local function ReadRecipe(spell, saved)
   if type(saved.mats) ~= "table" then
     return nil
@@ -29,7 +29,7 @@ local function ReadRecipe(spell, saved)
 
   local mats = {}
   for item, quantity in pairs(saved.mats) do
-    -- (a plain item only: what an item can take on top, by choice or by quality, has a name of another shape)
+    -- Plain items only. What a recipe can take on top, by choice or by quality, has a name of another shape
     if type(item) == "string" and Core.Item.Key(item) and type(quantity) == "number" and quantity > 0 then
       mats[#mats + 1] = { item = item, quantity = quantity }
     end
@@ -50,7 +50,7 @@ local function CountOf(crafts)
   return count
 end
 
---- Brings the index in step with TSM's saved recipes: made again only when there are more or fewer than before
+--- Rebuild the index when TSM has more or fewer recipes than before
 local function RefreshIndex(crafts)
   local now = Core.Now()
   local isSame = index.spells ~= nil and index.crafts == crafts
@@ -77,7 +77,7 @@ local function RefreshIndex(crafts)
   index.crafts, index.count, index.spells = crafts, count, spells
 end
 
---- The recipes that make exactly this item string, in the order of their names
+--- Get the recipes that make exactly this item string, by name
 local function RecipesMaking(crafts, itemString)
   local recipes = {}
   for _, spell in ipairs(itemString and index.spells[itemString] or {}) do
@@ -92,8 +92,7 @@ local function RecipesMaking(crafts, itemString)
   return recipes
 end
 
--- The recipes TSM knows that make an item, on this realm and faction (any of your characters'): the item as it is,
--- else its base item. {} when there are none.
+--- Get the recipes TSM knows for an item on this realm and faction, or else for its base item
 ---@param itemString string
 ---@return RoboTools.TSMRecipe[]
 function TSM.RecipesFor(itemString)
@@ -111,7 +110,7 @@ function TSM.RecipesFor(itemString)
   return RecipesMaking(crafts, Core.Item.Key(itemString))
 end
 
---- Whether TSM skips an operation for this character: it can be told to by character or by realm and faction
+--- Check whether TSM skips an operation for this character. It can skip one by character, or by realm and faction
 local function IsIgnored(operation)
   local realmFaction = Core.RealmFaction()
   local byPlayer, byRealm = operation.ignorePlayer, operation.ignoreFactionrealm
@@ -120,7 +119,7 @@ local function IsIgnored(operation)
     or false
 end
 
---- An operation's setting, from the operation it is linked to when the player linked it
+--- Get an operation's setting, from the operation it's linked to when the player linked it
 local function OperationSetting(operations, operation, setting)
   for _ = 1, MAX_LINKS do
     local links = operation.relationships
@@ -135,7 +134,7 @@ local function OperationSetting(operations, operation, setting)
   return operation[setting]
 end
 
---- The first of a group's Crafting operations TSM would use for this character, or nil
+--- Get the first Crafting operation of an item's group that TSM would use for this character
 local function CraftingOperation(operations, itemString)
   local groups = TSM.ProfileTable("groups")
   if not groups then
@@ -143,7 +142,8 @@ local function CraftingOperation(operations, itemString)
   end
 
   local path = TSM.GroupPath(itemString)
-  local group = groups[path and (TSM.SavedGroupPath(path) or path) or ""] -- ("" = Base Group: an ungrouped item)
+  -- "" is the Base Group, for an item with no group
+  local group = groups[path and (TSM.SavedGroupPath(path) or path) or ""]
   local names = type(group) == "table" and group[CRAFTING]
   if type(names) ~= "table" then
     return nil
@@ -159,24 +159,21 @@ local function CraftingOperation(operations, itemString)
   return nil
 end
 
--- The price string TSM values what an item breaks down into by (its destroy value is made of these): the player's, else
--- TSM's default
+--- Get the price string TSM values what an item breaks down into by
 ---@return string
 function TSM.DestroyPriceMethod()
   local method = TSM.Global("destroyPriceMethod")
   return type(method) == "string" and method ~= "" and method or DESTROY_PRICE_DEFAULT
 end
 
--- The price string TSM values a crafting material by when the player gave that one no price of its own, or nil when
--- TSM doesn't say. TSM's matprice only answers for a material of a recipe TSM knows; this one answers for any item.
+--- Get TSM's default price string for a mat. It works for any item. TSM's matprice only knows mats of known recipes
 ---@return string|nil
 function TSM.MatPriceMethod()
   local method = TSM.Global("matPriceMethod")
   return type(method) == "string" and method ~= "" and method or nil
 end
 
--- The price string TSM values a crafted item by (its profit is that less the cost): the item's Crafting operation's
--- own when it has one, else TSM's default. nil when TSM says neither.
+--- Get the price string TSM values a crafted item by: its Crafting operation's own, else TSM's default
 ---@param itemString string
 ---@return string|nil
 function TSM.CraftPriceMethod(itemString)

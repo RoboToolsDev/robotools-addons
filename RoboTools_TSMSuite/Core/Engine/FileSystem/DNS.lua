@@ -1,17 +1,9 @@
--- RoboToolsCore, back end: Do Not Sell, the part of the file system (Core/Engine/FileSystem.lua) that answers
--- "is this kept" for a group and for an item. Split out of FileSystem.lua to keep it short.
---
--- One source. A group is Do Not Sell when TSM lists no operation of any kind for it, in the TSM profile in use.
--- Nothing of ours is saved for it, so nothing can be left behind under a path that is gone, and nothing makes a group
--- Do Not Sell for what it is called. Base Group and an item in no group never are.
--- A click is an edit. "Do Not Sell" (or its removal) in a RoboTools window is a waiting edit like a move or a rename
--- (Core/Engine/TSM/Moves.lua): the windows show it at once, Sync writes it (on: operations come off the group and the
--- groups in it, kept to give back; off: they come back, for the whole branch), Cancel drops it and leaves nothing.
--- The one reading, FileSystem.IsDNSGroup, is what TSM will say once the waiting edits are written: the nearest edit
--- on the group or above it answers, else TSM's operations do.
--- An item: Blizzard first. One soulbound with no vendor price is always Do Not Sell (DefaultDNS); any other only
--- when its group is.
--- Nothing in here prints: a call that can't do it returns why (the module that asked says it in chat).
+--[[
+  Do Not Sell for a group and an item. A group is Do Not Sell when TSM lists no operation of any kind for it. Nothing is
+  saved for that, and a name never makes a group Do Not Sell. A click in a RoboTools window is an edit that waits for
+  Sync: the windows show it at once, and Cancel drops it. Base Group and an item in no group never are.
+  Nothing in here prints.
+]]
 
 local _, ns = ...
 local Core = ns.Core
@@ -19,10 +11,10 @@ local TSM, Item, FileSystem = Core.TSM, Core.Item, Core.FileSystem
 local Store, Changed = FileSystem.parts.Store, FileSystem.parts.Changed
 local NOT_LOADED, GONE = Core.Config.WHY_NOT_LOADED, Core.Config.WHY_GROUP_GONE
 
-local answers = {} -- group path -> { isDNS, from, offFrom }, kept until anything changes
-local answersProfile -- the TSM profile they were read in (another profile's groups answer for themselves)
+local answers = {} -- { isDNS, from, offFrom } by group path, until anything changes
+local answersProfile -- the TSM profile they were read in
 
---- Forgets what was kept of the groups' Do Not Sell (TSM's operations or the waiting edits may have changed)
+--- Forget the answers, since TSM's operations or the waiting edits may have changed
 function FileSystem.ClearInferred()
   answers = {}
 end
@@ -31,10 +23,7 @@ TSM.OnWaitingChanged(function() answers = {} end)
 
 --- A group's Do Not Sell
 
--- What TSM's operations say for a group as shown: Do Not Sell when it will list none once the waiting group changes
--- are written (TSM.WillHaveOperations: a group dragged into a Do Not Sell group takes that group's, none; one waiting
--- to be made takes what the group above it lists), and the group that makes it so: itself, or for one TSM doesn't
--- have yet the nearest group above that TSM has.
+--- Check whether TSM will list no operation for a group after the waiting group changes, and which group makes it so
 local function TSMSays(path)
   if TSM.WillHaveOperations(path) ~= false then
     return false
@@ -45,17 +34,19 @@ local function TSMSays(path)
     from = FileSystem.Parent(from)
   end
 
+  -- No group TSM has, so there's nothing to read
   if from == "" then
     return false
-  end -- (no group of TSM's in it or above it: nothing to read)
+  end
 
   return true, from
 end
 
--- The reading: walking up from the group, the first waiting edit answers. Off: not Do Not Sell, for everything it
--- covers. On: Do Not Sell, for the edited group whatever it has, and for a group under it unless that group (or one
--- between) sets operations of its own that are the player's: Sync leaves those, so TSM answers. No edit: TSM answers.
--- withoutOwn = leave out the group's own edit (what it would read without it).
+--[[
+  Read a group's Do Not Sell. The nearest waiting edit on it or above it answers, else TSM does. An "on" edit above
+  stops at a group with the player's own operations, since Sync leaves those.
+  withoutOwn: leave out the group's own edit
+]]
 local function Read(path, withoutOwn)
   local walk, shielded = path, false
   while walk ~= "" do
@@ -87,9 +78,10 @@ local function Read(path, withoutOwn)
   return TSMSays(path)
 end
 
--- Whether a group is Do Not Sell, as every RoboTools window shows it: what TSM will say once the waiting edits are
--- written. Returns isDNS, from = the group that makes it Do Not Sell (the one a waiting "on" edit was made on, else
--- the group itself: TSM lists no operation for it), offFrom = the group whose waiting "off" edit answered.
+--[[
+  Check whether a group is Do Not Sell, as TSM will have it once the waiting edits are written.
+  from: the group that makes it so. offFrom: the group whose "off" edit answered
+]]
 ---@param path string|nil
 ---@return boolean isDNS, string|nil from, string|nil offFrom
 function FileSystem.IsDNSGroup(path)
@@ -111,10 +103,7 @@ function FileSystem.IsDNSGroup(path)
   return answer[1] == true, answer[2], answer[3]
 end
 
--- Whether Do Not Sell could be turned on or off for a group, with nothing changed (a menu grays the entry and shows
--- why). On: always, for a group that is there. Off needs an operation to give: the group lists one, RoboTools keeps
--- some for it, or a group above it (Base Group included) lists one; a TSM with none to give can't be turned off from
--- here. Returns true, or false + why not.
+--- Check whether Do Not Sell can be changed for a group. Off needs an operation to give it, or it says why not
 ---@param path string
 ---@param on boolean
 ---@return boolean can, string|nil why
@@ -134,7 +123,7 @@ function FileSystem.CanSetDNS(path, on)
   local saved = TSM.SavedGroupPath(path)
   local above = saved and TSM.ParentGroup(saved)
   if not saved then
-    -- (a group TSM doesn't have yet: the nearest group above it that TSM has gives)
+    -- TSM doesn't have this group yet, so the nearest one above that it has gives the operations
     local walk = FileSystem.Parent(path)
     while walk ~= "" and not TSM.SavedGroupPath(walk) do
       walk = FileSystem.Parent(walk)
@@ -154,9 +143,7 @@ function FileSystem.CanSetDNS(path, on)
     )
 end
 
--- Turns Do Not Sell on or off for a group: an edit that waits for Sync (backup first), shown at once. Asking for what
--- the group already reads without an edit of its own takes that edit back, so nothing waits; asking twice is the same
--- as asking once. Returns true, or false + why not (FileSystem.CanSetDNS's, or no backup).
+--- Turn Do Not Sell on or off, waiting for Sync. When the group reads that way without its own edit, the edit goes
 ---@param path string
 ---@param on boolean
 ---@return boolean done, string|nil why
@@ -176,8 +163,7 @@ function FileSystem.SetDNS(path, on)
     end
   end
 
-  -- (Core/Engine/FileSystem/DNSUpgrade.lua, loaded next: Do Not Sell removed here is the player's answer to a setting
-  -- an earlier build saved for this group, so the upgrade stops holding it)
+  -- Turning it off is the player's answer to an older build's setting, so the upgrade stops holding that
   if not on and FileSystem.AnswerDNSUpgrade then
     FileSystem.AnswerDNSUpgrade(path)
   end
@@ -188,10 +174,10 @@ end
 
 --- An item's Do Not Sell
 
--- An item's default Do Not Sell, Blizzard's answer before any group: true when the game leaves it no way out, it
--- can't be sold (no vendor price) and can't be moved (soulbound: bound when picked up or a quest item, or isBound =
--- this bag slot's copy is bound). Anything Blizzard lets you vendor, mail or post is false. An item the game hasn't
--- loaded yet is false until it has.
+--[[
+  Check whether Blizzard leaves an item no way out: no vendor price, and soulbound. False until the game loads the item.
+  isBound: the copy in this bag slot is bound
+]]
 ---@param itemString string|nil
 ---@param isBound boolean|nil
 ---@return boolean
@@ -208,8 +194,7 @@ function FileSystem.DefaultDNS(itemString, isBound)
   return isBound == true or Item.BindsOnPickup(info.bindType)
 end
 
--- Whether an item is Do Not Sell and why: its Blizzard default first, else its group's (FileSystem.IsDNSGroup).
--- Returns isDNS, from = FileSystem.DNS_BLIZZARD, the group path that makes it DNS, or nil.
+--- Check whether an item is Do Not Sell, by Blizzard first, then its group. from says what makes it so
 ---@param itemString string|nil
 ---@param isBound boolean|nil
 ---@return boolean isDNS, string|nil from
@@ -221,7 +206,7 @@ function FileSystem.DNSFrom(itemString, isBound)
   return isDNS, from
 end
 
--- Whether an item is Do Not Sell (FileSystem.DNSFrom without the why)
+--- Check whether an item is Do Not Sell
 ---@param itemString string|nil
 ---@param isBound boolean|nil
 ---@return boolean

@@ -1,11 +1,8 @@
--- RoboToolsCore, back end: the shape written straight into a TSM profile (RT Setup's Apply), split off
--- Core/Engine/DNSGroup.lua by job.
--- One strict rule for any profile, the player's own included: nothing of theirs is renamed,
--- renumbered, moved, given operations or emptied. A group of the shape already in that profile is used; a numbered
--- group with a shape name in the shape's place is taken when it can take the job (DNSGroup.CanTakeJob); a group of
--- the player's with that name that can't makes ours take the (RT) tag beside it (DNSGroup.Spot); ours are numbered
--- where the player's numbered groups leave room (Order.FreeLevels). PlanInto works it out and changes nothing (the
--- setup's preview and report read it); BuildInto writes it. Nothing in here prints.
+--[[
+  The shape written straight into a TSM profile, for RT Setup's Apply. PlanInto works it out and changes nothing, and
+  BuildInto writes it. No group of the player's is renamed, renumbered, moved, emptied or given operations. Nothing in
+  here prints.
+]]
 
 local _, ns = ...
 local Core = ns.Core
@@ -19,13 +16,15 @@ local function Count(map)
   return count
 end
 
--- What writing the shape into that TSM profile would do, read from its saved groups and items as they are (the setup
--- cancels what waits first): { take = { { role, path } } (a group of the player's that takes a job), make = { { role,
--- path, kept } } (groups to make, top level first, each with its number when one is free), clash = { [role] = the
--- player's group whose name made ours take the (RT) tag }, left = { role } (both of its names are the player's, or
--- the group it goes in is left out), items = { [item key] = path } (the kept items in your bags that sit in no
--- group there, into Equipment, Quest and Keys; each keyed by TSM.NewItemKey), pathOf = { [role] = path } (every
--- job's group once written) }, or nil + why. Changes nothing.
+--[[
+  Work out what BuildInto would do to a TSM profile, from its saved groups as they are. Changes nothing.
+  take: { { role, path } }, the player's groups that get a job
+  make: { { role, path, kept } }, the groups to make, the top level first
+  clash: { [role] = path }, the player's group that made ours take the (RT) tag
+  left: { role }, left out because the player's groups have both names, or its parent was left out
+  items: { [item key] = path }, the kept items in your bags that sit in no group
+  pathOf: { [role] = path }, every job's group once it's written
+]]
 ---@param profile string the TSM profile
 ---@return table|nil plan, string|nil why
 function DNSGroup.PlanInto(profile)
@@ -49,14 +48,10 @@ function DNSGroup.PlanInto(profile)
   table.sort(paths)
   local plan = { take = {}, make = {}, clash = {}, left = {}, items = {}, pathOf = {} }
   local pathOf, ROLE = plan.pathOf, FileSystem.ROLE_ATTR
-  -- (a group there that already holds a job of the shape in that profile keeps it, wherever the player put it: a
-  -- rerun. In a profile the shape was never built in, a job there came from the take-back or the hand-out of an
-  -- earlier build's jobs: the group must still fit the job, or it is the player's)
+  -- A group with a job keeps it. But where the shape was never built, the job is an older build's, so it has to fit
   local section = parts.Section()
   local built = section ~= nil and section.profiles[profile] ~= nil
-  -- A saved group's job. A group move that waits has carried the job to the group's new path already, while TSM's
-  -- saved groups still hold the old one: read it where it is now, or one of ours under its saved name reads as a
-  -- group of the player's that can take the job ("1 group (yours, empty with our name: used for ours)")
+  --- Get a saved group's job. A waiting move carries the job to the new path at once, while TSM still has the old one
   local function RoleOf(path)
     local shown = TSM.ShownGroupPath(path, profile)
     return shown and FileSystem.FolderAttr(shown, ROLE, profile) or nil
@@ -142,8 +137,7 @@ function DNSGroup.PlanInto(profile)
     end
   end
 
-  -- (an item is filed under the key TSM's own Groups page would give it, TSM.NewItemKey, as the Sync footer's build
-  -- files it)
+  -- The items go under the key TSM's own Groups page would use
   local isFree = function(itemString)
     return TSM.StoredItemKey(itemString, items) == nil
   end
@@ -157,13 +151,10 @@ function DNSGroup.PlanInto(profile)
   return plan
 end
 
--- Copies a TSM profile under a new name with everything RoboTools saves for its groups (RT Setup's Keep my TSM
--- groups, after the player's OK and the backup, before BuildInto writes the shape into the copy): TSM's own part
--- (TSM.CopyProfile: its saved keys, and the operations kept for its Do Not Sell groups), the groups' jobs and held
--- settings (FileSystem.CopyJobs), and the shape's state there (built, the jobs a group of the player's stood in the
--- way of). So PlanInto reads the copy exactly as it reads the profile it came from, and what the setup's preview
--- said of that profile is what gets written into the copy. `from` is left as it was. true, or false + why (TSM
--- already has `to`, or its saved data isn't where this version expects).
+--[[
+  Copy a TSM profile with everything RoboTools saves for its groups, for RT Setup's Keep my TSM groups. Back up first.
+  PlanInto then reads the copy just like the original, so what the preview said is what gets written.
+]]
 ---@param from string the TSM profile to copy
 ---@param to string the new profile's name
 ---@return boolean ok, string|nil why
@@ -187,11 +178,10 @@ function DNSGroup.CopyProfile(from, to)
   return true
 end
 
--- Writes the shape straight into a TSM profile (RT Setup's Apply: the player's OK and a backup come first, every
--- waiting change is cancelled first, and it reloads right after, the way its Restore writes into the profile in use),
--- as DNSGroup.PlanInto works it out. Kept-item groups are made with no operations (Do Not Sell); blank ones take the
--- group above's, like any new group. Returns { groups = made, taken, clashes, left, items = moved, renamed = { the
--- full path of each group made with the (RT) tag beside a group of the player's } }, or nil + why.
+--[[
+  Write the shape into a TSM profile. The caller asks the player, backs up and cancels the waiting changes first, and
+  reloads right after. Gives counts, or nil + why. renamed lists the groups made with the (RT) tag.
+]]
 ---@param profile string the TSM profile
 ---@return table|nil counts, string|nil why
 function DNSGroup.BuildInto(profile)
@@ -213,10 +203,10 @@ function DNSGroup.BuildInto(profile)
     end
   end
 
-  -- (a kept-item group that lists no operation now, one of the player's that takes the job or one already holding it
-  -- (Sync's repair makes it under a Base Group with none), still has a kind it doesn't set itself copied down from the
-  -- group above at TSM's next load, and the setup may have just given Base Group one: it sets every kind itself, with
-  -- none, as a group made for the job does, so it stays Do Not Sell. One that lists operations is left as it is)
+  --[[
+    A kept group with no operations sets every kind to none itself, or TSM copies the group above's down at its next
+    load and it could sell. One that lists operations is left alone.
+  ]]
   local blocked = {}
   for _, entry in ipairs(DNSGroup.SHAPE) do
     local path = entry.kept and plan.pathOf[entry.role]
@@ -230,8 +220,7 @@ function DNSGroup.BuildInto(profile)
     return nil, whyNotHeld
   end
 
-  -- (saved as it is: the group is in TSM after the reload, so there is nothing to check or queue. A kept one is Do
-  -- Not Sell by what was just written: it lists no operation)
+  -- Saved directly, not queued, since TSM has the groups after the reload
   for role, path in pairs(plan.pathOf) do
     FileSystem.SaveFolderAttr(path, FileSystem.ROLE_ATTR, role, profile)
   end

@@ -1,21 +1,8 @@
--- RoboToolsCore, back end: the jobs hand-out, the part of the file system (Core/Engine/FileSystem.lua) that brings an
--- earlier build's group jobs over, and the check point's prune of jobs whose group is gone (FileSystem.PruneJobs,
--- at the end), and what a TSM profile renamed or copied in TSM takes along of the file system's (MoveProfile,
--- CopyProfile). A group's job (FileSystem.ROLE_ATTR) belongs to one TSM profile now; an
--- earlier build saved it under the path for the whole account (global.fileSystem.attrs), so two profiles with the
--- same path shared it. That table is handed out once, at the first read of a job once TSM lists its profiles (the
--- file system asks for it; a check point asks too, for a share still held):
---   a profile with a shape state (the shape was built or offered there, Core/Engine/DNSGroup.lua)
---                                  keeps every job on a path it has, as before (our own Other with a stray item keeps
---                                  its job)
---   any other profile              gets a job only where that group can take it (DNSGroup.CanTakeJob for that
---                                  profile), and a Suggest part only under the group that got the Suggest job
---   every profile                  one group per job (paths in a fixed order, parents first; a job it holds already
---                                  counts: a downgrade and back hands the table out again, into what is there);
---                                  a path it hasn't got gets nothing; an item-class job (`class:`) is no job now
---   a profile TSM can't read yet   keeps its share held (global.fileSystem.jobsHeld) and reads it until it can
---   a path no profile has          dropped with the table
--- Nothing is written into TSM, nothing waits, nothing prints, no ask.
+--[[
+  Hands an older build's group jobs out to the TSM profiles (it had one table for the whole account), drops the jobs of
+  groups that are gone, and moves what's saved with a renamed or copied TSM profile.
+  Nothing in here prints or writes into TSM.
+]]
 
 local _, ns = ...
 local Core = ns.Core
@@ -24,26 +11,30 @@ local Store = FileSystem.parts.Store
 
 local ROLE = FileSystem.ROLE_ATTR
 
--- The job a shape part sits under (Suggest, for its flag rows), or nil (asked when it runs: Core/Engine/DNSGroup.lua
--- loads after this file)
+--- Get the job a shape part sits under. DNSGroup.lua loads after this file
 local function PartOf(role)
   return Core.DNSGroup.PartOf(role)
 end
 
--- (busy: the hand-out reads jobs itself; failed: it hit an error, not tried again; unlisted: TSM named a profile but
--- listed none, so only a check point asks again, not every read of a job)
+--[[
+  busy: a hand-out is running, and it reads jobs itself
+  failed: it hit an error, so no second try
+  unlisted: TSM listed no profiles, so only a check point asks again
+]]
 local busy, failed, unlisted = false, false, false
 
 local function Has(values)
   return type(values) == "table" and values[ROLE] ~= nil
 end
 
--- One share (an earlier build's { [path] = { dnsRole } }) handed into one profile's jobs. groups = the profile's saved
--- groups; built = it has a shape state. A built profile keeps a job without a check when one path of its own holds it
--- in the share; when several do (another profile's group of that name, beside the one its own build made), the one
--- that can take it wins, and only if none can, the first.
+--[[
+  Hand one share out into one profile's jobs, one group per job, only on paths the profile has.
+  built: the shape was built or offered there, so it keeps its jobs without a check (one of ours with a stray item has
+  to stay ours). When several paths have the same job, the one that can take it wins, else the first.
+  In any other profile the group has to be able to take the job, and a Suggest part has to sit under Suggest's group.
+]]
 local function HandOut(share, profile, groups, jobs, built)
-  local has = {} -- (the jobs its groups hold already; one kept on a path it hasn't got, PruneJobs', doesn't count)
+  local has = {} -- the jobs its groups have already
   for path, values in pairs(jobs) do
     if type(groups[path]) == "table" and Has(values) then
       has[values[ROLE]] = true
@@ -89,7 +80,7 @@ local function HandOut(share, profile, groups, jobs, built)
   end
 end
 
--- (works on copies and saves them at the end, so an error part way leaves every saved table as it was)
+--- Work on copies and save them at the end, so an error leaves every saved table as it was
 local function Run(store, names)
   local before = type(store.attrs) == "table" and next(store.attrs) and store.attrs or nil
   local held = type(store.jobsHeld) == "table" and Core.Copy(store.jobsHeld) or {}
@@ -128,22 +119,23 @@ local function Run(store, names)
   end
 
   for profile in pairs(held) do
+    -- TSM no longer has this profile
     if not listed[profile] then
       held[profile] = nil
-    end -- (a profile TSM no longer has)
+    end
   end
 
   store.groupAttrs = next(all) and all or nil
   store.jobsHeld = next(held) and held or nil
-  store.attrs = nil -- (an error above leaves all three, and every profile goes on reading as before)
+  store.attrs = nil
   return true
 end
 
--- Hands an earlier build's account-wide jobs out to the TSM profiles, and a held share to its profile once TSM can
--- read it (the header has the rule). Nothing to do (a new install, or done): returns at once. Until TSM names a
--- profile and lists them all, nothing changes and the file system goes on reading the one table. Safe to call again.
--- check = asked by a check point: TSM is asked for its profiles again even if it listed none last time (a read of a
--- job asks only until then).
+--[[
+  Hand the older jobs out, and a held share once TSM can read its profile. Until TSM lists its profiles nothing changes.
+  Safe to call again.
+  check: a check point asks, so ask TSM for its profiles again even if it listed none last time
+]]
 ---@param check boolean|nil
 function FileSystem.UpgradeJobs(check)
   if busy or failed or (unlisted and not check) then
@@ -181,13 +173,12 @@ function FileSystem.UpgradeJobs(check)
   end
 end
 
--- A check point's cleanup of the saved jobs (TSM.PruneKept's twin, called beside it): in that profile, a job on a
--- path that is neither in TSM's own table nor among the groups shown goes once a group that is there holds the same
--- job (one group per job; until then it stays, so a group the player puts back by its name in TSM is ours again).
--- A group waiting to be made counts as there, and so does one a waiting delete or move took off the tree, so a Cancel
--- finds its job again. A profile TSM no longer lists loses its jobs (only when TSM lists some), once a renamed one's
--- followed it (Core/Engine/ProfileMatch.lua, asked first). Nothing goes while an earlier build's table isn't handed
--- out, or while TSM can't read that profile's groups.
+--[[
+  Drop the jobs of groups that are gone, once another group has the same job. Until then a job stays, so a group the
+  player makes again in TSM is ours again. A waiting change counts as still there, so a Cancel finds its job.
+  A TSM profile that's gone loses its jobs too, after a renamed one took them along (ProfileMatch). Nothing goes while
+  an older build's table isn't handed out or TSM can't read the groups.
+]]
 ---@param profile string|nil the TSM profile (the one in use when left out)
 function FileSystem.PruneJobs(profile)
   local store = Store()
@@ -213,11 +204,12 @@ function FileSystem.PruneJobs(profile)
 
   local there = {}
   for _, path in ipairs(raw) do there[path] = true end
-  if name == TSM.ProfileName() then -- (the waiting changes are laid over the profile in use only)
+  -- The waiting changes only show in the profile in use
+  if name == TSM.ProfileName() then
     for _, path in ipairs(FileSystem.FolderPaths()) do there[path] = true end
   end
 
-  local held = {} -- (the jobs a group that is there holds)
+  local held = {} -- the jobs of the groups that are there
   for path, values in pairs(jobs) do
     if there[path] and type(values) == "table" and values[ROLE] ~= nil then
       held[values[ROLE]] = true
@@ -237,7 +229,7 @@ end
 
 --- A TSM profile renamed or copied in TSM (Core/Engine/ProfileMatch.lua says which became which)
 
--- Where the file system saves by TSM profile, { [name here] = the keys down from the store }
+-- Where the file system saves by TSM profile, as the keys down from its store
 local PLACES = {
   jobs = { "groupAttrs" },
   held = { "jobsHeld" },
@@ -247,9 +239,7 @@ local PLACES = {
   skipped = { "dnsGroup", "skipped" },
 }
 
--- Every table it saves by TSM profile, { [name here] = the table }; one never saved is left out, or made when `needed`
--- has something for it. Read as saved: an account-wide table not handed out yet is every profile's, so there is nothing
--- of one profile's in it.
+--- Get each of those tables. One never saved is left out, or made when `needed` has something for it
 local function ProfileTables(needed)
   local tables = {}
   for name, keys in pairs(PLACES) do
@@ -274,8 +264,7 @@ local function ProfileTables(needed)
   return tables
 end
 
--- Jobs under the paths TSM has their groups at: that profile's waiting renames and moves taken back, a group still
--- waiting to be made left out
+--- Get jobs by the paths TSM has, with the waiting moves taken back. A group TSM doesn't have yet is left out
 local function JobsInTSM(jobs, profile)
   local inTSM = {}
   for path, values in pairs(jobs) do
@@ -288,9 +277,7 @@ local function JobsInTSM(jobs, profile)
   return inTSM
 end
 
--- What a copy of a TSM profile starts with of the file system's, as a copy: { jobs, held (a share it couldn't read
--- yet), settings (an earlier build's Do Not Sell settings), state ("built" only), skipped }, each left out when there
--- is none. Nothing of what waits for Sync: a copy has the groups as TSM has them.
+--- Copy what a copy of a TSM profile starts with. Nothing that waits for Sync, since a copy has the groups TSM has
 ---@param profile string
 ---@return table
 function FileSystem.SavedForProfile(profile)
@@ -308,7 +295,7 @@ function FileSystem.SavedForProfile(profile)
   return saved
 end
 
--- The TSM profiles that have jobs saved, or a held share of an earlier build's
+--- List the TSM profiles with jobs saved, or a held share
 ---@return string[]
 function FileSystem.ProfilesWithJobs()
   local names, tables = {}, ProfileTables()
@@ -318,14 +305,14 @@ function FileSystem.ProfilesWithJobs()
   return names
 end
 
--- `to` gets a copy of what is saved for `from`, in place of anything a deleted profile left under its name
+--- Copy what's saved for a profile to another, in place of anything left under that name
 ---@param from string
 ---@param to string
 function FileSystem.CopyProfile(from, to)
   FileSystem.PutForProfile(to, FileSystem.SavedForProfile(from))
 end
 
--- `profile` gets a copy of this (FileSystem.SavedForProfile's shape), in place of all that is saved for it
+--- Replace all that's saved for a profile with a copy of this, shaped like FileSystem.SavedForProfile's
 ---@param profile string
 ---@param saved table
 function FileSystem.PutForProfile(profile, saved)
@@ -335,8 +322,7 @@ function FileSystem.PutForProfile(profile, saved)
   end
 end
 
--- All that is saved for `from` is `to`'s now, in place of anything left under that name. withoutWaiting = its waiting
--- changes stay behind, so its jobs go back to the paths TSM has.
+--- Move all that's saved for a profile to another. Without its waiting changes, the jobs go back to the paths TSM has
 ---@param from string
 ---@param to string
 ---@param withoutWaiting boolean|nil
