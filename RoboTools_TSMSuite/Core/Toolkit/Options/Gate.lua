@@ -1,38 +1,43 @@
--- RoboToolsCore, front end: options pages, part of Options.lua: a page's reload, relayout and loader rows. (The
--- old first-run setup's every-page gate lived here, hence the file's name.)
+-- The settings pages: a page's reload, layout and scrolling. The old first-run setup's gate gave the file its name
 
 local _, ns = ...
 local Core = ns.Core
 local Options = Core.Options
 local Page, Safe = Options.Page, Options.Safe
 
--- Every page that's open shows what it should now (after a change another page shows too)
+--- Reload every page that's open, after a change more than one of them can show
 local function ReloadOpenPages()
   for _, page in ipairs(Options.pages) do
-    if page.outer:IsShown() then page:Reload() end
+    if page.outer:IsShown() then
+      page:Reload()
+    end
   end
 end
-Options.ReloadOpenPages = ReloadOpenPages
-Core.AccountSync.OnArrived(ReloadOpenPages) -- (settings from another account of the player's)
 
--- Fills every row with its saved value, then (next frame, once it's laid out) sizes the scroll area and the
--- section boxes to what's showing, so a long page never cuts off and a box follows what's in it
+Options.ReloadOpenPages = ReloadOpenPages
+Core.AccountSync.OnArrived(ReloadOpenPages) -- settings that came in from another account of the player's
+
+--- Show every row's saved value, then fit the page to them on the next frame, once it's laid out
 function Page:Reload()
-  for _, row in ipairs(self.rows) do Safe(self, "showing its options", row.Load) end
-  Safe(self, "showing the setup's steps", Options.RefreshGuide, self) -- (Options/Guided.lua: after the rows, which
-  -- show and hide headers)
+  for _, row in ipairs(self.rows) do
+    Safe(self, "showing its options", row.Load)
+  end
+
+  -- After the rows, which show and hide headers
+  Safe(self, "showing the setup's steps", Options.RefreshGuide, self)
   self:Relayout()
 end
 
--- Re-fits the page and its boxes next frame: for a page that moves its own things around (adds a row, ...)
+--- Fit the page and its boxes again on the next frame, for a page that moved something
 function Page:Relayout()
-  if C_Timer then C_Timer.After(0, function() Safe(self, "laying out its options", self.FitHeight, self) end) end
+  if C_Timer then
+    C_Timer.After(0, function()
+      Safe(self, "laying out its options", self.FitHeight, self)
+    end)
+  end
 end
 
--- How tall `frame`, on this page's scrolling panel, can be with the page still not scrolling: from its top down
--- to the bottom of the page's view, less the room the page keeps under its lowest thing. nil until both are
--- laid out. A part that sizes itself by it sets `page.beforeFit`, which
--- FitHeight runs before it measures, so it re-sizes whenever the page re-fits.
+--- Get how tall a frame can be before the page scrolls, or nil until laid out. Ask from page.beforeFit
 ---@param frame Frame
 ---@return number|nil
 function Page:RoomBelow(frame)
@@ -43,25 +48,35 @@ function Page:RoomBelow(frame)
   return viewHeight - (panelTop - frameTop) - Options.PAGE_BOTTOM_MARGIN
 end
 
--- Scrolls the page so the part from `top` to `bottom` (how far each is under the panel's top) is in view, unless it is
--- already in view whole
+--- Scroll until this part is in view, unless all of it already is. Both numbers count down from the panel's top
 ---@param top number
 ---@param bottom number
 function Page:ScrollToShow(top, bottom)
   local scroll = self.scroll
   local viewHeight = scroll and scroll:GetHeight()
-  if type(viewHeight) ~= "number" or viewHeight <= 0 then return end
+  if type(viewHeight) ~= "number" or viewHeight <= 0 then
+    return
+  end
+
   local scrolled = tonumber(scroll:GetVerticalScroll()) or 0
-  if top >= scrolled and bottom <= scrolled + viewHeight then return end
+  if top >= scrolled and bottom <= scrolled + viewHeight then
+    return
+  end
+
   local range = math.max(0, (tonumber(scroll.contentHeight) or 0) - viewHeight)
   local target = math.max(0, math.min(top - Options.SECTION.between, range))
-  if target == scrolled then return end
-  -- (the list first, then its bar's thumb)
+  if target == scrolled then
+    return
+  end
+
+  -- The list first, then its bar's thumb
   scroll:SetVerticalScroll(target)
-  if scroll.ScrollBar then scroll.ScrollBar:SetValue(target) end
+  if scroll.ScrollBar then
+    scroll.ScrollBar:SetValue(target)
+  end
 end
 
--- The same for a row just added to the page, once the page is laid out again (next frame, after Page:Relayout's)
+--- Scroll to a row just added, on the next frame. Call it after Page:Relayout, so the page is laid out by then
 ---@param row Frame
 function Page:ScrollToRow(row)
   C_Timer.After(0, function()
@@ -74,7 +89,7 @@ function Page:ScrollToRow(row)
   end)
 end
 
--- Adds a row (anything with Load()); returns anchor so calls chain
+--- Add a row to the page. Returns anchor, so calls chain
 ---@param anchor RoboTools.Anchor
 ---@param row { Load: fun() }
 ---@return RoboTools.Anchor anchor
@@ -83,7 +98,7 @@ function Page:Add(anchor, row)
   return anchor
 end
 
--- A row that only refreshes something when the page loads
+--- Add a row that only refreshes something when the page loads
 ---@param load fun()
 function Page:Loader(load)
   self.rows[#self.rows + 1] = { Load = load }

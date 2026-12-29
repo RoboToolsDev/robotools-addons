@@ -1,132 +1,148 @@
--- RoboToolsCore, front end: what one module offers the others through the core (part of UI.lua, split from
--- UI/GroupTree.lua), so two modules never call each other: a switch for each group, the folds, the groups sidebar,
--- the bags' views, the picked item, the bag item under the mouse. Also the eye those switches are drawn with.
+--[[
+  What one module offers the others through the core, so two modules never call each other.
+  There's one offer of each kind at a time, and nil takes it back.
+]]
 
 local _, ns = ...
 local Core = ns.Core
 local UI = Core.UI
 
--- A switch for each group that one module offers every group tree that asks for it (RT Bags: show the
--- group as a section in your bags), so another module's tree can show it without the two calling each other.
--- UI.SetGroupToggle({ isOn = fn(path) -> bool, set = fn(path, on), title = its tooltip's title, titleFor =
--- fn(path, isOn) -> the title for that group and state, or nil for title, tip = what it
--- does, tipFor = fn(path) -> that group's own tip or nil (a group with a job: what its box holds), module = M,
--- hasEye = fn(path) -> bool: false for a group with no switch }). One at a time; nil = none. The module's own tree
--- (its settings page) can take the same table as opts.groupToggle.
 UI.groupToggle = nil
+--[[
+  Offer every group tree a switch for each group, like RT Bags' eye that gives a group its section in the bags
+  toggle.isOn(path), toggle.set(path, on): read it, and set it
+  toggle.setBranch(path, on): sets the groups under it too. A click uses it when given, but set is always needed
+  toggle.title, toggle.titleFor(path, isOn): its tip's title, and one for that group and state, or nil for title
+  toggle.tip, toggle.tipFor(path): what it does, and that group's own words, or nil for tip
+  toggle.hasEye(path): false for a group with no switch
+  toggle.module: for error messages
+]]
 ---@param toggle table|nil
 function UI.SetGroupToggle(toggle)
   UI.groupToggle = toggle
 end
 
--- What shows an eye (a group tree, the RT Bags page's checkboxes) asks to hear when one changes anywhere, so every
--- place that shows the one setting redraws at once; whoever changes one calls UI.GroupToggleChanged.
 local groupToggleListeners = Core.Listeners.New(nil, "redrawing a group's switch")
+--- Hear when a group's switch changes anywhere
 ---@param fn fun()
 function UI.OnGroupToggleChanged(fn)
   groupToggleListeners.Add(fn)
 end
+
+--- Tell every place that shows a group's switch that one changed. Whoever changes one has to call it
 function UI.GroupToggleChanged()
   groupToggleListeners.Tell()
 end
 
--- The folds one module keeps for your groups (RT Bags: which boxes and subgroups are folded in your bags), offered
--- so every group tree that asks folds the same groups, both ways (kitchen T62, N29): fold a group anywhere and it
--- folds everywhere. UI.SetFolds({ isFolded = fn(path) -> true / false, or nil for a group the module knows nothing
--- about (the tree's own start then), setFolded = fn(path, folded), module = M }). path is a tree path: a TSM group's,
--- or a view row's ("view:<key>"). One at a time; nil = none. The module's own tree (its settings page) can take the
--- same table as opts.folds; true asks for this one.
 UI.folds = nil
+--[[
+  Offer the folds a module keeps, so a group folds the same in every tree that asks for them
+  folds.isFolded(path): true or false, or nil for a group it knows nothing about, which the tree then decides
+  folds.setFolded(path, folded): keeps it. A path is a group's, or a view row's ("view:<key>")
+  folds.module: for error messages
+]]
 ---@param folds table|nil
 function UI.SetFolds(folds)
   UI.folds = folds
 end
 
--- Every tree that follows the folds asks to hear when one changes anywhere; whoever changes one calls UI.FoldsChanged
 local foldsListeners = Core.Listeners.New(nil, "folding a group everywhere")
+--- Hear when a fold changes anywhere
 ---@param fn fun()
 function UI.OnFoldsChanged(fn)
   foldsListeners.Add(fn)
 end
+
+--- Tell every tree that a fold changed. Whoever changes one has to call it
 function UI.FoldsChanged()
   foldsListeners.Tell()
 end
 
--- A sidebar for your TSM groups that one module offers (RT Group Picker's, beside the bags), so another module's
--- window can have a button for it without the two calling each other.
--- UI.SetGroupPanel({ toggle = fn() opens or folds it, isOpen = fn() -> whether it's open now,
--- isOnLeft = fn() -> whether it opens on the window's left, minHeight = the least height it needs (the window
--- is at least that tall while it's open, so the two bottom edges line up), module = M }). One at a time; nil = none.
 UI.groupPanel = nil
+--[[
+  Offer a sidebar for the player's groups, so another module's window can have a button for it
+  groupPanel.toggle(), groupPanel.isOpen(): open or fold it, and check if it's open
+  groupPanel.isOnLeft(): true when it opens on the window's left
+  groupPanel.minHeight: the window is at least this tall while it's open, so their bottom edges line up
+  groupPanel.module: for error messages
+]]
 ---@param groupPanel table|nil
 function UI.SetGroupPanel(groupPanel)
   UI.groupPanel = groupPanel
 end
 
--- Whoever offers the sidebar calls UI.GroupPanelChanged() each time it opens or shuts; a window that shows something
--- in its place while it's shut (the bags' Sync and Cancel) hears it with UI.OnGroupPanelChanged(fn)
 local groupPanelListeners = Core.Listeners.New(nil, "following the groups sidebar")
+--- Hear when the groups sidebar opens or shuts
 ---@param fn fun()
 function UI.OnGroupPanelChanged(fn)
   groupPanelListeners.Add(fn)
 end
+
+--- Tell the listeners that the groups sidebar opened or shut. Whoever offers it has to call it each time
 function UI.GroupPanelChanged()
   groupPanelListeners.Tell()
 end
 
--- The boxes a window shows that are no TSM group (RT Bags: Suggest, Other, Junk, Full Inventory), offered so a group
--- tree can list them among the groups in the same order, as views (one order in RT Bags, its settings page and the
--- Group Picker). UI.SetViewRows({ rows = fn() -> { { key, label, before = the top-level
--- group's path it sits right above (nil = below the last), under = a group's path it sits under instead (its last
--- row while it's open), fixed = true when it's always shown, noGroup = true when it never gets a TSM group (no sync
--- mark, no Sync line), groupType = its Group Type icon (GroupTypeInfo's key; nil = none), tip, children = its
--- parts { { key, label, tip, noGroup, groupType } } (Suggest's Vendor, Disenchant,
--- AH and No Suggestion: rows under it, the same switch) } },
--- isOn = fn(key), set = fn(key, on), titleFor = fn(key, isOn) -> its switch tip's title by state (nil: the
--- view's name), place = fn(key, beside, below) (beside = { view = key } or { path = a top-level
--- group's path }), module = M }). One at a time; nil = none. The tree side: UI/GroupTreeViews.lua.
 UI.viewRows = nil
+--[[
+  Offer the boxes that are no TSM group, like Suggest or Junk, for a group tree to list as views (UI/GroupTreeViews.lua)
+  viewRows.rows(): the views in order, each with a key, a label and a tip, and maybe:
+    before: the path of the top-level group it sits right above, or nil for the end
+    under: the path of a group it sits under instead, as its last row
+    fixed: true when it's always shown, so it has no switch
+    noGroup: true when it never gets a TSM group, so it has no sync mark
+    groupType: its type, as FileSystem.GroupTypeInfo takes it. Kept on the row, but nothing draws it yet
+    children: its parts, { key, label, tip, noGroup, groupType } each
+  viewRows.isOn(key), viewRows.set(key, on): its switch
+  viewRows.titleFor(key, isOn): its switch tip's title, or nil for the view's name
+  viewRows.place(key, beside, below): moves it next to { view = key } or { path = a top-level group's }
+  viewRows.module: for error messages
+]]
 ---@param viewRows table|nil
 function UI.SetViewRows(viewRows)
   UI.viewRows = viewRows
 end
 
--- The item a module is working on right now (RT Group Picker's sidebar: the item row last clicked or moved), for any
--- other module that wants to follow along (the Flag Editor's test item). UI.SetPickedItem(link) says it;
--- UI.OnPickedItem(fn) hears it: fn(link) each time a new item is picked.
 local pickedItemListeners = Core.Listeners.New(nil, "following the picked item")
+--- Say which item a module is working on, like the one last clicked in the Group Picker
 ---@param link string an item link
 function UI.SetPickedItem(link)
-  if type(link) ~= "string" then return end
+  if type(link) ~= "string" then
+    return
+  end
   pickedItemListeners.Tell(link)
 end
+
+--- Hear each time another item is picked
 ---@param fn fun(link: string)
 function UI.OnPickedItem(fn)
   pickedItemListeners.Add(fn)
 end
 
--- The bag item under the mouse right now (RT Bags says it, for its bags and its bank), so another module can show
--- where it belongs (RT Group Picker's tree). UI.SetHoveredItem(item) says it, nil when the mouse leaves; item =
--- { itemString, link, boxPaths = fn() -> the group tree rows its box stands for, nearest first: where an item in no
--- group shows }. UI.OnHoveredItem(fn) hears it: fn(item) at every change, at once (whoever listens waits as long as
--- it wants).
 local hoveredItemListeners = Core.Listeners.New(nil, "following the bag item under the mouse")
+--[[
+  Say which bag item is under the mouse, or nil when the mouse leaves
+  item: { itemString, link, boxPaths }. boxPaths() gives the group tree rows its box stands for, nearest first
+]]
 ---@param item table|nil
 function UI.SetHoveredItem(item)
   hoveredItemListeners.Tell(item)
 end
+
+--- Hear every change of the bag item under the mouse, right away
 ---@param fn fun(item: table|nil)
 function UI.OnHoveredItem(fn)
   hoveredItemListeners.Add(fn)
 end
 
-local EYE_OFF_ALPHA = 0.45 -- the eye of something that isn't shown: there, but quiet
+local EYE_OFF_ALPHA = 0.45 -- there, but quiet
 
--- Paints an eye switch's icon: lit (the accent color) while what it stands for is shown, dim while it isn't
+--- Paint an eye: lit while what it stands for is shown, dim while it isn't
 ---@param icon Texture
 ---@param isOn boolean
 function UI.PaintEye(icon, isOn)
   UI.SetIcon(icon, "visible", isOn and "accent" or "textDim")
   icon:SetAlpha(isOn and 1 or EYE_OFF_ALPHA)
 end
-UI.EYE_SIZE = 16 -- an eye switch's click area (the icon itself is TSM's 14px one)
+
+UI.EYE_SIZE = 16 -- its click area. TSM's icon in it is 14
