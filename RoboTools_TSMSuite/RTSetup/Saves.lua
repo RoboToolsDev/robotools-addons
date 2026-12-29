@@ -5,17 +5,33 @@ local Core, M = ns.Core, ns.RTSetup
 local TSM, Backups = Core.TSM, Core.Backups
 local SETUP = Backups.SETUP
 local GetSetupPart = TSM.GetSetupPart
-local PreparePreferredProfile, Skip = M.setupParts.PreparePreferredProfile, M.setupParts.Skip
+local PreparePreferredProfile, NoteSkipped = M.setupParts.PreparePreferredProfile, M.setupParts.NoteSkipped
 local GetSourcesToRemove = M.setupParts.GetSourcesToRemove
-
---- Backups, kept on the core's setup shelf (Core.Backups)
 
 -- Said when the backups' table can't take the old list this session
 local WHY_WAITING = "your older backups couldn't move to their own saved table yet"
+local CANT_READ_SETUP = "This setup can't be read by this version."
+local CANT_READ_SAVE = "That save can't be read by this version."
+local CANT_READ_PREFERRED = "The Preferred settings can't be read by this version."
+local SAME_LEVERS = "TSM already uses these levers."
+-- What the report says if an error stops the write
+local STOPPED = Backups.WHY_STOPPED
+
+--- Backups, kept on the core's setup shelf (Core.Backups)
 
 --- Get the time in UTC, like "2026-12-01 18:13:45 UTC", for a backup's name and a snapshot's date
 function M.GetTimestamp()
   return date and (date("!%Y-%m-%d %H:%M:%S") .. " UTC") or "?"
+end
+
+--- Copy the allow-listed TSM settings TSM has
+local function CaptureSettings(settings)
+  for setting in pairs(M.SETTING_NAMES) do
+    local value = GetSetupPart(setting)
+    if value ~= nil then
+      settings[setting] = type(value) == "table" and Core.Copy(value) or value
+    end
+  end
 end
 
 --- Take a snapshot of the current TSM setup. No profile means the one this character is on
@@ -34,12 +50,7 @@ function M.Capture(profile)
     end
   end
 
-  for setting in pairs(M.SETTING_NAMES) do
-    local value = GetSetupPart(setting)
-    if value ~= nil then
-      snapshot.fields.settings[setting] = type(value) == "table" and Core.Copy(value) or value
-    end
-  end
+  CaptureSettings(snapshot.fields.settings)
 
   local items, name = snapshot.fields.items, profile or M.GetProfile()
   if items and name then
@@ -93,7 +104,7 @@ Backups.AddShelf(SETUP, {
     return true
   end,
   max = M.MAX_SAVES,
-  --- Every new backup, one with a kind too
+  --- Every new backup gets a number, one with a kind too
   numbered = function(entry) return entry.label == entry.date end,
   capture = CaptureBackup,
 })
@@ -191,17 +202,17 @@ end
 --- Writing into TSM
 
 --- Write a snapshot into TSM by its plan. merge adds and replaces, without it every part becomes what was saved
-local function Write(snapshot, merge, report, profile, mode)
+local function WriteSnapshot(snapshot, merge, report, profile, mode)
   local plan = M.PlanWrite(snapshot, merge, profile, mode)
   M.WritePlan(plan, report)
   return plan
 end
 
---- Take out our old sources, only the ones the preview named, and record what TSM holds now with its levers
-local function WriteShortListAfter(snapshot, report, listedNames)
-  local sources = snapshot.fields.sources or {}
+--- Take out the listed old sources that nothing in TSM names, and return the ones that went
+local function RemoveListedSources(listedNames, report)
   local removedNames, stillFree = {}, {}
   for _, name in ipairs(GetSourcesToRemove({})) do stillFree[name] = true end
+
   for _, name in ipairs(listedNames) do
     -- Only if nothing in TSM names it, now that the write is in
     if stillFree[name] then
@@ -209,11 +220,16 @@ local function WriteShortListAfter(snapshot, report, listedNames)
       if ok then
         removedNames[#removedNames + 1] = name
       else
-        Skip(report, name, reason)
+        NoteSkipped(report, name, reason)
       end
     end
   end
 
+  return removedNames
+end
+
+--- Find the sources TSM holds with another text than ours: the player's own
+local function FindKeptSources(sources)
   local currentSources, keptNames = TSM.GetCustomSourceStrings(), {}
   for name, text in pairs(sources) do
     if currentSources[name] ~= nil and currentSources[name] ~= text then
@@ -222,7 +238,14 @@ local function WriteShortListAfter(snapshot, report, listedNames)
   end
 
   table.sort(keptNames)
-  report.removed, report.keptSources = removedNames, keptNames
+  return keptNames
+end
+
+--- Take out our old sources, only the ones the preview named, and record what TSM holds now with its levers
+local function FinishShortList(snapshot, report, listedNames)
+  local sources = snapshot.fields.sources or {}
+  local removedNames = RemoveListedSources(listedNames, report)
+  report.removed, report.keptSources = removedNames, FindKeptSources(sources)
   Core.Prices.NoteWritten(sources, snapshot.levers or Core.Levers.GetValues())
 end
 
@@ -255,13 +278,6 @@ end
   windows, and a reload asked for after that can be blocked.
 ]]
 
-local CANT_READ_SETUP = "This setup can't be read by this version."
-local CANT_READ_SAVE = "That save can't be read by this version."
-local CANT_READ_PREFERRED = "The Preferred settings can't be read by this version."
-local SAME_LEVERS = "TSM already uses these levers."
--- What the report says if an error stops the write
-local STOPPED = Backups.WHY_STOPPED
-
 --- Check that TSM's data is what this version expects, and that a backup can be kept
 local function CanWrite()
   local ok, reason = M.Check()
@@ -290,7 +306,7 @@ function M.CanApply(snapshot, mode)
   end
 
   if snapshot == nil then
-    local plan = M.GetApplyPlan(mode == M.MODE_ADD and M.MODE_ADD or M.MODE_FRESH)
+    local plan = M.GetApplyPlan(mode)
     if plan.rules == M.MODE_ADD then
       -- Our groups have to fit the profile they go into, or the one it's copied from
       local shape, refusal = Core.DNSGroup.PlanBuild(plan.basis)
@@ -350,6 +366,56 @@ function M.WriteInReload(action, label, write)
   return false
 end
 
+--- Make our profile before the write: a copy of the player's for Keep my TSM groups, empty for Start fresh
+local function CreateTargetProfile(plan)
+  if plan.copyFrom then
+    return Core.DNSGroup.CopyProfile(plan.copyFrom, plan.profile)
+  end
+
+  if plan.rules == M.MODE_FRESH then
+    return PreparePreferredProfile()
+  end
+
+  return true
+end
+
+--- Finish an Apply of the Preferred settings: the short list's leftovers, our own groups, and the applied record
+local function FinishPreferredApply(snapshot, report, mode, profile, listedNames)
+  FinishShortList(snapshot, report, listedNames)
+  -- Our own groups go in with the same reload
+  local buildResult, refusal = Core.DNSGroup.BuildInto(profile)
+  if buildResult then
+    report.renamed = buildResult.renamed
+  else
+    NoteSkipped(report, "RoboTools' groups", refusal)
+  end
+
+  M.db.global.applied =
+    { date = snapshot.date, at = time and time() or 0, mode = mode, profile = profile, isOurs = true }
+  -- This write is that profile's sync, so the first login on it takes its groups as they are
+  Core.Sync.MarkSyncing(profile)
+end
+
+--- Write an Apply into TSM, once the backup is made. An imported setup has an empty plan and no mode
+local function WriteApply(snapshot, plan, mode, label)
+  local isPrepared, refusal = CreateTargetProfile(plan)
+  if not isPrepared then
+    return false, refusal
+  end
+
+  local report =
+    { what = "applied", label = label, skipped = {}, mode = plan.rules, profile = plan.profile, copied = plan.copyFrom }
+  -- What to take out is worked out here, before anything is written
+  local writePlan = WriteSnapshot(snapshot, true, report, plan.profile, plan.rules)
+  if mode then
+    FinishPreferredApply(snapshot, report, mode, plan.profile, writePlan.removed)
+  end
+
+  M.SetAccountProfile(plan.profile or M.GetProfile())
+  M.db.global.report = report
+  return true
+end
+
 --[[
   Back up TSM, then write a setup into it. Returns true, or false and why. The caller reloads.
   No snapshot means the Preferred settings, into our TSM profile by the choice's plan (M.GetApplyPlan).
@@ -363,9 +429,13 @@ function M.Apply(snapshot, mode)
   end
 
   local isPreferred = snapshot == nil
-  mode = isPreferred and (mode == M.MODE_ADD and M.MODE_ADD or M.MODE_FRESH) or nil
+  if not isPreferred then
+    mode = nil
+  elseif mode ~= M.MODE_ADD then
+    mode = M.MODE_FRESH
+  end
+
   local plan = isPreferred and M.GetApplyPlan(mode) or {}
-  local profile, rules = plan.profile, plan.rules
   -- The old TSM knobs a player tuned become levers first, so the sources are made from them
   if isPreferred then
     Core.Prices.ImportOldLevers()
@@ -376,53 +446,23 @@ function M.Apply(snapshot, mode)
     return false, CANT_READ_SETUP
   end
 
-  local label = isPreferred and M.PREFERRED or ('"' .. tostring(snapshot.label or "?") .. '"')
+  local label = M.PREFERRED
+  if not isPreferred then
+    label = '"' .. tostring(snapshot.label or "?") .. '"'
+  end
+
   CancelWaitingMoves()
+
   -- Back up the profile that's about to change, which may not be the one this character is on
-  local doesExist = isPreferred and not plan.copyFrom and TSM.HasProfile(profile)
-  return Backups.RunWithBackup(
-    SETUP,
-    nil,
-    { auto = true, profile = doesExist and profile or nil, context = "applying a setup to TSM" },
-    function()
-      if isPreferred and (plan.copyFrom or rules == M.MODE_FRESH) then
-        local isPrepared, refusal
-        if plan.copyFrom then
-          isPrepared, refusal = Core.DNSGroup.CopyProfile(plan.copyFrom, profile)
-        else
-          isPrepared, refusal = PreparePreferredProfile()
-        end
+  local backupProfile
+  if isPreferred and not plan.copyFrom and TSM.HasProfile(plan.profile) then
+    backupProfile = plan.profile
+  end
 
-        if not isPrepared then
-          return false, refusal
-        end
-      end
-
-      local report =
-        { what = "applied", label = label, skipped = {}, mode = rules, profile = profile, copied = plan.copyFrom }
-      -- What to take out is worked out here, before anything is written
-      local writeResult = Write(snapshot, true, report, profile, rules)
-      if isPreferred then
-        WriteShortListAfter(snapshot, report, writeResult.removed)
-        -- Our own groups go in with the same reload
-        local buildResult, refusal = Core.DNSGroup.BuildInto(profile)
-        if buildResult then
-          report.renamed = buildResult.renamed
-        else
-          Skip(report, "RoboTools' groups", refusal)
-        end
-
-        M.db.global.applied =
-          { date = snapshot.date, at = time and time() or 0, mode = mode, profile = profile, isOurs = true }
-        -- This write is that profile's sync, so the first login on it takes its groups as they are
-        Core.Sync.MarkSyncing(profile)
-      end
-
-      M.SetAccountProfile(profile or M.GetProfile())
-      M.db.global.report = report
-      return true
-    end
-  )
+  local backupOptions = { auto = true, profile = backupProfile, context = "applying a setup to TSM" }
+  return Backups.RunWithBackup(SETUP, nil, backupOptions, function()
+    return WriteApply(snapshot, plan, mode, label)
+  end)
 end
 
 --- Write the levers' custom sources into TSM, and nothing else, after a backup. The caller reloads
@@ -438,8 +478,8 @@ function M.WriteLevers()
   return Backups.RunWithBackup(SETUP, nil, { context = "updating TSM with your levers" }, function()
     local report = { what = "updated", skipped = {} }
     local snapshot = { fields = plan.fields, levers = plan.levers }
-    Write(snapshot, true, report)
-    WriteShortListAfter(snapshot, report, plan.removed)
+    WriteSnapshot(snapshot, true, report)
+    FinishShortList(snapshot, report, plan.removed)
     -- The write never saw the player's own sources of the same name, so they come from the plan
     if #plan.kept > 0 then
       report.keptSources = plan.kept
@@ -475,7 +515,7 @@ local function PutBackGroupData(save, groupsBefore, report)
       return
     end
 
-    Skip(report, "RoboTools' own marks on your groups", reason or STOPPED)
+    NoteSkipped(report, "RoboTools' own marks on your groups", reason or STOPPED)
   end
 
   -- A group whose operations just changed isn't marked as given by us anymore
@@ -497,7 +537,7 @@ function M.Restore(index)
   return Backups.RunWithBackup(SETUP, nil, { auto = true, context = "restoring a TSM backup" }, function()
     local report = { what = "restored", label = label, skipped = {} }
     local groupsBefore = Core.Copy(TSM.GetProfileTable("groups"))
-    Write(snapshot, false, report)
+    WriteSnapshot(snapshot, false, report)
     PutBackGroupData(save, groupsBefore, report)
     M.db.global.report = report
     return true
@@ -514,6 +554,58 @@ function M.FindOtherBackupProfile(save)
   end
 end
 
+--- Build the line for a write that was refused
+local function BuildRefusedLine(report)
+  local reason = tostring(report.why):gsub("%.$", "")
+  if report.did == "restored" then
+    return ('Couldn\'t restore "%s": %s.'):format(tostring(report.label), reason)
+  elseif report.did == "updated" then
+    return ("Couldn't update TSM with your levers: %s."):format(reason)
+  end
+
+  return ("Couldn't apply %s: %s."):format(tostring(report.label), reason)
+end
+
+--- Build the sentence that says what a write did
+local function BuildDoneLine(report)
+  if report.what == "restored" then
+    return ('Restored "%s".'):format(tostring(report.label))
+  elseif report.what == "updated" then
+    return "Your levers are now applied in TSM."
+  elseif report.copied then
+    return ('Copied your TSM profile "%s" to "%s" and added %s to it.'):format(
+      tostring(report.copied),
+      tostring(report.profile),
+      tostring(report.label)
+    )
+  elseif report.mode == M.MODE_ADD then
+    return ('Added %s to your TSM profile "%s".'):format(tostring(report.label), tostring(report.profile))
+  end
+
+  return ("Applied %s."):format(tostring(report.label))
+end
+
+--- Build the names of our groups that were made beside the player's own
+local function BuildRenamedNames(paths)
+  local names = {}
+  for _, path in ipairs(paths) do
+    names[#names + 1] = Core.FileSystem.GetName(tostring(path))
+  end
+
+  return table.concat(names, ", ")
+end
+
+--- Build "a (why), b (why)" for what a write skipped
+local function BuildSkippedList(skippedParts)
+  local parts = {}
+  for _, skipped in ipairs(skippedParts) do
+    local name, reason = skipped[1], skipped[2]
+    parts[#parts + 1] = ("%s (%s)"):format(tostring(name), tostring(reason))
+  end
+
+  return table.concat(parts, ", ")
+end
+
 --- Write the chat line for what the last write did, once: the report is cleared
 ---@return string|nil
 function M.TakeReportLine()
@@ -523,40 +615,15 @@ function M.TakeReportLine()
   end
 
   M.db.global.report = nil
-  local line
   if report.what == "refused" then
-    local reason = tostring(report.why):gsub("%.$", "")
-    if report.did == "restored" then
-      return ('Couldn\'t restore "%s": %s.'):format(tostring(report.label), reason)
-    elseif report.did == "updated" then
-      return ("Couldn't update TSM with your levers: %s."):format(reason)
-    end
-
-    return ("Couldn't apply %s: %s."):format(tostring(report.label), reason)
-  elseif report.what == "restored" then
-    line = ('Restored "%s".'):format(tostring(report.label))
-  elseif report.what == "updated" then
-    line = "Your levers are now applied in TSM."
-  elseif report.copied then
-    line = ('Copied your TSM profile "%s" to "%s" and added %s to it.'):format(
-      tostring(report.copied),
-      tostring(report.profile),
-      tostring(report.label)
-    )
-  elseif report.mode == M.MODE_ADD then
-    line = ('Added %s to your TSM profile "%s".'):format(tostring(report.label), tostring(report.profile))
-  else
-    line = ("Applied %s."):format(tostring(report.label))
+    return BuildRefusedLine(report)
   end
+
+  local line = BuildDoneLine(report)
 
   -- Say it, so the (RT) group isn't a surprise
   if type(report.renamed) == "table" and #report.renamed > 0 then
-    local names = {}
-    for _, path in ipairs(report.renamed) do
-      names[#names + 1] = Core.FileSystem.GetName(tostring(path))
-    end
-
-    line = line .. (" Beside your own groups of the same name: %s."):format(table.concat(names, ", "))
+    line = line .. (" Beside your own groups of the same name: %s."):format(BuildRenamedNames(report.renamed))
   end
 
   if type(report.removed) == "table" and #report.removed > 0 then
@@ -572,13 +639,7 @@ function M.TakeReportLine()
   end
 
   if type(report.skipped) == "table" and #report.skipped > 0 then
-    local parts = {}
-    for _, skipped in ipairs(report.skipped) do
-      local name, reason = skipped[1], skipped[2]
-      parts[#parts + 1] = ("%s (%s)"):format(tostring(name), tostring(reason))
-    end
-
-    line = line .. " Skipped: " .. table.concat(parts, ", ") .. "."
+    line = line .. " Skipped: " .. BuildSkippedList(report.skipped) .. "."
   end
 
   return line
