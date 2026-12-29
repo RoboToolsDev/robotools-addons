@@ -14,53 +14,53 @@
 local _, ns = ...
 local Core = ns.Core
 local TSM, FileSystem, Sync = Core.TSM, Core.FileSystem, Core.Sync
-local SavedFor = Core.ProfileData.SavedFor
+local GetSavedForProfile = Core.ProfileData.GetSavedForProfile
 
 local ProfileMatch = {}
 Core.ProfileMatch = ProfileMatch
 
-local busy = false
+local isBusy = false
 local renames = {} -- { from, to, isUnsure } found this session, for whoever signs up later
-local renamedListeners = Core.Listeners.New("TSM profiles", "following a renamed TSM profile")
+local renamedListeners = Core.Listeners.NewList("TSM profiles", "following a renamed TSM profile")
 local deletions = {} -- { name } found this session, the same
-local goneListeners = Core.Listeners.New("TSM profiles", "forgetting a deleted TSM profile")
+local goneListeners = Core.Listeners.NewList("TSM profiles", "forgetting a deleted TSM profile")
 
 --[[
-  Run fn(from, to, isUnsure) for every renamed TSM profile, also those found earlier this session. isUnsure: another
-  profile fits too, so `to` may be a copy the player made.
+  Run callback(from, to, isUnsure) for every renamed TSM profile, also those found earlier this session. isUnsure:
+  another profile fits too, so `to` may be a copy the player made.
 ]]
----@param fn fun(from: string, to: string, isUnsure: boolean)
-function ProfileMatch.OnRenamed(fn)
+---@param callback fun(from: string, to: string, isUnsure: boolean)
+function ProfileMatch.OnRenamed(callback)
   for _, rename in ipairs(renames) do
     local from, to = rename.from, rename.to
-    Core.SafeCall("TSM profiles", "following a renamed TSM profile", fn, from, to, rename.isUnsure)
+    Core.RunSafely("TSM profiles", "following a renamed TSM profile", callback, from, to, rename.isUnsure)
   end
-  renamedListeners.Add(fn)
+  renamedListeners.Add(callback)
 end
 
 --[[
-  Run fn(name) for every TSM profile that's gone and wasn't moved to a new name (one that was only copied counts), also
-  when another one has its name now, and also those found earlier this session. Sign up here before OnRenamed: a deleted
-  profile's name can be a renamed one's next.
+  Run callback(name) for every TSM profile that's gone and wasn't moved to a new name (one that was only copied counts),
+  also when another one has its name now, and also those found earlier this session. Sign up here before OnRenamed: a
+  deleted profile's name can be a renamed one's next.
 ]]
----@param fn fun(name: string)
-function ProfileMatch.OnGone(fn)
+---@param callback fun(name: string)
+function ProfileMatch.OnGone(callback)
   for _, deletion in ipairs(deletions) do
-    Core.SafeCall("TSM profiles", "forgetting a deleted TSM profile", fn, deletion.name)
+    Core.RunSafely("TSM profiles", "forgetting a deleted TSM profile", callback, deletion.name)
   end
-  goneListeners.Add(fn)
+  goneListeners.Add(callback)
 end
 
 --- Get the saved list, or nil when there's none yet
-local function SavedList()
-  local store = FileSystem.parts.Store()
+local function GetSavedList()
+  local store = FileSystem.parts.GetStore()
   return store and type(store.profilesSeen) == "table" and store.profilesSeen or nil
 end
 
---- Mark a profile RoboTools made itself, so it's never matched to another
+--- Note a profile RoboTools made itself, so it's never matched to another
 ---@param name string
-function ProfileMatch.Made(name)
-  local list = SavedList()
+function ProfileMatch.NoteMadeProfile(name)
+  local list = GetSavedList()
   if list then
     list[name] = true
   end
@@ -68,8 +68,8 @@ end
 
 --- Drop a profile's base, when the sync saved a snapshot or our own write is about to change its groups
 ---@param name string
-function ProfileMatch.BaseIsOld(name)
-  local list = SavedList()
+function ProfileMatch.DropBase(name)
+  local list = GetSavedList()
   if list and list[name] then
     list[name] = true
   end
@@ -80,30 +80,30 @@ end
 local MARKS = { "paths", "own", "none", "signature" }
 
 --- Check whether two readings of a profile's groups match. One from an older build, without every mark, never does
-local function SameReading(now, base)
-  if type(now) ~= "table" or type(base) ~= "table" then
+local function IsSameReading(currentSnapshot, base)
+  if type(currentSnapshot) ~= "table" or type(base) ~= "table" then
     return false
   end
 
   for _, mark in ipairs(MARKS) do
-    if type(base[mark]) ~= "table" or not Core.Same(now[mark], base[mark]) then
+    if type(base[mark]) ~= "table" or not Core.IsSame(currentSnapshot[mark], base[mark]) then
       return false
     end
   end
 
   -- With no groups they never match, or any new empty profile would
-  return next(now.paths) ~= nil
+  return next(currentSnapshot.paths) ~= nil
 end
 
 --- Check whether two groups have the same operations, in the same order
-local function SameOperations(first, second)
-  if type(first) ~= "table" or type(second) ~= "table" then
+local function HasSameOperations(firstOperations, secondOperations)
+  if type(firstOperations) ~= "table" or type(secondOperations) ~= "table" then
     return false
   end
 
   for _, kind in ipairs(TSM.OPERATION_KINDS) do
-    local firstNames = type(first[kind]) == "table" and first[kind] or {}
-    local secondNames = type(second[kind]) == "table" and second[kind] or {}
+    local firstNames = type(firstOperations[kind]) == "table" and firstOperations[kind] or {}
+    local secondNames = type(secondOperations[kind]) == "table" and secondOperations[kind] or {}
     if (firstNames.override == true) ~= (secondNames.override == true) then
       return false
     end
@@ -123,37 +123,38 @@ local function SameOperations(first, second)
 end
 
 --- Check whether two profiles are the same in TSM now, waiting items left out: the copy may be older than those
-local function SameNow(fresh, listed)
-  local groups, others = TSM.ProfileTable("groups", fresh), TSM.ProfileTable("groups", listed)
-  local items, otherItems = TSM.ProfileTable("groupItems", fresh), TSM.ProfileTable("groupItems", listed)
-  if not (groups and others and items and otherItems) then
+local function IsSameNow(newProfile, listedProfile)
+  local groups, otherGroups = TSM.GetProfileTable("groups", newProfile), TSM.GetProfileTable("groups", listedProfile)
+  local items, otherItems =
+    TSM.GetProfileTable("groupItems", newProfile), TSM.GetProfileTable("groupItems", listedProfile)
+  if not (groups and otherGroups and items and otherItems) then
     return false
   end
 
   local hasGroup = false
   for path, operations in pairs(groups) do
-    if not SameOperations(operations, others[path]) then
+    if not HasSameOperations(operations, otherGroups[path]) then
       return false
     end
 
     hasGroup = hasGroup or path ~= TSM.BASE_GROUP
   end
 
-  for path in pairs(others) do
+  for path in pairs(otherGroups) do
     if groups[path] == nil then
       return false
     end
   end
 
-  local waiting = TSM.WaitingMovesIn(listed)
+  local waitingMoves = TSM.GetWaitingMovesIn(listedProfile)
   for item, path in pairs(items) do
-    if otherItems[item] ~= path and not waiting[item] then
+    if otherItems[item] ~= path and not waitingMoves[item] then
       return false
     end
   end
 
   for item in pairs(otherItems) do
-    if items[item] == nil and not waiting[item] then
+    if items[item] == nil and not waitingMoves[item] then
       return false
     end
   end
@@ -163,14 +164,14 @@ local function SameNow(fresh, listed)
 end
 
 --- Check whether two profiles have the same operations in every group both have
-local function SameWhereBoth(fresh, listed)
-  local groups, others = TSM.ProfileTable("groups", fresh), TSM.ProfileTable("groups", listed)
-  if not (groups and others) then
+local function HasSameOperationsInShared(newProfile, listedProfile)
+  local groups, otherGroups = TSM.GetProfileTable("groups", newProfile), TSM.GetProfileTable("groups", listedProfile)
+  if not (groups and otherGroups) then
     return false
   end
 
   for path, operations in pairs(groups) do
-    if others[path] and not SameOperations(operations, others[path]) then
+    if otherGroups[path] and not HasSameOperations(operations, otherGroups[path]) then
       return false
     end
   end
@@ -182,7 +183,7 @@ end
 ---@param profile string
 ---@return boolean
 function ProfileMatch.IsReplaced(profile)
-  local jobs, groups = FileSystem.SavedForProfile(profile).jobs, TSM.ProfileTable("groups", profile)
+  local jobs, groups = FileSystem.CopySavedForProfile(profile).jobs, TSM.GetProfileTable("groups", profile)
   if not (jobs and groups) then
     return false
   end
@@ -208,7 +209,7 @@ Match.__index = Match
   isUnclear: { [profile] = whether any gone profile matched it }
 ]]
 local function NewMatch(names)
-  local list = SavedList()
+  local list = GetSavedList()
   local self = setmetatable({
     names = names,
     listed = {},
@@ -225,11 +226,13 @@ local function NewMatch(names)
     for name, base in pairs(list) do self.seen[name] = base end
   else
     -- The first run ever: what has jobs or a snapshot was there before
-    for _, name in ipairs(FileSystem.ProfilesWithJobs()) do
+    for _, name in ipairs(FileSystem.GetProfilesWithJobs()) do
       self.seen[name] = true
     end
 
-    for _, name in ipairs(Sync.SnapshotProfiles()) do self.seen[name] = true end
+    for _, name in ipairs(Sync.GetSnapshotProfiles()) do
+      self.seen[name] = true
+    end
   end
 
   for _, name in ipairs(names) do
@@ -253,9 +256,9 @@ end
 --- Get a profile's base: its own, else the sync's snapshot
 ---@param profile string
 ---@return table|nil base
-function Match:Base(profile)
+function Match:GetBase(profile)
   local base = self.seen[profile]
-  return type(base) == "table" and base or Sync.Snapshot(profile)
+  return type(base) == "table" and base or Sync.GetSnapshot(profile)
 end
 
 --- Check whether a profile's groups are exactly what another's were
@@ -263,8 +266,8 @@ end
 ---@param source string
 ---@return boolean
 function Match:IsExact(target, source)
-  local base = self:Base(source)
-  return base ~= nil and SameReading(Sync.Capture(target, source), base)
+  local base = self:GetBase(source)
+  return base ~= nil and IsSameReading(Sync.Capture(target, source), base)
 end
 
 --- Get the one profile this one was, and whether any matched. Of several, the only one with something saved, else nil
@@ -272,43 +275,43 @@ end
 ---@param sources string[]
 ---@return string|nil source
 ---@return boolean anyMatched
-function Match:SourceOf(target, sources)
-  local matches = {}
+function Match:FindSource(target, sources)
+  local matchingSources = {}
   for _, source in ipairs(sources) do
     if source ~= target and self:IsExact(target, source) then
-      matches[#matches + 1] = source
+      matchingSources[#matchingSources + 1] = source
     end
   end
 
-  if #matches > 1 then
+  if #matchingSources > 1 then
     local saved = {}
-    for _, source in ipairs(matches) do
-      if SavedFor(source) or Sync.Snapshot(source) or next(TSM.WaitingMovesIn(source)) then
+    for _, source in ipairs(matchingSources) do
+      if GetSavedForProfile(source) or Sync.GetSnapshot(source) or next(TSM.GetWaitingMovesIn(source)) then
         saved[#saved + 1] = source
       end
     end
 
     if #saved == 1 then
-      matches = saved
+      matchingSources = saved
     end
   end
 
-  return #matches == 1 and matches[1] or nil, #matches > 0
+  return #matchingSources == 1 and matchingSources[1] or nil, #matchingSources > 0
 end
 
 --- List the seen names whose groups changed: reused, or just edited in TSM. Our own write doesn't count
 ---@return string[]
-function Match:ReusedNames()
-  local reused = {}
+function Match:GetReusedNames()
+  local reusedNames = {}
   for _, name in ipairs(self.names) do
     local base = self.seen[name]
     local isOurs = Sync.IsSyncing(name) and not (type(base) == "table" and base.isWritten)
-    if base and not isOurs and self:Base(name) and not self:IsExact(name, name) then
-      reused[#reused + 1] = name
+    if base and not isOurs and self:GetBase(name) and not self:IsExact(name, name) then
+      reusedNames[#reusedNames + 1] = name
     end
   end
 
-  return reused
+  return reusedNames
 end
 
 --- Find the profile each new or reused one was, for the exact matches
@@ -320,24 +323,26 @@ function Match:FindExact()
   local sources, isSource, targets = {}, {}, {}
   for _, name in ipairs(self.gone) do sources[#sources + 1] = name end
   for _, name in ipairs(self.fresh) do targets[#targets + 1] = name end
-  for _, name in ipairs(self:ReusedNames()) do targets[#targets + 1] = name end
-  local found
+  for _, name in ipairs(self:GetReusedNames()) do
+    targets[#targets + 1] = name
+  end
+  local isFound
   repeat
-    found = false
+    isFound = false
     for _, target in ipairs(targets) do
-      self.sourceOf[target], self.isUnclear[target] = self:SourceOf(target, sources)
+      self.sourceOf[target], self.isUnclear[target] = self:FindSource(target, sources)
     end
 
     -- What a reused name was before is gone too
     for _, target in ipairs(targets) do
       if self.sourceOf[target] and self.listed[target] and self.seen[target] and not isSource[target] then
-        sources[#sources + 1], isSource[target], found = target, true, true
+        sources[#sources + 1], isSource[target], isFound = target, true, true
       end
     end
-  until not found
+  until not isFound
 
   -- Every chain has to start at a gone profile. Two that swapped names would only chase each other
-  local loose = {}
+  local looseTargets = {}
   for target, source in pairs(self.sourceOf) do
     local steps = 0
     while source and self.listed[source] and steps <= #targets do
@@ -345,18 +350,18 @@ function Match:FindExact()
     end
 
     if not source or self.listed[source] then
-      loose[#loose + 1] = target
+      looseTargets[#looseTargets + 1] = target
     end
   end
 
-  for _, target in ipairs(loose) do self.sourceOf[target] = nil end
+  for _, target in ipairs(looseTargets) do self.sourceOf[target] = nil end
 end
 
 --- List the groups with something saved in a gone profile, of those its base had
 ---@param profile string
 ---@return table<string, boolean>
-function Match:KeptGroups(profile)
-  local saved, base, groups = SavedFor(profile), self:Base(profile), {}
+function Match:GetKeptGroups(profile)
+  local saved, base, groups = GetSavedForProfile(profile), self:GetBase(profile), {}
   if not saved then
     return groups
   end
@@ -414,7 +419,7 @@ end
   each gets a copy, and the one in use gets the waiting changes too.
 ]]
 function Match:CarryExact()
-  local targetsOf, current = {}, TSM.Profile()
+  local targetsOf, currentProfile = {}, TSM.GetProfile()
   for _, target in ipairs(self.names) do
     local source = self.sourceOf[target]
     if source then
@@ -430,22 +435,22 @@ function Match:CarryExact()
     end
 
     targetsOf[source] = nil
-    local whole = #targets == 1 and targets[1] or nil
+    local wholeTarget = #targets == 1 and targets[1] or nil
     for _, target in ipairs(targets) do
       Carry(target)
-      if target == current then
-        whole = target
+      if target == currentProfile then
+        wholeTarget = target
       end
     end
 
     for _, target in ipairs(targets) do
-      if target ~= whole then
+      if target ~= wholeTarget then
         self:Copy(source, target)
       end
     end
 
-    if whole then
-      self:Move(source, whole, true, #targets > 1)
+    if wholeTarget then
+      self:Move(source, wholeTarget, true, #targets > 1)
     end
   end
 
@@ -456,46 +461,48 @@ function Match:CarryExact()
 end
 
 --- Get the listed profile a new one is a copy of, and whether any matched. Those with something saved have to agree
----@param fresh string
----@param isSame fun(fresh: string, listed: string): boolean
+---@param newProfile string
+---@param isSame fun(newProfile: string, listedProfile: string): boolean
 ---@return string|nil original
 ---@return boolean anySame
-function Match:OriginalOf(fresh, isSame)
-  local anySame, from, saved, agree = false, nil, nil, true
-  for _, listed in ipairs(self.names) do
-    if not self.isFresh[listed] and isSame(fresh, listed) then
+function Match:FindOriginal(newProfile, isSame)
+  local anySame, from, saved, doesAgree = false, nil, nil, true
+  for _, listedProfile in ipairs(self.names) do
+    if not self.isFresh[listedProfile] and isSame(newProfile, listedProfile) then
       anySame = true
-      local own = SavedFor(listed)
-      if own and saved and not Core.Same(own, saved) then
-        agree = false
+      local savedForListed = GetSavedForProfile(listedProfile)
+      if savedForListed and saved and not Core.IsSame(savedForListed, saved) then
+        doesAgree = false
       end
 
-      if own and not saved then
-        from, saved = listed, own
+      if savedForListed and not saved then
+        from, saved = listedProfile, savedForListed
       end
     end
   end
 
-  return agree and from or nil, anySame
+  return doesAgree and from or nil, anySame
 end
 
 --- Copy or move to each new profile that matches a listed one. Lists the new ones that match none
 ---@return string[] left
 function Match:CarryDuplicates()
   --- For an original that was edited since. Its base has no operation names, so those are compared as they are now
-  local function WasSame(fresh, listed)
-    return self:IsExact(fresh, listed) and SameWhereBoth(fresh, listed)
+  local function WasSame(newProfile, listedProfile)
+    return self:IsExact(newProfile, listedProfile) and HasSameOperationsInShared(newProfile, listedProfile)
   end
 
   --- The listed one was renamed and its name reused, so the new one is it: a move, not a copy. Ask before WasSame
-  local function WasReplaced(fresh, listed)
-    return self.seen[listed] and self:IsExact(fresh, listed) and ProfileMatch.IsReplaced(listed)
+  local function WasReplaced(newProfile, listedProfile)
+    return self.seen[listedProfile]
+      and self:IsExact(newProfile, listedProfile)
+      and ProfileMatch.IsReplaced(listedProfile)
   end
 
-  local function CountOf(isSame, listed)
+  local function CountEntries(isSame, listedProfile)
     local count = 0
-    for _, fresh in ipairs(self.fresh) do
-      if isSame(fresh, listed) then
+    for _, newProfile in ipairs(self.fresh) do
+      if isSame(newProfile, listedProfile) then
         count = count + 1
       end
     end
@@ -504,29 +511,29 @@ function Match:CarryDuplicates()
   end
 
   local left = {}
-  for _, fresh in ipairs(self.fresh) do
-    if not self.sourceOf[fresh] then
+  for _, newProfile in ipairs(self.fresh) do
+    if not self.sourceOf[newProfile] then
       local from, anySame, wasRenamed = nil, false, false
-      if not self.isUnclear[fresh] then
-        from, anySame = self:OriginalOf(fresh, SameNow)
+      if not self.isUnclear[newProfile] then
+        from, anySame = self:FindOriginal(newProfile, IsSameNow)
         if not anySame then
-          from, anySame = self:OriginalOf(fresh, WasReplaced)
+          from, anySame = self:FindOriginal(newProfile, WasReplaced)
           wasRenamed = from ~= nil
         end
 
         if not anySame then
-          from, anySame = self:OriginalOf(fresh, WasSame)
+          from, anySame = self:FindOriginal(newProfile, WasSame)
         end
       end
 
       if wasRenamed then
-        self:Move(from, fresh, true, CountOf(WasReplaced, from) > 1)
+        self:Move(from, newProfile, true, CountEntries(WasReplaced, from) > 1)
       elseif from then
-        self:Copy(from, fresh)
+        self:Copy(from, newProfile)
       end
 
       if not anySame then
-        left[#left + 1] = fresh
+        left[#left + 1] = newProfile
       end
     end
   end
@@ -537,11 +544,11 @@ end
 --- Follow a rename that was edited since: one gone profile left, and one new one with every group we saved for
 ---@param left string[] the new profiles nothing matched
 function Match:CarryEdited(left)
-  local moved, from = {}, nil
-  for _, source in pairs(self.sourceOf) do moved[source] = true end
+  local movedProfiles, from = {}, nil
+  for _, source in pairs(self.sourceOf) do movedProfiles[source] = true end
   local count = 0
   for _, name in ipairs(self.gone) do
-    if not moved[name] and SavedFor(name) then
+    if not movedProfiles[name] and GetSavedForProfile(name) then
       from, count = name, count + 1
     end
   end
@@ -550,22 +557,22 @@ function Match:CarryEdited(left)
     return
   end
 
-  local kept, fits = self:KeptGroups(from), {}
-  if not next(kept) then
+  local keptGroups, fits = self:GetKeptGroups(from), {}
+  if not next(keptGroups) then
     return
   end
 
-  for _, fresh in ipairs(left) do
-    local groups = TSM.ProfileTable("groups", fresh)
+  for _, newProfile in ipairs(left) do
+    local groups = TSM.GetProfileTable("groups", newProfile)
     local hasAll = groups ~= nil
-    for path in pairs(hasAll and kept or {}) do
+    for path in pairs(hasAll and keptGroups or {}) do
       if type(groups[path]) ~= "table" then
         hasAll = false
       end
     end
 
     if hasAll then
-      fits[#fits + 1] = fresh
+      fits[#fits + 1] = newProfile
     end
   end
 
@@ -576,9 +583,9 @@ function Match:CarryEdited(left)
   -- One listed before may have them all too, and then the new one may be its copy
   local isUnsure = false
   for _, name in ipairs(self.names) do
-    local groups = not self.isFresh[name] and TSM.ProfileTable("groups", name)
+    local groups = not self.isFresh[name] and TSM.GetProfileTable("groups", name)
     local hasAll = groups and true or false
-    for path in pairs(hasAll and kept or {}) do
+    for path in pairs(hasAll and keptGroups or {}) do
       if type(groups[path]) ~= "table" then
         hasAll = false
       end
@@ -592,7 +599,7 @@ function Match:CarryEdited(left)
 end
 
 --- Save what TSM lists now, with a base where the sync has no snapshot or one older than our last write
-function Match:Remember()
+function Match:RememberProfiles()
   local list = {}
   for _, name in ipairs(self.names) do
     local base = self.seen[name]
@@ -602,14 +609,14 @@ function Match:Remember()
       if type(base) == "table" then
         base.isWritten = true
       end
-    elseif base == nil or (base == true and not Sync.Snapshot(name)) then
+    elseif base == nil or (base == true and not Sync.GetSnapshot(name)) then
       base = Sync.Capture(name) or base
     end
 
     list[name] = base
   end
 
-  FileSystem.parts.Store().profilesSeen = list
+  FileSystem.parts.GetStore().profilesSeen = list
 end
 
 local undo -- puts every store back, once the run has something to carry
@@ -623,23 +630,25 @@ local function Run(names)
     match:CarryEdited(match:CarryDuplicates())
   end
 
-  match:Remember()
-  local moved, deleted = {}, {}
-  for _, rename in ipairs(match.renamed) do moved[rename.from] = true end
+  match:RememberProfiles()
+  local movedProfiles, deletedNames = {}, {}
+  for _, rename in ipairs(match.renamed) do
+    movedProfiles[rename.from] = true
+  end
   for _, name in ipairs(match.gone) do
-    if not moved[name] then
-      deleted[#deleted + 1] = name
+    if not movedProfiles[name] then
+      deletedNames[#deletedNames + 1] = name
     end
   end
 
   -- The profile that had a reused name before is gone too
   for name in pairs(match.sourceOf) do
-    if match.wasSeen[name] and not moved[name] then
-      deleted[#deleted + 1] = name
+    if match.wasSeen[name] and not movedProfiles[name] then
+      deletedNames[#deletedNames + 1] = name
     end
   end
 
-  return match.renamed, deleted
+  return match.renamed, deletedNames
 end
 
 --[[
@@ -648,27 +657,27 @@ end
 ]]
 ---@return boolean done
 function ProfileMatch.Run()
-  if busy then
+  if isBusy then
     return false
   end
 
-  if not FileSystem.parts.Store() or not TSM.Profile() then
+  if not FileSystem.parts.GetStore() or not TSM.GetProfile() then
     return false
   end
 
-  local names = TSM.Profiles()
+  local names = TSM.GetProfiles()
   if #names == 0 then
     return false
   end
 
-  busy, undo = true, nil
-  local renamed, deleted = Core.SafeCall("TSM profiles", "matching renamed TSM profiles", Run, names)
+  isBusy, undo = true, nil
+  local renamed, deletedNames = Core.RunSafely("TSM profiles", "matching renamed TSM profiles", Run, names)
   if not renamed and undo then
-    Core.SafeCall("TSM profiles", "putting a half-followed TSM profile back", undo)
+    Core.RunSafely("TSM profiles", "putting a half-followed TSM profile back", undo)
   end
 
-  busy, undo = false, nil
-  for _, name in ipairs(deleted or {}) do
+  isBusy, undo = false, nil
+  for _, name in ipairs(deletedNames or {}) do
     deletions[#deletions + 1] = { name = name }
     goneListeners.Tell(name)
   end

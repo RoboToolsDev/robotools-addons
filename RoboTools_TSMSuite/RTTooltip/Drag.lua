@@ -21,19 +21,19 @@ local editor
 local drag, marker
 
 --- Get where the player's lines start, below the editor's top
-function M.LinesTop()
-  return M.Draft().top.on and LAYOUT.linesTop or LAYOUT.headingTop
+function M.GetLinesTop()
+  return M.GetDraft().top.on and LAYOUT.linesTop or LAYOUT.headingTop
 end
 
---- Find where a drop this far down lands: a slot in the player's lines, or "add" for the add list
-function M.DropTarget(down, line)
+--- Get where a drop this far down lands: a slot in the player's lines, or "add" for the add list
+function M.GetDropTarget(down, line)
   if down >= editor.addTop - ADD_DROP_MARGIN then
     return "add"
   end
 
-  local slot = math.floor((down - M.LinesTop()) / LAYOUT.lineRowHeight + 0.5) + 1
+  local slot = math.floor((down - M.GetLinesTop()) / LAYOUT.lineRowHeight + 0.5) + 1
   slot = math.max(1, math.min(slot, editor.count + 1))
-  return line and M.LandingSlot(M.ShownLines(M.Draft().lines), line, slot) or slot
+  return line and M.CalculateLandingSlot(M.GetShownLines(M.GetDraft().lines), line, slot) or slot
 end
 
 --- Stop a drag without dropping it
@@ -47,8 +47,8 @@ end
 
 --- Mark where a drag would land
 local function MarkLanding(item)
-  local down = UI.CursorBelowTop(editor)
-  local target = down and M.DropTarget(down, item.line)
+  local down = UI.GetCursorBelowTop(editor)
+  local target = down and M.GetDropTarget(down, item.line)
   if type(target) == "number" then
     -- The block's own heading always goes on top
     if item.source and item.source.key == M.HEADING_SOURCE then
@@ -56,20 +56,20 @@ local function MarkLanding(item)
     end
 
     marker:ClearAllPoints()
-    marker:SetPoint("TOPLEFT", editor, "TOPLEFT", 0, -(M.LinesTop() + (target - 1) * LAYOUT.lineRowHeight) + 1)
+    marker:SetPoint("TOPLEFT", editor, "TOPLEFT", 0, -(M.GetLinesTop() + (target - 1) * LAYOUT.lineRowHeight) + 1)
     marker:Show()
   else
     marker:Hide()
   end
 
-  editor.addHeader:SetTextColor(Options.RGB(target == "add" and item.line and "value" or "key"))
+  editor.addHeader:SetTextColor(Options.GetRGB(target == "add" and item.line and "value" or "key"))
 end
 
 --- Make the drag for the editor on editorPage
 function M.CreateDrag(editorPage, editorFrame)
   editor = editorFrame
-  local ghost = UI.DragGhost(GHOST_WIDTH, Options.BUTTON_HEIGHT)
-  drag = UI.CursorDrag({
+  local ghost = UI.CreateDragGhost(GHOST_WIDTH, Options.BUTTON_HEIGHT)
+  drag = UI.CreateCursorDrag({
     owner = editorPage.outer,
     module = M,
     context = "dragging a tooltip line",
@@ -80,11 +80,11 @@ function M.CreateDrag(editorPage, editorFrame)
     onMove = MarkLanding,
     onEnd = function()
       marker:Hide()
-      editor.addHeader:SetTextColor(Options.RGB("key"))
+      editor.addHeader:SetTextColor(Options.GetRGB("key"))
     end,
   })
 
-  marker = Options.DropMarker(editor, LAYOUT.rowWidth)
+  marker = Options.CreateDropMarker(editor, LAYOUT.rowWidth)
   M.dragFrame = drag.driver
 end
 
@@ -96,7 +96,7 @@ end
 local function StopDrag()
   local item = drag:Stop()
   if item then
-    M.Drop(item, UI.CursorBelowTop(editor))
+    M.Drop(item, UI.GetCursorBelowTop(editor))
   end
 end
 

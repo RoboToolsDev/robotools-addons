@@ -14,10 +14,10 @@ local Backups = {}
 Core.Backups = Backups
 
 local FILE_SCHEMA = 1
-local FILE_MIGRATIONS = {} -- [n] = fn(file), upgrades the file to schema n. Never edit an old one
+local FILE_MIGRATIONS = {} -- [n] = callback(file), upgrades the file to schema n. Never edit an old one
 local fileName -- the saved table's global name
 local file -- that table once opened, or nil before login or when a newer version saved it
-local fileWhy -- why there's no file this session
+local fileRefusal -- why there's no file this session
 
 Backups.SETUP = "setup" -- the shelf of TSM setups, offered by RT Setup
 Backups.SOURCES = "sources" -- the shelf of custom sources, offered by RT Item Flags
@@ -32,7 +32,7 @@ local NEWER_FILE = "your backups were saved by a newer version of RoboTools"
 ---@field ready (fun(): boolean, string|nil)|nil whether its owner can keep a backup now (its settings readable, no
 ---  older list still waiting to move in): true, or false + why
 ---@field max number how many counted entries are kept (one of a kind isn't counted)
----@field capture fun(kind: string|nil, opts: table): table|nil, string|nil a new entry, or nil + why it can't be made
+---@field capture fun(kind: string|nil, options: table): table|nil, string|nil a new entry, or nil + why there's none
 ---@field numbered (fun(entry: table): boolean)|nil whether an entry gets the next number when it joins
 
 local shelves = {} -- by name
@@ -52,9 +52,9 @@ end
 
 --- Open the saved table at login, before any module's settings load
 function Backups.OpenFile()
-  file, fileWhy = nil, nil
+  file, fileRefusal = nil, nil
   if not fileName then
-    fileWhy = NO_SHELF
+    fileRefusal = NO_SHELF
     return
   end
 
@@ -64,8 +64,8 @@ function Backups.OpenFile()
     _G[fileName] = saved
   end
 
-  if not Core.Migrate(saved, FILE_SCHEMA, FILE_MIGRATIONS) then
-    fileWhy = NEWER_FILE
+  if not Core.MigrateSettings(saved, FILE_SCHEMA, FILE_MIGRATIONS) then
+    fileRefusal = NEWER_FILE
     return
   end
 
@@ -77,14 +77,14 @@ function Backups.OpenFile()
 end
 
 --- Get a shelf and the table with its entries, without asking its owner if it's ready. Nil, nil + why when there's none
-local function Holder(name)
+local function GetHolder(name)
   local spec = shelves[name]
   if not spec then
     return nil, nil, NO_SHELF
   end
 
   if not file then
-    return nil, nil, fileWhy or NO_SHELF
+    return nil, nil, fileRefusal or NO_SHELF
   end
 
   local holder = file.shelves[name]
@@ -101,16 +101,16 @@ local function Holder(name)
 end
 
 --- Get a shelf and the table with its entries if its owner says it's ready
-local function Open(name)
-  local spec, holder, why = Holder(name)
+local function OpenShelf(name)
+  local spec, holder, reason = GetHolder(name)
   if not spec then
-    return nil, nil, why
+    return nil, nil, reason
   end
 
   if spec.ready then
-    local ok, whyNot = spec.ready()
+    local ok, refusal = spec.ready()
     if not ok then
-      return nil, nil, whyNot or NO_SHELF
+      return nil, nil, refusal or NO_SHELF
     end
   end
 
@@ -119,11 +119,11 @@ end
 
 --- Check whether a backup can be kept on a shelf now
 ---@param name string
----@return boolean ok, string|nil why
-function Backups.Ready(name)
-  local spec, _, why = Open(name)
+---@return boolean ok, string|nil reason
+function Backups.IsReady(name)
+  local spec, _, reason = OpenShelf(name)
   if not spec then
-    return false, why
+    return false, reason
   end
   return true
 end
@@ -131,8 +131,8 @@ end
 --- List a shelf's entries, newest first. It's the shelf's own list, so never change it
 ---@param name string
 ---@return table[]
-function Backups.List(name)
-  local spec, holder = Open(name)
+function Backups.GetList(name)
+  local spec, holder = OpenShelf(name)
   return spec and holder.entries or {}
 end
 
@@ -140,24 +140,24 @@ end
 ---@param index number
 ---@return table|nil
 function Backups.Get(name, index)
-  return Backups.List(name)[index]
+  return Backups.GetList(name)[index]
 end
 
 --- Get where an entry sits now, or nil once it's gone. The list shifts, so a popup holds the entry and asks this after
 ---@param name string
 ---@param entry table
 ---@return number|nil
-function Backups.Index(name, entry)
-  for index, existing in ipairs(Backups.List(name)) do
-    if existing == entry then
+function Backups.FindIndex(name, entry)
+  for index, listedEntry in ipairs(Backups.GetList(name)) do
+    if listedEntry == entry then
       return index
     end
   end
 end
 
 --- Take out what's over the max, automatic ones first. Never the newest: the write it was made for counts on it
-local function Prune(list, max)
-  local function Counted()
+local function PruneList(list, max)
+  local function CountAutomatic()
     local count = 0
     for _, entry in ipairs(list) do
       if not entry.kind then
@@ -168,36 +168,36 @@ local function Prune(list, max)
     return count
   end
 
-  while Counted() > max do
-    local oldestAutomatic, oldest
+  while CountAutomatic() > max do
+    local oldestAutomatic, oldestIndex
     for index = #list, 1, -1 do
       local entry = list[index]
       if not entry.kind then
-        oldest = oldest or index
+        oldestIndex = oldestIndex or index
         if index >= 2 and entry.auto and not oldestAutomatic then
           oldestAutomatic = index
         end
       end
     end
 
-    table.remove(list, oldestAutomatic or oldest)
+    table.remove(list, oldestAutomatic or oldestIndex)
   end
 end
 
---- Make a new backup that isn't on its shelf yet (Backups.Commit puts it there)
+--- Make a new backup that isn't on its shelf yet (Backups.CommitBackup puts it there)
 ---@param name string
 ---@param kind string|nil
----@param opts table|nil
----@return table|nil entry, string|nil why
-function Backups.Take(name, kind, opts)
-  local spec, _, why = Open(name)
+---@param options table|nil
+---@return table|nil entry, string|nil reason
+function Backups.TakeBackup(name, kind, options)
+  local spec, _, reason = OpenShelf(name)
   if not spec then
-    return nil, why
+    return nil, reason
   end
 
-  local entry, whyNot = spec.capture(kind, opts or {})
+  local entry, refusal = spec.capture(kind, options or {})
   if type(entry) ~= "table" then
-    return nil, whyNot or NO_SHELF
+    return nil, refusal or NO_SHELF
   end
 
   return entry
@@ -206,16 +206,16 @@ end
 --- Put a backup on its shelf. It takes the place of an older one of its kind, and the oldest over the max go
 ---@param name string
 ---@param entry table
----@return table|nil entry, string|nil why
-function Backups.Commit(name, entry)
-  local spec, holder, why = Open(name)
+---@return table|nil entry, string|nil reason
+function Backups.CommitBackup(name, entry)
+  local spec, holder, reason = OpenShelf(name)
   if not spec then
-    return nil, why
+    return nil, reason
   end
 
   local list = holder.entries
-  for _, existing in ipairs(list) do
-    if existing == entry then
+  for _, listedEntry in ipairs(list) do
+    if listedEntry == entry then
       return entry
     end
   end
@@ -234,21 +234,21 @@ function Backups.Commit(name, entry)
   end
 
   table.insert(list, 1, entry)
-  Prune(list, spec.max)
+  PruneList(list, spec.max)
   return entry
 end
 
 --- Make a backup and put it on its shelf
 ---@param name string
 ---@param kind string|nil
----@param opts table|nil
----@return table|nil entry, string|nil why
-function Backups.Make(name, kind, opts)
-  local entry, why = Backups.Take(name, kind, opts)
+---@param options table|nil
+---@return table|nil entry, string|nil reason
+function Backups.Make(name, kind, options)
+  local entry, reason = Backups.TakeBackup(name, kind, options)
   if not entry then
-    return nil, why
+    return nil, reason
   end
-  return Backups.Commit(name, entry)
+  return Backups.CommitBackup(name, entry)
 end
 
 --[[
@@ -258,30 +258,32 @@ end
 ]]
 ---@param name string
 ---@param kind string|nil
----@param opts table|nil also context = what the write is doing, for a caught error ("applying a setup to TSM")
+---@param options table|nil also context = what the write is doing, for a caught error ("applying a setup to TSM")
 ---@param write fun(entry: table): boolean, string|nil
----@return boolean ok, string|nil why
-function Backups.Before(name, kind, opts, write)
-  local entry, why = Backups.Take(name, kind, opts)
+---@return boolean ok, string|nil reason
+function Backups.RunWithBackup(name, kind, options, write)
+  local entry, reason = Backups.TakeBackup(name, kind, options)
   if not entry then
-    return false, why
+    return false, reason
   end
 
   local spec = shelves[name]
-  local ran, ok, whyNot = Core.SafeCall(spec.owner, opts and opts.context or "writing after a backup", function()
-    return true, write(entry)
-  end)
+  local hasRun, ok, refusal = Core.RunSafely(
+    spec.owner,
+    options and options.context or "writing after a backup",
+    function() return true, write(entry) end
+  )
 
-  if not ran then
-    Backups.Commit(name, entry)
+  if not hasRun then
+    Backups.CommitBackup(name, entry)
     return false, Backups.WHY_STOPPED
   end
 
   if ok then
-    Backups.Commit(name, entry)
+    Backups.CommitBackup(name, entry)
   end
 
-  return ok and true or false, whyNot
+  return ok and true or false, refusal
 end
 
 --- Rename a backup. A blank name changes nothing
@@ -299,18 +301,18 @@ end
 ---@param name string
 ---@param index number
 function Backups.Delete(name, index)
-  local spec, holder = Open(name)
+  local spec, holder = OpenShelf(name)
   if spec and holder.entries[index] then
     table.remove(holder.entries, index)
   end
 end
 
 --- Check whether two entries are the same backup, since a list taken over twice has copies
-local function SameBackup(first, second)
-  return first.date == second.date
-    and first.label == second.label
-    and first.number == second.number
-    and first.kind == second.kind
+local function IsSameBackup(firstEntry, secondEntry)
+  return firstEntry.date == secondEntry.date
+    and firstEntry.label == secondEntry.label
+    and firstEntry.number == secondEntry.number
+    and firstEntry.kind == secondEntry.kind
 end
 
 --[[
@@ -320,25 +322,25 @@ end
 ---@param name string
 ---@param entries table[]|nil newest first
 ---@param lastNumber number|nil
----@return boolean adopted, string|nil why
+---@return boolean adopted, string|nil reason
 function Backups.Adopt(name, entries, lastNumber)
   -- Not Open: the owner isn't ready until this list has moved
-  local spec, holder, why = Holder(name)
+  local spec, holder, reason = GetHolder(name)
   if not spec then
-    return false, why
+    return false, reason
   end
 
   local list = holder.entries
   for _, entry in ipairs(type(entries) == "table" and entries or {}) do
-    local present = false
-    for _, existing in ipairs(list) do
-      if type(entry) == "table" and SameBackup(existing, entry) then
-        present = true
+    local isPresent = false
+    for _, listedEntry in ipairs(list) do
+      if type(entry) == "table" and IsSameBackup(listedEntry, entry) then
+        isPresent = true
       end
     end
 
     -- What's on the shelf already is newer, so these go after it
-    if type(entry) == "table" and not present then
+    if type(entry) == "table" and not isPresent then
       list[#list + 1] = entry
     end
   end
@@ -356,26 +358,26 @@ Backups.WAITING_KEY = "backupsToMove"
 --- Check whether an old list still waits to move onto its shelf
 ---@param global table|nil the module's account-wide settings
 ---@return boolean
-function Backups.Waiting(global)
+function Backups.IsWaiting(global)
   return type(global) == "table" and global[Backups.WAITING_KEY] ~= nil
 end
 
 --- Move the old list a module's upgrade left onto its shelf. It stays for a later login when it can't move now
 ---@param name string
 ---@param global table|nil
----@return boolean moved, string|nil why
+---@return boolean moved, string|nil reason
 function Backups.AdoptWaiting(name, global)
-  if not Backups.Waiting(global) then
+  if not Backups.IsWaiting(global) then
     return true
   end
 
-  local waiting = global[Backups.WAITING_KEY]
-  local entries = type(waiting) == "table" and waiting.entries or nil
-  local lastNumber = type(waiting) == "table" and waiting.lastNumber or nil
-  local moved, why = Backups.Adopt(name, entries, lastNumber)
-  if moved then
+  local waitingShelf = global[Backups.WAITING_KEY]
+  local entries = type(waitingShelf) == "table" and waitingShelf.entries or nil
+  local lastNumber = type(waitingShelf) == "table" and waitingShelf.lastNumber or nil
+  local isMoved, reason = Backups.Adopt(name, entries, lastNumber)
+  if isMoved then
     global[Backups.WAITING_KEY] = nil
   end
 
-  return moved, why
+  return isMoved, reason
 end

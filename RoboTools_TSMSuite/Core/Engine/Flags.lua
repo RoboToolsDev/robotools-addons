@@ -33,7 +33,7 @@ Flags.WHY_BAD_ROW = "A flag needs a name, a label, the words it suggests, a prio
 Flags.WHY_DECIDER_TAKEN = "A decider by that name is already there."
 Flags.WHY_BAD_DECIDER = "A decider needs a name, the answers it gives and a function."
 
--- What Flags.Change can change in a player's row
+-- What Flags.ChangeRow can change in a player's row
 local CHANGEABLE = { label = true, suggestion = true, priority = true, color = true }
 
 -- What doing a flag is. Compare with these, never with a flag's key
@@ -45,7 +45,7 @@ local order = {} -- the row keys by priority, then by key so a tie always goes t
 local bySource = {} -- a flag's formula name, new or old, in lowercase -> its key
 
 -- Told after a row is added, changed or removed
-local changed = Core.Listeners.New(Flags, "asking again after the flag rows changed")
+local changedListeners = Core.Listeners.NewList(Flags, "asking again after the flag rows changed")
 
 local function Rebuild()
   order, bySource = {}, {}
@@ -78,7 +78,7 @@ end
 ---@param canBeDisenchanted boolean
 ---@param isBound boolean|nil
 ---@return { ah: boolean, de: boolean, vendor: boolean }
-function Flags.NetsRule(inputs, canBeDisenchanted, isBound)
+function Flags.DecideByNets(inputs, canBeDisenchanted, isBound)
   -- TSM's destroy value also counts transforming, so an essence could get a flag until the game loads its stack size
   local deNet = canBeDisenchanted and inputs.deNet or 0
   local bar = math.max(inputs.vendorFloor, deNet) -- what the AH has to beat
@@ -99,14 +99,14 @@ end
   Move what the flags say to what the game allows. Disenchant on something that can't be means post it, or vendor it
   when it's soulbound. A soulbound item to disenchant is vendored without Enchanting, and none is ever posted
 ]]
----@param flagged { ah: boolean, de: boolean, vendor: boolean } what the nets rule (or the flags' formulas) said
+---@param flaggedKeys { ah: boolean, de: boolean, vendor: boolean } what the nets rule (or the flags' formulas) said
 ---@param item string|number
 ---@param isBound boolean
 ---@return { ah: boolean, de: boolean, vendor: boolean }
-function Flags.BlizzardLimits(flagged, item, isBound)
+function Flags.ApplyBlizzardLimits(flaggedKeys, item, isBound)
   local Item = Core.Item
-  local post, disenchant = flagged.ah and true or false, flagged.de and true or false
-  local sell = flagged.vendor and true or false
+  local post, disenchant = flaggedKeys.ah and true or false, flaggedKeys.de and true or false
+  local sell = flaggedKeys.vendor and true or false
   if disenchant and not Item.CanBeDisenchanted(item) then
     disenchant = false
     if isBound then
@@ -114,7 +114,7 @@ function Flags.BlizzardLimits(flagged, item, isBound)
     else
       post = true
     end
-  elseif disenchant and Item.VendorInsteadOfDisenchant(isBound) then
+  elseif disenchant and Item.ShouldVendorInsteadOfDisenchant(isBound) then
     disenchant, sell = false, true
   end
 
@@ -129,7 +129,7 @@ end
 local DEFAULT_ANSWERS = { "vendor", "de", "ah" }
 
 --- Read the nets for an item, or nil when one has no value. A missing vendor price counts as 0
-local function NetInputs(read)
+local function ReadNetInputs(read)
   local nets = Config.NET_SOURCES
   local ahNet, deNet = read(nets.ahNet), read(nets.deNet)
   local vendorNet, vendorFloor = read(nets.vendorNet), read(nets.vendorFloor)
@@ -147,23 +147,23 @@ local function NetInputs(read)
 end
 
 --- Read what the three flags' own formulas say, for an item where a net has no value
-local function FormulaAnswers(read)
-  local flagged = {}
+local function ReadFormulaAnswers(read)
+  local flaggedKeys = {}
   for _, key in ipairs(DEFAULT_ANSWERS) do
-    flagged[key] = read(rows[key].source) ~= nil
+    flaggedKeys[key] = read(rows[key].source) ~= nil
   end
-  return flagged
+  return flaggedKeys
 end
 
-local function DefaultDecide(ask)
+local function DecideByDefault(ask)
   local Item = Core.Item
-  local inputs = NetInputs(ask.read)
-  local flagged = inputs and Flags.NetsRule(inputs, Item.CanBeDisenchanted(ask.item), ask.isBound)
-    or FormulaAnswers(ask.read)
-  return flagged, Flags.BlizzardLimits(flagged, ask.item, ask.isBound)
+  local inputs = ReadNetInputs(ask.read)
+  local flaggedKeys = inputs and Flags.DecideByNets(inputs, Item.CanBeDisenchanted(ask.item), ask.isBound)
+    or ReadFormulaAnswers(ask.read)
+  return flaggedKeys, Flags.ApplyBlizzardLimits(flaggedKeys, ask.item, ask.isBound)
 end
 
-local function DefaultInputs()
+local function GetDefaultInputs()
   local inputs = {}
   for _, name in pairs(Config.NET_SOURCES) do inputs[#inputs + 1] = name end
   table.sort(inputs)
@@ -175,12 +175,13 @@ end
 --[[
   Add a decider, which answers one or more rows
   answers: the keys it answers under. inputs: the names of the prices it reads
-  decide: fn(ask) -> flagged, says. What it says before and after Blizzard's limits, each { [answer key] = boolean }
-    ask = { itemString, item = the item ID or else the item string, isBound, read = Core.Prices.Reader's }
+  decide: callback(ask) -> flagged, says. What it says before and after Blizzard's limits, each { [answer key] = boolean
+    }
+    ask = { itemString, item = the item ID or else the item string, isBound, read = Core.Prices.CreateReader's }
 ]]
 ---@param decider { id: string, answers: string[], inputs: string[]|nil, decide: fun(ask: table): table, table }
 ---@return boolean ok
----@return string|nil why
+---@return string|nil reason
 function Flags.AddDecider(decider)
   if
     type(decider) ~= "table"
@@ -205,11 +206,11 @@ function Flags.AddDecider(decider)
 end
 
 --- Run a decider for one item
----@param id string the decider's id (Flags.AnsweredBy)
+---@param id string the decider's id (Flags.GetDecider)
 ---@param ask table see Flags.AddDecider
 ---@return table flagged
 ---@return table says
-function Flags.Decide(id, ask)
+function Flags.RunDecider(id, ask)
   return deciders[id].decide(ask)
 end
 
@@ -217,7 +218,7 @@ end
 ---@param key string
 ---@return string|nil deciderId
 ---@return string|nil answerKey
-function Flags.AnsweredBy(key)
+function Flags.GetDecider(key)
   local row = rows[key]
   if not row then
     return nil
@@ -228,7 +229,7 @@ end
 --- List the names of the prices a row's decider reads
 ---@param key string
 ---@return string[]
-function Flags.Inputs(key)
+function Flags.GetInputs(key)
   local row = rows[key]
   local decider = row and deciders[row.decider]
   return decider and Core.Copy(decider.inputs) or {}
@@ -238,18 +239,18 @@ end
 
 -- Keys a new flag can't have: a group type's, Keep, and what a module reserved
 local reserved = { keep = true }
-local function Reserved(key)
+local function IsReserved(key)
   return Config.GROUP_TYPES[key] ~= nil or reserved[key] == true
 end
 
 --- Keep the names a module uses beside the flag keys, like RT Bags' boxes, from ever being a new flag's
 ---@param keys string[]
-function Flags.Reserve(keys)
+function Flags.ReserveKeys(keys)
   for _, key in ipairs(keys) do reserved[key] = true end
 end
 
 --- Check a row's fields. A key is letters, digits and _, so it never reads like RT Bags' "group:<path>"
-local function CheckRow(row)
+local function IsValidRow(row)
   return type(row) == "table"
     and type(row.key) == "string"
     and row.key:find("^[%w_]+$") ~= nil
@@ -259,37 +260,37 @@ local function CheckRow(row)
     and deciders[row.decider] ~= nil
 end
 
-local function Put(row)
+local function PutRow(row)
   rows[row.key] = row
   Rebuild()
-  changed.Tell()
+  changedListeners.Tell()
 end
 
 --- Check whether a formula name is already another row's, new or old
-local function SourceTaken(name)
+local function IsSourceTaken(name)
   return type(name) == "string" and bySource[name:lower()] ~= nil
 end
 
 --- Add a player's row. It's never the junk row and never gets a group in TSM, so those fields don't count
 ---@param row table the row's fields (see the top of this file); readOnly, takesJunk, shape and groupName are ignored
 ---@return boolean ok
----@return string|nil why
+---@return string|nil reason
 function Flags.Add(row)
-  if not CheckRow(row) then
+  if not IsValidRow(row) then
     return false, Flags.WHY_BAD_ROW
   end
 
-  if rows[row.key] or Reserved(row.key) then
+  if rows[row.key] or IsReserved(row.key) then
     return false, Flags.WHY_KEY_TAKEN
   end
 
-  if SourceTaken(row.source) or SourceTaken(row.oldSource) then
+  if IsSourceTaken(row.source) or IsSourceTaken(row.oldSource) then
     return false, Flags.WHY_SOURCE_TAKEN
   end
 
-  local added = Core.Copy(row)
-  added.readOnly, added.takesJunk, added.shape, added.groupName = false, nil, nil, nil
-  Put(added)
+  local newRow = Core.Copy(row)
+  newRow.readOnly, newRow.takesJunk, newRow.shape, newRow.groupName = false, nil, nil, nil
+  PutRow(newRow)
   return true
 end
 
@@ -297,8 +298,8 @@ end
 ---@param key string
 ---@param fields table
 ---@return boolean ok
----@return string|nil why
-function Flags.Change(key, fields)
+---@return string|nil reason
+function Flags.ChangeRow(key, fields)
   local row = rows[key]
   if not row then
     return false, Flags.WHY_NO_ROW
@@ -315,18 +316,18 @@ function Flags.Change(key, fields)
     end
   end
 
-  if not CheckRow(changedRow) then
+  if not IsValidRow(changedRow) then
     return false, Flags.WHY_BAD_ROW
   end
 
-  Put(changedRow)
+  PutRow(changedRow)
   return true
 end
 
 --- Remove a player's row
 ---@param key string
 ---@return boolean ok
----@return string|nil why
+---@return string|nil reason
 function Flags.Remove(key)
   local row = rows[key]
   if not row then
@@ -339,7 +340,7 @@ function Flags.Remove(key)
 
   rows[key] = nil
   Rebuild()
-  changed.Tell()
+  changedListeners.Tell()
   return true
 end
 
@@ -348,7 +349,7 @@ end
 ---@param newKey string
 ---@param fields table|nil
 ---@return boolean ok
----@return string|nil why
+---@return string|nil reason
 function Flags.Copy(key, newKey, fields)
   local row = rows[key]
   if not row then
@@ -371,19 +372,19 @@ end
 --- Get a copy of a row
 ---@param key string
 ---@return table|nil
-function Flags.Row(key)
+function Flags.GetRow(key)
   return rows[key] and Core.Copy(rows[key]) or nil
 end
 
 --- List the row keys by priority, the one order every list shows them in
 ---@return string[]
-function Flags.Keys()
+function Flags.GetKeys()
   return Core.Copy(order)
 end
 
 --- List the keys of the rows with a group in TSM, by priority. The same from the moment this file has loaded
 ---@return string[]
-function Flags.ShapeKeys()
+function Flags.GetShapeKeys()
   local keys = {}
   for _, key in ipairs(order) do
     if rows[key].shape then
@@ -404,28 +405,28 @@ end
 --- Get a row's label ("Disenchant")
 ---@param key string|nil
 ---@return string|nil
-function Flags.Label(key)
+function Flags.GetLabel(key)
   return key and rows[key] and rows[key].label
 end
 
 --- Get what doing a row's flag is, one of Flags.MOVE
 ---@param key string|nil
 ---@return string|nil
-function Flags.Move(key)
+function Flags.GetMove(key)
   return key and rows[key] and rows[key].move
 end
 
 --- Get the name a row's group under Suggest is built with, or nil when it has none
 ---@param key string|nil
 ---@return string|nil
-function Flags.GroupName(key)
+function Flags.GetGroupName(key)
   return key and rows[key] and rows[key].groupName
 end
 
 --- Get a row's icon
 ---@param key string|nil
 ---@return string|nil
-function Flags.Icon(key)
+function Flags.GetIcon(key)
   return key and rows[key] and rows[key].icon
 end
 
@@ -439,7 +440,7 @@ end
 --- Get which row a formula name is, by its new or its old name
 ---@param source string|nil
 ---@return string|nil
-function Flags.KeyOf(source)
+function Flags.GetSourceKey(source)
   if type(source) ~= "string" then
     return nil
   end
@@ -449,14 +450,14 @@ end
 --- Get a row's formula name in TSM
 ---@param key string
 ---@return string|nil
-function Flags.Source(key)
+function Flags.GetSource(key)
   return rows[key] and rows[key].source
 end
 
 --- List the formula names a row goes by, the new one first
 ---@param key string
 ---@return string[]
-function Flags.Names(key)
+function Flags.GetNames(key)
   local row, names = rows[key], {}
   if row and row.source then
     names[#names + 1] = row.source
@@ -472,20 +473,20 @@ end
 --- Get what a row's section in RT Bags holds, in words
 ---@param key string|nil
 ---@return string|nil
-function Flags.Holds(key)
+function Flags.GetHoldsText(key)
   return key and rows[key] and rows[key].holds
 end
 
 --- Get what a row suggests, the words after "Suggest: "
 ---@param key string|nil
 ---@return string|nil
-function Flags.Suggestion(key)
+function Flags.GetSuggestion(key)
   return key and rows[key] and rows[key].suggestion
 end
 
 --- Get the row a grey item says
 ---@return string
-function Flags.JunkKey()
+function Flags.GetJunkKey()
   for _, key in ipairs(order) do
     if rows[key].takesJunk then
       return key
@@ -493,15 +494,15 @@ function Flags.JunkKey()
   end
 end
 
---- Run fn() after a row is added, changed or removed
----@param fn fun()
-function Flags.OnChanged(fn)
-  changed.Add(fn)
+--- Run callback() after a row is added, changed or removed
+---@param callback fun()
+function Flags.OnChanged(callback)
+  changedListeners.Add(callback)
 end
 
 -- RoboTools' own rows. Priority only breaks a tie between custom formulas: the default ones flag one action by gold
 
-Flags.AddDecider({ id = "default", answers = DEFAULT_ANSWERS, inputs = DefaultInputs(), decide = DefaultDecide })
+Flags.AddDecider({ id = "default", answers = DEFAULT_ANSWERS, inputs = GetDefaultInputs(), decide = DecideByDefault })
 for _, row in ipairs({
   {
     key = "vendor",

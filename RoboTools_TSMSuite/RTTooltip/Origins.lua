@@ -101,8 +101,8 @@ local SOURCE_ORIGINS = {
 }
 
 -- The flags, under their names now and from before their rename, which an older TSM setup still has
-for _, key in ipairs(Flags.Keys()) do
-  local row = Flags.Row(key)
+for _, key in ipairs(Flags.GetKeys()) do
+  local row = Flags.GetRow(key)
   if row.source and row.meaning then
     SOURCE_ORIGINS[row.source] = { FROM_RT, row.meaning }
   end
@@ -114,10 +114,10 @@ end
 
 M.SOURCE_ORIGINS = SOURCE_ORIGINS
 
---- Find where a source comes from: who, and a short line about it
+--- Get where a source comes from: who, and a short line about it
 ---@return string from
 ---@return string line
-function M.SourceOrigin(source, tsmLabel, isCustom)
+function M.GetSourceOrigin(source, tsmLabel, isCustom)
   local origin = SOURCE_ORIGINS[strtrim(source or ""):lower()]
   if origin then
     return origin[1], origin[2]

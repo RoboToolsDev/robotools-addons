@@ -51,8 +51,8 @@ end
 --- Turn a name as a player types it into one TSM takes, or nil and why. Capitals and underscores are fine to type
 ---@param name string the name as typed
 ---@return string|nil tsmName
----@return string|nil why
-function Lang.TSMName(name)
+---@return string|nil reason
+function Lang.ConvertToTSMName(name)
   local tsmName = name:lower():gsub("_", "")
   if not Lang.IsTSMName(tsmName) then
     return nil, ('"%s": TSM names can only use letters (a-z)'):format(name)
@@ -63,11 +63,11 @@ end
 --- Get the variable a cell's assignment makes: "saleratemin" -> "uvarsaleratemin"
 ---@param name string the name as typed
 ---@return string|nil uvarName
----@return string|nil why
-function Lang.UvarName(name)
-  local tsmName, why = Lang.TSMName(name)
+---@return string|nil reason
+function Lang.GetUvarName(name)
+  local tsmName, reason = Lang.ConvertToTSMName(name)
   if not tsmName then
-    return nil, why
+    return nil, reason
   end
 
   if not Lang.IsUvar(tsmName) then
@@ -87,17 +87,17 @@ local function Trim(text)
 end
 
 --- Say how many arguments a TSM function takes: "2", "3 to 4" or "1 or more"
-local function ArgumentCountText(allowed)
-  local least, most = allowed[1], allowed[2]
-  if least == most then
-    return tostring(least)
+local function GetArgumentCountText(allowedCounts)
+  local leastCount, mostCount = allowedCounts[1], allowedCounts[2]
+  if leastCount == mostCount then
+    return tostring(leastCount)
   end
 
-  if most == math.huge then
-    return least .. " or more"
+  if mostCount == math.huge then
+    return leastCount .. " or more"
   end
 
-  return least .. " to " .. most
+  return leastCount .. " to " .. mostCount
 end
 
 --- Tokens
@@ -106,14 +106,14 @@ end
 local MONEY_SHAPES = { { "g", "s", "c" }, { "g", "s" }, { "g", "c" }, { "g" }, { "s", "c" }, { "s" }, { "c" } }
 
 --- Read money ("1g 50s 20c", "20c") at a place in the text: the text, where it ends and the copper, or nil
-local function Money(text, position)
-  local best, bestEnd, copper
+local function ReadMoney(text, position)
+  local bestText, bestEnd, copper
   for _, units in ipairs(MONEY_SHAPES) do
-    local cursor, total, matches = position, 0, true
+    local cursor, total, isMatch = position, 0, true
     for unitIndex, unit in ipairs(units) do
       local first, last, digits = text:find((unitIndex == 1 and "^(%d+)" or "^%s*(%d+)") .. unit, cursor)
       if not first then
-        matches = false
+        isMatch = false
         break
       end
 
@@ -122,12 +122,12 @@ local function Money(text, position)
     end
 
     -- A unit can't run on into a name: "1sold" isn't money
-    if matches and not text:find("^%a", cursor) and (not bestEnd or cursor - 1 > bestEnd) then
-      best, bestEnd, copper = text:sub(position, cursor - 1), cursor - 1, total
+    if isMatch and not text:find("^%a", cursor) and (not bestEnd or cursor - 1 > bestEnd) then
+      bestText, bestEnd, copper = text:sub(position, cursor - 1), cursor - 1, total
     end
   end
 
-  return best, bestEnd, copper
+  return bestText, bestEnd, copper
 end
 
 --[[
@@ -138,7 +138,7 @@ end
 ---@return table[]|nil tokens
 ---@return string|nil message
 ---@return number|nil position
-function Lang.Tokenize(text)
+function Lang.SplitTokens(text)
   text = (text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):lower() -- TSM lowercases it all too
   local tokens, position, length = {}, 1, #text
   while position <= length do
@@ -146,7 +146,7 @@ function Lang.Tokenize(text)
     if char:match("%s") then
       position = position + 1
     elseif char:match("[%d%.]") then
-      local money, moneyEnd, copper = Money(text, position)
+      local money, moneyEnd, copper = ReadMoney(text, position)
       if money then
         tokens[#tokens + 1] = { kind = "money", value = copper, raw = (money:gsub("%s+", "")), position = position }
         position = moneyEnd + 1
@@ -156,12 +156,12 @@ function Lang.Tokenize(text)
           first, last = text:find("^%d*%.?%d*", position)
         end
 
-        local raw = text:sub(first, last)
-        if not tonumber(raw) then
-          return nil, ('"%s" isn\'t a number'):format(raw), position
+        local rawText = text:sub(first, last)
+        if not tonumber(rawText) then
+          return nil, ('"%s" isn\'t a number'):format(rawText), position
         end
 
-        tokens[#tokens + 1] = { kind = "num", value = tonumber(raw), raw = raw, position = position }
+        tokens[#tokens + 1] = { kind = "num", value = tonumber(rawText), raw = rawText, position = position }
         position = last + 1
       end
     elseif char:match("[%+%-%*/%%%^]") then
@@ -180,8 +180,8 @@ function Lang.Tokenize(text)
         first, last = text:find("^%a+", position)
       end
 
-      local raw = text:sub(first, last)
-      tokens[#tokens + 1] = { kind = "id", value = raw:lower(), raw = raw:lower(), position = position }
+      local rawText = text:sub(first, last)
+      tokens[#tokens + 1] = { kind = "id", value = rawText:lower(), raw = rawText:lower(), position = position }
       position = last + 1
     else
       return nil, ('TSM doesn\'t allow "%s" here'):format(char), position
@@ -204,7 +204,7 @@ end
 ---@return string|nil message
 ---@return number|nil position
 function Lang.Parse(text)
-  local tokens, tokenError, errorPosition = Lang.Tokenize(text)
+  local tokens, tokenError, errorPosition = Lang.SplitTokens(text)
   if not tokens then
     return nil, tokenError, errorPosition
   end
@@ -214,43 +214,43 @@ function Lang.Parse(text)
   end
 
   local index = 1
-  local function Peek() return tokens[index] end
-  local function Fail(message, token)
+  local function PeekToken() return tokens[index] end
+  local function RaiseError(message, token)
     error({ message = message, position = token and token.position or (#text + 1) }, 0)
   end
 
-  local Expression
-  local function Primary()
-    local token = Peek()
+  local ReadExpression
+  local function ReadPrimary()
+    local token = PeekToken()
     if not token then
-      Fail("it ends too early")
+      RaiseError("it ends too early")
     end
 
     if token.kind == "op" and token.value == "-" then
       index = index + 1
-      return { kind = "neg", arg = Primary(), position = token.position }
+      return { kind = "neg", arg = ReadPrimary(), position = token.position }
     elseif token.kind == "num" or token.kind == "money" then
       index = index + 1
       return { kind = token.kind, value = token.value, raw = token.raw, position = token.position }
     elseif token.kind == "id" then
       index = index + 1
-      local nextToken = Peek()
+      local nextToken = PeekToken()
       if nextToken and nextToken.kind == "(" then
         index = index + 1
         local node = { kind = "call", value = token.value, raw = token.value, args = {}, position = token.position }
-        if Peek() and Peek().kind == ")" then
-          Fail(("%s() needs something inside"):format(token.value), Peek())
+        if PeekToken() and PeekToken().kind == ")" then
+          RaiseError(("%s() needs something inside"):format(token.value), PeekToken())
         end
 
         while true do
-          if not Peek() then
-            Fail(("%s( is missing its )"):format(token.value), token)
+          if not PeekToken() then
+            RaiseError(("%s( is missing its )"):format(token.value), token)
           end
 
-          node.args[#node.args + 1] = Expression(1)
-          local separator = Peek()
+          node.args[#node.args + 1] = ReadExpression(1)
+          local separator = PeekToken()
           if not separator then
-            Fail(("%s( is missing its )"):format(token.value), token)
+            RaiseError(("%s( is missing its )"):format(token.value), token)
           end
 
           if separator.kind == ")" then
@@ -259,18 +259,21 @@ function Lang.Parse(text)
           end
 
           if separator.kind ~= "," then
-            Fail("expected , or )", separator)
+            RaiseError("expected , or )", separator)
           end
 
           index = index + 1
         end
 
-        local allowed = Lang.FUNCTIONS[token.value]
+        local allowedCounts = Lang.FUNCTIONS[token.value]
         local argumentCount = #node.args
-        if allowed and (argumentCount < allowed[1] or argumentCount > allowed[2]) then
-          Fail(("%s() takes %s, not %d"):format(token.value, ArgumentCountText(allowed), argumentCount), token)
-        elseif not allowed and argumentCount ~= 1 then
-          Fail(("%s() takes one item, like %s(i:123)"):format(token.value, token.value), token)
+        if allowedCounts and (argumentCount < allowedCounts[1] or argumentCount > allowedCounts[2]) then
+          RaiseError(
+            ("%s() takes %s, not %d"):format(token.value, GetArgumentCountText(allowedCounts), argumentCount),
+            token
+          )
+        elseif not allowedCounts and argumentCount ~= 1 then
+          RaiseError(("%s() takes one item, like %s(i:123)"):format(token.value, token.value), token)
         end
 
         return node
@@ -279,28 +282,28 @@ function Lang.Parse(text)
       return { kind = "var", value = token.value, raw = token.value, position = token.position }
     elseif token.kind == "(" then
       index = index + 1
-      local inner = Expression(1)
-      if not Peek() or Peek().kind ~= ")" then
-        Fail("a ( is missing its )", token)
+      local innerNode = ReadExpression(1)
+      if not PeekToken() or PeekToken().kind ~= ")" then
+        RaiseError("a ( is missing its )", token)
       end
 
       index = index + 1
-      return inner
+      return innerNode
     end
 
-    Fail(('didn\'t expect "%s" here'):format(token.raw), token)
+    RaiseError(('didn\'t expect "%s" here'):format(token.raw), token)
   end
 
-  function Expression(minPrecedence)
-    local left = Primary()
+  function ReadExpression(minPrecedence)
+    local left = ReadPrimary()
     while true do
-      local token = Peek()
+      local token = PeekToken()
       if not token or token.kind ~= "op" or PRECEDENCE[token.value] < minPrecedence then
         break
       end
 
       index = index + 1
-      local right = Expression(PRECEDENCE[token.value] + 1) -- left to right, like TSM
+      local right = ReadExpression(PRECEDENCE[token.value] + 1) -- left to right, like TSM
       left = { kind = "op", operator = token.value, left = left, right = right, position = token.position }
     end
 
@@ -308,9 +311,9 @@ function Lang.Parse(text)
   end
 
   local ok, result = pcall(function()
-    local tree = Expression(1)
-    if Peek() then
-      Fail(('didn\'t expect "%s" here'):format(Peek().raw), Peek())
+    local tree = ReadExpression(1)
+    if PeekToken() then
+      RaiseError(('didn\'t expect "%s" here'):format(PeekToken().raw), PeekToken())
     end
     return tree
   end)
@@ -332,7 +335,7 @@ end
 ---@param node table a tree (Lang.Parse)
 ---@param substitute (fun(name: string): string|nil)|nil
 ---@return string
-function Lang.ToTSM(node, substitute)
+function Lang.WriteTSM(node, substitute)
   local function Print(part, parentPrecedence, isRight)
     local kind = part.kind
     if kind == "num" or kind == "money" then
@@ -349,12 +352,12 @@ function Lang.ToTSM(node, substitute)
     end
 
     if kind == "call" then
-      local printed = {}
+      local printedArguments = {}
       for argIndex, argument in ipairs(part.args) do
-        printed[argIndex] = Print(argument, 0)
+        printedArguments[argIndex] = Print(argument, 0)
       end
 
-      return part.value .. "(" .. table.concat(printed, ",") .. ")"
+      return part.value .. "(" .. table.concat(printedArguments, ",") .. ")"
     end
 
     local precedence = PRECEDENCE[part.operator]
@@ -373,17 +376,17 @@ end
 ---@param a table a tree
 ---@param b table another tree
 ---@return boolean
-function Lang.Same(a, b)
+function Lang.IsSameTree(a, b)
   if a.kind ~= b.kind or a.value ~= b.value or a.operator ~= b.operator then
     return false
   end
 
   if a.kind == "op" then
-    return Lang.Same(a.left, b.left) and Lang.Same(a.right, b.right)
+    return Lang.IsSameTree(a.left, b.left) and Lang.IsSameTree(a.right, b.right)
   end
 
   if a.kind == "neg" then
-    return Lang.Same(a.arg, b.arg)
+    return Lang.IsSameTree(a.arg, b.arg)
   end
 
   if a.kind == "call" then
@@ -392,7 +395,7 @@ function Lang.Same(a, b)
     end
 
     for argIndex = 1, #a.args do
-      if not Lang.Same(a.args[argIndex], b.args[argIndex]) then
+      if not Lang.IsSameTree(a.args[argIndex], b.args[argIndex]) then
         return false
       end
     end
@@ -405,7 +408,7 @@ end
 ---@param node table a tree
 ---@param names table<string, boolean>|nil a set to add to
 ---@return table<string, boolean>
-function Lang.Names(node, names)
+function Lang.CollectNames(node, names)
   names = names or {}
   local kind = node.kind
   if kind == "var" and not IsItemParam(node.value) then
@@ -413,12 +416,12 @@ function Lang.Names(node, names)
   end
 
   if kind == "op" then
-    Lang.Names(node.left, names)
-    Lang.Names(node.right, names)
+    Lang.CollectNames(node.left, names)
+    Lang.CollectNames(node.right, names)
   end
 
   if kind == "neg" then
-    Lang.Names(node.arg, names)
+    Lang.CollectNames(node.arg, names)
   end
 
   if kind == "call" then
@@ -430,7 +433,7 @@ function Lang.Names(node, names)
     for argIndex, argument in ipairs(node.args) do
       -- convert's second argument is an item, not a source
       if not (node.value == "convert" and argIndex == 2) then
-        Lang.Names(argument, names)
+        Lang.CollectNames(argument, names)
       end
     end
   end
@@ -478,9 +481,9 @@ Lang.Trim = Trim
 
 -- What RTItemFlags' Python.lua and Compile.lua and the core's Eval.lua take from this file
 Lang.parts = {
-  ArgumentCountText = ArgumentCountText,
+  GetArgumentCountText = GetArgumentCountText,
   IsItemParam = IsItemParam,
-  Money = Money,
+  ReadMoney = ReadMoney,
   negationPrecedence = NEGATION_PRECEDENCE,
   COPPER_PER_SILVER = COPPER_PER_SILVER,
   COPPER_PER_GOLD = COPPER_PER_GOLD,

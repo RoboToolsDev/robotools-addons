@@ -22,7 +22,7 @@ local function IsLocked(bar, button)
 end
 
 --- Get a tab's tip: why it's locked, else its own
-local function TabTip(button)
+local function GetTabTip(button)
   local bar = button:GetParent()
   if bar and IsLocked(bar, button) then
     return bar.lockedTabs[button.key]
@@ -37,7 +37,7 @@ local function TabTip(button)
 end
 
 --- Check if a tab's tip is the player's own data, which stays when help tooltips are off
-local function TabTipIsData(button)
+local function IsTabTipData(button)
   local bar = button:GetParent()
   if bar and IsLocked(bar, button) then
     return false
@@ -53,7 +53,7 @@ local function CreateTab(bar, index, tab)
   button.key = tab.key
   button:SetHeight(vertical and LIST_TAB_HEIGHT or SIZE.button)
   button.text =
-    Theme.Text(button:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"), vertical and "title" or "header")
+    Theme.StyleText(button:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"), vertical and "title" or "header")
 
   if vertical then
     button.text:SetPoint("LEFT", button, "LEFT", LIST_TEXT_INSET, 0)
@@ -64,7 +64,7 @@ local function CreateTab(bar, index, tab)
 
   button.text:SetText(tab.label)
   if vertical and tab.heading then
-    button.heading = Theme.Text(bar:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"), "dim")
+    button.heading = Theme.StyleText(bar:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"), "dim")
     button.heading:SetJustifyH("LEFT")
     button.heading:SetText(tab.heading)
   end
@@ -73,19 +73,19 @@ local function CreateTab(bar, index, tab)
     if IsLocked(bar, self) then
       return
     end
-    Core.SafeCall(module, "switching to the " .. tostring(self.tab.label) .. " tab", bar.onSelect, self.key)
+    Core.RunSafely(module, "switching to the " .. tostring(self.tab.label) .. " tab", bar.onSelect, self.key)
   end)
 
   button:SetScript("OnEnter", function(self)
     if not self.selected and not IsLocked(bar, self) then
-      self.text:SetTextColor(Theme.Color("text"))
+      self.text:SetTextColor(Theme.GetColor("text"))
     end
   end)
 
   button:SetScript("OnLeave", function() bar:Select(bar.selected) end)
   UI.AddTip(
     button,
-    { text = TabTip, data = TabTipIsData, reveals = button.text, module = module, context = "showing a tab's tip" }
+    { text = GetTabTip, data = IsTabTipData, reveals = button.text, module = module, context = "showing a tab's tip" }
   )
   UI.AddDevInfo(button, "tab", module, function()
     return { { "Key", tostring(button.key) }, { "Selected", tostring(button.selected and true or false) } }
@@ -115,9 +115,9 @@ local function PlaceTabsInColumn(bar, shownButtons)
     y = y + LIST_TAB_HEIGHT + LIST_TAB_GAP
   end
 
-  local wanted = math.max(LIST_TAB_HEIGHT, y - LIST_TAB_GAP)
-  if bar:GetHeight() ~= wanted then
-    bar:SetHeight(wanted)
+  local wantedHeight = math.max(LIST_TAB_HEIGHT, y - LIST_TAB_GAP)
+  if bar:GetHeight() ~= wantedHeight then
+    bar:SetHeight(wantedHeight)
   end
 end
 
@@ -203,13 +203,13 @@ function TabBarMethods:Select(key)
     local open = button.key == key
     button.selected = open
     -- The open one is brighter and gold, and the others dim
-    UI.Box(
+    UI.AddBox(
       button,
       open and OPEN_TAB_ALPHA or CLOSED_TAB_ALPHA,
       open and "boxHigh" or "box",
       open and "accent" or "border"
     )
-    button.text:SetTextColor(Theme.Color(open and "accent" or "textDim"))
+    button.text:SetTextColor(Theme.GetColor(open and "accent" or "textDim"))
     button:SetAlpha(IsLocked(self, button) and Theme.DISABLED_ALPHA or 1)
   end
 end
@@ -234,7 +234,7 @@ end
 ---@param module RoboTools.Module|nil
 ---@param vertical boolean|nil
 ---@return Frame bar
-function UI.TabBar(parent, tabs, onSelect, module, vertical)
+function UI.CreateTabBar(parent, tabs, onSelect, module, vertical)
   local bar = CreateFrame("Frame", nil, parent)
   bar:SetHeight(SIZE.button)
   bar.buttons, bar.module, bar.onSelect, bar.vertical = {}, module, onSelect, vertical
@@ -265,19 +265,19 @@ local FOOTER_HEIGHT = 24 -- two lines, if it wraps
 ---@param width number
 ---@param createRow fun(rowType: string, child: Frame): Frame
 ---@return table list
-function UI.SectionList(parent, width, createRow)
-  local scroll, child = UI.ScrollList(parent, width)
+function UI.CreateSectionList(parent, width, createRow)
+  local scroll, child = UI.CreateScrollList(parent, width)
   local list = { scroll = scroll, child = child, pools = {}, headers = {}, shown = {} }
-  list.empty = Theme.Text(child:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
+  list.empty = Theme.StyleText(child:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
   list.empty:SetPoint("TOPLEFT", child, "TOPLEFT", 2, -4)
   list.empty:SetWidth(width - 4)
   list.empty:SetJustifyH("LEFT")
 
   --- Get a section's title line, made the first time
-  local function Header(index)
+  local function GetHeader(index)
     local header = list.headers[index]
     if not header then
-      header = Theme.Text(child:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"), "header")
+      header = Theme.StyleText(child:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"), "header")
       header:SetJustifyH("LEFT")
       list.headers[index] = header
     end
@@ -290,7 +290,7 @@ function UI.SectionList(parent, width, createRow)
     local y, total = 0, 0 -- how far down, and the items so far
     self.shown = {}
     for sectionIndex, section in ipairs(sections) do
-      local header = Header(sectionIndex)
+      local header = GetHeader(sectionIndex)
       local items = section.items or {}
       if #items > 0 then
         header:ClearAllPoints()

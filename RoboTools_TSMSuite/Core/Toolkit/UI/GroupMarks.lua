@@ -13,7 +13,7 @@ local RT_TAG_END = " " .. UI.RT_TAG -- ends a default group's name when the play
 --- Cut the " (RT)" off a default group's name, since the tag beside it says it
 ---@param name string
 ---@return string
-function UI.TaggedName(name)
+function UI.GetNameWithoutTag(name)
   if type(name) == "string" and #name > #RT_TAG_END and name:sub(-#RT_TAG_END) == RT_TAG_END then
     return name:sub(1, -#RT_TAG_END - 1)
   end
@@ -68,10 +68,10 @@ end
 ---@param parent Frame
 ---@param module RoboTools.Module|nil
 ---@return Frame tag its text is tag.text
-function UI.RTTag(parent, module)
+function UI.CreateRTTag(parent, module)
   local tag = CreateFrame("Frame", nil, parent)
   tag:SetSize(RT_TAG_WIDTH, RT_TAG_HEIGHT)
-  tag.text = Theme.Text(tag:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "rtTag")
+  tag.text = Theme.StyleText(tag:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "rtTag")
   tag.text:SetPoint("RIGHT", tag, "RIGHT", 0, 0)
   tag.text:SetText(UI.RT_TAG)
   -- A drop goes on to parent too

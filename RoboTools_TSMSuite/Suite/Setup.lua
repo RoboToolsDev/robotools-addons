@@ -5,26 +5,26 @@ local Core = ns.Core
 local UI, Options = Core.UI, Core.Options
 local S = ns.Suite
 local IsOptional, IsOn = S.IsOptional, S.IsOn
-local HostOf, PartsOf = S.HostOf, S.PartsOf
+local GetHost, GetParts = S.GetHost, S.GetParts
 
 --- List the optional modules in the module order, each one's parts right under it
 ---@return table[] modules
-function S.ModuleList()
+function S.GetModuleList()
   local hosts = {}
   for _, M in ipairs(Core.moduleOrder) do
-    if IsOptional(M) and not HostOf(M) then
+    if IsOptional(M) and not GetHost(M) then
       hosts[#hosts + 1] = M
     end
   end
 
-  table.sort(hosts, function(first, second)
-    return Core.CompareModules(first, second)
+  table.sort(hosts, function(firstModule, secondModule)
+    return Core.CompareModules(firstModule, secondModule)
   end)
 
   local list = {}
   for _, M in ipairs(hosts) do
     list[#list + 1] = M
-    for _, part in ipairs(PartsOf(M)) do list[#list + 1] = part end
+    for _, part in ipairs(GetParts(M)) do list[#list + 1] = part end
   end
 
   return list
@@ -34,14 +34,14 @@ end
 
 --- Check whether a new install still has its setup to do
 ---@return boolean
-function S.SetupPending()
+function S.IsSetupPending()
   return S.db ~= nil and S.db.global.setupDone == false
 end
 
 --- Mark the setup as over. The Sync footers look again, since they offer no repair of our groups before that
-function S.SetupOver()
+function S.EndSetup()
   S.db.global.setupDone = true
-  Core.Sync.FooterChanged()
+  Core.Sync.TellFooterChanged()
 end
 
 --- Make a new draft, with each row's value as it is now. touched has the rows picked on the tour
@@ -49,7 +49,7 @@ end
 function S.FillSetupDraft()
   local draft = { rows = {}, touched = { rows = {} } }
   for _, row in ipairs(S.setupRows) do
-    draft.rows[row.key] = Core.SafeCall(row.module, "filling in the setup", row.fill)
+    draft.rows[row.key] = Core.RunSafely(row.module, "filling in the setup", row.fill)
   end
 
   return draft
@@ -57,19 +57,19 @@ end
 
 --- Read every row again that wasn't picked on the tour
 ---@param draft table
-function S.FreshenSetupDraft(draft)
-  local touched = draft.touched or { rows = {} }
-  draft.touched = touched
+function S.RefreshSetupDraft(draft)
+  local touchedParts = draft.touched or { rows = {} }
+  draft.touched = touchedParts
   for _, row in ipairs(S.setupRows) do
-    if not touched.rows[row.key] then
-      draft.rows[row.key] = Core.SafeCall(row.module, "filling in the setup", row.fill)
+    if not touchedParts.rows[row.key] then
+      draft.rows[row.key] = Core.RunSafely(row.module, "filling in the setup", row.fill)
     end
   end
 end
 
 --- Get the open setup's draft. It's kept until the setup closes
 ---@return table draft
-function S.SetupDraft()
+function S.GetSetupDraft()
   S.setupDraft = S.setupDraft or S.FillSetupDraft()
   return S.setupDraft
 end
@@ -91,7 +91,7 @@ S.setupRowFrames = {}
 ---@param parent Frame
 ---@param onChange fun()
 ---@return Frame|nil
-function S.SetupRowFrame(key, parent, onChange)
+function S.CreateSetupRowFrame(key, parent, onChange)
   local row
   for _, candidate in ipairs(S.setupRows) do
     if candidate.key == key then
@@ -103,16 +103,16 @@ function S.SetupRowFrame(key, parent, onChange)
     return nil
   end
 
-  local frame = Core.SafeCall(
+  local frame = Core.RunSafely(
     row.module,
     "drawing its setup row",
     row.build,
     parent,
     --- This makes no draft, since a row may ask while its page is built and no setup is open
     function() return S.setupDraft and S.setupDraft.rows[row.key] end,
-    function(value, quiet)
-      S.SetDraftRow(S.SetupDraft(), row.key, value)
-      if not quiet then
+    function(value, isQuiet)
+      S.SetDraftRow(S.GetSetupDraft(), row.key, value)
+      if not isQuiet then
         onChange()
       end
     end
@@ -128,14 +128,14 @@ function S.SetupRowFrame(key, parent, onChange)
 end
 
 --- Check whether a drawn row has something to show. Its plan still decides whether it runs
----@param frame Frame from S.SetupRowFrame
+---@param frame Frame from S.CreateSetupRowFrame
 ---@return boolean
-function S.SetupRowShown(frame)
+function S.IsSetupRowShown(frame)
   local row = frame and frame.setupRow
   if not row then
     return false
   end
-  return row.shown == nil or Core.SafeCall(row.module, "checking its setup row", row.shown) and true or false
+  return row.shown == nil or Core.RunSafely(row.module, "checking its setup row", row.shown) and true or false
 end
 
 --- Close the setup and end the guide. The next tour starts from what's set then
@@ -145,7 +145,7 @@ function S.CloseSetup()
 end
 
 --- Check whether Finish runs a row. One that shows something has to be on a page, so the player could see it first
-local function RowRuns(row)
+local function DoesRowRun(row)
   return row.build == nil or row.drawn == true
 end
 
@@ -153,11 +153,11 @@ local MODULE_ON_LINE, MODULE_OFF_LINE = "Turn %s on.", "Turn %s off."
 
 --- Work out what Finish would do with a draft, without writing anything
 ---@return table plan { rows = { row, ... }, lines = { string, ... }, reload = boolean, empty = boolean }
-function S.SetupPlan(draft)
+function S.PlanSetup(draft)
   local plan = { rows = {}, lines = {}, reload = false }
   for _, row in ipairs(S.setupRows) do
-    if RowRuns(row) and (row.module == S or not IsOptional(row.module) or IsOn(row.module)) then
-      local todo = Core.SafeCall(row.module, "checking what the setup changes", row.plan, draft.rows[row.key])
+    if DoesRowRun(row) and (row.module == S or not IsOptional(row.module) or IsOn(row.module)) then
+      local todo = Core.RunSafely(row.module, "checking what the setup changes", row.plan, draft.rows[row.key])
       if type(todo) == "table" then
         plan.rows[#plan.rows + 1] = row
         if todo.reload then
@@ -172,7 +172,7 @@ function S.SetupPlan(draft)
   end
 
   -- A module's switch saves at once, but the module only follows after a reload
-  for _, M in ipairs(S.ModuleList()) do
+  for _, M in ipairs(S.GetModuleList()) do
     local on = IsOn(M)
     if on ~= (M.enabled == true) then
       plan.reload = true
@@ -188,7 +188,7 @@ end
 local function DoSetup(draft, plan)
   local lines = {}
   for _, row in ipairs(plan.rows) do
-    local line = Core.SafeCall(row.module, "doing the setup", row.apply, draft.rows[row.key])
+    local line = Core.RunSafely(row.module, "doing the setup", row.apply, draft.rows[row.key])
     if type(line) == "string" and line ~= "" then
       lines[#lines + 1] = line
     end
@@ -213,8 +213,8 @@ function S.RunSetup(draft, beforeReload)
     return "combat"
   end
 
-  local first = S.SetupPending()
-  local plan = S.SetupPlan(draft)
+  local first = S.IsSetupPending()
+  local plan = S.PlanSetup(draft)
   if plan.empty then
     S.db.global.setupDone = true
     return "nothing"
@@ -260,19 +260,20 @@ local SETUP_LINE = "Type /rts setup to take the setup tour."
 
 S.loginLines = {}
 
---- Add a module's login line, from its OnEnable. say() is asked as the lines go out: a line, a list, or nil for none
+--- Add a module's login line, from its OnEnable. getLine() is asked as the lines go out: a line, a list or nil
 ---@param M table the module
 ---@param context string
----@param say function
+---@param getLine function
 ---@param skipWhenQuiet boolean|nil
-function S.AddLoginLine(M, context, say, skipWhenQuiet)
-  S.loginLines[#S.loginLines + 1] = { module = M, context = context, say = say, skipWhenQuiet = skipWhenQuiet == true }
+function S.AddLoginLine(M, context, getLine, skipWhenQuiet)
+  S.loginLines[#S.loginLines + 1] =
+    { module = M, context = context, say = getLine, skipWhenQuiet = skipWhenQuiet == true }
 end
 
 --- Join what the setup's rows said into one line, or nil when they said nothing
 ---@param lines table|nil what the rows said
 ---@return string|nil
-function S.SetupLine(lines)
+function S.JoinSetupLines(lines)
   local parts = {}
   for _, line in ipairs(type(lines) == "table" and lines or {}) do
     if type(line) == "string" and line ~= "" then
@@ -286,15 +287,15 @@ function S.SetupLine(lines)
 end
 
 --- Say the modules' lines. Each is asked on its own, so one that breaks stops nothing else
-local function SayModuleLines(quiet)
+local function SayModuleLines(isQuiet)
   for _, entry in ipairs(S.loginLines) do
-    if not (quiet and entry.skipWhenQuiet) then
-      local said = Core.SafeCall(entry.module, entry.context, entry.say)
-      if type(said) == "string" then
-        said = { said }
+    if not (isQuiet and entry.skipWhenQuiet) then
+      local saidLines = Core.RunSafely(entry.module, entry.context, entry.say)
+      if type(saidLines) == "string" then
+        saidLines = { saidLines }
       end
 
-      for _, line in ipairs(type(said) == "table" and said or {}) do
+      for _, line in ipairs(type(saidLines) == "table" and saidLines or {}) do
         if type(line) == "string" and line ~= "" then
           entry.module:Print(line)
         end
@@ -306,46 +307,46 @@ end
 --- Say what login has to tell, a few seconds in: the setup's line and the tour's closing ones, then the modules'
 function S.StartLoginLines()
   -- Read and cleared now, so it's only said once
-  local ran = S.db.global.setupRan
+  local lastRun = S.db.global.setupRan
   S.db.global.setupRan = nil
 
   C_Timer.After(
     S.LOGIN_LINES_DELAY,
     Core.Guard(S, "saying what RoboTools found at login", function()
-      local quiet = true
-      if type(ran) == "table" then
-        local line = S.SetupLine(ran.lines)
+      local isQuiet = true
+      if type(lastRun) == "table" then
+        local line = S.JoinSetupLines(lastRun.lines)
         if line then
           S:Print(line)
         end
 
         S.SayTourEnd()
-      elseif S.SetupPending() then
+      elseif S.IsSetupPending() then
         S:Print(SETUP_LINE)
       else
-        quiet = false
+        isQuiet = false
       end
 
-      SayModuleLines(quiet)
+      SayModuleLines(isQuiet)
     end)
   )
 end
 
 --- Open the settings page again that was up before our reload. With a tour in the middle, it's the tour's page
 function S.ReopenPage()
-  local page = S.reopenPage and Options.PageNamed(S.reopenPage)
+  local page = S.reopenPage and Options.FindPage(S.reopenPage)
   S.reopenPage = nil
   if not page then
     return
   end
 
   if S.db.global.tour and S.BeginGuide() then
-    page = S.GuidePage() or page
+    page = S.GetGuidePage() or page
   end
 
   -- The player didn't click for this one, so a new player's welcome popup stays away (Suite/Guide.lua)
   S.reopening = true
-  Core.SafeCall(S, "opening the settings page again", page.Open, page)
+  Core.RunSafely(S, "opening the settings page again", page.Open, page)
   S.reopening = nil
 end
 
@@ -354,5 +355,5 @@ UI.OnReload(function()
   if not S.db then
     return
   end
-  S.db.global.reopenPage = not S.guideReloading and Options.ShownPageName() or nil
+  S.db.global.reopenPage = not S.guideReloading and Options.GetShownPageName() or nil
 end)

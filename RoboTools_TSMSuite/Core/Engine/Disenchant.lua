@@ -53,8 +53,8 @@ local NEXUS_CRYSTAL = 20725
 ---@field most number
 ---@field isAbout boolean|nil the guides disagree on this row
 ---@field isUnder boolean|nil the chance is "under" this, never exactly it
----@field price number|nil one of the material, in copper, by the price the total is made of (Disenchant.For only; nil:
----  no price, or the row names two)
+---@field price number|nil one of the material, in copper, by the price the total is made of (only from
+---  Disenchant.GetItemDisenchant; nil: no price, or the row names two)
 ---@field worth number|nil what the row adds to an average disenchant: its chance (half of it for an "under" row), the
 ---  middle of its range, its price
 
@@ -193,7 +193,7 @@ local EPIC_BANDS = {
 }
 
 --- Get the band an item level falls in
-local function BandFor(bands, itemLevel)
+local function GetBand(bands, itemLevel)
   for _, band in ipairs(bands) do
     if itemLevel >= band.from and itemLevel <= band.to then
       return band
@@ -204,7 +204,7 @@ local function BandFor(bands, itemLevel)
 end
 
 --- Make one row of a green item from a drop, { item ID, least, most }, and its chance
-local function GreenMat(drop, odds, name)
+local function BuildGreenMat(drop, odds, name)
   return {
     itemID = drop[1],
     chance = odds[name],
@@ -219,9 +219,9 @@ end
 ---@param classID number Item.CLASS.weapon or Item.CLASS.armor
 ---@param itemLevel number
 ---@return RoboTools.DisenchantMat[]|nil
-function Disenchant.Mats(quality, classID, itemLevel)
+function Disenchant.GetMats(quality, classID, itemLevel)
   if quality ~= GREEN then
-    local band = BandFor(quality == BLUE and RARE_BANDS or quality == EPIC and EPIC_BANDS or {}, itemLevel)
+    local band = GetBand(quality == BLUE and RARE_BANDS or quality == EPIC and EPIC_BANDS or {}, itemLevel)
     if not band then
       return nil
     end
@@ -231,15 +231,15 @@ function Disenchant.Mats(quality, classID, itemLevel)
     return mats
   end
 
-  local band = BandFor(GREEN_BANDS, itemLevel)
+  local band = GetBand(GREEN_BANDS, itemLevel)
   if not band then
     return nil
   end
 
   local odds = GREEN_ODDS[band.odds][classID == CLASS.weapon and "weapon" or "armor"]
-  local mats = { GreenMat(band.dust, odds, "dust"), GreenMat(band.essence, odds, "essence") }
+  local mats = { BuildGreenMat(band.dust, odds, "dust"), BuildGreenMat(band.essence, odds, "essence") }
   if band.shard then
-    mats[#mats + 1] = GreenMat({ band.shard, 1, 1 }, odds, "shard")
+    mats[#mats + 1] = BuildGreenMat({ band.shard, 1, 1 }, odds, "shard")
   end
 
   table.sort(mats, function(a, b) return a.chance > b.chance end)
@@ -250,21 +250,21 @@ end
 local UNDER_SHARE = 0.5
 
 --- Copy a row with its price and what it adds on average. The rows can miss TSM's total by a little: they hold ranges
-local function PricedMat(mat, method)
-  local priced = Core.Copy(mat)
-  priced.price = not mat.orItemID and Prices.Provided(method, Item.Key(mat.itemID)) or nil
-  if priced.price then
+local function BuildPricedMat(mat, method)
+  local pricedMat = Core.Copy(mat)
+  pricedMat.price = not mat.orItemID and Prices.GetProvidedValue(method, Item.GetKey(mat.itemID)) or nil
+  if pricedMat.price then
     local chance = mat.isUnder and mat.chance * UNDER_SHARE or mat.chance
-    priced.worth = priced.price * chance / 100 * (mat.least + mat.most) / 2
+    pricedMat.worth = pricedMat.price * chance / 100 * (mat.least + mat.most) / 2
   end
 
-  return priced
+  return pricedMat
 end
 
 --- Check whether every material has a price. If so and TSM still has no value, the item can't be disenchanted
 local function AreAllPriced(mats, method)
   local function IsPriced(itemID)
-    local price = Prices.Provided(method, Item.Key(itemID))
+    local price = Prices.GetProvidedValue(method, Item.GetKey(itemID))
     return price ~= nil and price > 0
   end
 
@@ -283,8 +283,8 @@ end
 ]]
 ---@param itemString string|nil
 ---@return { total: number|nil, mats: RoboTools.DisenchantMat[]|nil }|nil
-function Disenchant.For(itemString)
-  local info = type(itemString) == "string" and Item.Info(itemString)
+function Disenchant.GetItemDisenchant(itemString)
+  local info = type(itemString) == "string" and Item.GetInfo(itemString)
   if not info or not info.quality or not info.itemLevel then
     return nil
   end
@@ -298,8 +298,8 @@ function Disenchant.For(itemString)
   end
 
   -- TSM's destroy value also counts milling, prospecting and the rest, so only gear gets this far
-  local total = Prices.Provided(TOTAL_SOURCE, itemString)
-  local mats, method = Disenchant.Mats(info.quality, info.classID, info.itemLevel), TSM.DestroyPriceMethod()
+  local total = Prices.GetProvidedValue(TOTAL_SOURCE, itemString)
+  local mats, method = Disenchant.GetMats(info.quality, info.classID, info.itemLevel), TSM.GetDestroyPriceMethod()
   if not total or total <= 0 then
     if not mats or AreAllPriced(mats, method) then
       return nil
@@ -309,7 +309,7 @@ function Disenchant.For(itemString)
   end
 
   for index, mat in ipairs(mats or {}) do
-    mats[index] = PricedMat(mat, method)
+    mats[index] = BuildPricedMat(mat, method)
   end
 
   return { total = total, mats = mats }

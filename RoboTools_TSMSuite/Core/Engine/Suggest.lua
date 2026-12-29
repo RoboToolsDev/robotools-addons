@@ -26,25 +26,25 @@ Suggest.WHY_JUNK = "junk"
 
 --[[
   What the flags say, kept for the session because it's slow to work out: a tree of formulas over TSM's prices, per item
-  cache[decider id][key] = { flagged, says }, before and after Blizzard's limits. The key: FlagsFor
+  cachedFlags[decider id][key] = { flagged, says }, before and after Blizzard's limits. The key: GetItemFlags
   answers[key] = the rows' answers put together: { flagged, says, first = the first row by priority that says yes }
 ]]
-local cache, answers = {}, {}
+local cachedFlags, answers = {}, {}
 
 --- Forget every kept answer, so prices, levers and TSM's operations are read again. Windows that are open aren't told
 function Suggest.Clear()
-  cache, answers = {}, {}
+  cachedFlags, answers = {}, {}
   Core.Prices.Clear()
   Core.FileSystem.ClearInferred()
 end
 
 -- Told after Suggest.Refresh
-local refreshed = Core.Listeners.New(Suggest, "redrawing after the Suggest was read again from new prices")
+local refreshed = Core.Listeners.NewList(Suggest, "redrawing after the Suggest was read again from new prices")
 
---- Run fn() after new prices, to redraw
----@param fn fun()
-function Suggest.OnRefreshed(fn)
-  refreshed.Add(fn)
+--- Run callback() after new prices, to redraw
+---@param callback fun()
+function Suggest.OnRefreshed(callback)
+  refreshed.Add(callback)
 end
 
 --- Read new prices and have every window with a Suggest ask again. One that redraws itself calls Suggest.Clear
@@ -60,29 +60,29 @@ local NO_FLAGS = { flagged = {}, says = {} } -- for an item TSM has no item stri
 local NO_FACTS = {} -- for an item with no copy to ask about
 
 --- Get a decider's answer for an item, kept or worked out now
-local function DeciderAnswer(id, key, ask)
-  local kept = cache[id]
-  if not kept then
-    kept = {}
-    cache[id] = kept
+local function GetDeciderAnswer(id, key, ask)
+  local deciderAnswers = cachedFlags[id]
+  if not deciderAnswers then
+    deciderAnswers = {}
+    cachedFlags[id] = deciderAnswers
   end
 
-  local answer = kept[key]
+  local answer = deciderAnswers[key]
   if not answer then
     if not ask.read then
-      ask.read = Core.Prices.Reader(ask.itemString)
+      ask.read = Core.Prices.CreateReader(ask.itemString)
     end
 
-    local flagged, says = Core.Flags.Decide(id, ask)
-    answer = { flagged = flagged, says = says }
-    kept[key] = answer
+    local flaggedKeys, says = Core.Flags.RunDecider(id, ask)
+    answer = { flagged = flaggedKeys, says = says }
+    deciderAnswers[key] = answer
   end
 
   return answer
 end
 
 --- Get the flags for an item, kept or worked out now
-local function FlagsFor(itemString, itemID, isBound)
+local function GetItemFlags(itemString, itemID, isBound)
   if not itemString then
     return NO_FLAGS
   end
@@ -90,16 +90,16 @@ local function FlagsFor(itemString, itemID, isBound)
   -- With the item ID: a caged pet's slot says Pet Cage while its item string names the species, so the answers differ
   local key = itemString
     .. "|"
-    .. tostring(itemID or Item.ItemID(itemString) or "")
+    .. tostring(itemID or Item.GetItemID(itemString) or "")
     .. (isBound and "|bound" or "|free")
     .. (Item.CanDisenchant() and "|enchanter" or "|none")
   local flags = answers[key]
   if not flags then
     local ask = { itemString = itemString, item = itemID or itemString, isBound = isBound }
     flags = { flagged = {}, says = {} }
-    for _, row in ipairs(Core.Flags.Keys()) do
-      local id, answerKey = Core.Flags.AnsweredBy(row)
-      local answer = DeciderAnswer(id, key, ask)
+    for _, row in ipairs(Core.Flags.GetKeys()) do
+      local id, answerKey = Core.Flags.GetDecider(row)
+      local answer = GetDeciderAnswer(id, key, ask)
       flags.flagged[row] = answer.flagged[answerKey] and true or false
       flags.says[row] = answer.says[answerKey] and true or false
       if flags.says[row] and not flags.first then
@@ -114,22 +114,22 @@ local function FlagsFor(itemString, itemID, isBound)
 end
 
 -- A junk item's flags say only Vendor, so a Suggest > AH or Disenchant pick in RT Mail never takes a grey item
-local JUNK_SAYS = { [Core.Flags.JunkKey()] = true }
+local JUNK_SAYS = { [Core.Flags.GetJunkKey()] = true }
 
 --- Write a Suggest as the words after "Suggest: "
----@param answer table Suggest.For's
+---@param answer table Suggest.GetItemSuggest's
 ---@return string
-function Suggest.Text(answer)
+function Suggest.GetSuggestText(answer)
   if answer.isKept then
     return Core.Config.DNS_NAME
   end
-  return Core.Flags.Suggestion(answer.kind) or Core.Config.NO_SUGGESTION
+  return Core.Flags.GetSuggestion(answer.kind) or Core.Config.NO_SUGGESTION
 end
 
 --[[
   Get the Suggest for an item. The tables in it are shared: read them, never change them
-  facts: what the game says about this copy (Core.Item.SlotFacts). A bag copy's come from Core.Bags.FactsOf, so every
-    window gives it the same answer. Left out = not bound, in no set, not worn, no quest item and no key
+  facts: what the game says about this copy (Core.Item.GetSlotFacts). A bag copy's come from Core.Bags.GetFacts, so
+    every window gives it the same answer. Left out = not bound, in no set, not worn, no quest item and no key
   kind: "keep", a flag row's key, or nil for no suggestion. why: one of Suggest.WHY_..., or the flag row's key
   isKept, isDNS = kept because it's Do Not Sell, isJunk
   sub: what a kept item is kept as, "equipment", "key" or "quest", nil for plain Do Not Sell
@@ -139,31 +139,31 @@ end
 ---@param itemString string|nil nil for an item TSM has no item string for: no flag says anything
 ---@param facts table|nil
 ---@return table the fields are listed above
-function Suggest.For(itemString, facts)
+function Suggest.GetItemSuggest(itemString, facts)
   facts = facts or NO_FACTS
   local isBound = facts.isBound and true or false
-  local flags = FlagsFor(itemString, facts.itemID, isBound)
+  local flags = GetItemFlags(itemString, facts.itemID, isBound)
   -- The first reason counts. A key the game also marks as a quest item says Key
   local isDNS = Core.FileSystem.IsDNS(itemString, isBound) -- the game's own limit, or its group's
-  local role = Core.DNSGroup.ItemRole(itemString) -- it sits in the Equipment, Quest or Keys group
+  local role = Core.DNSGroup.GetItemRole(itemString) -- it sits in the Equipment, Quest or Keys group
   local isEquipment = facts.inSet or facts.isWorn or Core.EquipmentList.Has(itemString) or role == "equipment"
   local isKey, isQuest = facts.isKey, facts.isQuest
-  local keepWhy = (isDNS and Suggest.WHY_DNS)
+  local keepReason = (isDNS and Suggest.WHY_DNS)
     or (isEquipment and Suggest.WHY_EQUIPMENT)
     or (isKey and Suggest.WHY_KEY)
     or (isQuest and Suggest.WHY_QUEST)
     or nil
-  local isKept = keepWhy ~= nil
+  local isKept = keepReason ~= nil
   -- A grey item says Vendor without waiting on price data
   local isJunk = not isKept and Item.IsJunk(itemString, facts.quality)
   local says = isJunk and JUNK_SAYS or flags.says
-  local kind, why = nil, nil
+  local kind, reason = nil, nil
   if isKept then
-    kind, why = Suggest.KEEP, keepWhy
+    kind, reason = Suggest.KEEP, keepReason
   elseif isJunk then
-    kind, why = Core.Flags.JunkKey(), Suggest.WHY_JUNK
+    kind, reason = Core.Flags.GetJunkKey(), Suggest.WHY_JUNK
   else
-    kind, why = flags.first, flags.first
+    kind, reason = flags.first, flags.first
   end
 
   -- A kept item says what it is, in this order. nil = plain Do Not Sell
@@ -174,7 +174,7 @@ function Suggest.For(itemString, facts)
     or nil
   return {
     kind = kind,
-    why = why,
+    reason = reason,
     isKept = isKept,
     isDNS = isDNS,
     isJunk = isJunk,

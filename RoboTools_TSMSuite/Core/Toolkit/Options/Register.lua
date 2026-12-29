@@ -14,7 +14,7 @@ Options.childrenRegistered = false
 
 --- Add the page to the settings window. One with a parent waits for Options.RegisterChildren, if that hasn't run yet
 function Page:Register()
-  if self.opts.parent and not Options.childrenRegistered then
+  if self.options.parent and not Options.childrenRegistered then
     Options.pendingChildren[#Options.pendingChildren + 1] = self
     return
   end
@@ -50,8 +50,8 @@ end
 ---@param page RoboTools.Page
 ---@param on boolean
 function Options.SetPageListed(page, on)
-  for index, other in ipairs(Options.windowPages) do
-    if other == page then
+  for index, otherPage in ipairs(Options.windowPages) do
+    if otherPage == page then
       if not on then
         table.remove(Options.windowPages, index)
       end
@@ -68,7 +68,7 @@ end
 --- Add the page to the settings window's list now. One with no parent also gets the game's Options > AddOns entry
 function Page:RegisterNow()
   Options.windowPages[#Options.windowPages + 1] = self
-  if not self.opts.parent then
+  if not self.options.parent then
     Options.RegisterLink(self.outer.name)
   end
 end

@@ -20,13 +20,13 @@ local LEGACY_PROFILE = "Default" -- the shared profile of 1.4 to 1.6, for the mi
 local OLD_OPACITY = 0.75 -- a migration's panel background (frozen: a migration never changes)
 
 --- Make the mail lines a new profile starts with. A row keeps its key for good, so its tab and what + moved there stay
-local function DefaultTargets()
+local function CreateDefaultTargets()
   return {
     { name = "", picks = {} },
   }
 end
 
-local DEFAULT_PROFILE = { alts = {}, flags = {}, targets = DefaultTargets() }
+local DEFAULT_PROFILE = { alts = {}, flags = {}, targets = CreateDefaultTargets() }
 
 local function FillProfile(profile)
   return Core.Fill(profile, DEFAULT_PROFILE)
@@ -82,7 +82,7 @@ local function MigrateToDefaultProfile(saved)
     local faction = UnitFactionGroup("player") or "?"
     -- The names this character's profile may have, likeliest first
     local candidates = {}
-    for _, realmFaction in ipairs({ Core.RealmName() .. " - " .. faction, " - " .. faction }) do
+    for _, realmFaction in ipairs({ Core.GetRealmName() .. " - " .. faction, " - " .. faction }) do
       if saved.assign[realmFaction] then
         candidates[#candidates + 1] = saved.assign[realmFaction]
       end
@@ -134,9 +134,9 @@ local migrations = {
     end
 
     saved.assign = {}
-    local name = saved.charProfile and saved.charProfile[Core.CharacterKey()] or LEGACY_PROFILE
+    local name = saved.charProfile and saved.charProfile[Core.GetCharacterKey()] or LEGACY_PROFILE
     if saved.profiles[name] then
-      saved.assign[Core.RealmFaction()] = name
+      saved.assign[Core.GetRealmFaction()] = name
     end
 
     saved.charProfile = nil
@@ -168,7 +168,7 @@ local migrations = {
   end,
   -- Account-wide settings live under global. 1.0's characters go in this realm's profile where it has none
   [5] = function(saved)
-    local home = Core.RealmFaction()
+    local home = Core.GetRealmFaction()
     local name = saved.assign[home] and saved.profiles[saved.assign[home]] and saved.assign[home] or home
     for _, kind in ipairs(KINDS) do
       local oldAlt = saved[kind.key]
@@ -257,21 +257,21 @@ local migrations = {
   [10] = function(saved)
     for _, profile in pairs(saved.profiles or {}) do
       if type(profile) == "table" and type(profile.targets) == "table" then
-        local kept = {}
+        local keptRows = {}
         for _, row in ipairs(profile.targets) do
           local preset = type(row) == "table" and (row.key == "ah" or row.key == "de")
-          local named = type(row) == "table" and type(row.name) == "string" and strtrim(row.name) ~= ""
-          if type(row) == "table" and (named or not preset) then
-            kept[#kept + 1] = row
+          local isNamed = type(row) == "table" and type(row.name) == "string" and strtrim(row.name) ~= ""
+          if type(row) == "table" and (isNamed or not preset) then
+            keptRows[#keptRows + 1] = row
           end
         end
 
-        local last = kept[#kept]
+        local last = keptRows[#keptRows]
         if not (last and (last.name or "") == "" and #(last.picks or {}) == 0) then
-          kept[#kept + 1] = { name = "", picks = {} }
+          keptRows[#keptRows + 1] = { name = "", picks = {} }
         end
 
-        profile.targets = kept
+        profile.targets = keptRows
       end
     end
   end,
@@ -295,15 +295,15 @@ local migrations = {
   [12] = function(saved)
     for _, profile in pairs(saved.profiles or {}) do
       if type(profile) == "table" and type(profile.targets) == "table" then
-        local taken = {} -- the Suggest groups already picked
+        local takenRoles = {} -- the Suggest groups already picked
         for _, row in ipairs(profile.targets) do
           if type(row) == "table" and type(row.picks) == "table" then
             local picks = {}
             for _, pick in ipairs(row.picks) do
               local role = type(pick) == "table" and (pick.flag or pick.role)
               if type(role) == "string" then
-                if not taken[role] then
-                  taken[role] = true
+                if not takenRoles[role] then
+                  takenRoles[role] = true
                   picks[#picks + 1] = { role = role }
                 end
               elseif type(pick) == "table" then
@@ -338,33 +338,33 @@ local migrations = {
       end
     end
 
-    local listed = type(suite.profiles) == "table" and suite.profiles or {}
-    local old, own, used, aside = saved.profiles or {}, {}, {}, {}
+    local suiteProfiles = type(suite.profiles) == "table" and suite.profiles or {}
+    local oldProfiles, ownProfiles, usedNames, setAsideProfiles = saved.profiles or {}, {}, {}, {}
 
     for realmFaction, name in pairs(picks) do
-      if type(old[name]) == "table" then
-        own[realmFaction], used[name] = Core.Copy(old[name]), true
-      elseif listed[name] ~= nil then
-        own[realmFaction] = {} -- it used one RT Mail had nothing for, so no lines
+      if type(oldProfiles[name]) == "table" then
+        ownProfiles[realmFaction], usedNames[name] = Core.Copy(oldProfiles[name]), true
+      elseif suiteProfiles[name] ~= nil then
+        ownProfiles[realmFaction] = {} -- it used one RT Mail had nothing for, so no lines
       end
     end
 
-    for name, profile in pairs(old) do
+    for name, profile in pairs(oldProfiles) do
       local faction = type(name) == "string" and name:match("^(%a+) %- .")
       local isRealms = faction == "Horde"
         or faction == "Alliance"
         or faction == "Neutral"
-        or name == Core.RealmFaction()
-      if isRealms and own[name] == nil then
-        own[name] = profile
-      elseif not used[name] then
-        aside[name] = profile
+        or name == Core.GetRealmFaction()
+      if isRealms and ownProfiles[name] == nil then
+        ownProfiles[name] = profile
+      elseif not usedNames[name] then
+        setAsideProfiles[name] = profile
       end
     end
 
-    saved.profiles, saved.assign = own, nil
-    if next(aside) ~= nil then
-      saved.oldProfiles = aside
+    saved.profiles, saved.assign = ownProfiles, nil
+    if next(setAsideProfiles) ~= nil then
+      saved.oldProfiles = setAsideProfiles
     end
 
     -- A Reset runs the migrations too, on nothing, and then the Suite's list isn't touched
@@ -375,21 +375,21 @@ local migrations = {
 }
 
 --- List the mail lines that hold something, or nil for none
-local function FilledLines(rows)
-  local filled = {}
+local function GetFilledLines(rows)
+  local filledRows = {}
   for _, row in ipairs(type(rows) == "table" and rows or {}) do
     if not Core.MailTargets.IsBlank(row) then
-      filled[#filled + 1] = row
+      filledRows[#filledRows + 1] = row
     end
   end
 
-  return #filled > 0 and filled or nil
+  return #filledRows > 0 and filledRows or nil
 end
 
---- Turn that list back into what's saved
-local function WithBlankLine(filled)
-  local rows = Core.Copy(filled)
-  rows[#rows + 1] = DefaultTargets()[1]
+--- Copy that list with its blank line back, which is what's saved
+local function CopyWithBlankLine(filledRows)
+  local rows = Core.Copy(filledRows)
+  rows[#rows + 1] = CreateDefaultTargets()[1]
   return rows
 end
 
@@ -445,7 +445,7 @@ local M = Core:NewModule("RTMail", {
   -- The page's Reset button says this when it asks
   resetNote = "That clears who gets your mail, on every realm.",
   -- What linked accounts share
-  crosses = { { "profiles.*.targets", check = AreMailLines, counts = FilledLines, saves = WithBlankLine } },
+  crosses = { { "profiles.*.targets", check = AreMailLines, counts = GetFilledLines, saves = CopyWithBlankLine } },
 })
 ns.RTMail = M
 
@@ -486,9 +486,9 @@ function M.NormalizeTargets()
   return rows
 end
 
---- Get the row a kind is for
-function M.RowOf(kind)
-  for _, row in ipairs(Core.MailTargets.Rows()) do
+--- Find the row a kind is for
+function M.FindKindRow(kind)
+  for _, row in ipairs(Core.MailTargets.GetRows()) do
     if row.key == kind.key then
       return row
     end
@@ -497,7 +497,7 @@ end
 
 --- Get the character a kind's mail goes to
 function M.GetAlt(kind)
-  local row = M.RowOf(kind)
+  local row = M.FindKindRow(kind)
   local alt = row and row.name
   if alt and alt ~= "" then
     return alt
@@ -507,10 +507,10 @@ end
 --- Set the character a kind's mail goes to. Only the tests use this
 function M.SetAlt(kind, name)
   name = strtrim(name or "")
-  local row = M.RowOf(kind)
+  local row = M.FindKindRow(kind)
   if not row then
     -- The row is gone, so it comes back, picking the Suggest group its key names
-    local rows = Core.MailTargets.Rows()
+    local rows = Core.MailTargets.GetRows()
     row = { key = kind.key, name = "", picks = Core.Flags.Has(kind.key) and { { role = kind.key } } or {} }
     table.insert(rows, math.max(#rows, 1), row)
   end
@@ -519,22 +519,22 @@ function M.SetAlt(kind, name)
   M.NormalizeTargets()
 end
 
-function M.TSMLoaded()
+function M.IsTSMLoaded()
   return TSM.HasSavedData()
 end
 
 --- Check whether TSM says its mail window is up
-function M.TSMMailOpen()
+function M.IsTSMMailOpen()
   return TSM.IsUIVisible("MAILING") and true or false
 end
 
 --- List the characters the pick lists offer: yours on this realm and faction, but not the one you're on
 ---@return string[]
-function M.TargetChoices()
-  local current = Core.PlayerFullName():lower()
+function M.GetTargetChoices()
+  local currentName = Core.GetPlayerFullName():lower()
   local names = {}
-  for _, name in ipairs(TSM.CharacterNames(Core.RealmFaction())) do
-    if name:lower() ~= current then
+  for _, name in ipairs(TSM.GetCharacterNames(Core.GetRealmFaction())) do
+    if name:lower() ~= currentName then
       names[#names + 1] = name
     end
   end
@@ -548,7 +548,7 @@ function M.IsOwnCharacter(name)
   local character = strtrim(strtrim(name or ""):match("^[^%-]+") or "")
 
   -- The one you're on
-  if character:lower() == Core.PlayerFullName():lower() then
+  if character:lower() == Core.GetPlayerFullName():lower() then
     return true
   end
 
@@ -556,7 +556,7 @@ function M.IsOwnCharacter(name)
     return true
   end
 
-  local myCharacters = TSM.Characters(Core.RealmFaction())
+  local myCharacters = TSM.GetCharacters(Core.GetRealmFaction())
   if not myCharacters then
     return nil
   end
@@ -570,20 +570,20 @@ function M.ShouldConfirmRecipient(kind)
   return alt ~= nil and M.IsOwnCharacter(alt) == false
 end
 
-function M.Panel()
+function M.GetPanelSettings()
   return M.db.global.panel
 end
 
 --- List TSM's groups by name. mailsNothing is one of RoboTools' that no item sits in and no pick stands for
-function M.GroupChoices()
-  local paths = TSM.GroupPaths()
+function M.GetGroupChoices()
+  local paths = TSM.GetGroupPaths()
   table.sort(paths)
   local choices = {}
   for _, path in ipairs(paths) do
     choices[#choices + 1] = {
       path = path,
       label = TSM.FormatGroup(path),
-      mailsNothing = Core.DNSGroup.IsBlank(path) and not Core.MailTargets.PickOfGroup(path).role,
+      mailsNothing = Core.DNSGroup.IsBlank(path) and not Core.MailTargets.BuildGroupPick(path).role,
     }
   end
 
@@ -591,10 +591,10 @@ function M.GroupChoices()
 end
 
 --- Make a row's kind, what the scan, the tabs and Send work on: { key, label, heldBoEOnly }
-local function KindOf(row)
+local function BuildKind(row)
   local onlyDisenchant = #(row.picks or {}) > 0
   for _, pick in ipairs(row.picks or {}) do
-    if Core.MailTargets.PickMove(pick) ~= Core.Flags.MOVE.disenchant then
+    if Core.MailTargets.GetPickMove(pick) ~= Core.Flags.MOVE.disenchant then
       onlyDisenchant = false
     end
   end
@@ -603,11 +603,11 @@ local function KindOf(row)
 end
 
 --- List every row's kind, top to bottom
-function M.Kinds()
+function M.GetKinds()
   local kinds = {}
-  for _, row in ipairs(Core.MailTargets.Rows()) do
+  for _, row in ipairs(Core.MailTargets.GetRows()) do
     if type(row.key) == "string" and row.key ~= "" then
-      kinds[#kinds + 1] = KindOf(row)
+      kinds[#kinds + 1] = BuildKind(row)
     end
   end
 
@@ -615,40 +615,40 @@ function M.Kinds()
 end
 
 --- Get a tab's text
-function M.TabLabel(kind)
-  local row = M.RowOf(kind)
+function M.GetTabLabel(kind)
+  local row = M.FindKindRow(kind)
   if row and row.name ~= "" then
-    return Core.MailTargets.TabLabel(row)
+    return Core.MailTargets.GetTabLabel(row)
   end
   return "Nobody set"
 end
 
 --- List the kinds with a tab at the mailbox
-function M.ShownKinds()
-  local shown = {}
-  for _, kind in ipairs(M.Kinds()) do
+function M.GetShownKinds()
+  local shownKinds = {}
+  for _, kind in ipairs(M.GetKinds()) do
     if M.GetAlt(kind) then
-      shown[#shown + 1] = kind
+      shownKinds[#shownKinds + 1] = kind
     end
   end
 
-  if #shown == 0 then
+  if #shownKinds == 0 then
     return { NOBODY }
   end
 
-  return shown
+  return shownKinds
 end
 
 --- Get the open tab's kind: the last one used while it still shows, else the first
-function M.OpenKind()
-  local key, shown = M.db.global.panel.tab, M.ShownKinds()
-  for _, kind in ipairs(shown) do
+function M.GetOpenKind()
+  local key, shownKinds = M.db.global.panel.tab, M.GetShownKinds()
+  for _, kind in ipairs(shownKinds) do
     if kind.key == key then
       return kind
     end
   end
 
-  return shown[1]
+  return shownKinds[1]
 end
 
 --- Start up

@@ -20,16 +20,16 @@ local S = Core:NewModule("Suite", spec)
 ns.Suite = S
 S.LOGIN_DELAY = LOGIN_DELAY
 
---- The saved number is the slider's own, and OpacityAlpha turns it into what's drawn
-UI.Opacity = function()
-  return UI.OpacityAlpha(S.db and S.db.global.opacity or Core.Config.PANEL_OPACITY)
+--- The saved number is the slider's own, and UI.CalculateOpacityAlpha turns it into what's drawn
+UI.GetOpacity = function()
+  return UI.CalculateOpacityAlpha(S.db and S.db.global.opacity or Core.Config.PANEL_OPACITY)
 end
 
-UI.SavedSizes = function()
+UI.GetSavedSizes = function()
   return S.db and S.db.global.windowSizes
 end
 
-UI.HelpTips = function()
+UI.GetSavedHelpTipChoice = function()
   return S.db and S.db.global.helpTips
 end
 
@@ -41,18 +41,18 @@ end
 --- Get the module this one only works inside (spec.partOf). It's off whenever that one is
 ---@param M RoboTools.Module
 ---@return RoboTools.Module|nil
-local function HostOf(M)
+local function GetHost(M)
   local name = M.spec and M.spec.partOf
   return name and Core.modules[name] or nil
 end
 
 ---@param M RoboTools.Module
 ---@return RoboTools.Module[]
-local function PartsOf(M)
+local function GetParts(M)
   local parts = {}
-  for _, other in ipairs(Core.moduleOrder) do
-    if HostOf(other) == M and IsOptional(other) then
-      parts[#parts + 1] = other
+  for _, otherModule in ipairs(Core.moduleOrder) do
+    if GetHost(otherModule) == M and IsOptional(otherModule) then
+      parts[#parts + 1] = otherModule
     end
   end
 
@@ -61,14 +61,14 @@ end
 
 --- Check whether a module is set to on. A change needs a reload, and M.enabled is what's running now
 local function IsOn(M)
-  local host = HostOf(M)
+  local host = GetHost(M)
   if host and not IsOn(host) then
     return false
   end
   return S.db.global.enabled[M.name] ~= false
 end
 
-S.IsOptional, S.IsOn, S.HostOf, S.PartsOf = IsOptional, IsOn, HostOf, PartsOf
+S.IsOptional, S.IsOn, S.GetHost, S.GetParts = IsOptional, IsOn, GetHost, GetParts
 
 --- Turn a module on or off, and its parts with it
 local function SetOn(M, on)
@@ -79,7 +79,7 @@ local function SetOn(M, on)
   end
 
   saved[M.name] = value
-  for _, part in ipairs(PartsOf(M)) do saved[part.name] = value end
+  for _, part in ipairs(GetParts(M)) do saved[part.name] = value end
 end
 
 S.SetOn = SetOn
@@ -88,14 +88,14 @@ S.SetOn = SetOn
 
 S.commands, S.commandOrder, S.debugCommands, S.debugOrder = {}, {}, {}, {}
 
---- Add a /rts command as a file loads, so a turned-off module's can say it's off. hidden: it works, but isn't listed
-function S.AddCommand(name, M, help, fn, hidden)
+--- Add a /rts command as a file loads, so a turned-off module's can say it's off. isHidden: it works, but isn't listed
+function S.AddCommand(name, M, help, callback, isHidden)
   if Core.IsHidden(M) then
     return
   end
 
-  S.commands[name] = { module = M, help = help, fn = fn }
-  if not hidden then
+  S.commands[name] = { module = M, help = help, callback = callback }
+  if not isHidden then
     S.commandOrder[#S.commandOrder + 1] = name
   end
 end
@@ -104,17 +104,17 @@ S.gettingStartedSteps = {}
 
 --[[
   Add a step to Getting started on the Suite's page, as a file loads. The lowest order goes first.
-  opts.optional: it says Optional, never glows, and doesn't keep Getting started on the page by itself
+  options.optional: it says Optional, never glows, and doesn't keep Getting started on the page by itself
 ]]
-function S.AddGettingStartedStep(M, label, isDone, open, order, opts)
-  opts = opts or {}
+function S.AddGettingStartedStep(M, label, isDone, open, order, options)
+  options = options or {}
   S.gettingStartedSteps[#S.gettingStartedSteps + 1] = {
     module = M,
     label = label,
     isDone = isDone,
     open = open,
     order = order or 99,
-    optional = opts.optional == true,
+    optional = options.optional == true,
   }
   table.sort(S.gettingStartedSteps, function(a, b) return a.order < b.order end)
 end
@@ -133,7 +133,7 @@ S.setupRows = {}
     the reload, so what can fail is checked in plan
   build(parent, get, set): draws it once and gives its frame, with its height set. set(value) picks a value and redraws
     the page, and set(value, true) picks without the redraw. The page runs frame.Refresh, if there is one, as it loads.
-    Without underModule, the module's own page has to draw it (S.SetupRowFrame), or Finish never runs it
+    Without underModule, the module's own page has to draw it (S.CreateSetupRowFrame), or Finish never runs it
   shown(): false folds it away on its page. plan still decides what runs
   underModule: the Suite draws it under the module's box in Modules, while the tour runs
 ]]
@@ -144,19 +144,19 @@ function S.AddSetupRow(M, row)
 end
 
 --- Add a tool to /rts debug, which only runs in debug mode
-function S.AddDebugCommand(name, M, help, fn)
-  S.debugCommands[name] = { module = M, help = help, fn = fn }
+function S.AddDebugCommand(name, M, help, callback)
+  S.debugCommands[name] = { module = M, help = help, callback = callback }
   S.debugOrder[#S.debugOrder + 1] = name
 end
 
 --- Say why a module isn't running this session, or nil if it is
-local function OffMessage(M)
+local function GetOffMessage(M)
   if M.enabled then
     return
   end
 
   -- Its own switch doesn't matter while the module it's in is off
-  local host = HostOf(M)
+  local host = GetHost(M)
   if host and not host.enabled then
     return ("%s is off while %s is off. Turn %s on first: /rts opt."):format(M.title, host.title, host.title)
   end
@@ -164,36 +164,36 @@ local function OffMessage(M)
   return ("%s is turned off. /rts opt to turn it on."):format(M.title)
 end
 
-S.OffMessage = OffMessage
+S.GetOffMessage = GetOffMessage
 
 --- Print a help line. The Suite's name is only on the header, so the list stays short
 local function PrintHelpLine(name, help)
-  print(("  %s/rts %s|r - %s"):format(Options.Code("key"), name, help))
+  print(("  %s/rts %s|r - %s"):format(Options.GetCode("key"), name, help))
 end
 
 S.PrintHelpLine = PrintHelpLine
 
 --- Get a module's own word for /rts: its name on screen without "RT " and spaces, so "RT Mat Link" gives "matlink"
-local function ModuleWord(M)
+local function GetModuleWord(M)
   return (M.title:gsub("^RT ", ""):gsub("%s", ""):lower())
 end
 
 --- List the modules that have settings of their own, in the module order
-local function PageModules()
-  local found = {}
+local function GetPageModules()
+  local foundModules = {}
   for _, M in ipairs(Core.moduleOrder) do
     if M ~= S and M.CreateOptions and not Core.IsHidden(M) then
-      found[#found + 1] = M
+      foundModules[#foundModules + 1] = M
     end
   end
 
-  table.sort(found, function(a, b) return Core.CompareModules(a, b) end)
-  return found
+  table.sort(foundModules, function(a, b) return Core.CompareModules(a, b) end)
+  return foundModules
 end
 
-local function ModuleByWord(word)
-  for _, M in ipairs(PageModules()) do
-    if ModuleWord(M) == word then
+local function FindModuleByWord(word)
+  for _, M in ipairs(GetPageModules()) do
+    if GetModuleWord(M) == word then
       return M
     end
   end
@@ -201,9 +201,11 @@ end
 
 --- List every module's word, in the module order
 ---@return string[]
-function S.ModuleWords()
+function S.GetModuleWords()
   local words = {}
-  for _, M in ipairs(PageModules()) do words[#words + 1] = ModuleWord(M) end
+  for _, M in ipairs(GetPageModules()) do
+    words[#words + 1] = GetModuleWord(M)
+  end
   return words
 end
 
@@ -212,13 +214,13 @@ local FIRST_COMMAND = "setup"
 
 --- Print the setup, opt and the module words, then the modules' commands, then the Suite's own
 local function PrintHelp()
-  S:Print(("v%s. Commands:"):format(Core.Version()))
+  S:Print(("v%s. Commands:"):format(Core.GetVersion()))
   if S.commands[FIRST_COMMAND] then
     PrintHelpLine(FIRST_COMMAND, S.commands[FIRST_COMMAND].help)
   end
 
   PrintHelpLine("opt", "open the settings")
-  PrintHelpLine("<module>", "open that module's settings: " .. table.concat(S.ModuleWords(), ", "))
+  PrintHelpLine("<module>", "open that module's settings: " .. table.concat(S.GetModuleWords(), ", "))
   for _, ownCommands in ipairs({ false, true }) do
     for _, name in ipairs(S.commandOrder) do
       if name ~= FIRST_COMMAND and (S.commands[name].module == S) == ownCommands then
@@ -237,9 +239,9 @@ end
 S.OpenOptions = OpenOptions
 
 --- Show the error log as text to copy, or empty it with "clear"
-local function OpenErrorLog(rest)
-  if strtrim(rest or ""):lower() ~= "clear" then
-    UI.OpenCopyWindow(TITLE .. ": error log", Core.Errors.Report())
+local function OpenErrorLog(argument)
+  if strtrim(argument or ""):lower() ~= "clear" then
+    UI.OpenCopyWindow(TITLE .. ": error log", Core.Errors.BuildReport())
     return
   end
 
@@ -255,34 +257,34 @@ end, true)
 
 --- Run a command, or else open the settings of the module with that word
 S:RegisterSlash(Core.SLASH_KEY, { "/robotools", "/rts" }, function(message)
-  local name, rest = strtrim(message or ""):match("^(%S*)%s*(.-)$")
+  local name, argument = strtrim(message or ""):match("^(%S*)%s*(.-)$")
   name = (name or ""):lower()
   if name == "opt" or name == "options" then
-    Core.SafeCall(S, "opening the options", OpenOptions)
+    Core.RunSafely(S, "opening the options", OpenOptions)
     return
   end
 
   local command = S.commands[name]
   if not command then
-    local M = ModuleByWord(name)
+    local M = FindModuleByWord(name)
     -- A turned-off module's page says why it's off, with its Enable box
     local page = M and (M.enabled and M.optionsPage or M.offPage)
     if not M then
       PrintHelp()
     elseif page then
-      Core.SafeCall(M, "opening its settings", function() page:Open() end)
+      Core.RunSafely(M, "opening its settings", function() page:Open() end)
     else
-      S:Print(OffMessage(M) or ("%s has no settings page yet."):format(M.title))
+      S:Print(GetOffMessage(M) or ("%s has no settings page yet."):format(M.title))
     end
 
     return
   end
 
-  local offMessage = OffMessage(command.module)
+  local offMessage = GetOffMessage(command.module)
   if offMessage then
     S:Print(offMessage)
   else
-    Core.SafeCall(command.module, "running /rts " .. name, command.fn, rest)
+    Core.RunSafely(command.module, "running /rts " .. name, command.callback, argument)
   end
 end)
 
@@ -330,12 +332,12 @@ local function CreateMinimapButton()
     text = TITLE,
     icon = ICON,
     OnClick = function()
-      Core.SafeCall(S, "opening the options", OpenOptions)
+      Core.RunSafely(S, "opening the options", OpenOptions)
     end,
     OnTooltipShow = function(tooltip)
       local Theme = Core.Theme
-      tooltip:AddLine(MINIMAP_TIP_TITLE, Theme.Color("accent"))
-      tooltip:AddLine(MINIMAP_TIP_CLICK, Theme.Color("text"))
+      tooltip:AddLine(MINIMAP_TIP_TITLE, Theme.GetColor("accent"))
+      tooltip:AddLine(MINIMAP_TIP_CLICK, Theme.GetColor("text"))
     end,
   })
   -- Something else has that name already. No button then, since an error here would stop the rest of the Suite
@@ -352,23 +354,23 @@ end
   It runs at every check point, since a TSM profile is only done once it's in use.
 ]]
 function S.UpgradeDNS()
-  local queued, named = Core.FileSystem.UpgradeDNS()
-  if queued > 0 then
-    local one = queued == 1
+  local queuedCount, groupNames = Core.FileSystem.UpgradeDNS()
+  if queuedCount > 0 then
+    local isOne = queuedCount == 1
     -- stylua: ignore
     S:Print((
       "%d Do Not Sell %s still %s operations in TSM. Sync to fix that: under Groups on your bags, or "
       .. "/rts sync."
-    ):format(queued, one and "group" or "groups", one and "has" or "have"))
+    ):format(queuedCount, isOne and "group" or "groups", isOne and "has" or "have"))
   end
 
-  if #named > 0 then
-    local one = #named == 1
+  if #groupNames > 0 then
+    local isOne = #groupNames == 1
     S:Print(
       ("%s %s Do Not Sell now. To sell from %s, add an operation in TSM."):format(
-        table.concat(named, ", "),
-        one and "is" or "are",
-        one and "it" or "them"
+        table.concat(groupNames, ", "),
+        isOne and "is" or "are",
+        isOne and "it" or "them"
       )
     )
   end
@@ -382,10 +384,12 @@ S.LINK_ENDED_LINES = {
   [Core.AccountSync.ENDED.DAMAGED] = "This account isn't linked any more: what was saved about the link is damaged. "
     .. "Link it again.",
 }
-Core.AccountSync.OnEnded(function(why) S:Print(S.LINK_ENDED_LINES[why]) end)
+Core.AccountSync.OnEnded(function(reason)
+  S:Print(S.LINK_ENDED_LINES[reason])
+end)
 
 --- Finish the login once every module had its turn: the core runs PLAYER_LOGIN after every OnEnable
-local function AfterModules()
+local function FinishLogin()
   for _, M in ipairs(Core.moduleOrder) do
     if IsOptional(M) and not M.enabled then
       S.CreateOffPage(M)
@@ -397,7 +401,7 @@ local function AfterModules()
     return page.M == S
   end, "Module Options")
 
-  S.SetupDebugPage()
+  S.CreateDebugPage()
 
   if S.db.global.reopenPage then
     C_Timer.After(S.LOGIN_DELAY, Core.Guard(S, "opening the settings again", S.ReopenPage))
@@ -429,7 +433,7 @@ local function AfterModules()
   )
 
   -- The next frame, so the modules' own changes at login don't count as the player's
-  if Core.AccountSync.Saved() then
+  if Core.AccountSync.GetSavedLink() then
     C_Timer.After(0, Core.Guard(S, "looking for your linked accounts", Core.AccountSync.Start))
   end
 end
@@ -439,16 +443,16 @@ function S:OnEnable()
   S:RegisterEvent("PLAYER_LOGOUT", Core.ProfileMatch.Run, "following a TSM profile renamed just before a reload")
   S.CreateOptions()
   CreateMinimapButton()
-  S:RegisterEvent("PLAYER_LOGIN", AfterModules, "adding pages for turned-off modules")
+  S:RegisterEvent("PLAYER_LOGIN", FinishLogin, "adding pages for turned-off modules")
   -- Added here and not as the file loads, so it runs after Suite/Sync.lua's check. That one reads a rename in TSM first
   Core.Sync.OnCheck(function() S.UpgradeDNS() end)
 
   -- The older TSM knobs a player tuned become their levers, once
-  Core.SafeCall(S, "reading your tuned TSM knobs into RoboTools' levers", Core.Prices.ImportOldLevers)
+  Core.RunSafely(S, "reading your tuned TSM knobs into RoboTools' levers", Core.Prices.ImportOldLevers)
   S.AddLoginLine(S, "saying which TSM knobs RoboTools read", Core.Prices.TakeImportLine)
 
   S:RegisterEvent("PLAYER_ENTERING_WORLD", function(...)
-    S.DevStart(...)
+    S.StartDev(...)
   end, "starting a dev build in dev mode")
 
   UI.RefreshDevTooltip()

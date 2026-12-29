@@ -37,4 +37,4 @@ end)
 Core.AccountSync.UseBusyCheck(Core.UI.IsPlayerBusy)
 
 -- Our theme follows TSM's
-Core.Theme.UseThemeSource(function(name) return Core.TSM.Global(name) end)
+Core.Theme.UseThemeSource(function(name) return Core.TSM.GetGlobal(name) end)

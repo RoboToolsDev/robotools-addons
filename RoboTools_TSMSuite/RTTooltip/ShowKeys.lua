@@ -12,37 +12,37 @@ M.SETTINGS_TITLE = "Tooltip Settings"
 ---@param page RoboTools.Page
 ---@param anchor RoboTools.Anchor
 ---@param draftOf fun(): table|nil
----@param changed fun()
+---@param onChanged fun()
 ---@return fun() refresh
 ---@return Frame lastRow
-function M.CreateShowSection(page, anchor, draftOf, changed)
+function M.CreateShowSection(page, anchor, draftOf, onChanged)
   --- Make the row for a saved setting, "show" or "stackKey"
-  local function KeyRow(rowAnchor, gap, field, opts)
-    opts.offers, opts.gap = M.KEY_OFFERS, gap
-    opts.get = function()
+  local function CreateKeyRow(rowAnchor, gap, field, options)
+    options.offers, options.gap = M.KEY_OFFERS, gap
+    options.get = function()
       local draft = draftOf()
       return draft and draft[field] or M.db.global[field]
     end
 
-    opts.set = function(choice)
+    options.set = function(choice)
       local draft = draftOf()
       if draft then
         draft[field] = choice
       end
-      changed()
+      onChanged()
     end
 
-    return Options.KeyChoiceRow(page, rowAnchor, opts)
+    return Options.CreateKeyChoiceRow(page, rowAnchor, options)
   end
 
-  local showRow = KeyRow(anchor, FIRST_ROW_GAP, "show", {
+  local showRow = CreateKeyRow(anchor, FIRST_ROW_GAP, "show", {
     action = M.SHOW_ACTION,
     usedAs = M.SHOW_LABEL,
     context = "picking when the tooltip shows",
     label = "Show Tooltip",
   })
 
-  local stackRow = KeyRow(showRow, STACK_ROW_GAP, "stackKey", {
+  local stackRow = CreateKeyRow(showRow, STACK_ROW_GAP, "stackKey", {
     action = M.STACK_ACTION,
     usedAs = M.STACK_LABEL,
     context = "picking the stack total key",
@@ -68,7 +68,7 @@ local TSM_OFF_ANYWHERE, TSM_OFF_IN_TSM, TSM_OFF_ON_TOUR =
   "Setup turns TSM's off when you pick a way to use your TSM groups."
 
 --- Write that line, empty when none of ours is hidden
-local function BlocksNoteText()
+local function GetBlocksNoteText()
   if not M.IsBlockHidden() then
     return ""
   end
@@ -77,7 +77,7 @@ local function BlocksNoteText()
     return TSM_ON_LINE .. TSM_OFF_IN_TSM
   end
 
-  return TSM_ON_LINE .. (Options.Guide() and TSM_OFF_ON_TOUR or TSM_OFF_ANYWHERE)
+  return TSM_ON_LINE .. (Options.GetGuide() and TSM_OFF_ON_TOUR or TSM_OFF_ANYWHERE)
 end
 
 --- Add that line under anchor
@@ -85,8 +85,8 @@ end
 ---@param anchor RoboTools.Anchor
 ---@return RoboTools.Anchor
 function M.CreateBlocksNote(page, anchor)
-  local note = page:Note(anchor, "")
-  page:Loader(function() note:Set(BlocksNoteText(), "warn") end)
+  local note = page:AddNote(anchor, "")
+  page:AddLoader(function() note:Set(GetBlocksNoteText(), "warn") end)
   M.blocksNote = note
   return note
 end
@@ -96,16 +96,16 @@ local BLOCK_HIDDEN = "TSM is showing its own, so this one is hidden."
 --- Add a source's hover: where it comes from, or why a block of ours is hidden, which shows with help tooltips off too
 function M.AddOriginTip(fontString, sourceOf)
   local function IsHiddenBlock()
-    local block = M.BlockOf((sourceOf()))
-    return block ~= nil and M.TSMShowsBlock(block) and true or false
+    local block = M.GetSourceBlock((sourceOf()))
+    return block ~= nil and M.IsBlockShownByTSM(block) and true or false
   end
 
-  local function Origin()
-    local key, tsmLabel, isCustom, missing = sourceOf()
-    if not key or (missing and not M.SOURCE_ORIGINS[key]) then
+  local function GetOrigin()
+    local key, tsmLabel, isCustom, isMissing = sourceOf()
+    if not key or (isMissing and not M.SOURCE_ORIGINS[key]) then
       return
     end
-    return M.SourceOrigin(key, tsmLabel, isCustom)
+    return M.GetSourceOrigin(key, tsmLabel, isCustom)
   end
 
   UI.AddTip(fontString, {
@@ -113,11 +113,11 @@ function M.AddOriginTip(fontString, sourceOf)
     module = M,
     context = "showing where a source comes from",
     title = function()
-      local from = Origin()
+      local from = GetOrigin()
       return from and ("From: " .. from)
     end,
     text = function()
-      local _, line = Origin()
+      local _, line = GetOrigin()
       return IsHiddenBlock() and BLOCK_HIDDEN or line
     end,
     data = IsHiddenBlock,
@@ -134,7 +134,7 @@ end
 ---@param anchor RoboTools.Anchor
 ---@return FontString title
 function M.CreateSettingsHead(page, anchor)
-  local title = page:Group(anchor, M.SETTINGS_TITLE)
+  local title = page:StartGroup(anchor, M.SETTINGS_TITLE)
 
   -- The tour's RT Tooltip step lights this group
   S.AddSetupStep(

@@ -22,15 +22,15 @@ function UI.SetGroupToggle(toggle)
   UI.groupToggle = toggle
 end
 
-local groupToggleListeners = Core.Listeners.New(nil, "redrawing a group's switch")
+local groupToggleListeners = Core.Listeners.NewList(nil, "redrawing a group's switch")
 --- Hear when a group's switch changes anywhere
----@param fn fun()
-function UI.OnGroupToggleChanged(fn)
-  groupToggleListeners.Add(fn)
+---@param callback fun()
+function UI.OnGroupToggleChanged(callback)
+  groupToggleListeners.Add(callback)
 end
 
 --- Tell every place that shows a group's switch that one changed. Whoever changes one has to call it
-function UI.GroupToggleChanged()
+function UI.TellGroupToggleChanged()
   groupToggleListeners.Tell()
 end
 
@@ -46,15 +46,15 @@ function UI.SetFolds(folds)
   UI.folds = folds
 end
 
-local foldsListeners = Core.Listeners.New(nil, "folding a group everywhere")
+local foldsListeners = Core.Listeners.NewList(nil, "folding a group everywhere")
 --- Hear when a fold changes anywhere
----@param fn fun()
-function UI.OnFoldsChanged(fn)
-  foldsListeners.Add(fn)
+---@param callback fun()
+function UI.OnFoldsChanged(callback)
+  foldsListeners.Add(callback)
 end
 
 --- Tell every tree that a fold changed. Whoever changes one has to call it
-function UI.FoldsChanged()
+function UI.TellFoldsChanged()
   foldsListeners.Tell()
 end
 
@@ -71,15 +71,15 @@ function UI.SetGroupPanel(groupPanel)
   UI.groupPanel = groupPanel
 end
 
-local groupPanelListeners = Core.Listeners.New(nil, "following the groups sidebar")
+local groupPanelListeners = Core.Listeners.NewList(nil, "following the groups sidebar")
 --- Hear when the groups sidebar opens or shuts
----@param fn fun()
-function UI.OnGroupPanelChanged(fn)
-  groupPanelListeners.Add(fn)
+---@param callback fun()
+function UI.OnGroupPanelChanged(callback)
+  groupPanelListeners.Add(callback)
 end
 
 --- Tell the listeners that the groups sidebar opened or shut. Whoever offers it has to call it each time
-function UI.GroupPanelChanged()
+function UI.TellGroupPanelChanged()
   groupPanelListeners.Tell()
 end
 
@@ -91,7 +91,7 @@ UI.viewRows = nil
     under: the path of a group it sits under instead, as its last row
     fixed: true when it's always shown, so it has no switch
     noGroup: true when it never gets a TSM group, so it has no sync mark
-    groupType: its type, as FileSystem.GroupTypeInfo takes it. Kept on the row, but nothing draws it yet
+    groupType: its type, as FileSystem.GetGroupTypeInfo takes it. Kept on the row, but nothing draws it yet
     children: its parts, { key, label, tip, noGroup, groupType } each
   viewRows.isOn(key), viewRows.set(key, on): its switch
   viewRows.titleFor(key, isOn): its switch tip's title, or nil for the view's name
@@ -103,7 +103,7 @@ function UI.SetViewRows(viewRows)
   UI.viewRows = viewRows
 end
 
-local pickedItemListeners = Core.Listeners.New(nil, "following the picked item")
+local pickedItemListeners = Core.Listeners.NewList(nil, "following the picked item")
 --- Say which item a module is working on, like the one last clicked in the Group Picker
 ---@param link string an item link
 function UI.SetPickedItem(link)
@@ -114,12 +114,12 @@ function UI.SetPickedItem(link)
 end
 
 --- Hear each time another item is picked
----@param fn fun(link: string)
-function UI.OnPickedItem(fn)
-  pickedItemListeners.Add(fn)
+---@param callback fun(link: string)
+function UI.OnPickedItem(callback)
+  pickedItemListeners.Add(callback)
 end
 
-local hoveredItemListeners = Core.Listeners.New(nil, "following the bag item under the mouse")
+local hoveredItemListeners = Core.Listeners.NewList(nil, "following the bag item under the mouse")
 --[[
   Say which bag item is under the mouse, or nil when the mouse leaves
   item: { itemString, link, boxPaths }. boxPaths() gives the group tree rows its box stands for, nearest first
@@ -130,9 +130,9 @@ function UI.SetHoveredItem(item)
 end
 
 --- Hear every change of the bag item under the mouse, right away
----@param fn fun(item: table|nil)
-function UI.OnHoveredItem(fn)
-  hoveredItemListeners.Add(fn)
+---@param callback fun(item: table|nil)
+function UI.OnHoveredItem(callback)
+  hoveredItemListeners.Add(callback)
 end
 
 local EYE_OFF_ALPHA = 0.45 -- there, but quiet

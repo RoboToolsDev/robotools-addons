@@ -1,6 +1,6 @@
 --[[
   RT Tooltip: options page. ShowKeys.lua makes its top, AddList.lua the Add sources table, and Drag.lua drags the rows.
-  A "line" is one line of the tooltip block, a "source" a TSM price source you could add (M.AllSources).
+  A "line" is one line of the tooltip block, a "source" a TSM price source you could add (M.GetAllSources).
 ]]
 
 local _, ns = ...
@@ -32,12 +32,12 @@ local EMPTY_NOTE_HEIGHT = 22 -- the "nothing here" line of an empty list
 
 local page, editor
 
--- The editor's working copy, saved on every change. top is the first header as a line (M.TopHeader)
+-- The editor's working copy, saved on every change. top is the first header as a line (M.BuildTopHeader)
 local draft
 
-local editorRow -- the editor's page row (Load, IsDirty, Commit)
-local sources = {} -- M.AllSources(), read when the page opens
-local sourceExists = {} -- [source name, lowercase] = what M.SourceExists said
+local editorRow -- the editor's page row (LoadEditor, IsDirty, SaveEditor)
+local sources = {} -- M.GetAllSources(), read when the page opens
+local sourceExists = {} -- [source name, lowercase] = what M.DoesSourceExist said
 local topRow -- the first header's row
 
 -- The row frames of your lines under it, reused
@@ -47,18 +47,18 @@ M.lineRows = lineRows
 local Refresh
 
 --- Get the editor's working copy, nil until the page opens
-function M.Draft()
+function M.GetDraft()
   return draft
 end
 
 --- Save the editor right away after a change
-local function Changed()
+local function OnEditorChanged()
   if draft and editorRow and editorRow.IsDirty() then
-    Core.SafeCall(M, "saving the tooltip lines", editorRow.Commit)
+    Core.RunSafely(M, "saving the tooltip lines", editorRow.SaveEditor)
 
     -- A header's or a table's title with no color of its own follows the first header's
     for _, row in ipairs(lineRows) do
-      local follows = row.line and (M.IsHeader(row.line) or M.BlockOf(row.line.source))
+      local follows = row.line and (M.IsHeader(row.line) or M.GetSourceBlock(row.line.source))
       if row:IsShown() and follows then
         row.color.Refresh()
       end
@@ -66,10 +66,10 @@ local function Changed()
   end
 end
 
-local function SourceExists(sourceName)
+local function DoesSourceExist(sourceName)
   local key = sourceName:lower()
   if sourceExists[key] == nil then
-    sourceExists[key] = M.SourceExists(sourceName)
+    sourceExists[key] = M.DoesSourceExist(sourceName)
   end
   return sourceExists[key]
 end
@@ -78,7 +78,7 @@ end
 local linesAtOpen = {}
 
 --- Find the line a source had when the page opened. Every edit saves right away, so the saved list has new ones too
-local function LineAtOpen(sourceName)
+local function FindLineAtOpen(sourceName)
   for _, line in ipairs(linesAtOpen) do
     if (line.source or ""):lower() == sourceName:lower() then
       return line
@@ -89,8 +89,8 @@ end
 --- Edits to the working copy
 
 local function RemoveFromDraft(line)
-  for index, existing in ipairs(draft.lines) do
-    if existing == line then
+  for index, draftLine in ipairs(draft.lines) do
+    if draftLine == line then
       table.remove(draft.lines, index)
       return
     end
@@ -99,39 +99,39 @@ end
 
 --- Put a line before the slot-th of your lines, or at the bottom. A header brings its lines
 local function PlaceAt(line, slot)
-  local shown = M.ShownLines(draft.lines)
-  local moving, lineAtSlot = M.MovesWith(shown, line), shown[slot]
+  local shownLines = M.GetShownLines(draft.lines)
+  local movingLines, lineAtSlot = M.GetLinesToMove(shownLines, line), shownLines[slot]
 
   -- One that isn't on yet
-  if #moving == 0 then
-    moving = { line }
+  if #movingLines == 0 then
+    movingLines = { line }
   end
 
-  for _, moved in ipairs(moving) do
+  for _, movedLine in ipairs(movingLines) do
     -- Dropped on itself
-    if moved == lineAtSlot then
+    if movedLine == lineAtSlot then
       return
     end
   end
 
-  for _, moved in ipairs(moving) do RemoveFromDraft(moved) end
+  for _, movedLine in ipairs(movingLines) do RemoveFromDraft(movedLine) end
   line.on = true
 
   -- Past the end means right after the last line that's on, before the off ones
   local index = 1
-  for position, existing in ipairs(draft.lines) do
-    if existing == lineAtSlot then
+  for position, draftLine in ipairs(draft.lines) do
+    if draftLine == lineAtSlot then
       index = position
       break
     end
 
-    if not lineAtSlot and existing.on then
+    if not lineAtSlot and draftLine.on then
       index = position + 1
     end
   end
 
-  for offset, moved in ipairs(moving) do
-    table.insert(draft.lines, index + offset - 1, moved)
+  for offset, movedLine in ipairs(movingLines) do
+    table.insert(draft.lines, index + offset - 1, movedLine)
   end
 end
 
@@ -142,27 +142,27 @@ local function AddSource(source, slot)
     return
   end
 
-  local remembered
+  local rememberedLine
   for _, line in ipairs(draft.lines) do
     if (line.source or ""):lower() == source.key then
-      remembered = line
+      rememberedLine = line
     end
   end
 
-  PlaceAt(remembered or M.NewLine(source), slot or (#M.ShownLines(draft.lines) + 1))
+  PlaceAt(rememberedLine or M.NewLine(source), slot or (#M.GetShownLines(draft.lines) + 1))
 end
 
 --- Take a line off. One from before the page opened is remembered. A newer one, a header or a divider is dropped
 local function RemoveLine(line)
   line.on = false
-  if LineAtOpen(line.source or "") and not M.SectionOf(line.source) then
+  if FindLineAtOpen(line.source or "") and not M.GetSourceSection(line.source) then
     return
   end
   RemoveFromDraft(line)
 end
 
 --- Find the row a line shows on
-local function RowOf(line)
+local function FindLineRow(line)
   for _, row in ipairs(lineRows) do
     if row:IsShown() and row.line == line then
       return row
@@ -173,9 +173,9 @@ end
 --- Add a header or a divider at the bottom of your lines, in view
 local function AddSection(source)
   local line = M.NewSection(source)
-  PlaceAt(line, #M.ShownLines(draft.lines) + 1)
+  PlaceAt(line, #M.GetShownLines(draft.lines) + 1)
   Refresh()
-  local row = RowOf(line)
+  local row = FindLineRow(line)
   if not row then
     return
   end
@@ -194,8 +194,8 @@ function M.Drop(item, down)
     return
   end
 
-  local target = M.DropTarget(down, item.line)
-  local row = item.line and RowOf(item.line)
+  local target = M.GetDropTarget(down, item.line)
+  local row = item.line and FindLineRow(item.line)
   local isNaming = row and row.label:HasFocus()
   if target == "add" then
     if item.line then
@@ -210,7 +210,7 @@ function M.Drop(item, down)
   Refresh()
 
   -- A line that was being named still is, so its label box gets the focus back
-  row = isNaming and RowOf(item.line)
+  row = isNaming and FindLineRow(item.line)
   if row then
     row.label:SetFocus()
   end
@@ -218,8 +218,8 @@ end
 
 --- Rows
 
---- Find what a row's hover says about its source
-local function SourceInfo(key)
+--- Get what a row's hover says about its source
+local function GetSourceInfo(key)
   key = strtrim(key or ""):lower()
   for _, source in ipairs(sources) do
     if source.key == key then
@@ -227,32 +227,32 @@ local function SourceInfo(key)
     end
   end
 
-  return key, nil, false, not SourceExists(key)
+  return key, nil, false, not DoesSourceExist(key)
 end
 
 --- List the formats a line's dropdown offers. Gold + trend is only for price lines and TSM's own trend sources
-local function FormatEntries(line)
-  local only = line
+local function GetFormatEntries(line)
+  local onlyFormat = line
     and (
       M.INFO_SOURCES[(line.source or ""):lower()] and "text"
       or M.IsSuggest(line.source) and M.SUGGEST_FORMAT
-      or M.BlockOf(line.source) and M.BLOCK_FORMAT
+      or M.GetSourceBlock(line.source) and M.BLOCK_FORMAT
     )
-  if only then
-    return { { text = FORMAT_NAMES[only], value = only } }
+  if onlyFormat then
+    return { { text = FORMAT_NAMES[onlyFormat], value = onlyFormat } }
   end
 
-  local section = line and M.SectionOf(line.source)
+  local section = line and M.GetSourceSection(line.source)
   if section then
-    local looks = {}
+    local formatEntries = {}
     for index, format in ipairs(section.formats) do
-      looks[index] = { text = FORMAT_NAMES[format], value = format }
+      formatEntries[index] = { text = FORMAT_NAMES[format], value = format }
     end
 
-    return looks
+    return formatEntries
   end
 
-  local canTrend = line and (line.format == "gold" or line.format == "trend" or M.TSMHasTrend(line.source))
+  local canTrend = line and (line.format == "gold" or line.format == "trend" or M.HasTSMTrend(line.source))
   local entries = {}
   for _, format in ipairs(M.FORMATS) do
     if format ~= "trend" or canTrend then
@@ -286,13 +286,13 @@ local function CreateLineRow(isTop)
 
   if not isTop then
     M.DragByRow(row, function()
-      local section = M.SectionOf(row.line.source)
+      local section = M.GetSourceSection(row.line.source)
       return { line = row.line }, row.line.label ~= "" and row.line.label or section and section.name or row.line.source
     end)
   end
 
-  local action = UI.GlyphButton(row, ACTION_SIZE, function()
-    return not isTop and row.line and M.SectionOf(row.line.source) and "Remove" or "Hide from tooltip"
+  local action = UI.CreateGlyphButton(row, ACTION_SIZE, function()
+    return not isTop and row.line and M.GetSourceSection(row.line.source) and "Remove" or "Hide from tooltip"
   end, M)
 
   action.glyph:SetText("-")
@@ -306,7 +306,7 @@ local function CreateLineRow(isTop)
   )
   row.action = action
 
-  local label = UI.TextBox(row, LABEL_WIDTH, 20, M)
+  local label = UI.CreateTextBox(row, LABEL_WIDTH, 20, M)
   UI.SetDevName(label, isTop and "Tooltip heading" or "Line label")
   label:SetPoint("LEFT", action, "RIGHT", 10, 0)
   label:SetScript(
@@ -316,25 +316,25 @@ local function CreateLineRow(isTop)
         return
       end
       row.line.label = strtrim(box:GetText() or "")
-      Changed()
+      OnEditorChanged()
     end)
   )
   label:SetScript("OnEnterPressed", function(box) box:ClearFocus() end)
   label:SetScript("OnEscapePressed", function(box) box:ClearFocus() end)
   row.label = label
 
-  local dividerName = Theme.Text(row:CreateFontString(nil, "ARTWORK"), "text")
+  local dividerName = Theme.StyleText(row:CreateFontString(nil, "ARTWORK"), "text")
   dividerName:SetPoint("LEFT", action, "RIGHT", 10, 0)
   dividerName:SetText(M.SECTIONS["rt:divider"].name)
   row.dividerName = dividerName
 
-  local sourceText = Theme.Text(row:CreateFontString(nil, "ARTWORK"), "dim")
+  local sourceText = Theme.StyleText(row:CreateFontString(nil, "ARTWORK"), "dim")
   sourceText:SetPoint("LEFT", label, "RIGHT", 10, 0)
   sourceText:SetWidth(130)
   sourceText:SetJustifyH("LEFT")
   sourceText:SetWordWrap(false)
   M.AddOriginTip(sourceText, function()
-    return SourceInfo(row.line and row.line.source)
+    return GetSourceInfo(row.line and row.line.source)
   end)
 
   if not isTop then
@@ -353,22 +353,22 @@ local function CreateLineRow(isTop)
 
     -- The color it has without one of its own goes by the format
     row.color.Refresh()
-    Changed()
+    OnEditorChanged()
   end)
 
-  row.FormatList = function() return FormatEntries(row.line) end
-  local formatDropdown, refreshFormat = Options.Dropdown(row, FORMAT_WIDTH, "", row.FormatList, function(format)
+  row.GetFormats = function() return GetFormatEntries(row.line) end
+  local formatDropdown, refreshFormat = Options.CreateDropdown(row, FORMAT_WIDTH, "", row.GetFormats, function(format)
     return row.line ~= nil and row.line.format == format
   end, row.PickFormat)
 
   formatDropdown:SetPoint("LEFT", sourceText, "RIGHT", 6, 0)
   row.format, row.refreshFormat = formatDropdown, refreshFormat
 
-  local colorSwatch = Options.ColorSwatch(row, M, function()
-    return M.LineColor(row.line), row.line.color == nil
+  local colorSwatch = Options.CreateColorSwatch(row, M, function()
+    return M.GetLineColor(row.line), row.line.color == nil
   end, function(color)
     row.line.color = color
-    Changed()
+    OnEditorChanged()
   end)
 
   colorSwatch:SetPoint("LEFT", formatDropdown, "RIGHT", 10, 0)
@@ -376,7 +376,7 @@ local function CreateLineRow(isTop)
   return row
 end
 
-local function LineRow(index)
+local function GetRowAt(index)
   lineRows[index] = lineRows[index] or CreateLineRow(false)
   return lineRows[index]
 end
@@ -393,7 +393,7 @@ local function FillLineRow(row, line, y)
   row.label:SetText(line.label or "")
   row.label:SetCursorPosition(0)
 
-  local sourceName, block, section = line.source or "", M.BlockOf(line.source), M.SectionOf(line.source)
+  local sourceName, block, section = line.source or "", M.GetSourceBlock(line.source), M.GetSourceSection(line.source)
   local isDivider, isHeader = section ~= nil and section.kind == "divider", M.IsHeader(line)
   local indent = isHeader and 0 or LINE_INDENT
 
@@ -402,7 +402,7 @@ local function FillLineRow(row, line, y)
   row:SetWidth(ROW_WIDTH - indent)
   row.label:SetWidth(LABEL_WIDTH + LINE_INDENT - indent)
 
-  local font = Theme.Font(isHeader and "header" or "text")
+  local font = Theme.GetFont(isHeader and "header" or "text")
   if font then
     row.label:SetFontObject(font)
   end
@@ -417,12 +417,12 @@ local function FillLineRow(row, line, y)
   elseif block then
     -- Amber while TSM shows its own, so ours stays hidden
     row.sourceText:SetText(
-      M.TSMShowsBlock(block) and (Options.Code("warn") .. block.variable .. "|r") or block.variable
+      M.IsBlockShownByTSM(block) and (Options.GetCode("warn") .. block.variable .. "|r") or block.variable
     )
   else
     row.sourceText:SetText(
-      SourceExists(sourceName) and M.VariableName(sourceName)
-        or (Options.Code("bad") .. sourceName .. " (not in TSM)|r")
+      DoesSourceExist(sourceName) and M.GetVariableName(sourceName)
+        or (Options.GetCode("bad") .. sourceName .. " (not in TSM)|r")
     )
   end
 
@@ -437,12 +437,12 @@ function Refresh()
   topRow:SetShown(draft.top.on)
 
   -- Where the next thing goes, counted down from the editor's top, so it's negative
-  local y = -M.LinesTop()
+  local y = -M.GetLinesTop()
   local shownCount = 0
   for _, line in ipairs(draft.lines) do
     if line.on then
       shownCount = shownCount + 1
-      FillLineRow(LineRow(shownCount), line, y)
+      FillLineRow(GetRowAt(shownCount), line, y)
       y = y - LINE_ROW_HEIGHT
     end
   end
@@ -459,28 +459,28 @@ function Refresh()
 
   local addable = sources
   if not draft.top.on then
-    addable = { M.HeadingSource(draft.top.label ~= "" and draft.top.label or M.HEADING), unpack(sources) }
+    addable = { M.GetHeadingSource(draft.top.label ~= "" and draft.top.label or M.HEADING), unpack(sources) }
   end
 
   M.FillAddList(y, draft.lines, addable)
 
   -- The page's height and the section boxes follow the lines
-  page:Relayout()
-  Changed()
+  page:LayoutAgain()
+  OnEditorChanged()
 end
 
 --- The page
 
 --- Make the line editor, the first thing in the Tooltip Settings group
 local function CreateEditor(groupTitle)
-  local linesHeader = page:Header(groupTitle, "Your lines")
+  local linesHeader = page:AddHeader(groupTitle, "Your lines")
   editor = CreateFrame("Frame", nil, page.panel)
   editor:SetSize(EDITOR_WIDTH, EDITOR_START_HEIGHT)
   editor:SetPoint("TOPLEFT", linesHeader, "TOPLEFT", 0, 0)
   M.editor = editor
   editor.linesHeader = linesHeader
 
-  editor.empty = Theme.Text(editor:CreateFontString(nil, "ARTWORK"), "dim")
+  editor.empty = Theme.StyleText(editor:CreateFontString(nil, "ARTWORK"), "dim")
   editor.empty:SetText("No lines yet: add sources below.")
 
   topRow = CreateLineRow(true)
@@ -499,7 +499,7 @@ local function CreateEditor(groupTitle)
   local previous = M.searchBox
   editor.sectionButtons = {}
   for _, source in ipairs(M.SECTION_SOURCES) do
-    local button = Options.SmallButton(editor, "New " .. M.SECTIONS[source].name, SECTION_BUTTON_WIDTH)
+    local button = Options.CreateSmallButton(editor, "New " .. M.SECTIONS[source].name, SECTION_BUTTON_WIDTH)
     button:SetPoint("LEFT", previous, "RIGHT", previous == M.searchBox and 16 or 6, 0)
     button:SetScript(
       "OnClick",
@@ -521,12 +521,12 @@ function M.CreateOptions()
   page = Options.NewPage(M, { parent = S.page })
   M.optionsPage = page
 
-  local anchor = page:Text(page.title, Options.ModuleLine(M), nil, -8)
+  local anchor = page:AddText(page.title, Options.GetModuleLine(M), nil, -8)
   M.descriptionText = anchor
 
   local draftOf = function() return draft end
-  anchor = page:Header(anchor, "Visibility Settings")
-  local refreshShowKeys, lastShowRow = M.CreateShowSection(page, anchor, draftOf, Changed)
+  anchor = page:AddHeader(anchor, "Visibility Settings")
+  local refreshShowKeys, lastShowRow = M.CreateShowSection(page, anchor, draftOf, OnEditorChanged)
   CreateEditor(M.CreateSettingsHead(page, M.CreateBlocksNote(page, lastShowRow)))
   page:EndGroup(editor)
 
@@ -534,14 +534,14 @@ function M.CreateOptions()
     Load = function()
       M.EndDrag()
       draft = {
-        top = M.TopHeader(M.Heading(), M.CopyColor(M.db.global.headingColor), M.IsHeadingOn()),
-        lines = M.CopyLines(M.Lines()),
+        top = M.BuildTopHeader(M.GetHeading(), M.CopyColor(M.db.global.headingColor), M.IsHeadingOn()),
+        lines = M.CopyLines(M.GetLines()),
         show = M.db.global.show,
         stackKey = M.db.global.stackKey,
       }
-      linesAtOpen = M.CopyLines(M.Lines())
+      linesAtOpen = M.CopyLines(M.GetLines())
       refreshShowKeys()
-      sources, sourceExists = M.AllSources(), {}
+      sources, sourceExists = M.GetAllSources(), {}
       Refresh()
     end,
     IsDirty = function()
@@ -549,14 +549,14 @@ function M.CreateOptions()
         return false
       end
 
-      return (draft.top.label ~= "" and draft.top.label or M.HEADING) ~= M.Heading()
+      return (draft.top.label ~= "" and draft.top.label or M.HEADING) ~= M.GetHeading()
         or draft.top.on ~= M.IsHeadingOn()
         or draft.show ~= M.db.global.show
         or draft.stackKey ~= M.db.global.stackKey
-        or not M.SameColor(draft.top.color, M.db.global.headingColor)
-        or not M.SameLines(draft.lines, M.Lines())
+        or not M.IsSameColor(draft.top.color, M.db.global.headingColor)
+        or not M.HasSameLines(draft.lines, M.GetLines())
     end,
-    Commit = function()
+    SaveEditor = function()
       local saved = M.db.global
       if M.KEY_OFFERED[draft.show] then
         saved.show = draft.show

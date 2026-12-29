@@ -8,11 +8,11 @@ local Core, M = ns.Core, ns.RTGroupPicker
 local UI, Theme = Core.UI, Core.Theme
 local SIZE = Theme.SIZE
 
---- The core's Sync footer (UI.SyncFooter): in the sidebar's foot while that's open, else in RT Bags' bottom row
+--- The core's Sync footer (UI.BuildSyncFooter): in the sidebar's foot while that's open, else in RT Bags' bottom row
 
 --[[
   Shared with Locate.lua and Sidebar.lua as fields of the module
-  M.panel: the sidebar beside the bags, a UI.SidePanel
+  M.panel: the sidebar beside the bags, a UI.CreateSidePanel
   M.dockTarget: RT Bags' window while that's open
   M.RefreshOpenPanel(): shows the sidebar's groups and item again
 ]]
@@ -22,14 +22,14 @@ local FOOT_EDGE = SIZE.pad -- the footer's edge to its label and buttons
 local FOOT_LABEL_LINE = 14 -- every line past the first makes the footer this much taller
 
 --- Write "2 TSM group moves" for chat, or "changes" when some aren't item moves
-local function CountText(count, itemMoves)
-  local what = itemMoves < count and "change" or "move"
-  return ("%d TSM group %s%s"):format(count, what, count == 1 and "" or "s")
+local function GetCountText(count, itemMoves)
+  local changeWord = itemMoves < count and "change" or "move"
+  return ("%d TSM group %s%s"):format(count, changeWord, count == 1 and "" or "s")
 end
 
 --- Put the Sync footer in the sidebar's foot
 local function AddWaitingControls(frame, onResize)
-  UI.SyncFooter(frame, {
+  UI.BuildSyncFooter(frame, {
     module = M,
     layout = "foot",
     width = FOOT_WIDTH,
@@ -43,12 +43,12 @@ local function AddWaitingControls(frame, onResize)
 end
 
 --- Check whether the sidebar is open beside the bags
-local function PanelIsOpen()
+local function IsPanelOpen()
   return M.dockTarget ~= nil and not M.IsPanelCollapsed()
 end
 
 --- Check whether the sidebar goes on the bags' left, where the screen has room for it
-local function OpensOnLeft()
+local function ShouldOpenOnLeft()
   local dockTarget = M.dockTarget
   local left = dockTarget and tonumber(dockTarget.GetLeft and dockTarget:GetLeft())
   return left == nil or left >= SIZE.panel
@@ -61,13 +61,13 @@ local function RefreshWaiting()
   end
 end
 
-M.PendingChanged = RefreshWaiting
+M.OnPendingChanged = RefreshWaiting
 
 M.pickerParts = {
   AddWaitingControls = AddWaitingControls,
-  CountText = CountText,
+  GetCountText = GetCountText,
   RefreshWaiting = RefreshWaiting,
-  PanelIsOpen = PanelIsOpen,
-  OpensOnLeft = OpensOnLeft,
+  IsPanelOpen = IsPanelOpen,
+  ShouldOpenOnLeft = ShouldOpenOnLeft,
   footHeight = FOOT_HEIGHT,
 }

@@ -3,7 +3,7 @@
 local _, ns = ...
 local Core = ns.Core
 local UI, Options = Core.UI, Core.Options
-local Page, Safe = Options.Page, Options.Safe
+local Page, RunSafely = Options.Page, Options.RunSafely
 
 --- Make a dropdown. With isSelected it shows the choice (Set active profile), without it only acts (Copy From)
 ---@param parent Frame
@@ -13,8 +13,8 @@ local Page, Safe = Options.Page, Options.Safe
 ---@param isSelected (fun(value: any): boolean)|nil
 ---@param onPick fun(value: any)
 ---@return Frame dropdown, fun() refresh
-function Options.Dropdown(parent, width, placeholder, getList, isSelected, onPick)
-  local function Items()
+function Options.CreateDropdown(parent, width, placeholder, getList, isSelected, onPick)
+  local function GetItems()
     local items = {}
     for index, item in ipairs(getList()) do
       -- Two entries can share a name (backups), so the value tells them apart
@@ -31,7 +31,7 @@ function Options.Dropdown(parent, width, placeholder, getList, isSelected, onPic
   local get
   if isSelected then
     get = function()
-      for _, item in ipairs(Items()) do
+      for _, item in ipairs(GetItems()) do
         if isSelected(item.key) then
           return item.key
         end
@@ -39,9 +39,9 @@ function Options.Dropdown(parent, width, placeholder, getList, isSelected, onPic
     end
   end
 
-  local dropdown = UI.Dropdown(parent, {
+  local dropdown = UI.CreateDropdown(parent, {
     width = width,
-    items = Items,
+    items = GetItems,
     get = get,
     set = onPick,
     placeholder = placeholder,
@@ -54,30 +54,30 @@ end
 ---@param anchor RoboTools.Anchor
 ---@param label string
 ---@param getList fun(): (string|{ text: string, value: any })[]
----@param get fun(): any
----@param set fun(value: any)
+---@param getter fun(): any
+---@param setter fun(value: any)
 ---@param tip string|nil
 ---@return RoboTools.Anchor
-function Page:DropdownRow(anchor, label, getList, get, set, tip)
+function Page:AddDropdownRow(anchor, label, getList, getter, setter, tip)
   local panel, page = self.panel, self
-  local text = Core.Theme.Text(panel:CreateFontString(nil, "ARTWORK"), "text")
+  local text = Core.Theme.StyleText(panel:CreateFontString(nil, "ARTWORK"), "text")
   text:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -12)
   text:SetWidth(Options.LABEL_WIDTH)
   text:SetJustifyH("LEFT")
   text:SetText(label)
 
   local dropdown, refresh
-  dropdown, refresh = Options.Dropdown(panel, Options.CONTROL_WIDTH, "", getList, function(value)
-    return value == get()
+  dropdown, refresh = Options.CreateDropdown(panel, Options.CONTROL_WIDTH, "", getList, function(value)
+    return value == getter()
   end, function(value)
-    Safe(page, "saving " .. label, set, value)
+    RunSafely(page, "saving " .. label, setter, value)
     refresh()
   end)
 
   UI.SetDevName(dropdown, label)
   dropdown:SetPoint("LEFT", text, "RIGHT", 8, 0)
   if tip then
-    page:TipOver(text, nil, tip, dropdown) -- at the row's end
+    page:AddTextTip(text, nil, tip, dropdown) -- at the row's end
     Options.AddTip(dropdown, nil, tip, page.M)
   end
 

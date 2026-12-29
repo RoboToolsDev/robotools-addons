@@ -1,7 +1,7 @@
 --[[
   The one way to tell whoever asked that something changed, and the game events' handlers. Whoever signed up first is
-  told first, each through the error capture (Core.SafeCall), so after one error the others still run. test_layout fails
-  on a listener list written out by hand anywhere else.
+  told first, each through the error capture (Core.RunSafely), so after one error the others still run. test_layout
+  fails on a listener list written out by hand anywhere else.
 ]]
 
 local _, ns = ...
@@ -14,21 +14,23 @@ Core.Listeners = Listeners
 
 --[[
   Make a listener list. context = what telling does, in plain words for the error line ("redrawing after your groups
-  changed"). Add(fn) signs fn up, Tell(...) calls every one with what it's given. One added while the list is telling is
-  told in that same round, last
+  changed"). Add(callback) signs callback up, Tell(...) calls every one with what it's given. One added while the list
+  is telling is told in that same round, last
 ]]
 ---@param owner table|string|nil
 ---@param context string
----@return { Add: fun(fn: function), Tell: fun(...: any) } list
-function Listeners.New(owner, context)
+---@return { Add: fun(callback: function), Tell: fun(...: any) } list
+function Listeners.NewList(owner, context)
   local list, listeners = {}, {}
 
-  ---@param fn function
-  function list.Add(fn) listeners[#listeners + 1] = fn end
+  ---@param callback function
+  function list.Add(callback) listeners[#listeners + 1] = callback end
 
   function list.Tell(...)
-    -- Looked up each time: Errors.lua, which makes Core.SafeCall, loads after this file
-    for _, fn in ipairs(listeners) do Core.SafeCall(owner, context, fn, ...) end
+    -- Looked up each time: Errors.lua, which makes Core.RunSafely, loads after this file
+    for _, callback in ipairs(listeners) do
+      Core.RunSafely(owner, context, callback, ...)
+    end
   end
 
   return list
@@ -37,7 +39,7 @@ end
 --- Game events
 
 local LIFECYCLE = { ADDON_LOADED = true, PLAYER_LOGIN = true } -- the frame always has these, for Core.lua's start-up
--- [event] = { order = { entry, ... } as registered, byOwner = { [owner] = entry } }, entry = { owner, fn, context }
+-- [event] = { order = { entry, ... }, byOwner = { [owner] = entry } }, entry = { owner, callback, context }
 local handlers = {}
 
 --[[
@@ -46,9 +48,9 @@ local handlers = {}
 ]]
 ---@param owner table the module (or any table) the handler belongs to: one handler per owner per event
 ---@param event string
----@param fn fun(event: string, ...: any)
+---@param callback fun(event: string, ...: any)
 ---@param context string|nil
-function Core.RegisterEvent(owner, event, fn, context)
+function Core.RegisterEvent(owner, event, callback, context)
   local registry = handlers[event]
   if not registry then
     registry = { order = {}, byOwner = {} }
@@ -58,7 +60,7 @@ function Core.RegisterEvent(owner, event, fn, context)
   context = context or ("reacting to " .. event)
   local entry = registry.byOwner[owner]
   if entry then
-    entry.fn, entry.context = fn, context
+    entry.callback, entry.context = callback, context
     return
   end
 
@@ -66,7 +68,7 @@ function Core.RegisterEvent(owner, event, fn, context)
     Core.frame:RegisterEvent(event)
   end
 
-  entry = { owner = owner, fn = fn, context = context }
+  entry = { owner = owner, callback = callback, context = context }
   registry.order[#registry.order + 1] = entry
   registry.byOwner[owner] = entry
 end
@@ -115,17 +117,17 @@ function Listeners.TellEvent(event, ...)
   local byOwner = registry.byOwner
   if count == 1 then -- most events: no copy needed
     local entry = order[1]
-    Core.SafeCall(entry.owner, entry.context, entry.fn, event, ...)
+    Core.RunSafely(entry.owner, entry.context, entry.callback, event, ...)
     return
   end
 
   -- The round is fixed when it starts: one taken off before its turn doesn't run, one registered meanwhile waits
-  local round = {}
-  for index = 1, count do round[index] = order[index] end
+  local currentRound = {}
+  for index = 1, count do currentRound[index] = order[index] end
   for index = 1, count do
-    local entry = round[index]
+    local entry = currentRound[index]
     if byOwner[entry.owner] == entry then
-      Core.SafeCall(entry.owner, entry.context, entry.fn, event, ...)
+      Core.RunSafely(entry.owner, entry.context, entry.callback, event, ...)
     end
   end
 end

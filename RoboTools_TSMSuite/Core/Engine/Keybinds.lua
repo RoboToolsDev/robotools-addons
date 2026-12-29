@@ -44,7 +44,7 @@ end
 --- Get an action's row text in Keybindings, to tell the player which one to bind
 ---@param action string
 ---@return string
-function Keybinds.RowText(action)
+function Keybinds.GetRowText(action)
   return rowTexts[action] or action
 end
 
@@ -53,14 +53,14 @@ local MODIFIERS = { "ALT", "CTRL", "SHIFT", "META" }
 --- Get a binding's key without its modifiers ("SHIFT-F" -> "F"). nil for the mouse, which IsKeyDown can't see
 ---@param binding string
 ---@return string|nil
-local function PlainKey(binding)
+local function GetPlainKey(binding)
   local key, stripped = binding, true
   while stripped do
     stripped = false
     for _, modifier in ipairs(MODIFIERS) do
-      local rest = key:match("^" .. modifier .. "%-(.+)$")
-      if rest then
-        key, stripped = rest, true
+      local baseKey = key:match("^" .. modifier .. "%-(.+)$")
+      if baseKey then
+        key, stripped = baseKey, true
       end
     end
   end
@@ -81,7 +81,7 @@ local function IsKeyboardKeyDown(action)
   end
 
   for _, binding in ipairs({ GetBindingKey(action) }) do
-    local key = PlainKey(binding)
+    local key = GetPlainKey(binding)
     if key and IsKeyDown(key) then
       return true
     end
@@ -94,10 +94,10 @@ end
 ---@param action string
 ---@param state string
 function Keybinds.Press(action, state)
-  heldSince[action] = state == "down" and Core.Now() or nil
+  heldSince[action] = state == "down" and Core.GetNow() or nil
   isOnKeyboard[action] = state == "down" and IsKeyboardKeyDown(action)
   if onChange[action] then
-    Core.SafeCall(owners[action], "using a key binding", onChange[action])
+    Core.RunSafely(owners[action], "using a key binding", onChange[action])
   end
 end
 
@@ -108,7 +108,7 @@ end
 --- Check whether Ctrl, Alt or Shift is down now. The one place that asks for a key choice, so every module agrees
 ---@param modifier string "ctrl", "alt" or "shift"
 ---@return boolean
-function Keybinds.ModifierHeld(modifier)
+function Keybinds.IsModifierHeld(modifier)
   local isDown = (modifier == "ctrl" and IsControlKeyDown)
     or (modifier == "alt" and IsAltKeyDown)
     or (modifier == "shift" and IsShiftKeyDown)
@@ -137,17 +137,17 @@ local CHOICE_KEYS = { ctrl = "Ctrl", alt = "Alt", shift = "Shift", ctrlAlt = "Ct
 ---@param choice string a key of Keybinds.CHOICES
 ---@param action string|nil the Bindings.xml action a custom choice means (nil: the setting offers no custom key)
 ---@return boolean
-function Keybinds.ChoiceHeld(choice, action)
+function Keybinds.IsChoiceHeld(choice, action)
   if choice == "always" then
     return true
   end
 
   if choice == "ctrl" or choice == "alt" or choice == "shift" then
-    return Keybinds.ModifierHeld(choice)
+    return Keybinds.IsModifierHeld(choice)
   end
 
   if choice == "ctrlAlt" then
-    return Keybinds.ModifierHeld("ctrl") and Keybinds.ModifierHeld("alt")
+    return Keybinds.IsModifierHeld("ctrl") and Keybinds.IsModifierHeld("alt")
   end
 
   if choice == "custom" and action then
@@ -161,9 +161,9 @@ end
 ---@param choice string a key of Keybinds.CHOICES
 ---@param action string the Bindings.xml action a custom choice means
 ---@return string
-function Keybinds.ChoiceText(choice, action)
+function Keybinds.GetChoiceText(choice, action)
   if choice == "custom" then
-    return Keybinds.KeyText(action) or "your custom key"
+    return Keybinds.GetKeyText(action) or "your custom key"
   end
   return CHOICE_KEYS[choice] or Keybinds.CHOICES[choice] or tostring(choice)
 end
@@ -187,7 +187,7 @@ end
 ---@param choice string|nil
 ---@param ownLabel string
 ---@return string|nil
-function Keybinds.SameKey(choice, ownLabel)
+function Keybinds.FindSameKey(choice, ownLabel)
   if not CHOICE_KEYS[choice or ""] then
     return nil
   end
@@ -195,8 +195,8 @@ function Keybinds.SameKey(choice, ownLabel)
   for _, label in ipairs(useOrder) do
     local use = uses[label]
     if label ~= ownLabel and use.module.enabled ~= false then
-      local ok, other = pcall(use.read)
-      if ok and other == choice then
+      local ok, otherChoice = pcall(use.read)
+      if ok and otherChoice == choice then
         return label
       end
     end
@@ -225,7 +225,7 @@ end
 --- Get an action's key as the game writes it, two of them joined with " or ", or nil while nothing is bound
 ---@param action string
 ---@return string|nil
-function Keybinds.KeyText(action)
+function Keybinds.GetKeyText(action)
   if not GetBindingKey then
     return nil
   end

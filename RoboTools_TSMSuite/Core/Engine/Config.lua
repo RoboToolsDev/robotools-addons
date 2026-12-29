@@ -54,7 +54,7 @@ Config.KIND_ICONS = {
 --[[
   Every group's type: its name and icon. A gold coin is Suggest and its parts, a ? one RoboTools has no job for, an X a
   group set to Do Not Sell. atlas is used when the game has it, else icon. Suggest's parts aren't here but in
-  Core.Flags, so read a type through FileSystem.GroupTypeInfo
+  Core.Flags, so read a type through FileSystem.GetGroupTypeInfo
 ]]
 Config.SUGGEST_ICON = "Interface\\Icons\\INV_Misc_Coin_01" -- Suggest's and its parts' gold coin
 local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
@@ -73,7 +73,7 @@ Config.GROUP_TYPES = {
 -- The Type marks are gray and a little see-through, like RT Bags' marks
 Config.GROUP_TYPE_ALPHA = 0.65
 
--- The two settings buttons (UI.SettingsButton). label = the short word beside the gear, title = the tooltip's title
+-- The two settings buttons (UI.CreateSettingsButton). label = the word beside the gear, title = the tooltip's title
 Config.SETTINGS_BUTTONS = {
   roboTools = { label = "RT", title = "RoboTools settings" },
   tsm = { label = "TSM", title = "TSM settings" },
@@ -83,8 +83,8 @@ Config.SETTINGS_BUTTONS = {
 Config.PANEL_OPACITY = 1
 --[[
   The Background Opacity slider: its floor and step, and the curve from its number to the fill's alpha
-  (UI.OpacityAlpha). The eye reads a dark see-through fill as much fainter than its alpha, so 50% draws at 0.71. A
-  change here needs a Suite migration, so saved numbers keep their look
+  (UI.CalculateOpacityAlpha). The eye reads a dark see-through fill as much fainter than its alpha, so 50% draws at
+  0.71. A change here needs a Suite migration, so saved numbers keep their look
 ]]
 Config.OPACITY_MIN = 0.2
 Config.OPACITY_STEP = 0.05

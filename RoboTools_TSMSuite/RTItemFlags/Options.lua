@@ -9,20 +9,20 @@ function M.CreateOptions()
   local page = Options.NewPage(M, { parent = S.page })
   M.optionsPage = page
 
-  local anchor = page:Text(page.title, M.spec.description, nil, -8)
+  local anchor = page:AddText(page.title, M.spec.description, nil, -8)
 
-  local open = Options.SmallButton(page.panel, "Open Flag Editor", 200)
+  local open = Options.CreateSmallButton(page.panel, "Open Flag Editor", 200)
   open:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10)
   open:SetScript(
     "OnClick",
     Core.Guard(M, "opening the Flag Editor", function() M.Open() end)
   )
   page.openButton = open
-  anchor = page:Header(open, "How to use it")
+  anchor = page:AddHeader(open, "How to use it")
 
   -- From the player's TSM theme, so it's read as the page is built
-  local GOLD = Options.Code("key")
-  local howTo = page:Text(
+  local GOLD = Options.GetCode("key")
+  local howTo = page:AddText(
     anchor,
     "- Pick a flag on the left. The three RoboTools flags and what they read are read-only.\n"
       .. "- "
@@ -37,7 +37,7 @@ function M.CreateOptions()
       .. GOLD
       .. "/rts flags|r."
   )
-  page:TipOver(
+  page:AddTextTip(
     howTo,
     nil,
     "Defaults never change, so every item gets the same suggest " .. "everywhere. Your own sources are yours to tune."

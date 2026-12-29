@@ -1,4 +1,4 @@
--- The buttons made from UI.Button and beside it: icon, settings, close and glyph, and the see-through click catcher
+-- The buttons made from UI.CreateButton and beside it: icon, settings, close, glyph and the see-through click catcher
 
 local _, ns = ...
 local Core = ns.Core
@@ -29,7 +29,7 @@ local DRAWN_ICONS = {
 }
 local drawnRoles = setmetatable({}, { __mode = "k" }) -- drawn icon -> its role at rest
 
-local function DrawnIcon(parent, name)
+local function CreateDrawnIcon(parent, name)
   local def = DRAWN_ICONS[name]
   local frame = CreateFrame("Frame", nil, parent)
   frame:SetSize(SIZE.icon, SIZE.icon)
@@ -49,13 +49,13 @@ local function DrawnIcon(parent, name)
 
   frame.icon = name
   drawnRoles[frame] = def.rest
-  frame:SetVertexColor(Theme.Color(def.rest))
+  frame:SetVertexColor(Theme.GetColor(def.rest))
   return frame
 end
 
 Theme.OnRefresh(function()
   for frame, role in pairs(drawnRoles) do
-    frame:SetVertexColor(Theme.Color(role))
+    frame:SetVertexColor(Theme.GetColor(role))
   end
 end)
 
@@ -67,15 +67,15 @@ end)
 ---@param tipText string|nil
 ---@param module RoboTools.Module|nil
 ---@return Button
-function UI.IconButton(parent, size, icon, tip, tipText, module)
-  local button = UI.Button(parent, size, size)
-  local drawn = DRAWN_ICONS[icon]
+function UI.CreateIconButton(parent, size, icon, tip, tipText, module)
+  local button = UI.CreateButton(parent, size, size)
+  local drawnIcon = DRAWN_ICONS[icon]
   local restRole, hoverRole = "textDim", "text"
 
-  if drawn then
-    button.icon = DrawnIcon(button, icon)
+  if drawnIcon then
+    button.icon = CreateDrawnIcon(button, icon)
     button.icon:SetPoint("CENTER")
-    restRole, hoverRole = drawn.rest, drawn.hover
+    restRole, hoverRole = drawnIcon.rest, drawnIcon.hover
   else
     button.icon = button:CreateTexture(nil, "ARTWORK")
     button.icon:SetPoint("CENTER")
@@ -83,11 +83,11 @@ function UI.IconButton(parent, size, icon, tip, tipText, module)
   end
 
   button:HookScript("OnEnter", function(self)
-    self.icon:SetVertexColor(Theme.Color(hoverRole))
+    self.icon:SetVertexColor(Theme.GetColor(hoverRole))
   end)
 
   button:HookScript("OnLeave", function(self)
-    self.icon:SetVertexColor(Theme.Color(restRole))
+    self.icon:SetVertexColor(Theme.GetColor(restRole))
   end)
 
   if tip then
@@ -115,44 +115,44 @@ end
 
 --[[
   Make a settings button, for RoboTools' own settings or TSM's: "RT" or "TSM" beside a gear, to tell them apart
-  opts.label: false for a boxed gear with no name
-  opts.bare: true for just the gear, no box
-  opts.size, opts.height: a gear's size without a name, and the button's height with one
-  opts.onClick(): runs on a click
-  opts.opens: what it opens, for its tip ("RT Bags"), or nil for the target's title
-  opts.module, opts.context: for error messages
+  options.label: false for a boxed gear with no name
+  options.bare: true for just the gear, no box
+  options.size, options.height: a gear's size without a name, and the button's height with one
+  options.onClick(): runs on a click
+  options.opens: what it opens, for its tip ("RT Bags"), or nil for the target's title
+  options.module, options.context: for error messages
 ]]
 ---@param parent Frame
 ---@param target string "roboTools" or "tsm"
----@param opts table
+---@param options table
 ---@return Button
-function UI.SettingsButton(parent, target, opts)
+function UI.CreateSettingsButton(parent, target, options)
   local entry = Core.Config.SETTINGS_BUTTONS[target]
-  local module = opts.module
+  local module = options.module
   local button
-  if opts.bare then
-    local size = opts.size or SETTINGS_BARE_SIZE
+  if options.bare then
+    local size = options.size or SETTINGS_BARE_SIZE
     button = CreateFrame("Button", nil, parent)
     button:SetSize(size, size)
 
     button.icon = button:CreateTexture(nil, "ARTWORK")
     button.icon:SetPoint("CENTER")
     UI.SetIcon(button.icon, "configure", "textDim")
-  elseif opts.label == false then
-    button = UI.IconButton(parent, opts.size or SIZE.button, "configure")
+  elseif options.label == false then
+    button = UI.CreateIconButton(parent, options.size or SIZE.button, "configure")
   else
-    button = UI.Button(parent, 1, opts.height)
+    button = UI.CreateButton(parent, 1, options.height)
 
     button.icon = button:CreateTexture(nil, "ARTWORK")
     button.icon:SetPoint("RIGHT", button, "RIGHT", -SETTINGS_LABEL_PAD, 0)
     UI.SetIcon(button.icon, "configure", "textDim")
 
     local name = button:CreateFontString(nil, "OVERLAY")
-    Theme.Text(name, "settingsLabel")
+    Theme.StyleText(name, "settingsLabel")
     name:SetText(entry.label)
     name:SetPoint("LEFT", button, "LEFT", SETTINGS_LABEL_PAD, 0)
 
-    local function PaintName() name:SetTextColor(Theme.Color("text")) end
+    local function PaintName() name:SetTextColor(Theme.GetColor("text")) end
     Theme.OnRefresh(PaintName)
     PaintName()
     button.name = name
@@ -165,23 +165,23 @@ function UI.SettingsButton(parent, target, opts)
     button:SetWidth(2 * SETTINGS_LABEL_PAD + textWidth + SETTINGS_LABEL_GAP + SIZE.icon)
   end
 
-  if opts.bare or opts.label ~= false then
+  if options.bare or options.label ~= false then
     -- The boxed gear is an icon button, which tints it already
     button:HookScript("OnEnter", function(self)
-      self.icon:SetVertexColor(Theme.Color("text"))
+      self.icon:SetVertexColor(Theme.GetColor("text"))
     end)
 
     button:HookScript("OnLeave", function(self)
-      self.icon:SetVertexColor(Theme.Color("textDim"))
+      self.icon:SetVertexColor(Theme.GetColor("textDim"))
     end)
   end
 
   button.target = target
-  button:SetScript("OnClick", Core.Guard(module, opts.context or "opening a settings page", opts.onClick))
-  local tipText = opts.opens and UI.OpenSettingsTip(opts.opens) or entry.title
+  button:SetScript("OnClick", Core.Guard(module, options.context or "opening a settings page", options.onClick))
+  local tipText = options.opens and UI.OpenSettingsTip(options.opens) or entry.title
   UI.AddTip(button, { text = tipText, module = module })
   UI.AddDevInfo(button, "settings button", module, function()
-    return { { "Opens", tostring(opts.opens or entry.title) }, { "Target", target } }
+    return { { "Opens", tostring(options.opens or entry.title) }, { "Target", target } }
   end, entry.title)
 
   return button
@@ -193,10 +193,10 @@ end
 ---@param module RoboTools.Module|nil
 ---@param context string|nil
 ---@return Button
-function UI.CloseButton(parent, onClose, module, context)
-  local button = UI.IconButton(parent, SIZE.button, "close", nil, nil, module)
+function UI.CreateCloseButton(parent, onClose, module, context)
+  local button = UI.CreateIconButton(parent, SIZE.button, "close", nil, nil, module)
   button:SetScript("OnClick", function()
-    Core.SafeCall(module, context or "closing its window", onClose)
+    Core.RunSafely(module, context or "closing its window", onClose)
   end)
 
   UI.AddDevInfo(button, "close button", module, nil, "Close")
@@ -209,17 +209,17 @@ end
 ---@param tipText (fun(button: Button): string)|nil
 ---@param module RoboTools.Module|nil
 ---@return Button
-function UI.GlyphButton(parent, size, tipText, module)
+function UI.CreateGlyphButton(parent, size, tipText, module)
   local button = CreateFrame("Button", nil, parent)
   button:SetSize(size, size)
-  button.glyph = Theme.Text(button:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge"), "action")
+  button.glyph = Theme.StyleText(button:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge"), "action")
   button.glyph:SetPoint("CENTER", 0, 1)
   button:SetScript("OnEnter", function(self)
-    self.glyph:SetTextColor(Theme.Color("text"))
+    self.glyph:SetTextColor(Theme.GetColor("text"))
   end)
 
   button:SetScript("OnLeave", function(self)
-    Theme.Text(self.glyph, "action")
+    Theme.StyleText(self.glyph, "action")
   end)
 
   if tipText then
@@ -241,7 +241,7 @@ end
 ---@param onClick fun(catcher: Button, mouseButton: string)
 ---@param place fun(catcher: Button)
 ---@return Button
-function UI.ClickCatcher(module, context, onClick, place)
+function UI.CreateClickCatcher(module, context, onClick, place)
   local catcher = CreateFrame("Button", nil, UIParent)
   catcher:Hide()
   catcher:SetFrameStrata("FULLSCREEN_DIALOG")
@@ -257,7 +257,7 @@ function UI.ClickCatcher(module, context, onClick, place)
     place(catcher)
   end, module, "following the mouse for " .. context)
 
-  function catcher:Cover(frame)
+  function catcher:CoverFrame(frame)
     self:ClearAllPoints()
     self:SetAllPoints(frame)
     self:Show()

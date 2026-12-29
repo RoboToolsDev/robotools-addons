@@ -16,29 +16,29 @@ end
 --- Get the shown frames from a frame, a function that gives one, or a list of either
 ---@param window any
 ---@return Frame[]
-local function ShownWindows(window)
+local function GetShownWindows(window)
   local list = IsWindowList(window) and window or { window }
-  local shown = {}
+  local shownWindows = {}
   for _, entry in ipairs(list) do
     if type(entry) == "function" then
       entry = entry()
     end
 
     if type(entry) == "table" and entry.IsShown and entry:IsShown() then
-      shown[#shown + 1] = entry
+      shownWindows[#shownWindows + 1] = entry
     end
   end
 
-  return shown
+  return shownWindows
 end
 
 --- Get the window a popup belongs to: the first shown one, else our settings window, or nil for the screen
 ---@param window any
 ---@return Frame|nil
-function UI.PopupOwner(window)
-  local shown = ShownWindows(window)
-  if shown[1] then
-    return shown[1]
+function UI.GetPopupOwner(window)
+  local shownWindows = GetShownWindows(window)
+  if shownWindows[1] then
+    return shownWindows[1]
   end
 
   local settings = UI.settingsWindow
@@ -52,7 +52,7 @@ end
 --- Get the middle of the area these windows cover together, in UIParent's units, or nil when the game can't say
 ---@param frames Frame[]
 ---@return number|nil x, number|nil y
-local function MiddleOf(frames)
+local function FindMiddle(frames)
   local parentScale = tonumber(UIParent and UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()) or 1
   local left, right, bottom, top
 
@@ -93,7 +93,7 @@ function UI.PlaceOn(frame, window)
   end
 
   if IsWindowList(window) then
-    local x, y = MiddleOf(ShownWindows(window))
+    local x, y = FindMiddle(GetShownWindows(window))
     if x then
       frame:ClearAllPoints()
       frame:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x, y)
@@ -103,7 +103,7 @@ function UI.PlaceOn(frame, window)
     window = nil
   end
 
-  local owner = UI.PopupOwner(window)
+  local owner = UI.GetPopupOwner(window)
   frame:ClearAllPoints()
   frame:SetPoint("CENTER", owner or UIParent, "CENTER", 0, 0)
 end
@@ -184,7 +184,7 @@ end
 --- Count the popups that hold a window's wash
 ---@param window Frame
 ---@return number
-function UI.DimCount(window)
+function UI.CountDims(window)
   local dim = dims[window]
   return dim and dim.count or 0
 end
@@ -202,13 +202,13 @@ function Release(popup)
 end
 
 --- Get the windows a popup darkens: every shown one of a list, else the one it belongs to
-local function WindowsToDim(window)
-  local shown = IsWindowList(window) and ShownWindows(window) or {}
-  if shown[1] then
-    return shown
+local function GetWindowsToDim(window)
+  local shownWindows = IsWindowList(window) and GetShownWindows(window) or {}
+  if shownWindows[1] then
+    return shownWindows
   end
 
-  local owner = UI.PopupOwner(window)
+  local owner = UI.GetPopupOwner(window)
   return owner and { owner } or {}
 end
 
@@ -227,23 +227,24 @@ UI.confirms = confirms
 --[[
   Set up a confirm popup, for UI.ShowConfirm to show. onAccept runs inside the click, so it can reload the UI
   text can hold %s for UI.ShowConfirm's text arguments
-  opts.accept, opts.cancel: its buttons' words
-  opts.title: the line on top, "RoboTools" unless given
-  opts.window: the window it asks about: a frame, a function that gives one, or a list to center on and darken together
-  opts.dim: false to leave that window bright, for a popup that only tells something
-  opts.editBox: true for a text box, popup.editBox
-  opts.copy: true to show data as a text to copy, with an X and no buttons
-  opts.onCancel(popup, data): runs on a no, or on Esc
-  opts.devFields(popup): more { name, value } lines for the dev tooltip
-  opts.module, opts.context: for error messages
+  options.accept, options.cancel: its buttons' words
+  options.title: the line on top, "RoboTools" unless given
+  options.window: the window it asks about: a frame, a function that gives one, or a list to center on and darken
+    together
+  options.dim: false to leave that window bright, for a popup that only tells something
+  options.editBox: true for a text box, popup.editBox
+  options.copy: true to show data as a text to copy, with an X and no buttons
+  options.onCancel(popup, data): runs on a no, or on Esc
+  options.devFields(popup): more { name, value } lines for the dev tooltip
+  options.module, options.context: for error messages
 ]]
 ---@param name string the popup's key (and the global name of its frame)
 ---@param text string
 ---@param onAccept fun(popup: Frame, data: any)
----@param opts table|nil
+---@param options table|nil
 ---@return table definition
-function UI.Confirm(name, text, onAccept, opts)
-  opts = opts or {}
+function UI.CreateConfirm(name, text, onAccept, options)
+  options = options or {}
   -- A second copy of the Suite leaves the first copy's popups alone
   if Core.otherCopy then
     return {}
@@ -251,33 +252,33 @@ function UI.Confirm(name, text, onAccept, opts)
 
   confirms[name] = {
     text = text,
-    button1 = opts.accept or ACCEPT,
-    button2 = opts.cancel or CANCEL,
-    hasEditBox = (opts.editBox or opts.copy) or nil,
-    copy = opts.copy,
-    window = opts.window,
-    dim = opts.dim,
-    title = opts.title or DEFAULT_TITLE,
-    module = opts.module,
-    devFields = opts.devFields,
+    button1 = options.accept or ACCEPT,
+    button2 = options.cancel or CANCEL,
+    hasEditBox = (options.editBox or options.copy) or nil,
+    copy = options.copy,
+    window = options.window,
+    dim = options.dim,
+    title = options.title or DEFAULT_TITLE,
+    module = options.module,
+    devFields = options.devFields,
     OnAccept = function(popup, data)
-      Core.SafeCall(opts.module, opts.context or "answering a popup", onAccept, popup, data)
+      Core.RunSafely(options.module, options.context or "answering a popup", onAccept, popup, data)
     end,
-    OnCancel = opts.onCancel and function(popup, data)
-      Core.SafeCall(opts.module, opts.context or "answering a popup", opts.onCancel, popup, data)
+    OnCancel = options.onCancel and function(popup, data)
+      Core.RunSafely(options.module, options.context or "answering a popup", options.onCancel, popup, data)
     end or nil,
   }
   return confirms[name]
 end
 
 --- Answer a popup. Its action runs before anything hides, or the game would block a reload
-local function Answer(popup, accepted)
+local function Answer(popup, isAccepted)
   local definition, data = popup.definition, popup.data
-  if accepted and definition and definition.OnAccept then
+  if isAccepted and definition and definition.OnAccept then
     definition.OnAccept(popup, data)
   end
 
-  if not accepted and definition and definition.OnCancel then
+  if not isAccepted and definition and definition.OnCancel then
     definition.OnCancel(popup, data)
   end
 
@@ -286,7 +287,7 @@ local function Answer(popup, accepted)
 end
 
 --- Add a copy popup's parts: a read-only box and an X. No buttons, since an addon can't copy to the clipboard
-local function AddCopyParts(popup, definition, inner)
+local function AddCopyParts(popup, definition, innerWidth)
   popup.editBox:ClearAllPoints()
   popup.editBox:SetPoint("BOTTOMLEFT", popup, "BOTTOMLEFT", CONFIRM_EDGE, CONFIRM_EDGE)
   -- Typing puts the text back, selected
@@ -311,11 +312,11 @@ local function AddCopyParts(popup, definition, inner)
     end)
   end)
 
-  UI.PopupCloseButton(popup, function()
+  UI.AddPopupCloseButton(popup, function()
     Answer(popup, false)
   end, definition.module, "closing a popup")
 
-  popup.title:SetWidth(inner - SIZE.button - SIZE.pad)
+  popup.title:SetWidth(innerWidth - SIZE.button - SIZE.pad)
 end
 
 local function CreatePopup(name, definition)
@@ -325,29 +326,31 @@ local function CreatePopup(name, definition)
   popup:SetFrameStrata("FULLSCREEN_DIALOG")
   popup:EnableMouse(true)
   popup:Hide()
-  UI.PopupBox(popup)
+  UI.AddPopupBox(popup)
 
   UI.AddDevInfo(popup, "confirm popup", definition.module, function(self)
-    local shown = self.definition or definition
+    local shownDefinition = self.definition or definition
     local dimmed = {}
     for _, window in ipairs(self.dimmedWindows or {}) do
-      dimmed[#dimmed + 1] = UI.FrameName(window) or "an unnamed window"
+      dimmed[#dimmed + 1] = UI.GetFrameName(window) or "an unnamed window"
     end
 
     local fields = {
       { "Question", self.body and self.body:GetText() or "" },
       {
         "Buttons",
-        shown.copy and "none (the X closes it)" or ("%s / %s"):format(tostring(shown.button1), tostring(shown.button2)),
+        shownDefinition.copy and "none (the X closes it)"
+          or ("%s / %s"):format(tostring(shownDefinition.button1), tostring(shownDefinition.button2)),
       },
       { "Dimming", #dimmed > 0 and table.concat(dimmed, ", ") or "nothing" },
-      { "Has a text box", tostring(shown.hasEditBox and true or false) },
+      { "Has a text box", tostring(shownDefinition.hasEditBox and true or false) },
     }
 
-    if type(shown.devFields) == "function" then
-      local more = Core.SafeCall(shown.module, "listing a popup's detail", shown.devFields, self)
-      if type(more) == "table" then
-        for _, field in ipairs(more) do fields[#fields + 1] = field end
+    if type(shownDefinition.devFields) == "function" then
+      local moreFields =
+        Core.RunSafely(shownDefinition.module, "listing a popup's detail", shownDefinition.devFields, self)
+      if type(moreFields) == "table" then
+        for _, field in ipairs(moreFields) do fields[#fields + 1] = field end
       end
     end
 
@@ -356,21 +359,21 @@ local function CreatePopup(name, definition)
     return self.title and self.title:GetText()
   end)
 
-  local inner = width - 2 * CONFIRM_EDGE
-  popup.title = Theme.Text(popup:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "popupTitle")
+  local innerWidth = width - 2 * CONFIRM_EDGE
+  popup.title = Theme.StyleText(popup:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "popupTitle")
   popup.title:SetPoint("TOPLEFT", popup, "TOPLEFT", CONFIRM_EDGE, -CONFIRM_EDGE)
-  popup.title:SetWidth(inner)
+  popup.title:SetWidth(innerWidth)
   popup.title:SetJustifyH("LEFT")
   popup.title:SetText(definition.title)
-  popup.body = Theme.Text(popup:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "text")
+  popup.body = Theme.StyleText(popup:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "text")
   popup.body:SetPoint("TOPLEFT", popup.title, "BOTTOMLEFT", 0, -CONFIRM_GAP)
-  popup.body:SetWidth(inner)
+  popup.body:SetWidth(innerWidth)
   popup.body:SetJustifyH("LEFT")
   popup.body:SetJustifyV("TOP")
   -- Wrap inside a word too: a TSM formula with no spaces got cut off with "...", and hid the lines under it
   popup.body:SetNonSpaceWrap(true)
   if definition.hasEditBox then
-    popup.editBox = UI.TextBox(popup, inner)
+    popup.editBox = UI.CreateTextBox(popup, innerWidth)
     popup.editBox:SetPoint("BOTTOMLEFT", popup, "BOTTOMLEFT", CONFIRM_EDGE, CONFIRM_EDGE + SIZE.button + CONFIRM_GAP)
     popup.editBox:SetScript("OnEnterPressed", function()
       Answer(popup, true)
@@ -381,18 +384,18 @@ local function CreatePopup(name, definition)
     end)
   end
 
-  local buttonWidth = UI.FooterButtonWidth(CONFIRM_WIDTH)
-  popup.accept = UI.Button(popup, buttonWidth)
+  local buttonWidth = UI.GetFooterButtonWidth(CONFIRM_WIDTH)
+  popup.accept = UI.CreateButton(popup, buttonWidth)
   popup.accept:SetText(definition.button1)
   popup.accept:SetScript("OnClick", function() Answer(popup, true) end)
   if definition.copy then
-    AddCopyParts(popup, definition, inner)
+    AddCopyParts(popup, definition, innerWidth)
   end
 
-  popup.cancel = UI.Button(popup, buttonWidth)
+  popup.cancel = UI.CreateButton(popup, buttonWidth)
   popup.cancel:SetText(definition.button2)
   popup.cancel:SetScript("OnClick", function() Answer(popup, false) end)
-  UI.FooterRow(popup, popup.accept, popup.cancel)
+  UI.PlaceFooterRow(popup, popup.accept, popup.cancel)
   UI.SetDevOwner(popup.accept, definition.module) -- for the dev tooltip: the buttons answer for the popup's module
   UI.SetDevOwner(popup.cancel, definition.module)
   -- Not on the game's Esc list, which would close every window in it at once
@@ -435,7 +438,7 @@ local function Show(name, textArg1, textArg2, data)
   Fit(popup, definition)
   UI.PlaceOn(popup, definition.window)
   if definition.dim ~= false then
-    local windows = WindowsToDim(definition.window)
+    local windows = GetWindowsToDim(definition.window)
     for _, window in ipairs(windows) do UI.ShowDim(window) end
     popup.dimmedWindows = windows[1] and windows or nil
   end
@@ -452,14 +455,22 @@ local function Show(name, textArg1, textArg2, data)
   end
 end
 
---- Show a popup from UI.Confirm. The text arguments fill its %s, and data goes to onAccept
+--- Show a popup from UI.CreateConfirm. The text arguments fill its %s, and data goes to onAccept
 ---@param name string
 ---@param textArg1 any|nil
 ---@param textArg2 any|nil
 ---@param data any|nil
 function UI.ShowConfirm(name, textArg1, textArg2, data)
   local definition = confirms[name]
-  Core.SafeCall(definition and definition.module, "opening a popup on its window", Show, name, textArg1, textArg2, data)
+  Core.RunSafely(
+    definition and definition.module,
+    "opening a popup on its window",
+    Show,
+    name,
+    textArg1,
+    textArg2,
+    data
+  )
 end
 
 --- Close a confirm popup whose question no longer applies
@@ -487,7 +498,7 @@ end
 --- Check if this confirm popup is up
 ---@param name string
 ---@return boolean
-function UI.ConfirmShown(name)
+function UI.IsConfirmShown(name)
   local popup = popups[name]
   return popup ~= nil and popup:IsShown() and true or false
 end

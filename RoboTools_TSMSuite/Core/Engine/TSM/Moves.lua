@@ -30,7 +30,7 @@ local TSM = Core.TSM
 local NAME_SEPARATOR = ">" -- typed between a group and one inside it: "Food > Fish"
 
 local getStore -- gives the batch's saved table, or nil
-local changeListeners = Core.Listeners.New("TSM groups", "redrawing the waiting changes")
+local changeListeners = Core.Listeners.NewList("TSM groups", "redrawing the waiting changes")
 -- The order new groups were made in, by their path in newGroups. Not saved: Sync numbers them before its reload
 local madeOrder, madeCount = {}, 0
 
@@ -40,14 +40,14 @@ function Core.UseMovesStore(get)
   getStore = get
 end
 
---- Run fn() after the waiting changes changed
----@param fn fun()
-function TSM.OnWaitingChanged(fn)
-  changeListeners.Add(fn)
+--- Run callback() after the waiting changes changed
+---@param callback fun()
+function TSM.OnWaitingChanged(callback)
+  changeListeners.Add(callback)
 end
 
 --- Get the batch, with any missing table made, or nil when the Suite hasn't offered one
-local function Store()
+local function GetStore()
   local saved = getStore and getStore()
   if type(saved) ~= "table" then
     return nil
@@ -62,14 +62,14 @@ local function Store()
   return saved
 end
 
-local function Count(entries)
+local function CountEntries(entries)
   local count = 0
   for _ in pairs(entries) do count = count + 1 end
   return count
 end
 
 --- Get the batch's Do Not Sell edits, without an older build's bare numbers
-local function DNSEdits(store)
+local function GetDNSEdits(store)
   local edits = {}
   for path, edit in pairs(store.dnsChanges) do
     if type(edit) == "table" then
@@ -80,35 +80,38 @@ local function DNSEdits(store)
   return edits
 end
 
-local function WaitingTotal(store)
-  return Count(store.pending) + Count(store.newGroups) + #store.groupMoves + Count(DNSEdits(store))
+local function CountWaitingTotal(store)
+  return CountEntries(store.pending)
+    + CountEntries(store.newGroups)
+    + #store.groupMoves
+    + CountEntries(GetDNSEdits(store))
 end
 
 --- Get the batch if it was made in the profile TSM is on now
-local function ShownStore()
-  local store = Store()
-  if store and (store.profile == nil or store.profile == TSM.Profile()) then
+local function GetShownStore()
+  local store = GetStore()
+  if store and (store.profile == nil or store.profile == TSM.GetProfile()) then
     return store
   end
 end
 
 --- Show the waiting changes all over the Suite, then tell the listeners
-local function Changed()
-  local store = Store()
+local function TellWaitingChanged()
+  local store = GetStore()
   if not store then
     return
   end
 
   -- An emptied batch is over, so the next one takes a new backup
-  if WaitingTotal(store) == 0 then
+  if CountWaitingTotal(store) == 0 then
     store.profile = nil
   end
 
   TSM.SetWaitingProfile(store.profile)
   -- A path made before a group move goes through the moves after it, which its rev counts. A deleted one drops out
   local newPaths = {}
-  for path, rev in pairs(store.newGroups) do
-    newPaths[#newPaths + 1] = TSM.MovedGroupPath(path, store.groupMoves, tonumber(rev) or 0)
+  for path, moveCount in pairs(store.newGroups) do
+    newPaths[#newPaths + 1] = TSM.GetMovedGroupPath(path, store.groupMoves, tonumber(moveCount) or 0)
   end
 
   table.sort(newPaths)
@@ -116,7 +119,7 @@ local function Changed()
   TSM.SetWaitingGroupPaths(newPaths)
   local moves = {}
   for key, move in pairs(store.pending) do
-    moves[key] = TSM.MovedPath(move.to, store.groupMoves, move.rev or 0)
+    moves[key] = TSM.GetMovedPath(move.to, store.groupMoves, move.rev or 0)
   end
 
   TSM.SetWaitingGroups(moves)
@@ -124,7 +127,12 @@ local function Changed()
 end
 
 -- For MovesWrite.lua
-TSM.parts.Moves = { Store = Store, Changed = Changed, WaitingTotal = WaitingTotal, DNSEdits = DNSEdits }
+TSM.parts.Moves = {
+  GetStore = GetStore,
+  TellWaitingChanged = TellWaitingChanged,
+  CountWaitingTotal = CountWaitingTotal,
+  GetDNSEdits = GetDNSEdits,
+}
 
 -- Why Do Not Sell can't be taken off: nothing kept for the group, and no group above lists an operation
 TSM.WHY_NOTHING_TO_GIVE = "no group above it has a TSM operation to give it. Give it one in TSM."
@@ -134,78 +142,78 @@ TSM.WHY_NOTHING_TO_GIVE = "no group above it has a TSM operation to give it. Giv
 ---@param profile string|nil the TSM profile (the active one when left out)
 ---@return boolean
 function TSM.IsGivenOperations(path, profile)
-  local store = Store()
-  local given = store and store.dnsGiven[profile or TSM.Profile()]
-  return type(given) == "table" and given[path] == true
+  local store = GetStore()
+  local givenPaths = store and store.dnsGiven[profile or TSM.GetProfile()]
+  return type(givenPaths) == "table" and givenPaths[path] == true
 end
 
 --- Counts and reads
 
 --- Count the items waiting to move
 ---@return integer
-function TSM.WaitingItemCount()
-  local store = Store()
-  return store and Count(store.pending) or 0
+function TSM.CountWaitingItems()
+  local store = GetStore()
+  return store and CountEntries(store.pending) or 0
 end
 
 --- Count the new groups waiting for the reload
 ---@return integer
-function TSM.WaitingNewGroupCount()
-  local store = Store()
-  return store and Count(store.newGroups) or 0
+function TSM.CountWaitingNewGroups()
+  local store = GetStore()
+  return store and CountEntries(store.newGroups) or 0
 end
 
 --- Count the group moves waiting for the reload
 ---@return integer
-function TSM.WaitingGroupMoveCount()
-  local store = Store()
+function TSM.CountWaitingGroupMoves()
+  local store = GetStore()
   return store and #store.groupMoves or 0
 end
 
 --- Count everything that waits for the reload
 ---@return integer
-function TSM.WaitingCount()
-  local store = Store()
-  return store and WaitingTotal(store) or 0
+function TSM.CountWaiting()
+  local store = GetStore()
+  return store and CountWaitingTotal(store) or 0
 end
 
 --- Get the item moves that wait in the profile TSM is on. Only read them: TSM.AssignGroup and TSM.CancelWaiting write
 ---@return table<string, table>
-function TSM.WaitingMoves()
-  local store = ShownStore()
+function TSM.GetWaitingMoves()
+  local store = GetShownStore()
   return store and store.pending or {}
 end
 
 --- Get the group a waiting move takes its item to, under the path it's shown with now. Nil for none or a deleted one
 ---@param move table
 ---@return string|nil
-function TSM.MoveTarget(move)
-  local store = Store()
-  return move.to and TSM.MovedGroupPath(move.to, store and store.groupMoves or {}, move.rev or 0) or nil
+function TSM.GetMoveTarget(move)
+  local store = GetStore()
+  return move.to and TSM.GetMovedGroupPath(move.to, store and store.groupMoves or {}, move.rev or 0) or nil
 end
 
 --- Get the waiting move of an item, or nil
 ---@param itemString string
 ---@return table|nil
-function TSM.WaitingMove(itemString)
-  local store = ShownStore()
+function TSM.GetWaitingMove(itemString)
+  local store = GetShownStore()
   if not store then
     return nil
   end
 
-  local items = TSM.ProfileTable("groupItems")
-  local key = items and TSM.StoredItemKey(itemString, items)
-  return key and store.pending[key] or (not key and store.pending[TSM.NewItemKey(itemString)]) or nil
+  local items = TSM.GetProfileTable("groupItems")
+  local key = items and TSM.GetStoredItemKey(itemString, items)
+  return key and store.pending[key] or (not key and store.pending[TSM.GetNewItemKey(itemString)]) or nil
 end
 
 --- Count the items waiting to move into the group shown at a path
 ---@param path string
 ---@return integer
-function TSM.WaitingInto(path)
-  local store = ShownStore()
+function TSM.CountWaitingInto(path)
+  local store = GetShownStore()
   local count = 0
   for _, move in pairs(store and store.pending or {}) do
-    local landsIn = move.to and TSM.MovedPath(move.to, store.groupMoves, move.rev or 0)
+    local landsIn = move.to and TSM.GetMovedPath(move.to, store.groupMoves, move.rev or 0)
     if landsIn == path then
       count = count + 1
     end
@@ -218,9 +226,9 @@ end
 ---@param path string
 ---@return boolean
 function TSM.IsGroupWaiting(path)
-  local store = ShownStore()
-  for newPath, rev in pairs(store and store.newGroups or {}) do
-    if TSM.MovedGroupPath(newPath, store.groupMoves, tonumber(rev) or 0) == path then
+  local store = GetShownStore()
+  for newPath, moveCount in pairs(store and store.newGroups or {}) do
+    if TSM.GetMovedGroupPath(newPath, store.groupMoves, tonumber(moveCount) or 0) == path then
       return true
     end
   end
@@ -231,10 +239,10 @@ end
 --- Get a new group's place in the order they were made, or nil for any other group
 ---@param path string
 ---@return integer|nil place
-function TSM.WaitingGroupPlace(path)
-  local store = ShownStore()
-  for newPath, rev in pairs(store and store.newGroups or {}) do
-    if TSM.MovedGroupPath(newPath, store.groupMoves, tonumber(rev) or 0) == path then
+function TSM.GetWaitingGroupPlace(path)
+  local store = GetShownStore()
+  for newPath, moveCount in pairs(store and store.newGroups or {}) do
+    if TSM.GetMovedGroupPath(newPath, store.groupMoves, tonumber(moveCount) or 0) == path then
       return madeOrder[newPath] or 0
     end
   end
@@ -243,9 +251,9 @@ function TSM.WaitingGroupPlace(path)
 end
 
 --- Get the saved path of the Do Not Sell edit on the group shown at a path
-local function DNSChangeOf(store, path)
-  for changedPath, edit in pairs(store and DNSEdits(store) or {}) do
-    if TSM.MovedGroupPath(changedPath, store.groupMoves, tonumber(edit.rev) or 0) == path then
+local function GetDNSChangePath(store, path)
+  for changedPath, edit in pairs(store and GetDNSEdits(store) or {}) do
+    if TSM.GetMovedGroupPath(changedPath, store.groupMoves, tonumber(edit.rev) or 0) == path then
       return changedPath
     end
   end
@@ -254,9 +262,9 @@ end
 --- Get a group's own Do Not Sell edit: true for on, false for off, nil when none waits for it
 ---@param path string
 ---@return boolean|nil on
-function TSM.DNSEdit(path)
-  local store = ShownStore()
-  local saved = DNSChangeOf(store, path)
+function TSM.GetDNSEdit(path)
+  local store = GetShownStore()
+  local saved = GetDNSChangePath(store, path)
   if saved then
     return store.dnsChanges[saved].on == true
   end
@@ -268,14 +276,14 @@ end
 ---@param path string
 ---@return boolean
 function TSM.IsDNSChangeWaiting(path)
-  return TSM.DNSEdit(path) ~= nil
+  return TSM.GetDNSEdit(path) ~= nil
 end
 
 --- Check whether a group has a change TSM doesn't have yet: its own, or an item moving in or out
 ---@param path string
 ---@return boolean
-function TSM.GroupHasWaiting(path)
-  local store = ShownStore()
+function TSM.HasWaitingChange(path)
+  local store = GetShownStore()
   if not store or type(path) ~= "string" then
     return false
   end
@@ -285,16 +293,16 @@ function TSM.GroupHasWaiting(path)
   end
 
   for index, move in ipairs(store.groupMoves) do
-    if move.to and TSM.MovedGroupPath(move.to, store.groupMoves, index) == path then
+    if move.to and TSM.GetMovedGroupPath(move.to, store.groupMoves, index) == path then
       return true
     end
   end
 
   for _, move in pairs(store.pending) do
-    local rev = move.rev or 0
+    local moveCount = move.rev or 0
     if
-      (move.to and TSM.MovedPath(move.to, store.groupMoves, rev) == path)
-      or (move.from and TSM.MovedPath(move.from, store.groupMoves, 0) == path)
+      (move.to and TSM.GetMovedPath(move.to, store.groupMoves, moveCount) == path)
+      or (move.from and TSM.GetMovedPath(move.from, store.groupMoves, 0) == path)
     then
       return true
     end
@@ -305,11 +313,11 @@ end
 
 --- List the groups a group was moved, renamed or deleted out of, so their branch can still show that a change waits
 ---@return table<string, boolean>
-function TSM.WaitingLeftParents()
-  local store, left = ShownStore(), {}
+function TSM.GetParentsLeftByMoves()
+  local store, left = GetShownStore(), {}
   for index, move in ipairs(store and store.groupMoves or {}) do
     -- A move's own path has the names from the moves before it. The ones after it give today's
-    local parent = TSM.MovedGroupPath(TSM.ParentGroup(move.from), store.groupMoves, index)
+    local parent = TSM.GetMovedGroupPath(TSM.GetParentGroup(move.from), store.groupMoves, index)
     if parent and parent ~= "" then
       left[parent] = true
     end
@@ -322,39 +330,39 @@ end
 ---@param key string the item's key in TSM's items table
 ---@param savedPath string|nil
 ---@return string|nil
-local function ShownPath(key, savedPath)
+local function GetShownPath(key, savedPath)
   if not savedPath then
     return nil
   end
 
-  local store = ShownStore()
+  local store = GetShownStore()
   local move = store and store.pending[key]
-  return TSM.MovedPath(savedPath, store and store.groupMoves or {}, move and move.rev or 0)
+  return TSM.GetMovedPath(savedPath, store and store.groupMoves or {}, move and move.rev or 0)
 end
 
 --- Get the item's group right now, waiting moves included
 ---@param itemString string
 ---@return string|nil
-function TSM.CurrentGroup(itemString)
-  local items = TSM.ProfileTable("groupItems")
+function TSM.GetCurrentGroup(itemString)
+  local items = TSM.GetProfileTable("groupItems")
   if not items then
-    return TSM.GroupPath(itemString)
+    return TSM.GetGroupPath(itemString)
   end
 
-  local key = TSM.StoredItemKey(itemString, items)
-  return key and ShownPath(key, items[key]) or nil
+  local key = TSM.GetStoredItemKey(itemString, items)
+  return key and GetShownPath(key, items[key]) or nil
 end
 
 --- Count the items in each group as shown now, without its subgroups'
 ---@return table<string, number>
-function TSM.GroupItemCounts()
-  local counts, items = {}, TSM.ProfileTable("groupItems")
+function TSM.CountGroupItems()
+  local counts, items = {}, TSM.GetProfileTable("groupItems")
   if type(items) ~= "table" then
     return counts
   end
 
   for key, saved in pairs(items) do
-    local path = type(saved) == "string" and saved ~= "" and ShownPath(key, saved) or nil
+    local path = type(saved) == "string" and saved ~= "" and GetShownPath(key, saved) or nil
     if path then
       counts[path] = (counts[path] or 0) + 1
     end
@@ -364,25 +372,25 @@ function TSM.GroupItemCounts()
 end
 
 --- Get the batch a change goes into, or nil + why. A new one backs up the TSM setup first: no backup, no change
----@return table|nil store, string|nil why
+---@return table|nil store, string|nil reason
 local function OpenBatch()
-  local store = Store()
+  local store = GetStore()
   if not store then
     return nil, Core.Config.WHY_NOT_LOADED
   end
 
-  local profile = TSM.Profile()
+  local profile = TSM.GetProfile()
   if not profile then
     return nil, TSM.WHY_NO_PROFILE .. " Nothing was changed."
   end
 
-  if WaitingTotal(store) > 0 then
+  if CountWaitingTotal(store) > 0 then
     if store.profile and store.profile ~= profile then
       return nil,
         (
           '%d group changes are still waiting in your TSM profile "%s". Sync or Cancel '
           .. "first. Nothing was changed."
-        ):format(WaitingTotal(store), store.profile)
+        ):format(CountWaitingTotal(store), store.profile)
     end
 
     store.profile = store.profile or profile
@@ -391,7 +399,7 @@ local function OpenBatch()
 
   -- One of these is kept: a new one takes the older one's place
   local Backups = Core.Backups
-  local made, whyNot = Core.SafeCall(
+  local isMade, reason = Core.RunSafely(
     "TSM groups",
     "backing up your TSM setup before the group moves",
     Backups.Make,
@@ -399,10 +407,10 @@ local function OpenBatch()
     Backups.MOVES_KIND,
     { auto = true }
   )
-  if not made then
+  if not isMade then
     return nil,
       ("Couldn't back up your TSM setup first%s. Nothing was changed."):format(
-        whyNot and (" (" .. tostring(whyNot) .. ")") or ""
+        reason and (" (" .. tostring(reason) .. ")") or ""
       )
   end
 
@@ -416,18 +424,18 @@ end
 ---@param itemString string
 ---@param path string|nil
 ---@param link string|nil
----@return boolean changed, string|nil why
+---@return boolean changed, string|nil reason
 function TSM.AssignGroup(itemString, path, link)
-  local items, why = TSM.ProfileTable("groupItems")
+  local items, reason = TSM.GetProfileTable("groupItems")
   if not items then
-    return false, why
+    return false, reason
   end
 
-  if path and not TSM.GroupExists(path) then
+  if path and not TSM.DoesGroupExist(path) then
     return false, ("TSM has no group %s any more. Nothing was changed."):format(TSM.FormatGroup(path))
   end
 
-  local key = TSM.StoredItemKey(itemString, items)
+  local key = TSM.GetStoredItemKey(itemString, items)
   local groupBefore = key and items[key] or nil
   if not key then
     if not path then
@@ -435,38 +443,38 @@ function TSM.AssignGroup(itemString, path, link)
       return false
     end
 
-    key = TSM.NewItemKey(itemString)
+    key = TSM.GetNewItemKey(itemString)
   end
 
   -- Compared as shown: a renamed group is the same one under either name
-  if ShownPath(key, groupBefore) == path then
+  if GetShownPath(key, groupBefore) == path then
     return false
   end
 
-  local store, whyNot = OpenBatch()
+  local store, refusal = OpenBatch()
   if not store then
-    return false, whyNot
+    return false, refusal
   end
 
   items[key] = path
   -- Remember the group from before the batch, so moving the item back cancels the move
-  local pending = store.pending
-  local originalGroup = pending[key] and pending[key].from
+  local pendingMoves = store.pending
+  local originalGroup = pendingMoves[key] and pendingMoves[key].from
   if originalGroup == nil then
     originalGroup = groupBefore or false
   end
 
-  local originalNow = originalGroup and TSM.MovedPath(originalGroup, store.groupMoves, 0) or false
+  local originalNow = originalGroup and TSM.GetMovedPath(originalGroup, store.groupMoves, 0) or false
   if originalNow == (path or false) then
     -- The path TSM has, not the shown one, since a waiting group move still renames it
     items[key] = originalGroup or nil
-    pending[key] = nil
+    pendingMoves[key] = nil
   else
     -- `path` has the names the group moves gave by now. rev says how many there were
-    pending[key] = { to = path or false, from = originalGroup, link = link, rev = #store.groupMoves }
+    pendingMoves[key] = { to = path or false, from = originalGroup, link = link, rev = #store.groupMoves }
   end
 
-  Changed()
+  TellWaitingChanged()
   return true
 end
 
@@ -477,8 +485,8 @@ local GONE, PARENT_GONE = Core.Config.WHY_GROUP_GONE, Core.Config.WHY_PARENT_GON
 --- Get the group a new group goes in: `parent` if it's there, waiting ones too, else the top level ("")
 ---@param parent string|nil
 ---@return string
-function TSM.NewGroupParent(parent)
-  if type(parent) == "string" and #TSM.GroupLevels(parent) > 0 and TSM.GroupExists(parent) then
+function TSM.GetNewGroupParent(parent)
+  if type(parent) == "string" and #TSM.SplitGroupPath(parent) > 0 and TSM.DoesGroupExist(parent) then
     return parent
   end
   return ""
@@ -487,9 +495,9 @@ end
 --- Make a new group, waiting for the reload. "Food > Fish" makes a group inside a group. Gives its path, or nil + why
 ---@param name string
 ---@param parent string|nil
----@return string|nil path, string|nil why
+---@return string|nil path, string|nil reason
 function TSM.AddWaitingGroup(name, parent)
-  local levels = TSM.GroupLevels(TSM.NewGroupParent(parent))
+  local levels = TSM.SplitGroupPath(TSM.GetNewGroupParent(parent))
   local parentDepth = #levels
   for level in (type(name) == "string" and name or ""):gmatch("[^" .. NAME_SEPARATOR .. "]+") do
     level = strtrim(level)
@@ -504,37 +512,37 @@ function TSM.AddWaitingGroup(name, parent)
 
   local path = table.concat(levels, TSM.GROUP_SEPARATOR)
   -- TSM's own separator in a name would be read as another level
-  if #TSM.GroupLevels(path) ~= #levels then
+  if #TSM.SplitGroupPath(path) ~= #levels then
     return nil, "A group's name can't have a ` in it."
   end
 
-  if TSM.GroupExists(path, true) or TSM.PlainPathExists(path) then
+  if TSM.DoesGroupExist(path, true) or TSM.DoesPlainPathExist(path) then
     return nil, ("There's already a group %s."):format(TSM.FormatGroup(path))
   end
 
-  local store, why = OpenBatch()
+  local store, reason = OpenBatch()
   if not store then
-    return nil, why
+    return nil, reason
   end
 
   -- Its path has the names the moves so far gave
   store.newGroups[path] = #store.groupMoves
   madeCount = madeCount + 1
   madeOrder[path] = madeCount
-  Changed()
+  TellWaitingChanged()
   return path
 end
 
 --- Check whether a group could move inside another. Changes nothing. Gives the path it would get, or nil + why
 ---@param from string the group's path as shown now
 ---@param toParent string the group it would go inside, "" for the top level
----@return string|nil path, string|nil why
+---@return string|nil path, string|nil reason
 function TSM.CheckGroupMove(from, toParent)
-  if not TSM.GroupExists(from) then
+  if not TSM.DoesGroupExist(from) then
     return nil, GONE
   end
 
-  if type(toParent) ~= "string" or (toParent ~= "" and not TSM.GroupExists(toParent)) then
+  if type(toParent) ~= "string" or (toParent ~= "" and not TSM.DoesGroupExist(toParent)) then
     return nil, PARENT_GONE
   end
 
@@ -542,13 +550,13 @@ function TSM.CheckGroupMove(from, toParent)
     return nil, TSM.WHY_INSIDE_ITSELF
   end
 
-  if toParent == TSM.ParentGroup(from) then
+  if toParent == TSM.GetParentGroup(from) then
     return nil, "It's already there."
   end
 
-  local levels = TSM.GroupLevels(from)
+  local levels = TSM.SplitGroupPath(from)
   local path = toParent == "" and levels[#levels] or (toParent .. TSM.GROUP_SEPARATOR .. levels[#levels])
-  if TSM.GroupExists(path, true) or TSM.PlainPathExists(path, from) then
+  if TSM.DoesGroupExist(path, true) or TSM.DoesPlainPathExist(path, from) then
     return nil, ("There's already a group %s there."):format(TSM.FormatGroup(path))
   end
 
@@ -558,30 +566,30 @@ end
 --- Move a group and all in it inside another, waiting for the reload. Gives its new path, or nil + why
 ---@param from string the group's path as shown now
 ---@param toParent string the group it goes inside, "" for the top level
----@return string|nil path, string|nil why
+---@return string|nil path, string|nil reason
 function TSM.MoveWaitingGroup(from, toParent)
-  local path, why = TSM.CheckGroupMove(from, toParent)
+  local path, reason = TSM.CheckGroupMove(from, toParent)
   if not path then
-    return nil, why
+    return nil, reason
   end
 
-  local store, whyNot = OpenBatch()
+  local store, refusal = OpenBatch()
   if not store then
-    return nil, whyNot
+    return nil, refusal
   end
 
   store.groupMoves[#store.groupMoves + 1] = { from = from, to = path }
-  Changed()
+  TellWaitingChanged()
   return path
 end
 
 --- Rename a group, waiting for the reload like a move. Gives its new path, or nil + why
 ---@param from string the group's path as shown now
 ---@param name string its new name
----@param exact boolean|nil name is the whole level as TSM should have it, number included (the sync numbering groups)
----@return string|nil path, string|nil why
-function TSM.RenameWaitingGroup(from, name, exact)
-  if not TSM.GroupExists(from) then
+---@param isExact boolean|nil name is the whole level as TSM should have it, number included (the sync numbering groups)
+---@return string|nil path, string|nil reason
+function TSM.RenameWaitingGroup(from, name, isExact)
+  if not TSM.DoesGroupExist(from) then
     return nil, GONE
   end
 
@@ -594,12 +602,12 @@ function TSM.RenameWaitingGroup(from, name, exact)
     return nil, "A group's name can't have a ` or a > in it."
   end
 
-  local parent = TSM.ParentGroup(from)
+  local parent = TSM.GetParentGroup(from)
   -- The player renames the plain name, so a numbered group keeps its number
-  local levels = TSM.GroupLevels(from)
-  local number = Core.Order.NumberOf(levels[#levels])
-  if number and not exact then
-    name = Core.Order.WithNumber(name, number)
+  local levels = TSM.SplitGroupPath(from)
+  local number = Core.Order.GetNumber(levels[#levels])
+  if number and not isExact then
+    name = Core.Order.AddNumber(name, number)
   end
 
   local path = parent == "" and name or (parent .. TSM.GROUP_SEPARATOR .. name)
@@ -607,35 +615,35 @@ function TSM.RenameWaitingGroup(from, name, exact)
     return nil, "It already has that name."
   end
 
-  if (TSM.GroupExists(path, true) and path:lower() ~= from:lower()) or TSM.PlainPathExists(path, from) then
+  if (TSM.DoesGroupExist(path, true) and path:lower() ~= from:lower()) or TSM.DoesPlainPathExist(path, from) then
     return nil, ("There's already a group %s."):format(TSM.FormatGroup(path))
   end
 
-  local store, whyNot = OpenBatch()
+  local store, reason = OpenBatch()
   if not store then
-    return nil, whyNot
+    return nil, reason
   end
 
   store.groupMoves[#store.groupMoves + 1] = { from = from, to = path }
-  Changed()
+  TellWaitingChanged()
   return path
 end
 
 --- Delete a group and those in it, waiting for the reload. Its items go to the group above, or to none from the top
 ---@param path string the group's path as shown now
----@return boolean deleted, string|nil why
+---@return boolean deleted, string|nil reason
 function TSM.DeleteWaitingGroup(path)
-  if not TSM.GroupExists(path) then
+  if not TSM.DoesGroupExist(path) then
     return false, GONE
   end
 
-  local store, whyNot = OpenBatch()
+  local store, reason = OpenBatch()
   if not store then
-    return false, whyNot
+    return false, reason
   end
 
   store.groupMoves[#store.groupMoves + 1] = { from = path, to = false }
-  Changed()
+  TellWaitingChanged()
   return true
 end
 
@@ -646,32 +654,32 @@ end
 ]]
 ---@param path string the group's path as shown now
 ---@param on boolean
----@return boolean set, string|nil why
+---@return boolean set, string|nil reason
 function TSM.SetDNSEdit(path, on)
-  if not TSM.GroupExists(path) then
+  if not TSM.DoesGroupExist(path) then
     return false, GONE
   end
 
   on = on == true
-  local shown = ShownStore()
-  local waiting = DNSChangeOf(shown, path)
-  if waiting then
-    if shown.dnsChanges[waiting].on ~= on then
-      shown.dnsChanges[waiting].on = on
-      Changed()
+  local shownStore = GetShownStore()
+  local waitingPath = GetDNSChangePath(shownStore, path)
+  if waitingPath then
+    if shownStore.dnsChanges[waitingPath].on ~= on then
+      shownStore.dnsChanges[waitingPath].on = on
+      TellWaitingChanged()
     end
 
     return true
   end
 
-  local store, whyNot = OpenBatch()
+  local store, reason = OpenBatch()
   if not store then
-    return false, whyNot
+    return false, reason
   end
 
   -- Its path has the names the moves so far gave
   store.dnsChanges[path] = { on = on, rev = #store.groupMoves }
-  Changed()
+  TellWaitingChanged()
   return true
 end
 
@@ -679,21 +687,21 @@ end
 ---@param path string the group's path as shown now
 ---@return boolean dropped
 function TSM.DropDNSEdit(path)
-  local shown = ShownStore()
-  local waiting = DNSChangeOf(shown, path)
-  if not waiting then
+  local shownStore = GetShownStore()
+  local waitingPath = GetDNSChangePath(shownStore, path)
+  if not waitingPath then
     return false
   end
 
-  shown.dnsChanges[waiting] = nil
-  Changed()
+  shownStore.dnsChanges[waitingPath] = nil
+  TellWaitingChanged()
   return true
 end
 
 --- Hand over the edits an older build left, once. They have no direction, so the upgrade queues them again with one
 ---@return string[] paths the group paths, sorted
 function TSM.TakeOldDNSChanges()
-  local store, paths = Store(), {}
+  local store, paths = GetStore(), {}
   for path, edit in pairs(store and store.dnsChanges or {}) do
     if type(edit) ~= "table" then
       paths[#paths + 1] = path

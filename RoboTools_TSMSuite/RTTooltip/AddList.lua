@@ -34,7 +34,7 @@ local sourceRows = {}
 M.sourceRows = sourceRows
 
 --- List what the dev tooltip says about a source row
-function M.SourceDevFields(source)
+function M.GetSourceDevFields(source)
   if not source then
     return {}
   end
@@ -43,7 +43,7 @@ function M.SourceDevFields(source)
 end
 
 --- Get the row of a source to add
-local function SourceRow(index)
+local function GetSourceRow(index)
   if sourceRows[index] then
     return sourceRows[index]
   end
@@ -51,7 +51,7 @@ local function SourceRow(index)
   local row = CreateFrame("Frame", nil, editor.addList)
   row:SetSize(LAYOUT.rowWidth, ROW_HEIGHT)
   UI.AddDevInfo(row, "tooltip source row", M, function(self)
-    return M.SourceDevFields(self.source)
+    return M.GetSourceDevFields(self.source)
   end, function(self)
     return self.source and self.source.key
   end)
@@ -60,7 +60,7 @@ local function SourceRow(index)
     return { source = row.source }, row.name:GetText()
   end)
 
-  local action = UI.GlyphButton(row, Theme.SIZE.button, function()
+  local action = UI.CreateGlyphButton(row, Theme.SIZE.button, function()
     return "Show in tooltip"
   end, M)
 
@@ -75,7 +75,7 @@ local function SourceRow(index)
   row.action = action
 
   for _, column in ipairs(COLUMNS) do
-    local cell = Theme.Text(row:CreateFontString(nil, "ARTWORK"), column.field == "name" and "text" or "dim")
+    local cell = Theme.StyleText(row:CreateFontString(nil, "ARTWORK"), column.field == "name" and "text" or "dim")
     cell:SetPoint("LEFT", row, "LEFT", column.left, 0)
     cell:SetWidth(column.width)
     cell:SetJustifyH("LEFT")
@@ -96,7 +96,7 @@ local function SourceRow(index)
 end
 
 --- Build the table's entries by name: the sources that aren't on the player's lines and match the search
-local function Entries(lines, sources)
+local function BuildEntries(lines, sources)
   -- Both by source name, lowercase. Older versions put the variable name in the label, so that isn't a given name
   local isShown, givenName = {}, {}
   for _, line in ipairs(lines) do
@@ -115,9 +115,9 @@ local function Entries(lines, sources)
     if not isShown[source.key:lower()] then
       local entry = {
         source = source,
-        name = source.name or givenName[source.key] or M.SourceName(source),
-        variable = source.variable or M.VariableName(source.key),
-        dataSource = (M.SourceOrigin(source.key, source.label, source.custom)),
+        name = source.name or givenName[source.key] or M.GetSourceName(source),
+        variable = source.variable or M.GetVariableName(source.key),
+        dataSource = (M.GetSourceOrigin(source.key, source.label, source.custom)),
       }
 
       local searched = table.concat({ entry.name, entry.variable, entry.dataSource }, "\n"):lower()
@@ -146,7 +146,7 @@ local function FitAddList()
 
   local scroll = editor.addScroll
   local listHeight = scroll.contentHeight or 0
-  local room = page:RoomBelow(scroll)
+  local room = page:GetRoomBelow(scroll)
 
   local height = room and math.min(listHeight, math.max(room - BOX_PAD, MIN_ROWS * ROW_HEIGHT)) or listHeight
   scroll:SetHeight(math.max(height, 1))
@@ -162,7 +162,7 @@ end
 --- Refill the table and put it at y, under the player's lines
 ---@param y number
 ---@param lines table[] the working copy's lines
----@param sources table[] M.AllSources()
+---@param sources table[] M.GetAllSources()
 function M.FillAddList(y, lines, sources)
   -- SECTION_SPACE is room for the boxes' edges
   y = y - HEADER_GAP - Options.SECTION_SPACE
@@ -175,9 +175,9 @@ function M.FillAddList(y, lines, sources)
   editor.addBox:ClearAllPoints()
   editor.addBox:SetPoint("TOPLEFT", editor, "TOPLEFT", 0, y)
 
-  local entries = Entries(lines, sources)
+  local entries = BuildEntries(lines, sources)
   for index, entry in ipairs(entries) do
-    local row = SourceRow(index)
+    local row = GetSourceRow(index)
     row.source = entry.source
     for _, column in ipairs(COLUMNS) do
       row[column.field]:SetText(entry[column.field])
@@ -202,30 +202,30 @@ end
 function M.CreateAddList(editorPage, editorFrame, add, refresh)
   page, editor, onAdd, onSearch = editorPage, editorFrame, add, refresh
 
-  editor.addHeader = Theme.Text(editor:CreateFontString(nil, "ARTWORK"), "header")
+  editor.addHeader = Theme.StyleText(editor:CreateFontString(nil, "ARTWORK"), "header")
   editor.addHeader:SetText("Add sources")
   page:AddSection(editor.addHeader)
 
   -- The box leaves room for the scrollbar inside its edge
   editor.addBox = CreateFrame("Frame", nil, editor, UI.BACKDROP_TEMPLATE)
-  UI.SectionBox(editor.addBox)
+  UI.AddSectionBox(editor.addBox)
   editor.addBox:SetWidth(LAYOUT.rowWidth + BOX_PAD * 2 + BOX_GUTTER)
 
   editor.columnNames = {}
   for index, column in ipairs(COLUMNS) do
-    local title = Theme.Text(editor.addBox:CreateFontString(nil, "ARTWORK"), "subheader")
+    local title = Theme.StyleText(editor.addBox:CreateFontString(nil, "ARTWORK"), "subheader")
     title:SetPoint("TOPLEFT", editor.addBox, "TOPLEFT", BOX_PAD + column.left, -BOX_PAD)
     title:SetText(column.title)
     editor.columnNames[index] = title
   end
 
-  editor.addScroll, editor.addList = UI.ScrollList(editor.addBox, LAYOUT.rowWidth, M)
+  editor.addScroll, editor.addList = UI.CreateScrollList(editor.addBox, LAYOUT.rowWidth, M)
   editor.addScroll:SetPoint("TOPLEFT", editor.addBox, "TOPLEFT", BOX_PAD, -BOX_PAD - COLUMN_NAMES_HEIGHT)
 
   -- Only one point anchors it, so it needs a width of its own: the game clips the rows to it, and shows none without
   editor.addScroll:SetWidth(LAYOUT.rowWidth)
 
-  local searchBox = UI.SearchBox(editor, {
+  local searchBox = UI.CreateSearchBox(editor, {
     hint = "Search",
     module = M,
     context = "searching TSM sources",
@@ -246,11 +246,11 @@ function M.CreateAddList(editorPage, editorFrame, add, refresh)
   end)
 
   M.searchBox = searchBox
-  editor.noSources = Theme.Text(editor.addBox:CreateFontString(nil, "ARTWORK"), "dim")
+  editor.noSources = Theme.StyleText(editor.addBox:CreateFontString(nil, "ARTWORK"), "dim")
   editor.noSources:SetText("No sources found.")
   editor.noSources:SetPoint("TOPLEFT", editor.addBox, "TOPLEFT", BOX_PAD, -BOX_PAD - COLUMN_NAMES_HEIGHT)
 
   -- The table fills the room left each time the page re-fits
   page.beforeFit = FitAddList
-  page.scroll:HookScript("OnSizeChanged", function() page:Relayout() end)
+  page.scroll:HookScript("OnSizeChanged", function() page:LayoutAgain() end)
 end

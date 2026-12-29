@@ -15,25 +15,25 @@ local WHY_NOT_SAVED = "RoboTools' saved settings couldn't be read"
 local isSaved -- says whether the stores are the saved ones
 
 --- Take the check from the Suite. When its settings can't be read, the stores are empty tables that go at logout
----@param fn fun(): boolean
-function ProfileData.UseSavedCheck(fn)
-  isSaved = fn
+---@param callback fun(): boolean
+function ProfileData.UseSavedCheck(callback)
+  isSaved = callback
 end
 
 ---@class RoboTools.ProfileData
----@field files table the file system's part (FileSystem.SavedForProfile)
----@field kept table TSM's kept operations (TSM.KeptForProfile)
+---@field files table the file system's part (FileSystem.CopySavedForProfile)
+---@field kept table TSM's kept operations (TSM.CopyKeptForProfile)
 ---@field snapshot table|nil the sync's reading of the groups these belong to (Sync.Capture); only in a backup
 
 --- Get what a copy of this profile would start with, or nil when nothing is saved for it
 ---@param profile string
 ---@return RoboTools.ProfileData|nil
-function ProfileData.SavedFor(profile)
-  local files, kept = FileSystem.SavedForProfile(profile), TSM.KeptForProfile(profile)
-  if not next(files) and not next(kept) then
+function ProfileData.GetSavedForProfile(profile)
+  local files, keptOperations = FileSystem.CopySavedForProfile(profile), TSM.CopyKeptForProfile(profile)
+  if not next(files) and not next(keptOperations) then
     return nil
   end
-  return { files = files, kept = kept }
+  return { files = files, kept = keptOperations }
 end
 
 --[[
@@ -47,8 +47,8 @@ function ProfileData.Capture(profile)
     return nil
   end
 
-  local data = ProfileData.SavedFor(profile) or { files = {}, kept = {} }
-  data.files.settings = data.files.settings or FileSystem.UnsplitDNSSettings()
+  local data = ProfileData.GetSavedForProfile(profile) or { files = {}, kept = {} }
+  data.files.settings = data.files.settings or FileSystem.GetUnsplitDNSSettings()
   data.snapshot = Sync.Capture(profile)
   return data
 end
@@ -56,7 +56,7 @@ end
 --- Take a copy of every store. Gives a function that puts them all back
 ---@return fun() undo
 function ProfileData.Keep()
-  local undoFiles, undoSync = Core.KeepTable(FileSystem.parts.Store()), Core.KeepTable(Sync.parts.Store())
+  local undoFiles, undoSync = Core.KeepTable(FileSystem.parts.GetStore()), Core.KeepTable(Sync.parts.GetStore())
   local undoWaiting = TSM.KeepWaiting()
   return function()
     undoFiles()
@@ -75,7 +75,7 @@ function ProfileData.PutBack(profile, data)
   end
 
   local undo = ProfileData.Keep()
-  local done = Core.SafeCall("TSM profiles", "putting back what a backup kept of your groups", function()
+  local isDone = Core.RunSafely("TSM profiles", "putting back what a backup kept of your groups", function()
     FileSystem.PutForProfile(profile, type(data.files) == "table" and data.files or {})
     TSM.PutKept(profile, type(data.kept) == "table" and data.kept or {})
     if type(data.snapshot) == "table" then
@@ -85,9 +85,9 @@ function ProfileData.PutBack(profile, data)
     return true
   end)
 
-  if not done then
+  if not isDone then
     undo()
   end
 
-  return done == true
+  return isDone == true
 end

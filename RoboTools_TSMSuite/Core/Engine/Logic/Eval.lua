@@ -23,19 +23,19 @@ local COMPARE = {
 }
 
 --- Work out a part made only of numbers, or nil when there's a source in it
-local function Constant(node)
+local function CalculateConstant(node)
   local kind = node.kind
   if kind == "num" or kind == "money" then
     return node.value
   end
 
   if kind == "neg" then
-    local value = Constant(node.arg)
+    local value = CalculateConstant(node.arg)
     return value and -value
   end
 
   if kind == "op" then
-    local left, right = Constant(node.left), Constant(node.right)
+    local left, right = CalculateConstant(node.left), CalculateConstant(node.right)
     if not (left and right) then
       return nil
     end
@@ -67,13 +67,14 @@ local function Constant(node)
   return nil
 end
 
-local Raw
+local CalculateRaw
 
 --- Work out an operator. TSM folds constants first: 0 times nothing is 0. After that, nothing in = nothing out
-local function Operation(node, price)
-  local operator, leftConstant, rightConstant = node.operator, Constant(node.left), Constant(node.right)
+local function CalculateOperation(node, price)
+  local operator, leftConstant, rightConstant =
+    node.operator, CalculateConstant(node.left), CalculateConstant(node.right)
   if leftConstant and rightConstant then
-    return Constant(node)
+    return CalculateConstant(node)
   end
 
   -- TSM reads a % b as a / 100 * b before it folds
@@ -90,7 +91,7 @@ local function Operation(node, price)
   end
 
   -- The same thing minus or divided by itself is 0 or 1 to TSM, even when it has no value
-  if not leftConstant and not rightConstant and Lang.Same(node.left, node.right) then
+  if not leftConstant and not rightConstant and Lang.IsSameTree(node.left, node.right) then
     if operator == "-" then
       return 0
     end
@@ -100,12 +101,12 @@ local function Operation(node, price)
     end
   end
 
-  local left = Raw(node.left, price)
+  local left = CalculateRaw(node.left, price)
   if left == nil then
     return nil
   end
 
-  local right = Raw(node.right, price)
+  local right = CalculateRaw(node.right, price)
   if right == nil then
     return nil
   end
@@ -135,8 +136,8 @@ end
 
 --- Round to a step, 1 when left out
 local function Round(name, args, price)
-  local value = Raw(args[1], price)
-  local step = args[2] and Raw(args[2], price) or 1
+  local value = CalculateRaw(args[1], price)
+  local step = args[2] and CalculateRaw(args[2], price) or 1
   if value == nil or step == nil then
     return nil
   end
@@ -153,7 +154,7 @@ local function Round(name, args, price)
 end
 
 --- Work out a function, or nothing for one that isn't read here: a source with an item argument, or convert()
-local function Call(node, price)
+local function CalculateCall(node, price)
   local name, args = node.value, node.args
   -- check(a, x, y) is ifgt(a, 0, x, y)
   if name == "check" then
@@ -163,23 +164,23 @@ local function Call(node, price)
   local test = COMPARE[name]
   if test then
     -- Nothing when either side of the test is, or when the branch it takes is missing
-    local left = Raw(args[1], price)
+    local left = CalculateRaw(args[1], price)
     if left == nil then
       return nil
     end
 
-    local right = Raw(args[2], price)
+    local right = CalculateRaw(args[2], price)
     if right == nil then
       return nil
     end
 
     local branch = test(left, right) and args[3] or args[4]
-    return branch and Raw(branch, price)
+    return branch and CalculateRaw(branch, price)
   end
 
   if name == "first" then
     for _, argument in ipairs(args) do
-      local value = Raw(argument, price)
+      local value = CalculateRaw(argument, price)
       if value ~= nil then
         return value
       end
@@ -189,21 +190,24 @@ local function Call(node, price)
   end
 
   if name == "min" or name == "max" then
-    local best
+    local bestValue
     for _, argument in ipairs(args) do
-      local value = Raw(argument, price)
-      if value ~= nil and (best == nil or (name == "min" and value < best) or (name == "max" and value > best)) then
-        best = value
+      local value = CalculateRaw(argument, price)
+      if
+        value ~= nil
+        and (bestValue == nil or (name == "min" and value < bestValue) or (name == "max" and value > bestValue))
+      then
+        bestValue = value
       end
     end
 
-    return best
+    return bestValue
   end
 
   if name == "avg" then
     local total, count = 0, 0
     for _, argument in ipairs(args) do
-      local value = Raw(argument, price)
+      local value = CalculateRaw(argument, price)
       if value ~= nil then
         total, count = total + value, count + 1
       end
@@ -222,7 +226,7 @@ end
 ---@param node table a tree
 ---@param price fun(name: string): number|nil
 ---@return number|nil
-function Raw(node, price)
+function CalculateRaw(node, price)
   local kind = node.kind
   if kind == "num" or kind == "money" then
     return node.value
@@ -233,49 +237,49 @@ function Raw(node, price)
   end
 
   if kind == "neg" then
-    local value = Raw(node.arg, price)
+    local value = CalculateRaw(node.arg, price)
     return value and -value
   end
 
   if kind == "op" then
-    return Operation(node, price)
+    return CalculateOperation(node, price)
   end
 
-  return Call(node, price)
+  return CalculateCall(node, price)
 end
 
 --- Work out a tree without TSM's last rounding. nil = nothing
 ---@param tree table a tree (Lang.Parse)
 ---@param price fun(name: string): number|nil a source's value, nil when it has none
 ---@return number|nil
-function Eval.Raw(tree, price)
-  return Raw(tree, price)
+function Eval.CalculateRaw(tree, price)
+  return CalculateRaw(tree, price)
 end
 
 --- Round a value the way TSM ends a string: whole copper, and nothing when it's below 0, endless or not a number
----@param raw number|nil
+---@param value number|nil
 ---@return number|nil
-function Eval.Result(raw)
-  if raw == nil or raw ~= raw or raw == math.huge or raw == -math.huge then
+function Eval.RoundResult(value)
+  if value == nil or value ~= value or value == math.huge or value == -math.huge then
     return nil
   end
-  raw = math.floor(raw + 0.5)
-  return raw >= 0 and raw or nil
+  value = math.floor(value + 0.5)
+  return value >= 0 and value or nil
 end
 
 --- Work out what TSM gives for a string, 0 included
 ---@param tree table a tree (Lang.Parse)
 ---@param price fun(name: string): number|nil
 ---@return number|nil
-function Eval.Value(tree, price)
-  return Eval.Result(Raw(tree, price))
+function Eval.CalculateValue(tree, price)
+  return Eval.RoundResult(CalculateRaw(tree, price))
 end
 
 --- Write a number as TSM text. asMoney = whole copper as money ("5g", "1g50s", "20c")
 ---@param value number
 ---@param asMoney boolean|nil
 ---@return string
-function Eval.NumberText(value, asMoney)
+function Eval.WriteNumber(value, asMoney)
   if asMoney and value >= 1 and value == math.floor(value) then
     local gold = math.floor(value / COPPER_PER_GOLD)
     local silver = math.floor((value % COPPER_PER_GOLD) / COPPER_PER_SILVER)
@@ -303,44 +307,44 @@ end
 --- Work out a part made only of numbers, which TSM folds before it runs, or nil when there's a source in it
 ---@param node table a tree
 ---@return number|nil
-function Eval.Constant(node)
-  return Constant(node)
+function Eval.CalculateConstant(node)
+  return CalculateConstant(node)
 end
 
 --- Copy a tree with every lever ("rtvar<name>") typed in as its number
 ---@param tree table a tree (Lang.Parse)
----@param levers table<string, number> lever name -> value (Levers.Values)
+---@param levers table<string, number> lever name -> value (Levers.GetValues)
 ---@return table
-function Eval.Bind(tree, levers)
+function Eval.BindLevers(tree, levers)
   local kind = tree.kind
   if kind == "var" then
-    local lever = Levers.FromPlaceholder(tree.value)
+    local lever = Levers.FindPlaceholderLeverName(tree.value)
     if not lever then
       return tree
     end
 
     local value = levers[lever]
-    local asMoney = Levers.Info(lever).kind == "money"
-    return { kind = asMoney and "money" or "num", value = value, raw = Eval.NumberText(value, asMoney) }
+    local asMoney = Levers.GetLever(lever).kind == "money"
+    return { kind = asMoney and "money" or "num", value = value, raw = Eval.WriteNumber(value, asMoney) }
   end
 
   if kind == "neg" then
-    return { kind = "neg", arg = Eval.Bind(tree.arg, levers) }
+    return { kind = "neg", arg = Eval.BindLevers(tree.arg, levers) }
   end
 
   if kind == "op" then
     return {
       kind = "op",
       operator = tree.operator,
-      left = Eval.Bind(tree.left, levers),
-      right = Eval.Bind(tree.right, levers),
+      left = Eval.BindLevers(tree.left, levers),
+      right = Eval.BindLevers(tree.right, levers),
     }
   end
 
   if kind == "call" then
     local args = {}
     for index, argument in ipairs(tree.args) do
-      args[index] = Eval.Bind(argument, levers)
+      args[index] = Eval.BindLevers(argument, levers)
     end
 
     return { kind = "call", value = tree.value, raw = tree.raw, args = args }
@@ -353,22 +357,22 @@ end
   Get a read function for one item's sources, as TSM reads them. A name in `sources` is a custom source: worked out,
   rounded, 0 = nothing. Any other name goes to `builtIn`, TSM's own prices: as it comes, only below 0 = nothing
   levers: the values TSM's strings were written with, so the Suite and TSM agree
-  trees: a table the caller keeps for the same sources and levers, so a new item doesn't parse every formula again
+  sourceTrees: a table the caller keeps for the same sources and levers, so a new item doesn't parse every formula again
 ]]
 ---@param sources table<string, string> custom source name -> TSM string
 ---@param builtIn fun(name: string): number|nil
 ---@param levers table<string, number> lever name -> value
----@param trees table<string, table>|nil
+---@param sourceTrees table<string, table>|nil
 ---@return fun(name: string): number|nil read
-function Eval.Reader(sources, builtIn, levers, trees)
+function Eval.CreateReader(sources, builtIn, levers, sourceTrees)
   assert(type(levers) == "table", "Eval.Reader needs the levers")
   local values, depth = {}, 0
-  trees = trees or {}
+  sourceTrees = sourceTrees or {}
   local read
   read = function(name)
-    local known = values[name]
-    if known ~= nil then
-      return known or nil
+    local knownValue = values[name]
+    if knownValue ~= nil then
+      return knownValue or nil
     end
 
     local value
@@ -378,15 +382,15 @@ function Eval.Reader(sources, builtIn, levers, trees)
         return nil
       end
 
-      local tree = trees[name]
+      local tree = sourceTrees[name]
       if not tree then
         tree = assert(Lang.Parse(text))
-        tree = Eval.Bind(tree, levers)
-        trees[name] = tree
+        tree = Eval.BindLevers(tree, levers)
+        sourceTrees[name] = tree
       end
 
       depth = depth + 1
-      value = Eval.Value(tree, read)
+      value = Eval.CalculateValue(tree, read)
       depth = depth - 1
       if value == 0 then
         value = nil

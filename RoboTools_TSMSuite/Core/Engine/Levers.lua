@@ -300,26 +300,26 @@ Levers.LIST = {
 local byName = {}
 for _, lever in ipairs(Levers.LIST) do byName[lever.name] = lever end
 
-local store -- fn() -> { [name] = value }, only what the player changed
+local store -- callback() -> { [name] = value }, only what the player changed
 
 --- Get a lever by its name
 ---@param name string
 ---@return table|nil
-function Levers.Info(name)
+function Levers.GetLever(name)
   return byName[name]
 end
 
 --- Get what a formula calls a lever: "highvalue" -> "rtvarhighvalue"
 ---@param name string a lever's name
 ---@return string
-function Levers.Placeholder(name)
+function Levers.GetPlaceholder(name)
   return Levers.PREFIX .. name
 end
 
---- Get the lever a formula's source name stands for, or nil when it isn't one
+--- Find the lever a formula's source name stands for, or nil when it isn't one
 ---@param sourceName string
 ---@return string|nil
-function Levers.FromPlaceholder(sourceName)
+function Levers.FindPlaceholderLeverName(sourceName)
   if type(sourceName) ~= "string" or sourceName:sub(1, #Levers.PREFIX) ~= Levers.PREFIX then
     return nil
   end
@@ -331,7 +331,7 @@ end
 ---@param name string
 ---@param value any
 ---@return boolean ok
----@return string|nil why
+---@return string|nil reason
 function Levers.Check(name, value)
   local lever = byName[name]
   if not lever then
@@ -373,15 +373,15 @@ function Levers.Get(name)
   return lever.default
 end
 
---- Save a lever. The Suite uses it after the next write into TSM, or at once if LeversFrom is "wanted" or "unmatched"
+--- Save a lever. The Suite uses it after the next write into TSM, or now if GetLeversFrom is "wanted" or "unmatched"
 ---@param name string
 ---@param value number
 ---@return boolean ok
----@return string|nil why
+---@return string|nil reason
 function Levers.Set(name, value)
-  local ok, why = Levers.Check(name, value)
+  local ok, reason = Levers.Check(name, value)
   if not ok then
-    return false, why
+    return false, reason
   end
 
   local saved = store and store()
@@ -407,7 +407,7 @@ end
 --- Get every lever's value by name. defaults = as if the player set none
 ---@param defaults boolean|nil
 ---@return table<string, number>
-function Levers.Values(defaults)
+function Levers.GetValues(defaults)
   local values = {}
   for _, lever in ipairs(Levers.LIST) do
     values[lever.name] = defaults and lever.default or Levers.Get(lever.name)
@@ -417,7 +417,7 @@ end
 
 --- Get every lever's value as the old custom sources had it, which TSM's old strings were made from
 ---@return table<string, number>
-function Levers.Shipped()
+function Levers.GetShippedValues()
   local values = {}
   for _, lever in ipairs(Levers.LIST) do
     values[lever.name] = lever.shipped or lever.default
@@ -429,14 +429,14 @@ end
 ---@param name string
 ---@param value number
 ---@return string
-function Levers.Text(name, value)
+function Levers.GetValueText(name, value)
   local lever = byName[name]
   if not lever or type(value) ~= "number" then
     return tostring(value)
   end
 
   if lever.kind == "money" then
-    return Core.Logic.Eval.NumberText(value, true)
+    return Core.Logic.Eval.WriteNumber(value, true)
   end
 
   if lever.kind == "percent" then
@@ -450,7 +450,7 @@ end
 ---@param name string
 ---@param text string
 ---@return number|nil value
----@return string|nil why
+---@return string|nil reason
 function Levers.Parse(name, text)
   local lever = byName[name]
   if not lever then
@@ -466,7 +466,7 @@ function Levers.Parse(name, text)
   if lever.kind == "money" then
     local Logic = Core.Logic
     local tree = Logic.Lang.Parse(text)
-    value = tree and Logic.Eval.Constant(tree)
+    value = tree and Logic.Eval.CalculateConstant(tree)
     if not value then
       return nil, "Type an amount like 5g or 5g 20s."
     end
@@ -478,13 +478,16 @@ function Levers.Parse(name, text)
     end
   end
 
-  local ok, why = Levers.Check(name, value)
+  local ok, reason = Levers.Check(name, value)
   if not ok then
-    if lever.min and lever.max and why and why:find("between", 1, true) then
-      why = ("It has to be from %s to %s."):format(Levers.Text(name, lever.min), Levers.Text(name, lever.max))
+    if lever.min and lever.max and reason and reason:find("between", 1, true) then
+      reason = ("It has to be from %s to %s."):format(
+        Levers.GetValueText(name, lever.min),
+        Levers.GetValueText(name, lever.max)
+      )
     end
 
-    return nil, why
+    return nil, reason
   end
 
   return value

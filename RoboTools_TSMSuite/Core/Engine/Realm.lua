@@ -16,7 +16,7 @@ local cachedRealm -- the ruleset can't change mid-session
   Ask from PLAYER_LOGIN on, when the game rules are ready
 ]]
 ---@return string realm "?" until the game knows it
-function Core.RealmName()
+function Core.GetRealmName()
   if not cachedRealm then
     local name
     if Core.IsForever() then
@@ -50,13 +50,13 @@ end
 
 --- Get TSM's name for a realm and faction, "Horde - Roleplay PvP". Settings per realm + faction are saved under it
 ---@return string
-function Core.RealmFaction()
-  return (UnitFactionGroup("player") or "?") .. " - " .. Core.RealmName()
+function Core.GetRealmFaction()
+  return (UnitFactionGroup("player") or "?") .. " - " .. Core.GetRealmName()
 end
 
 --- Get the character's full name. On WoW Forever it can have a surname
 ---@return string
-function Core.PlayerFullName()
+function Core.GetPlayerFullName()
   local name, surname = UnitName("player")
   if surname and surname ~= "" then
     local separator = Constants
@@ -71,9 +71,9 @@ end
 
 --- Get the character's name as TSM writes it: the full name on WoW Forever, where names are unique, else Name-Realm
 ---@return string
-function Core.CharacterKey()
+function Core.GetCharacterKey()
   if Core.IsForever() then
-    return Core.PlayerFullName()
+    return Core.GetPlayerFullName()
   end
-  return (gsub(Core.PlayerFullName() .. "-" .. (GetRealmName() or ""), "%s+", ""))
+  return (gsub(Core.GetPlayerFullName() .. "-" .. (GetRealmName() or ""), "%s+", ""))
 end

@@ -5,9 +5,9 @@ local Core, M = ns.Core, ns.RTGroupPicker
 local UI, Theme = Core.UI, Core.Theme
 local SIZE = Theme.SIZE
 local Parts = M.pickerParts
-local AddWaitingControls, CountText = Parts.AddWaitingControls, Parts.CountText
+local AddWaitingControls, GetCountText = Parts.AddWaitingControls, Parts.GetCountText
 local RefreshWaiting = Parts.RefreshWaiting
-local PanelIsOpen, OpensOnLeft = Parts.PanelIsOpen, Parts.OpensOnLeft
+local IsPanelOpen, ShouldOpenOnLeft = Parts.IsPanelOpen, Parts.ShouldOpenOnLeft
 local FOOT_HEIGHT = Parts.footHeight
 
 -- Also M.panel, for Picker.lua
@@ -48,10 +48,10 @@ end
 --- Ask for one line of text in the core's small popup
 local function AskText(title, text, onAccept)
   if not M.textPopup then
-    M.textPopup = UI.TextPopup(TEXT_POPUP_NAME, {
+    M.textPopup = UI.CreateTextPopup(TEXT_POPUP_NAME, {
       module = M,
       context = "taking a name typed in the sidebar",
-      window = function() return panel and panel.win end,
+      window = function() return panel and panel.window end,
     })
   end
 
@@ -68,13 +68,13 @@ end
 
 --- Fit the tree between the title strip and the footer
 local function LayoutPanel()
-  local height = tonumber(panel.win.GetHeight and panel.win:GetHeight()) or 0
+  local height = tonumber(panel.window.GetHeight and panel.window:GetHeight()) or 0
   if height <= 0 then
     height = PANEL_START_HEIGHT
   end
 
   local footRoom = panel.foot:IsShown() and (tonumber(panel.foot:GetHeight()) or FOOT_HEIGHT) or 0
-  panel.tree:Resize(PANEL_WIDTH - 2 * PANEL_EDGE, height - PANEL_TREE_TOP - footRoom - 2 * PANEL_EDGE)
+  panel.tree:ResizeTree(PANEL_WIDTH - 2 * PANEL_EDGE, height - PANEL_TREE_TOP - footRoom - 2 * PANEL_EDGE)
 end
 
 --- Open every group above path, and path's own with andPath
@@ -83,7 +83,7 @@ local function OpenBranch(path, andPath)
     return
   end
 
-  for _, parent in ipairs(M.GroupsAbove(path)) do
+  for _, parent in ipairs(M.GetGroupsAbove(path)) do
     if panel.tree.collapsed[parent] then
       panel.tree:SetFolded(parent, false)
     end
@@ -95,30 +95,30 @@ local function OpenBranch(path, andPath)
 end
 
 --- Read the fold of every group in a branch. Read before a move, since CarryFolds puts them on the new paths after it
-local function FoldsOf(from)
-  local folds, kept = UI.folds, {}
+local function GetFolds(from)
+  local folds, keptFolds = UI.folds, {}
   if not folds then
-    return kept
+    return keptFolds
   end
 
-  for _, path in ipairs(M.GroupsUnder(from)) do
-    kept[path] = Core.SafeCall(folds.module, "reading a group's fold", folds.isFolded, path)
+  for _, path in ipairs(M.GetGroupsUnder(from)) do
+    keptFolds[path] = Core.RunSafely(folds.module, "reading a group's fold", folds.isFolded, path)
   end
 
-  return kept
+  return keptFolds
 end
 
---- Put the folds FoldsOf read on the groups' new paths
-local function CarryFolds(kept, from, newPath)
+--- Put the folds GetFolds read on the groups' new paths
+local function CarryFolds(keptFolds, from, newPath)
   local folds = UI.folds
   if not folds then
     return
   end
 
-  for path, folded in pairs(kept) do
-    if folded ~= nil then
-      local movedPath = M.MovedGroupPath(path, from, newPath)
-      Core.SafeCall(folds.module, "keeping a moved group's fold", folds.setFolded, movedPath, folded)
+  for path, isFolded in pairs(keptFolds) do
+    if isFolded ~= nil then
+      local movedPath = M.GetPathAfterMove(path, from, newPath)
+      Core.RunSafely(folds.module, "keeping a moved group's fold", folds.setFolded, movedPath, isFolded)
     end
   end
 end
@@ -138,29 +138,29 @@ local function SelectItem(itemString, link)
 end
 
 --- Move an item to path (nil: out of its group) and show where it landed
-local function PanelAssign(itemString, link, path)
+local function AssignFromPanel(itemString, link, path)
   if not itemString then
     return
   end
 
-  if path == nil and M.CurrentGroup(itemString) == nil then
+  if path == nil and M.GetCurrentGroup(itemString) == nil then
     M:Print(M.NO_GROUP_LINE:format(link or itemString))
   end
 
-  local _, refused = M.Assign(itemString, path, link)
+  local _, refusal = M.AssignItem(itemString, path, link)
 
   -- It stays where it was, and chat said why
-  if refused then
+  if refusal then
     return
   end
 
   SelectItem(itemString, link)
-  ReloadTree(M.CurrentGroup(itemString))
+  ReloadTree(M.GetCurrentGroup(itemString))
   M.LocateMoved(itemString)
 end
 
 --- Get the link a row's item goes by, or its item string while the game hasn't loaded it
-local function FileLink(node)
+local function GetFileLink(node)
   return node.link or node.itemString
 end
 
@@ -173,19 +173,19 @@ local function FollowGroups(newPathOf)
 end
 
 --- Move a group into another at the reload, with its folds and eyes, and show where it went
-local function PanelMoveGroup(from, toParent)
+local function MoveGroupFromPanel(from, toParent)
   -- Every group in it keeps its eye: read before the move, put back after
   local toggle = UI.groupToggle
   local eyes = {}
   if toggle then
-    for _, path in ipairs(M.GroupsUnder(from)) do
-      eyes[path] = Core.SafeCall(toggle.module, "checking a group's switch", toggle.isOn, path) and true or false
+    for _, path in ipairs(M.GetGroupsUnder(from)) do
+      eyes[path] = Core.RunSafely(toggle.module, "checking a group's switch", toggle.isOn, path) and true or false
     end
   end
 
   local shut = {}
   for path, isShut in pairs(panel.tree.collapsed) do shut[path] = isShut end
-  local folds = FoldsOf(from)
+  local folds = GetFolds(from)
 
   -- Chat says why when it can't
   local newPath = M.MoveFolder(from, toParent)
@@ -195,23 +195,25 @@ local function PanelMoveGroup(from, toParent)
 
   CarryFolds(folds, from, newPath)
   for path, wasOn in pairs(eyes) do
-    local movedPath = M.MovedGroupPath(path, from, newPath)
-    Core.SafeCall(toggle.module, "keeping a moved group's switch", function()
+    local movedPath = M.GetPathAfterMove(path, from, newPath)
+    Core.RunSafely(toggle.module, "keeping a moved group's switch", function()
       if (toggle.isOn(movedPath) and true or false) ~= wasOn then
         toggle.set(movedPath, wasOn)
       end
     end)
   end
 
-  FollowGroups(function(path) return M.MovedGroupPath(path, from, newPath) end)
+  FollowGroups(function(path)
+    return M.GetPathAfterMove(path, from, newPath)
+  end)
   panel.tree:Open(newPath)
 
-  local collapsed = {}
+  local collapsedPaths = {}
   for path, isShut in pairs(shut) do
-    collapsed[M.MovedGroupPath(path, from, newPath)] = isShut
+    collapsedPaths[M.GetPathAfterMove(path, from, newPath)] = isShut
   end
 
-  panel.tree.collapsed = collapsed
+  panel.tree.collapsed = collapsedPaths
 
   OpenBranch(newPath)
   panel.tree:SetCurrent(panel.selected)
@@ -219,26 +221,26 @@ local function PanelMoveGroup(from, toParent)
 end
 
 --- Put a group right above or below one beside it. The groups that take a new number keep their folds
-local function PanelPlaceGroup(from, beside, below)
-  local renames = M.PlaceFolder(from, beside, below)
+local function PlaceGroupFromPanel(from, besidePath, isBelow)
+  local renames = M.PlaceFolder(from, besidePath, isBelow)
   if #renames == 0 then
     return
   end
 
-  local function Renamed(path)
+  local function GetRenamedPath(path)
     for _, rename in ipairs(renames) do
-      path = M.MovedGroupPath(path, rename.from, rename.to)
+      path = M.GetPathAfterMove(path, rename.from, rename.to)
     end
     return path
   end
 
-  local collapsed = {}
+  local collapsedPaths = {}
   for path, isShut in pairs(panel.tree.collapsed) do
-    collapsed[Renamed(path)] = isShut
+    collapsedPaths[GetRenamedPath(path)] = isShut
   end
 
-  panel.tree.collapsed = collapsed
-  FollowGroups(Renamed)
+  panel.tree.collapsed = collapsedPaths
+  FollowGroups(GetRenamedPath)
   panel.tree:Reload()
   panel.tree:SetCurrent(panel.selected)
   LayoutPanel()
@@ -249,7 +251,7 @@ local function OpenPanelTree()
   local item = panel.selectedItem
 
   panel.foot.Draw()
-  panel.tree:Open(panel.selected or item and M.CurrentGroup(item) or nil)
+  panel.tree:Open(panel.selected or item and M.GetCurrentGroup(item) or nil)
 
   panel.tree:SetCurrent(panel.selected)
   LayoutPanel()
@@ -258,8 +260,8 @@ local function OpenPanelTree()
   end
 
   -- A group lists all it holds, so the row can be far down
-  for index, shown in ipairs(panel.tree.rows) do
-    if shown.node.isFile and shown.node.itemString == item then
+  for index, shownRow in ipairs(panel.tree.rows) do
+    if shownRow.node.isFile and shownRow.node.itemString == item then
       panel.tree:ScrollToRow(index)
       break
     end
@@ -268,7 +270,7 @@ end
 
 --- Show the sidebar's groups and item again
 function M.RefreshOpenPanel()
-  if panel and PanelIsOpen() then
+  if panel and IsPanelOpen() then
     OpenPanelTree()
   end
 end
@@ -282,14 +284,14 @@ function M.CreateNewGroup(name, parent)
 
   local toggle = UI.groupToggle
   if toggle then
-    Core.SafeCall(toggle.module, "showing a new group in your bags", function()
+    Core.RunSafely(toggle.module, "showing a new group in your bags", function()
       if not toggle.isOn(path) then
         toggle.set(path, true)
       end
     end)
   end
 
-  if panel and PanelIsOpen() then
+  if panel and IsPanelOpen() then
     ReloadTree(path)
     LayoutPanel()
   end
@@ -299,13 +301,13 @@ end
 
 --- Show the groups again after a change, with focus's branch open. from and to are a renamed or moved group's paths
 local function ReopenTree(focus, from, to)
-  local function Moved(path)
-    return (from and to) and M.MovedGroupPath(path, from, to) or path
+  local function GetMovedPath(path)
+    return (from and to) and M.GetPathAfterMove(path, from, to) or path
   end
 
-  local shut, opened = {}, {}
+  local shutPaths, openedPaths = {}, {}
   for path, isShut in pairs(panel.tree.collapsed) do
-    shut[Moved(path)] = isShut
+    shutPaths[GetMovedPath(path)] = isShut
   end
 
   --- The groups the player has open stay open, or one that lists items would start shut again
@@ -313,7 +315,7 @@ local function ReopenTree(focus, from, to)
     for _, node in ipairs(nodes) do
       if not node.isFile then
         if not panel.tree.collapsed[node.path] then
-          opened[Moved(node.path)] = true
+          openedPaths[GetMovedPath(node.path)] = true
         end
 
         Walk(node.children)
@@ -323,8 +325,10 @@ local function ReopenTree(focus, from, to)
 
   Walk(panel.tree.nodes)
   panel.tree:Open(focus)
-  for path, isShut in pairs(shut) do panel.tree.collapsed[path] = isShut end
-  for path in pairs(opened) do panel.tree.collapsed[path] = nil end
+  for path, isShut in pairs(shutPaths) do
+    panel.tree.collapsed[path] = isShut
+  end
+  for path in pairs(openedPaths) do panel.tree.collapsed[path] = nil end
   OpenBranch(focus)
   panel.tree:SetCurrent(panel.selected)
   LayoutPanel()
@@ -332,8 +336,8 @@ end
 
 --- Rename a group from its menu
 local function AskRename(path)
-  AskText(("Rename %s"):format(M.FormatPath(path)), Core.FileSystem.Name(path), function(name)
-    local folds = FoldsOf(path)
+  AskText(("Rename %s"):format(M.FormatPath(path)), Core.FileSystem.GetName(path), function(name)
+    local folds = GetFolds(path)
     local newPath = M.RenameFolder(path, name)
     if not newPath then
       return
@@ -341,7 +345,7 @@ local function AskRename(path)
 
     CarryFolds(folds, path, newPath)
     FollowGroups(function(oldPath)
-      return M.MovedGroupPath(oldPath, path, newPath)
+      return M.GetPathAfterMove(oldPath, path, newPath)
     end)
 
     ReopenTree(newPath, path, newPath)
@@ -349,9 +353,9 @@ local function AskRename(path)
 end
 
 --- Build a group's right-click menu. The tree puts the eye's entry where { eye = true } is
-local function FolderMenu(path)
+local function BuildFolderMenu(path)
   local isDNS = M.IsFolderDNS(path)
-  local can, whyNot = M.CanSetFolderDNS(path, not isDNS)
+  local can, reason = M.CanSetFolderDNS(path, not isDNS)
   return {
     {
       label = "New subgroup",
@@ -370,7 +374,7 @@ local function FolderMenu(path)
     {
       label = isDNS and "Remove Do Not Sell" or "Do Not Sell",
       disabled = not can,
-      why = whyNot,
+      reason = reason,
       onPick = function()
         if M.SetFolderDNS(path, not isDNS) then
           ReloadTree()
@@ -386,8 +390,8 @@ local function FolderMenu(path)
 end
 
 --- Build an item's right-click menu
-local function FileMenu(node)
-  local itemString, link = node.itemString, FileLink(node)
+local function BuildFileMenu(node)
+  local itemString, link = node.itemString, GetFileLink(node)
   local entries = {}
   for _, key in ipairs({ "equipment" }) do
     local flag = M.LIST_FLAGS[key]
@@ -398,7 +402,7 @@ local function FileMenu(node)
         onPick = function()
           flag.toggle(itemString, link)
           SelectItem(itemString, link)
-          ReloadTree(M.CurrentGroup(itemString))
+          ReloadTree(M.GetCurrentGroup(itemString))
           M.LocateMoved(itemString)
         end,
       }
@@ -407,7 +411,7 @@ local function FileMenu(node)
 
   entries[#entries + 1] = {
     label = "Take out of group",
-    onPick = function() PanelAssign(itemString, link, nil) end,
+    onPick = function() AssignFromPanel(itemString, link, nil) end,
   }
   entries[#entries + 1] = {
     label = "Properties",
@@ -418,11 +422,11 @@ end
 
 --- Make the tree
 local function CreateTree(body)
-  panel.tree = UI.GroupTree(body, {
+  panel.tree = UI.CreateGroupTree(body, {
     width = PANEL_WIDTH - 2 * PANEL_EDGE,
     module = M,
     listName = "Group Picker list",
-    model = Core.FileSystem.TreeModel(),
+    model = Core.FileSystem.GetTreeModel(),
     context = "moving an item to a group",
     openLevels = OPEN_LEVELS,
     groupToggle = true,
@@ -432,10 +436,10 @@ local function CreateTree(body)
     tsmEntry = false,
     viewRows = true, -- the bags' boxes that are no group (Suggest to Full Inventory)
     folds = true, -- a group folds here, in the bags and on their page alike
-    rowFields = M.GroupDevFields,
-    nodes = M.FileTree,
-    rowMenu = FolderMenu,
-    fileMenu = FileMenu,
+    rowFields = M.GetGroupDevFields,
+    nodes = M.BuildFileTree,
+    rowMenu = BuildFolderMenu,
+    fileMenu = BuildFileMenu,
     emptyMenu = function()
       return { {
         label = "New group",
@@ -450,7 +454,7 @@ local function CreateTree(body)
       panel.tree:SetCurrent(panel.selected)
     end,
     onPickFile = function(node)
-      SelectItem(node.itemString, FileLink(node))
+      SelectItem(node.itemString, GetFileLink(node))
       panel.tree:SetCurrent(nil)
     end,
     isPickedFile = function(node)
@@ -459,22 +463,22 @@ local function CreateTree(body)
 
     isChecked = function() return false end,
 
-    onMoveGroup = PanelMoveGroup,
+    onMoveGroup = MoveGroupFromPanel,
     canMoveGroup = function(from, toParent)
       return M.CheckMoveFolder(from, toParent) ~= nil
     end,
 
     -- A group dropped on the edge of one beside it goes right above or below it
-    onPlaceGroup = PanelPlaceGroup,
-    canPlaceGroup = function(from, beside, below)
-      return M.CanPlaceFolder(from, beside, below)
+    onPlaceGroup = PlaceGroupFromPanel,
+    canPlaceGroup = function(from, besidePath, isBelow)
+      return M.CanPlaceFolder(from, besidePath, isBelow)
     end,
 
     onMoveFile = function(node, toPath)
-      PanelAssign(node.itemString, FileLink(node), toPath ~= "" and toPath or nil)
+      AssignFromPanel(node.itemString, GetFileLink(node), toPath ~= "" and toPath or nil)
     end,
     onDrop = function(path, link)
-      PanelAssign(M.ItemString(link), link, path)
+      AssignFromPanel(M.GetItemString(link), link, path)
     end,
   })
   panel.tree:SetPoint("TOPLEFT", body, "TOPLEFT", PANEL_EDGE, -PANEL_TREE_TOP)
@@ -485,7 +489,7 @@ end
 --- Make the sidebar, and start what draws it again
 local function CreatePanel()
   -- No arrow tab or gear of its own: the bags' Groups button opens and shuts it
-  panel = UI.SidePanel({
+  panel = UI.CreateSidePanel({
     name = "Groups",
     module = M,
     width = PANEL_WIDTH,
@@ -493,20 +497,20 @@ local function CreatePanel()
     hideToggle = true,
     minHeight = PANEL_MIN_HEIGHT,
     collapsed = M.IsPanelCollapsed,
-    setCollapsed = function(collapsed)
-      M.db.global.panelCollapsed = collapsed and true or false
+    setCollapsed = function(isCollapsed)
+      M.db.global.panelCollapsed = isCollapsed and true or false
     end,
-    onToggle = function() M.PanelChanged() end,
+    onToggle = function() M.OnPanelChanged() end,
   })
   M.panel = panel
 
   local body = panel.body
-  panel.title = Theme.Text(body:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "windowName")
+  panel.title = Theme.StyleText(body:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "windowName")
   UI.PlaceWindowTitle(panel.title, body, PANEL_EDGE, PANEL_EDGE)
   panel.title:SetText(PANEL_TITLE)
   CreateTree(body)
 
-  UI.Confirm(
+  UI.CreateConfirm(
     DELETE_CONFIRM_NAME,
     "Delete the group %s? The groups in it go too; their items move up a level. " .. "TSM gets it at Sync.",
     function(_, path)
@@ -515,27 +519,27 @@ local function CreatePanel()
           panel.selected = nil
         end
 
-        ReopenTree(Core.FileSystem.Parent(path) ~= "" and Core.FileSystem.Parent(path) or nil)
+        ReopenTree(Core.FileSystem.GetParent(path) ~= "" and Core.FileSystem.GetParent(path) or nil)
       end
     end,
     {
       accept = "Delete",
       module = M,
       context = "deleting a group",
-      window = function() return panel and panel.win end,
+      window = function() return panel and panel.window end,
     }
   )
 
   -- The file system changes from elsewhere too: a check that found an edit made in TSM, or a Cancel
   Core.FileSystem.OnChanged(function()
-    if panel and PanelIsOpen() then
+    if panel and IsPanelOpen() then
       ReloadTree()
       M.RefreshProperties()
     end
   end)
 
   Core.Bags.OnChanged(function()
-    if PanelIsOpen() and M.CarriedChanged() then
+    if IsPanelOpen() and M.HaveCarriedItemsChanged() then
       panel.RefreshTree()
     end
   end)
@@ -545,7 +549,7 @@ local function CreatePanel()
   M:RegisterEvent("GET_ITEM_INFO_RECEIVED", function(_, itemID, isFound)
     -- Only a real answer: asking again for an item the game can't find would go round and round
     local isAwaited = isFound ~= false and M.namesLoading ~= nil and M.namesLoading[itemID]
-    if reloadWaits or not isAwaited or not PanelIsOpen() then
+    if reloadWaits or not isAwaited or not IsPanelOpen() then
       return
     end
 
@@ -567,7 +571,7 @@ local function CreatePanel()
   AddWaitingControls(panel.foot, function() LayoutPanel() end)
 
   function panel.RefreshTree()
-    if not (PanelIsOpen() and panel.target) then
+    if not (IsPanelOpen() and panel.target) then
       return
     end
     ReloadTree()
@@ -577,7 +581,7 @@ local function CreatePanel()
   -- A mark or a lever changed on another of the player's accounts
   Core.AccountSync.OnArrived(panel.RefreshTree)
 
-  panel.win:SetScript(
+  panel.window:SetScript(
     "OnSizeChanged",
     Core.Guard(M, "fitting the groups sidebar", function()
       if panel.target and not M.IsPanelCollapsed() then
@@ -588,16 +592,16 @@ local function CreatePanel()
 end
 
 --- Show the sidebar or put it away. It's there only while the bags are open and the player has it open
-function M.PanelChanged()
-  if PanelIsOpen() then
+function M.OnPanelChanged()
+  if IsPanelOpen() then
     if not panel then
       CreatePanel()
     end
 
-    panel:Dock(M.dockTarget, OpensOnLeft())
+    panel:DockPanel(M.dockTarget, ShouldOpenOnLeft())
     OpenPanelTree()
   elseif panel then
-    panel:Dock(nil)
+    panel:DockPanel(nil)
     panel.tree:StopLocating()
 
     -- What Properties sets waits in the sidebar's foot, so it shuts too
@@ -606,7 +610,7 @@ function M.PanelChanged()
 
   -- Shut, the bags show the footer's Sync and Cancel
   RefreshWaiting()
-  UI.GroupPanelChanged()
+  UI.TellGroupPanelChanged()
 end
 
 --[[
@@ -615,45 +619,45 @@ end
   frame runs after that, so its own exit hook cancels.
 ]]
 local function CancelAfterBagsClosed()
-  if M.dockTarget ~= nil or Core.Sync.IsReloading() or M.WaitingCount() == 0 then
+  if M.dockTarget ~= nil or Core.Sync.IsReloading() or M.CountWaiting() == 0 then
     return
   end
 
-  local waitingBefore, itemsBefore = M.WaitingCount(), M.PendingCount()
-  local dnsWaiting = M.DNSWaiting()
+  local waitingBefore, itemsBefore = M.CountWaiting(), M.CountPending()
+  local dnsWaiting = M.CountDNSWaiting()
   M.CancelPending(true)
 
-  local waitingNow = M.WaitingCount()
-  local cancelled = waitingBefore - waitingNow
-  if cancelled > 0 then
-    local line = ("Bags closed: %s cancelled."):format(CountText(cancelled, itemsBefore - M.PendingCount()))
+  local waitingNow = M.CountWaiting()
+  local cancelledCount = waitingBefore - waitingNow
+  if cancelledCount > 0 then
+    local line = ("Bags closed: %s cancelled."):format(GetCountText(cancelledCount, itemsBefore - M.CountPending()))
     M:Print(waitingNow > 0 and line .. " " .. SYNC_WAITS or line)
   elseif dnsWaiting > 0 then
     M:Print("Bags closed. " .. SYNC_WAITS)
   end
 end
 
---- Follow RT Bags' window as it opens (win) and closes (nil)
-local function OnBagsWindow(win)
-  local wasClosed = win == nil and M.dockTarget ~= nil
-  if win then
+--- Follow RT Bags' window as it opens (window) and closes (nil)
+local function OnBagsWindow(window)
+  local wasClosed = window == nil and M.dockTarget ~= nil
+  if window then
     -- A reload the game refused doesn't keep the moves safe for ever
     Core.Sync.SetReloading(false)
   end
 
-  M.dockTarget = win
-  if not win and panel then
+  M.dockTarget = window
+  if not window and panel then
     panel.selected, panel.selectedItem = nil, nil
   end
 
-  if wasClosed and not Core.Sync.IsReloading() and M.WaitingCount() > 0 then
+  if wasClosed and not Core.Sync.IsReloading() and M.CountWaiting() > 0 then
     C_Timer.After(0, Core.Guard(M, "cancelling the group changes your bags closed on", CancelAfterBagsClosed))
   end
 
-  M.PanelChanged()
+  M.OnPanelChanged()
 
   -- Do TSM's groups and ours match? Asked once the sidebar has docked, and it draws again when they didn't
-  if win then
+  if window then
     Core.Sync.Check("bags")
   end
 end
@@ -664,7 +668,7 @@ function M.TogglePanel()
     return
   end
   M.db.global.panelCollapsed = not M.IsPanelCollapsed()
-  M.PanelChanged()
+  M.OnPanelChanged()
 end
 
 --- Start the sidebar beside the bags
@@ -673,7 +677,7 @@ function M.EnableUI()
   UI.SetGroupPanel({
     toggle = M.TogglePanel,
     isOpen = function() return not M.IsPanelCollapsed() end,
-    isOnLeft = OpensOnLeft,
+    isOnLeft = ShouldOpenOnLeft,
     minHeight = PANEL_MIN_HEIGHT,
     module = M,
   })

@@ -7,7 +7,8 @@
 local _, ns = ...
 local Lang = ns.Core.Logic.Lang
 local Python = Lang.Python
-local ArgumentCountText, IsItemParam, Money = Lang.parts.ArgumentCountText, Lang.parts.IsItemParam, Lang.parts.Money
+local GetArgumentCountText, IsItemParam, ReadMoney =
+  Lang.parts.GetArgumentCountText, Lang.parts.IsItemParam, Lang.parts.ReadMoney
 
 -- TSM's function for each Python comparison
 local PYTHON_COMPARE = {}
@@ -16,13 +17,15 @@ for functionName, operator in pairs(Lang.COMPARE) do
 end
 
 --- Split a cell's text into tokens, { kind, value, raw, line }
-local function PythonTokens(text)
+local function SplitPythonTokens(text)
   local tokens, position, line, depth, length = {}, 1, 1, 0, #text
-  local function Add(kind, value, raw)
-    tokens[#tokens + 1] = { kind = kind, value = value, raw = raw or value, line = line }
+  local function Add(kind, value, rawText)
+    tokens[#tokens + 1] = { kind = kind, value = value, raw = rawText or value, line = line }
   end
 
-  local function Fail(message) error({ message = message, line = line }, 0) end
+  local function RaiseError(message)
+    error({ message = message, line = line }, 0)
+  end
 
   while position <= length do
     local char = text:sub(position, position)
@@ -40,7 +43,7 @@ local function PythonTokens(text)
       -- A backslash carries the line on
       line, position = line + 1, position + 2
     elseif char:match("[%d%.]") then
-      local money, moneyEnd, copper = Money(text, position)
+      local money, moneyEnd, copper = ReadMoney(text, position)
       if money then
         Add("money", copper, (money:gsub("%s+", "")))
         position = moneyEnd + 1
@@ -50,31 +53,31 @@ local function PythonTokens(text)
           first, last = text:find("^%d*%.?%d*", position)
         end
 
-        local raw = text:sub(first, last)
-        if not tonumber(raw) then
-          Fail(('"%s" isn\'t a number'):format(raw))
+        local rawText = text:sub(first, last)
+        if not tonumber(rawText) then
+          RaiseError(('"%s" isn\'t a number'):format(rawText))
         end
 
-        Add("num", tonumber(raw), raw)
+        Add("num", tonumber(rawText), rawText)
         position = last + 1
       end
     elseif char == '"' or char == "'" then
-      local closing = text:find(char, position + 1, true)
-      if not closing then
-        Fail("a text in quotes isn't closed")
+      local closingAt = text:find(char, position + 1, true)
+      if not closingAt then
+        RaiseError("a text in quotes isn't closed")
       end
 
-      Add("str", text:sub(position + 1, closing - 1))
-      position = closing + 1
+      Add("str", text:sub(position + 1, closingAt - 1))
+      position = closingAt + 1
     elseif char:match("[%a_]") then
       local first, last = text:find("^[%a_][%w_]*", position)
       local word = text:sub(first, last)
       if word == "and" or word == "or" or word == "not" then
-        Fail(('TSM has no "%s": nest the conditions instead'):format(word))
+        RaiseError(('TSM has no "%s": nest the conditions instead'):format(word))
       elseif word == "if" or word == "else" or word == "None" then
         Add(word, word)
       elseif word == "elif" or word == "return" or word == "def" or word == "for" or word == "while" then
-        Fail(('"%s" isn\'t supported: write it as x if a >= b else y'):format(word))
+        RaiseError(('"%s" isn\'t supported: write it as x if a >= b else y'):format(word))
       else
         Add("name", word)
       end
@@ -94,23 +97,23 @@ local function PythonTokens(text)
       elseif char == "(" or char == ")" or char == "," then
         depth = depth + (char == "(" and 1 or char == ")" and -1 or 0)
         if depth < 0 then
-          Fail("a ) without its (")
+          RaiseError("a ) without its (")
         end
 
         Add(char, char)
         position = position + 1
       elseif char == "%" then
-        Fail("% is Python's remainder, which TSM doesn't have. For a percent, multiply: 0.9 * x")
+        RaiseError("% is Python's remainder, which TSM doesn't have. For a percent, multiply: 0.9 * x")
       elseif char == ":" then
-        Fail("if: blocks aren't supported: write it as x if a >= b else y")
+        RaiseError("if: blocks aren't supported: write it as x if a >= b else y")
       else
-        Fail(('"%s" isn\'t supported here'):format(char))
+        RaiseError(('"%s" isn\'t supported here'):format(char))
       end
     end
   end
 
   if depth > 0 then
-    Fail("a ( is missing its )")
+    RaiseError("a ( is missing its )")
   end
 
   Add("nl", "\n")
@@ -131,19 +134,19 @@ end
   argument    = "i:123" in quotes | baseitem | condition
 ]]
 
-local function Peek(parser, ahead)
+local function PeekToken(parser, ahead)
   return parser.tokens[parser.index + (ahead or 0)]
 end
 
-local function Fail(parser, message, token)
+local function RaiseError(parser, message, token)
   error({ message = message, line = token and token.line or parser.line }, 0)
 end
 
 --- Take the next token, which has to be of this kind
-local function Expect(parser, kind, message)
-  local token = Peek(parser)
+local function ExpectToken(parser, kind, message)
+  local token = PeekToken(parser)
   if not token or token.kind ~= kind then
-    Fail(parser, message, token)
+    RaiseError(parser, message, token)
   end
 
   parser.index = parser.index + 1
@@ -152,26 +155,26 @@ end
 
 --- Fail when anything more follows on this line
 local function ExpectLineEnd(parser)
-  local token = Peek(parser)
+  local token = PeekToken(parser)
   if token and token.kind ~= "nl" then
-    Fail(parser, ('didn\'t expect "%s" here'):format(token.raw), token)
+    RaiseError(parser, ('didn\'t expect "%s" here'):format(token.raw), token)
   end
 end
 
-local function IsOperator(token, first, second)
-  return token ~= nil and token.kind == "op" and (token.value == first or token.value == second)
+local function IsOperator(token, firstOperator, secondOperator)
+  return token ~= nil and token.kind == "op" and (token.value == firstOperator or token.value == secondOperator)
 end
 
---- Find the TSM name that a name in the cell stands for
-local function SourceName(parser, token)
-  local tsmName, why = Lang.TSMName(token.value)
+--- Read the TSM name that a name in the cell stands for
+local function ReadSourceName(parser, token)
+  local tsmName, reason = Lang.ConvertToTSMName(token.value)
   if not tsmName then
-    Fail(parser, why, token)
+    RaiseError(parser, reason, token)
   end
 
   local defining = parser.defining
   if defining and (tsmName == defining.plain or tsmName == defining.uvar) then
-    Fail(parser, ("%s can't use itself"):format(token.value), token)
+    RaiseError(parser, ("%s can't use itself"):format(token.value), token)
   end
 
   if parser.assigned[tsmName] then
@@ -180,7 +183,7 @@ local function SourceName(parser, token)
 
   local resolved = parser.resolve and parser.resolve(tsmName)
   if not resolved then
-    Fail(
+    RaiseError(
       parser,
       ('"%s" isn\'t a TSM source or a uvar (assign it first: %s = ...)'):format(token.value, token.value),
       token
@@ -191,16 +194,16 @@ local function SourceName(parser, token)
 end
 
 -- Set further down, since the grammar loops back to them
-local Condition, Unary
+local ReadCondition, ReadUnary
 
 --- Read one argument of a call
-local function Argument(parser)
-  local token = Peek(parser)
+local function ReadArgument(parser)
+  local token = PeekToken(parser)
   if token and token.kind == "str" then
     parser.index = parser.index + 1
     local itemName = token.value:lower()
     if not IsItemParam(itemName) then
-      Fail(parser, ('"%s" isn\'t an item like "i:123"'):format(token.value), token)
+      RaiseError(parser, ('"%s" isn\'t an item like "i:123"'):format(token.value), token)
     end
 
     return { kind = "var", value = itemName, raw = itemName }
@@ -209,36 +212,40 @@ local function Argument(parser)
     return { kind = "var", value = "baseitem", raw = "baseitem" }
   end
 
-  return Condition(parser)
+  return ReadCondition(parser)
 end
 
 --- Read a call from just after its "("
 local function Call(parser, nameToken)
   local functionName = nameToken.value:lower()
   local node = { kind = "call", value = functionName, raw = functionName, args = {} }
-  if Peek(parser) and Peek(parser).kind == ")" then
-    Fail(parser, ("%s() needs something inside"):format(functionName), nameToken)
+  if PeekToken(parser) and PeekToken(parser).kind == ")" then
+    RaiseError(parser, ("%s() needs something inside"):format(functionName), nameToken)
   end
 
   while true do
-    node.args[#node.args + 1] = Argument(parser)
-    local separator = Peek(parser)
+    node.args[#node.args + 1] = ReadArgument(parser)
+    local separator = PeekToken(parser)
     if separator and separator.kind == ")" then
       parser.index = parser.index + 1
       break
     end
 
-    Expect(parser, ",", ("%s( is missing its )"):format(functionName))
+    ExpectToken(parser, ",", ("%s( is missing its )"):format(functionName))
   end
 
-  local allowed = Lang.FUNCTIONS[functionName]
+  local allowedCounts = Lang.FUNCTIONS[functionName]
   local argumentCount = #node.args
-  if allowed and (argumentCount < allowed[1] or argumentCount > allowed[2]) then
-    Fail(parser, ("%s() takes %s, not %d"):format(functionName, ArgumentCountText(allowed), argumentCount), nameToken)
-  elseif not allowed then
-    local source = SourceName(parser, nameToken)
+  if allowedCounts and (argumentCount < allowedCounts[1] or argumentCount > allowedCounts[2]) then
+    RaiseError(
+      parser,
+      ("%s() takes %s, not %d"):format(functionName, GetArgumentCountText(allowedCounts), argumentCount),
+      nameToken
+    )
+  elseif not allowedCounts then
+    local source = ReadSourceName(parser, nameToken)
     if argumentCount ~= 1 then
-      Fail(parser, ('%s() takes one item, like %s("i:123")'):format(nameToken.value, nameToken.value), nameToken)
+      RaiseError(parser, ('%s() takes one item, like %s("i:123")'):format(nameToken.value, nameToken.value), nameToken)
     end
 
     node.value, node.raw = source, source
@@ -247,86 +254,86 @@ local function Call(parser, nameToken)
   return node
 end
 
-local function Atom(parser)
-  local token = Peek(parser)
+local function ReadAtom(parser)
+  local token = PeekToken(parser)
   if not token or token.kind == "nl" then
-    Fail(parser, "the line ends too early", token)
+    RaiseError(parser, "the line ends too early", token)
   end
 
   parser.index = parser.index + 1
   if token.kind == "num" or token.kind == "money" then
     return { kind = token.kind, value = token.value, raw = token.raw }
   elseif token.kind == "(" then
-    local inner = Condition(parser)
-    Expect(parser, ")", "a ( is missing its )")
-    return inner
+    local innerNode = ReadCondition(parser)
+    ExpectToken(parser, ")", "a ( is missing its )")
+    return innerNode
   elseif token.kind == "name" then
-    local nextToken = Peek(parser)
+    local nextToken = PeekToken(parser)
     if nextToken and nextToken.kind == "(" then
       parser.index = parser.index + 1
       return Call(parser, token)
     end
 
-    return { kind = "var", value = SourceName(parser, token), raw = token.value }
+    return { kind = "var", value = ReadSourceName(parser, token), raw = token.value }
   elseif token.kind == "None" then
-    Fail(parser, "None only works as the else of a condition: x if a >= b else None", token)
+    RaiseError(parser, "None only works as the else of a condition: x if a >= b else None", token)
   end
 
-  Fail(parser, ('didn\'t expect "%s" here'):format(token.raw), token)
+  RaiseError(parser, ('didn\'t expect "%s" here'):format(token.raw), token)
 end
 
-local function Power(parser)
-  local base = Atom(parser)
-  if IsOperator(Peek(parser), "**") then
+local function ReadPower(parser)
+  local baseNode = ReadAtom(parser)
+  if IsOperator(PeekToken(parser), "**") then
     parser.index = parser.index + 1
     -- Python reads powers from right to left
-    return { kind = "op", operator = "^", left = base, right = Unary(parser) }
+    return { kind = "op", operator = "^", left = baseNode, right = ReadUnary(parser) }
   end
 
-  return base
+  return baseNode
 end
 
-function Unary(parser)
-  if IsOperator(Peek(parser), "-") then
+function ReadUnary(parser)
+  if IsOperator(PeekToken(parser), "-") then
     parser.index = parser.index + 1
-    return { kind = "neg", arg = Unary(parser) }
+    return { kind = "neg", arg = ReadUnary(parser) }
   end
-  return Power(parser)
+  return ReadPower(parser)
 end
 
-local function Product(parser)
-  local left = Unary(parser)
-  while IsOperator(Peek(parser), "*", "/") do
-    local operator = Peek(parser).value
+local function ReadProduct(parser)
+  local left = ReadUnary(parser)
+  while IsOperator(PeekToken(parser), "*", "/") do
+    local operator = PeekToken(parser).value
     parser.index = parser.index + 1
-    left = { kind = "op", operator = operator, left = left, right = Unary(parser) }
+    left = { kind = "op", operator = operator, left = left, right = ReadUnary(parser) }
   end
 
   return left
 end
 
-local function Sum(parser)
-  local left = Product(parser)
-  while IsOperator(Peek(parser), "+", "-") do
-    local operator = Peek(parser).value
+local function ReadSum(parser)
+  local left = ReadProduct(parser)
+  while IsOperator(PeekToken(parser), "+", "-") do
+    local operator = PeekToken(parser).value
     parser.index = parser.index + 1
-    left = { kind = "op", operator = operator, left = left, right = Product(parser) }
+    left = { kind = "op", operator = operator, left = left, right = ReadProduct(parser) }
   end
 
   return left
 end
 
---- Check whether a token compares two things. TSM has no !=, so Condition writes it as == with the results swapped
+--- Check whether a token compares two things. TSM has no !=, so ReadCondition writes it as == with the results swapped
 local function IsComparison(token)
   return token ~= nil and token.kind == "op" and (PYTHON_COMPARE[token.value] ~= nil or token.value == "!=")
 end
 
 --- Read a condition: "x if a >= b else y" becomes TSM's ifgte(a, b, x, y)
-function Condition(parser)
-  local value = Sum(parser)
-  local token = Peek(parser)
+function ReadCondition(parser)
+  local value = ReadSum(parser)
+  local token = PeekToken(parser)
   if IsComparison(token) then
-    Fail(parser, "a comparison on its own isn't a value: use it in x if a >= b else y", token)
+    RaiseError(parser, "a comparison on its own isn't a value: use it in x if a >= b else y", token)
   end
 
   if not (token and token.kind == "if") then
@@ -334,30 +341,30 @@ function Condition(parser)
   end
 
   parser.index = parser.index + 1
-  local left = Sum(parser)
-  local comparison = Peek(parser)
+  local left = ReadSum(parser)
+  local comparison = PeekToken(parser)
   if not IsComparison(comparison) then
-    Fail(parser, "compare two things after if: x if a >= b else y (TSM needs >=, >, <=, < or ==)", comparison)
+    RaiseError(parser, "compare two things after if: x if a >= b else y (TSM needs >=, >, <=, < or ==)", comparison)
   end
 
   parser.index = parser.index + 1
-  local right = Sum(parser)
-  local following = Peek(parser)
-  if following and following.kind == "op" and PYTHON_COMPARE[following.value] then
-    Fail(parser, "one comparison per if (TSM can't chain a < b < c)", following)
+  local right = ReadSum(parser)
+  local nextToken = PeekToken(parser)
+  if nextToken and nextToken.kind == "op" and PYTHON_COMPARE[nextToken.value] then
+    RaiseError(parser, "one comparison per if (TSM can't chain a < b < c)", nextToken)
   end
 
-  Expect(parser, "else", "an if needs its else (else None if there isn't one)")
+  ExpectToken(parser, "else", "an if needs its else (else None if there isn't one)")
   local elseNode
-  if Peek(parser) and Peek(parser).kind == "None" then
+  if PeekToken(parser) and PeekToken(parser).kind == "None" then
     parser.index = parser.index + 1
   else
-    elseNode = Condition(parser)
+    elseNode = ReadCondition(parser)
   end
 
   if comparison.value == "!=" then
     if not elseNode then
-      Fail(parser, "!= with else None can't be written in TSM: use == and swap the two sides", comparison)
+      RaiseError(parser, "!= with else None can't be written in TSM: use == and swap the two sides", comparison)
     end
 
     return { kind = "call", value = "ifeq", raw = "ifeq", args = { left, right, elseNode, value } }
@@ -368,27 +375,27 @@ function Condition(parser)
 end
 
 --- Read an assignment, and add its formula to the result as a uvar
-local function Assignment(parser, result, nameToken)
+local function ReadAssignment(parser, result, nameToken)
   parser.index = parser.index + 2
-  local uvar, why = Lang.UvarName(nameToken.value)
+  local uvar, reason = Lang.GetUvarName(nameToken.value)
   if not uvar then
-    Fail(parser, why, nameToken)
+    RaiseError(parser, reason, nameToken)
   end
 
-  local plainName = (Lang.TSMName(nameToken.value))
+  local plainName = (Lang.ConvertToTSMName(nameToken.value))
   parser.defining = { plain = plainName, uvar = uvar }
-  local tree = Condition(parser)
+  local tree = ReadCondition(parser)
   parser.defining = nil
   ExpectLineEnd(parser)
 
-  for _, earlier in ipairs(result.uvars) do
-    if earlier.name == uvar then
-      Fail(parser, ("%s is assigned twice"):format(nameToken.value), nameToken)
+  for _, earlierUvar in ipairs(result.uvars) do
+    if earlierUvar.name == uvar then
+      RaiseError(parser, ("%s is assigned twice"):format(nameToken.value), nameToken)
     end
   end
 
-  if Lang.Names(tree)[uvar] then
-    Fail(parser, ("%s can't use itself"):format(nameToken.value), nameToken)
+  if Lang.CollectNames(tree)[uvar] then
+    RaiseError(parser, ("%s can't use itself"):format(nameToken.value), nameToken)
   end
 
   parser.assigned[plainName] = uvar
@@ -397,33 +404,39 @@ local function Assignment(parser, result, nameToken)
 end
 
 --- Read the whole cell
-local function Statements(parser)
+local function ReadStatements(parser)
   local result = { uvars = {} }
-  while Peek(parser) do
-    local token = Peek(parser)
+  while PeekToken(parser) do
+    local token = PeekToken(parser)
     parser.line = token.line
     if token.kind == "nl" then
       parser.index = parser.index + 1
     elseif result.result then
-      Fail(parser, "the source's value has to be the last line", token)
-    elseif token.kind == "name" and Peek(parser, 1) and Peek(parser, 1).kind == "=" then
-      Assignment(parser, result, token)
+      RaiseError(parser, "the source's value has to be the last line", token)
+    elseif token.kind == "name" and PeekToken(parser, 1) and PeekToken(parser, 1).kind == "=" then
+      ReadAssignment(parser, result, token)
     else
       result.resultLine = token.line
-      result.result = Condition(parser)
+      result.result = ReadCondition(parser)
       ExpectLineEnd(parser)
     end
   end
 
   if not result.result then
-    Fail(parser, "the last line should be the source's value (a formula, not an assignment)")
+    RaiseError(parser, "the last line should be the source's value (a formula, not an assignment)")
   end
 
   return result
 end
 
 local function CompileCell(text, resolve)
-  return Statements({ tokens = PythonTokens(text or ""), index = 1, line = 1, resolve = resolve, assigned = {} })
+  return ReadStatements({
+    tokens = SplitPythonTokens(text or ""),
+    index = 1,
+    line = 1,
+    resolve = resolve,
+    assigned = {},
+  })
 end
 
 --- Compile a cell to { result, uvars, resultLine }, or return nil, the message and its line

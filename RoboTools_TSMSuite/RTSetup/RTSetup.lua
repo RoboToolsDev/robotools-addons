@@ -72,13 +72,13 @@ local migrations = {
   end,
   -- What was applied says which choice and into which profile. Before this, there was only a fresh start
   [3] = function(saved)
-    local applied = type(saved.global) == "table" and saved.global.applied
-    if type(applied) ~= "table" or applied.mode ~= nil then
+    local lastApply = type(saved.global) == "table" and saved.global.applied
+    if type(lastApply) ~= "table" or lastApply.mode ~= nil then
       return
     end
 
-    applied.mode = MODE_FRESH
-    applied.profile = applied.profile or FIRST_PROFILE
+    lastApply.mode = MODE_FRESH
+    lastApply.profile = lastApply.profile or FIRST_PROFILE
   end,
   -- The mark of a button that's gone. Never reuse the key
   [4] = function(saved)
@@ -131,9 +131,9 @@ end
 
 --- Get the choice the setup starts on: the one last applied, or Keep my TSM groups
 ---@return string
-function M.Choice()
-  local applied = M.db.global.applied
-  local mode = type(applied) == "table" and applied.mode
+function M.GetChoice()
+  local lastApply = M.db.global.applied
+  local mode = type(lastApply) == "table" and lastApply.mode
   if mode == MODE_ADD or mode == MODE_FRESH then
     return mode
   end
@@ -143,19 +143,19 @@ end
 
 --- Check whether the Preferred settings were last applied into a profile that isn't ours, as 2.2 and before did
 ---@return boolean
-function M.AppliedElsewhere()
-  local applied = M.db.global.applied
-  return type(applied) == "table" and applied.profile ~= PREFERRED_PROFILE and not applied.isOurs
+function M.WasAppliedElsewhere()
+  local lastApply = M.db.global.applied
+  return type(lastApply) == "table" and lastApply.profile ~= PREFERRED_PROFILE and not lastApply.isOurs
 end
 
 --- Check whether a newer version of the Preferred settings is out, and would change something in TSM
 ---@return boolean
-function M.NewerThanApplied()
-  local applied, preferred = M.db.global.applied, ns.RTSetupData
-  if not (type(applied) == "table" and type(preferred) == "table" and applied.date ~= preferred.date) then
+function M.IsNewerThanApplied()
+  local lastApply, preferred = M.db.global.applied, ns.RTSetupData
+  if not (type(lastApply) == "table" and type(preferred) == "table" and lastApply.date ~= preferred.date) then
     return false
   end
-  return M.HasChanges(nil, M.Choice()) and true or false
+  return M.HasChanges(nil, M.GetChoice()) and true or false
 end
 
 -- Made again only when a lever changes
@@ -163,14 +163,14 @@ local preferredSetup = { key = nil, setup = nil }
 
 --- Get the Preferred settings: Data.lua's setup, its custom sources made from the levers. Read it, never change it
 ---@return table|nil
-function M.Preferred()
+function M.GetPreferred()
   local data = ns.RTSetupData
   if type(data) ~= "table" or type(data.fields) ~= "table" then
     return data
   end
 
   local Levers, Logic = Core.Levers, Core.Logic
-  local levers, parts = Levers.Values(), {}
+  local levers, parts = Levers.GetValues(), {}
   for index, lever in ipairs(Levers.LIST) do
     parts[index] = tostring(levers[lever.name])
   end
@@ -180,7 +180,7 @@ function M.Preferred()
     local setup, fields = {}, {}
     for field, value in pairs(data) do setup[field] = value end
     for field, value in pairs(data.fields) do fields[field] = value end
-    fields.sources, fields.sourceFormats = Logic.Generate.ShortList(levers), {}
+    fields.sources, fields.sourceFormats = Logic.Generate.WriteShortList(levers), {}
     for name in pairs(fields.sources) do
       fields.sourceFormats[name] = Logic.Formulas.FORMATS[name] or "gold"
     end
@@ -302,7 +302,7 @@ M.SETTINGS_NEVER = {
   ["appearanceOptions@taskListBackgroundLock"] = "the player's own look",
 }
 
-function M.SettingName(key)
+function M.GetSettingName(key)
   return M.SETTING_NAMES[key] or key
 end
 
@@ -332,13 +332,13 @@ function M.UpgradeSnapshot(snapshot)
 end
 
 -- The version of TSM's saved data (nil when TSM isn't loaded), and TSM's own
-M.DBVersion = TSM.DBVersion
-M.TSMVersion = TSM.Version
+M.GetDBVersion = TSM.GetDBVersion
+M.GetTSMVersion = TSM.GetVersion
 
 -- The active TSM profile's name, or nil
-M.Profile = TSM.Profile
+M.GetProfile = TSM.GetProfile
 
--- The name our TSM profile is made under. The player can rename it in TSM, so M.TargetProfile says what it is now
+-- The name our TSM profile is made under. The player can rename it in TSM, so M.GetTargetProfile says what it is now
 M.PREFERRED_PROFILE = PREFERRED_PROFILE
 
 --- Make our TSM profile, empty, if TSM doesn't have it yet. Returns true, or false and why
@@ -354,9 +354,9 @@ function M.Check()
 
   for _, field in ipairs(M.FIELDS) do
     if M.REQUIRED[field] then
-      local value, why = TSM.SetupPart(field)
-      if why then
-        return false, why
+      local value, reason = TSM.GetSetupPart(field)
+      if reason then
+        return false, reason
       end
 
       if type(value) ~= "table" then
@@ -385,7 +385,7 @@ function M:OnEnable()
 
   -- On the next frame, once TSM has finished its own login
   local switched = false
-  if M.AccountProfile() then
+  if M.GetAccountProfile() then
     C_Timer.After(
       0,
       Core.Guard(M, "switching TSM to your account's profile", function()
@@ -399,7 +399,7 @@ function M:OnEnable()
   S.AddLoginLine(M, "saying what RT Setup did", M.TakeReportLine)
   S.AddLoginLine(M, "saying this character moved to your account's TSM profile", function()
     if switched then
-      return M.SwitchedLine()
+      return M.GetSwitchedLine()
     end
   end, true)
 

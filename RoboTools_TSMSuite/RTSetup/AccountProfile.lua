@@ -7,21 +7,21 @@ local TSM = Core.TSM
 --- One TSM profile for the whole account: TSM keeps groups per profile, so another profile shows other groups
 
 -- Every TSM profile's name, for the page's dropdown
-M.TSMProfiles = TSM.Profiles
+M.GetTSMProfiles = TSM.GetProfiles
 
 --- Get the TSM profile every character uses, or nil when each keeps its own
-function M.AccountProfile()
+function M.GetAccountProfile()
   local name = M.db.global.accountProfile
   return type(name) == "string" and name ~= "" and name or nil
 end
 
 --- Get which pick of the account profile this is
-local function ProfilePick()
+local function GetProfilePick()
   return tonumber(M.db.global.profilePick) or 1
 end
 
 --- Get the pick each character was last moved for, by character key
-local function PicksApplied()
+local function GetPicksApplied()
   local global = M.db.global
   if type(global.pickApplied) ~= "table" then
     global.pickApplied = {}
@@ -35,7 +35,7 @@ function M.SetAccountProfile(name)
   local profile = type(name) == "string" and name ~= "" and name or false
   M.db.global.accountProfile = profile
   if profile then
-    M.db.global.profilePick = ProfilePick() + 1
+    M.db.global.profilePick = GetProfilePick() + 1
   end
 end
 
@@ -45,44 +45,44 @@ end
 ---@param isUnsure boolean|nil
 function M.FollowRename(from, to, isUnsure)
   local global = M.db.global
-  local applied = global.applied
+  local lastApply = global.applied
   if global.accountProfile == from then
     global.accountProfile = to
   end
 
   -- One that may be the player's copy (isUnsure) isn't ours to write
-  if type(applied) == "table" and applied.profile == from then
-    applied.profile, applied.isOurs = to, applied.isOurs and not isUnsure
+  if type(lastApply) == "table" and lastApply.profile == from then
+    lastApply.profile, lastApply.isOurs = to, lastApply.isOurs and not isUnsure
   end
 
-  for _, save in ipairs(M.Saves()) do
+  for _, save in ipairs(M.GetSaves()) do
     if save.profile == from then
       save.profile = to
     end
   end
 
-  M.AccountProfileRenamed()
+  M.OnAccountProfileRenamed()
 end
 
 --- Show the new name on the page. Options.lua sets this
-function M.AccountProfileRenamed() end
+function M.OnAccountProfileRenamed() end
 
 -- A profile can be renamed or deleted in TSM at any time
 local TSMHasProfile = TSM.HasProfile
 
 --- Fill in the account profile, for a setup applied before there was one: the newest automatic backup's profile
 function M.AdoptAccountProfile()
-  local applied = M.db.global.applied
-  if M.db.global.accountProfile ~= nil or not applied then
+  local lastApply = M.db.global.applied
+  if M.db.global.accountProfile ~= nil or not lastApply then
     return
   end
 
   -- 2.2's Add moved nobody. Its backup names the player's own profile, and every character would move onto that
-  if type(applied) == "table" and applied.mode == M.MODE_ADD then
+  if type(lastApply) == "table" and lastApply.mode == M.MODE_ADD then
     return
   end
 
-  for _, save in ipairs(M.Saves()) do -- newest first
+  for _, save in ipairs(M.GetSaves()) do -- newest first
     if save.auto and type(save.profile) == "string" then
       if TSMHasProfile(save.profile) then
         M.db.global.accountProfile = save.profile
@@ -93,22 +93,22 @@ function M.AdoptAccountProfile()
   end
 end
 
---- Put this character on the account's TSM profile. quiet leaves a switch for the caller to say
----@param quiet boolean|nil
-function M.KeepAccountProfile(quiet)
-  local accountProfile = M.AccountProfile()
+--- Put this character on the account's TSM profile. isQuiet leaves a switch for the caller to say
+---@param isQuiet boolean|nil
+function M.KeepAccountProfile(isQuiet)
+  local accountProfile = M.GetAccountProfile()
   if not accountProfile then
     return "off"
   end
 
-  local current = M.Profile()
+  local currentProfile = M.GetProfile()
   -- TSM isn't loaded
-  if not current then
+  if not currentProfile then
     return "failed"
   end
 
-  local character, pick, picksApplied = Core.CharacterKey(), ProfilePick(), PicksApplied()
-  if current == accountProfile then
+  local character, pick, picksApplied = Core.GetCharacterKey(), GetProfilePick(), GetPicksApplied()
+  if currentProfile == accountProfile then
     picksApplied[character] = pick
     return "same"
   end
@@ -123,20 +123,20 @@ function M.KeepAccountProfile(quiet)
       (
         'TSM profile "%s" is gone, so this character stays on "%s". Pick one in '
         .. '"Every character uses" (/rts opt).'
-      ):format(accountProfile, current)
+      ):format(accountProfile, currentProfile)
     )
     return "missing"
   end
 
-  local ok, why = TSM.SetProfile(accountProfile)
+  local ok, reason = TSM.SetProfile(accountProfile)
   if not ok then
-    M:Print(('Couldn\'t switch TSM to profile "%s": %s'):format(accountProfile, tostring(why)))
+    M:Print(('Couldn\'t switch TSM to profile "%s": %s'):format(accountProfile, tostring(reason)))
     return "failed"
   end
 
   picksApplied[character] = pick
-  if not quiet then
-    M:Print(M.SwitchedLine())
+  if not isQuiet then
+    M:Print(M.GetSwitchedLine())
   end
 
   return "switched"
@@ -144,6 +144,6 @@ end
 
 --- Write the line for a character that moved to the account's TSM profile
 ---@return string
-function M.SwitchedLine()
-  return ('Switched TSM to profile "%s", same as your other characters.'):format(tostring(M.AccountProfile()))
+function M.GetSwitchedLine()
+  return ('Switched TSM to profile "%s", same as your other characters.'):format(tostring(M.GetAccountProfile()))
 end

@@ -17,7 +17,7 @@ local CHECK = {} -- [key] = its place in M.PRIORITY
 local GROUP_PREFIX, BOX_PREFIX = "group:", "box:"
 
 --- Check whether a group's items are kept (Do Not Sell)
-local function GroupIsKept(path)
+local function IsGroupKept(path)
   return (Core.FileSystem.IsDNSGroup(path)) -- the first answer only
 end
 
@@ -32,23 +32,23 @@ local ROLE_SECTION = {
   inventory = "all",
 }
 
-local function SectionOfRole(role)
+local function FindRoleSection(role)
   return ROLE_SECTION[role] or (Flags.Has(role) and role) or nil
 end
 
 --- Get the built-in box a group's job stands for ("gear", "all"), or nil for one of the player's own groups
-local function RoleSection(path)
-  local role = Core.FileSystem.FolderAttr(path, Core.FileSystem.ROLE_ATTR)
-  return role and SectionOfRole(role) or nil
+local function GetPathRoleSection(path)
+  local role = Core.FileSystem.GetFolderAttr(path, Core.FileSystem.ROLE_ATTR)
+  return role and FindRoleSection(role) or nil
 end
 
-M.RoleSection = RoleSection
+M.GetPathRoleSection = GetPathRoleSection
 
 local SECTION_ROLE = {}
 for role, key in pairs(ROLE_SECTION) do SECTION_ROLE[key] = role end
 
 --- Get the job a built-in box or Suggest part stands for: "suggest" for "actions"
-function M.SectionRole(key)
+function M.GetSectionRole(key)
   return SECTION_ROLE[key] or (Flags.Has(key) and key) or nil
 end
 
@@ -76,38 +76,38 @@ end
 -- The flag rows' keys share one list with these, so a new flag can't take one
 local OWN_KEYS = { "actions", "all", "groups", "keptGroups" }
 for key in pairs(DEFAULT_LABELS) do OWN_KEYS[#OWN_KEYS + 1] = key end
-Flags.Reserve(OWN_KEYS)
+Flags.ReserveKeys(OWN_KEYS)
 
 -- What ReadFlagRows fills: the flag keys by priority, the Suggest box's sections, the page's rows, each row's parent
 local flagKeys, suggestSections, sectionRows, CHILD_OF = {}, {}, {}, {}
 
 --- Add one list's entries to another, and return it
-local function Append(list, more)
-  for _, entry in ipairs(more) do list[#list + 1] = entry end
+local function Append(list, moreEntries)
+  for _, entry in ipairs(moreEntries) do list[#list + 1] = entry end
   return list
 end
 
 --- Fill a list with the entries of the lists given. In place, since others hold on to the same table
-local function Refill(list, ...)
+local function RefillList(list, ...)
   for index = #list, 1, -1 do list[index] = nil end
   for _, part in ipairs({ ... }) do Append(list, part) end
 end
 
 --- Read the flag rows, and give each its section, its place in the match order and its row
 local function ReadFlagRows()
-  Refill(flagKeys, Flags.Keys())
-  Refill(M.PRIORITY, MATCH_BEFORE_FLAGS, flagKeys, MATCH_AFTER_FLAGS)
+  RefillList(flagKeys, Flags.GetKeys())
+  RefillList(M.PRIORITY, MATCH_BEFORE_FLAGS, flagKeys, MATCH_AFTER_FLAGS)
   for key in pairs(CHECK) do CHECK[key] = nil end
   for place, key in ipairs(M.PRIORITY) do CHECK[key] = place end
   local flagSections = {}
   for _, key in ipairs(flagKeys) do
-    flagSections[#flagSections + 1] = { key = key, label = Flags.Label(key), flag = key }
+    flagSections[#flagSections + 1] = { key = key, label = Flags.GetLabel(key), flag = key }
   end
 
-  Refill(M.SECTIONS, BEFORE_FLAGS, flagSections, AFTER_FLAGS)
+  RefillList(M.SECTIONS, BEFORE_FLAGS, flagSections, AFTER_FLAGS)
   for _, section in ipairs(M.SECTIONS) do section.check = CHECK[section.key] end
-  Refill(suggestSections, flagKeys, { "other" })
-  Refill(sectionRows, { "gear", "suggest" }, flagKeys, { "dns", "quest", "junk", "keys" })
+  RefillList(suggestSections, flagKeys, { "other" })
+  RefillList(sectionRows, { "gear", "suggest" }, flagKeys, { "dns", "quest", "junk", "keys" })
   for key in pairs(CHILD_OF) do CHILD_OF[key] = nil end
   for _, key in ipairs(flagKeys) do CHILD_OF[key] = "suggest" end
 end
@@ -122,13 +122,13 @@ M.sectionByKey = sectionByKey
 local groupTree, groupsSignature = {}, nil
 
 --- Get the saved settings, or nil until they're loaded
-local function Saved()
+local function GetSaved()
   return M.db and M.db.global
 end
 
 --- Get the built-in sections that are off, as { [key] = true }
-local function Hidden()
-  local saved = Saved()
+local function GetHiddenSections()
+  local saved = GetSaved()
   if not saved then
     return {}
   end
@@ -141,13 +141,13 @@ local function Hidden()
 end
 
 --- Get what a group's eye is saved under: its path in lowercase, without numbers, so numbering the group keeps its eye
-local function ShownKey(path)
-  return Core.Order.PlainPath(path):lower()
+local function GetShownKey(path)
+  return Core.Order.GetPlainPath(path):lower()
 end
 
---- Get the eyes the player flipped, as { [ShownKey of the group] = true or false }
-local function Shown()
-  local saved = Saved()
+--- Get the eyes the player flipped, as { [GetShownKey of the group] = true or false }
+local function GetShownGroups()
+  local saved = GetSaved()
   if not saved then
     return {}
   end
@@ -161,7 +161,7 @@ end
 
 --- Turn on the eye of each group made since the bags' first look. That look only notes the groups there are
 local function NoteNewGroups(paths)
-  local saved = Saved()
+  local saved = GetSaved()
   if not saved then
     return
   end
@@ -171,24 +171,24 @@ local function NoteNewGroups(paths)
     saved.knownGroups = {}
   end
 
-  local known, shown = saved.knownGroups, Shown()
+  local knownGroups, shownGroups = saved.knownGroups, GetShownGroups()
   for _, path in ipairs(paths) do
-    local key = ShownKey(path)
-    if not known[key] then
-      known[key] = true
-      if not firstLook and shown[key] == nil and not RoleSection(path) then
-        shown[key] = true
+    local key = GetShownKey(path)
+    if not knownGroups[key] then
+      knownGroups[key] = true
+      if not firstLook and shownGroups[key] == nil and not GetPathRoleSection(path) then
+        shownGroups[key] = true
       end
     end
   end
 end
 
-function M.AllSections()
+function M.GetAllSections()
   return sections
 end
 
 --- List the sections in the order an item is matched against them
-function M.CheckOrder()
+function M.GetCheckOrder()
   return checkOrder
 end
 
@@ -198,21 +198,21 @@ function M.IsGroupShown(path)
     return false
   end
 
-  local boxKey = RoleSection(path)
+  local boxKey = GetPathRoleSection(path)
   if boxKey then
-    return M.IsRowShown(M.RowKeyOf(boxKey))
+    return M.IsRowShown(M.GetRowKey(boxKey))
   end
 
-  local flipped = Shown()[ShownKey(path)]
+  local flipped = GetShownGroups()[GetShownKey(path)]
   if flipped ~= nil then
     return flipped
   end
 
-  return GroupIsKept(path)
+  return IsGroupKept(path)
 end
 
 --- Name a group's section: its path under its top-level group ("Restock > Food"), or that group's own name
-local function GroupLabel(levels)
+local function GetGroupLabel(levels)
   if #levels <= 1 then
     return levels[1] or ""
   end
@@ -229,23 +229,23 @@ local function RebuildSections()
     checkOrder[section.index] = section
   end
 
-  local hidden = Hidden()
+  local hiddenSections = GetHiddenSections()
   for _, section in ipairs(M.SECTIONS) do
     -- One that's off still claims its items, so they land in no other section. It just isn't drawn
-    section.off = hidden[section.key] == true
+    section.off = hiddenSections[section.key] == true
     Add(section)
   end
 
   --- Add the sections of the groups that show, in TSM's order
   local function AddShownGroups(nodes)
     for _, node in ipairs(nodes) do
-      if not RoleSection(node.path) and M.IsGroupShown(node.path) then
-        local levels = TSM.PlainLevels(node.path)
+      if not GetPathRoleSection(node.path) and M.IsGroupShown(node.path) then
+        local levels = TSM.GetPlainLevels(node.path)
         Add({
-          key = GROUP_PREFIX .. ShownKey(node.path),
-          label = GroupLabel(levels),
+          key = GROUP_PREFIX .. GetShownKey(node.path),
+          label = GetGroupLabel(levels),
           path = node.path,
-          check = GroupIsKept(node.path) and CHECK.keptGroups or CHECK.groups,
+          check = IsGroupKept(node.path) and CHECK.keptGroups or CHECK.groups,
           depth = #levels,
         })
       end
@@ -254,7 +254,7 @@ local function RebuildSections()
     end
   end
 
-  if Saved() then
+  if GetSaved() then
     AddShownGroups(groupTree)
   end
 
@@ -285,12 +285,12 @@ local ROLE_OF_SECTION = { gear = "equipment", quest = "quest", keys = "key" }
 local units, unitByKey, unitOfSection = {}, {}, {}
 
 --- Get the key of the box a group sits in: its top-level group's, or the built-in one with that group's job
-local function BoxKeyOf(path)
-  local parent = Core.FileSystem.Parent(path)
+local function GetPathBoxKey(path)
+  local parent = Core.FileSystem.GetParent(path)
   while parent ~= "" do
-    path, parent = parent, Core.FileSystem.Parent(parent)
+    path, parent = parent, Core.FileSystem.GetParent(parent)
   end
-  return RoleSection(path) or M.BoxKey(path)
+  return GetPathRoleSection(path) or M.GetBoxKey(path)
 end
 
 local function RebuildUnits()
@@ -318,8 +318,8 @@ local function RebuildUnits()
   -- What the groups put in each top-level group's box
   local boxes = {}
   local function PutInBox(path, sectionKey)
-    local boxKey = BoxKeyOf(path)
-    local box = boxes[boxKey] or { key = boxKey, label = TSM.PlainLevels(path)[1], parts = {}, container = true }
+    local boxKey = GetPathBoxKey(path)
+    local box = boxes[boxKey] or { key = boxKey, label = TSM.GetPlainLevels(path)[1], parts = {}, container = true }
     boxes[boxKey] = box
     box.parts[#box.parts + 1] = sectionKey
   end
@@ -328,8 +328,8 @@ local function RebuildUnits()
   local standalone = {}
   for _, key in ipairs({ "gear", "quest", "keys" }) do
     if On(key) then
-      local path = Core.DNSGroup.PathOf(ROLE_OF_SECTION[key])
-      if path and Core.FileSystem.Parent(path) ~= "" then
+      local path = Core.DNSGroup.GetRolePath(ROLE_OF_SECTION[key])
+      if path and Core.FileSystem.GetParent(path) ~= "" then
         PutInBox(path, key)
       else
         standalone[key] = true
@@ -351,7 +351,7 @@ local function RebuildUnits()
         Add({ key = partKey, label = sectionByKey[partKey].label, parts = { partKey } })
       end
 
-      if not Hidden()[ALL_ITEMS.key] then
+      if not GetHiddenSections()[ALL_ITEMS.key] then
         Add(ALL_ITEMS)
       end
     elseif key == SUGGEST.key then
@@ -368,18 +368,18 @@ local function RebuildUnits()
 
       Add({ key = key, label = SUGGEST.label, parts = parts, container = true })
     elseif section then
-      local own = standalone[key] or (not ROLE_OF_SECTION[key] and On(key))
+      local hasOwnSection = standalone[key] or (not ROLE_OF_SECTION[key] and On(key))
       Add({
         key = key,
         label = section.label,
-        parts = Append(own and { key } or {}, inside),
+        parts = Append(hasOwnSection and { key } or {}, inside),
         container = #inside > 0 or nil,
       })
     end
   end
 
   local groupKeys = {}
-  for _, top in ipairs(M.TopBoxKeys()) do
+  for _, top in ipairs(M.GetTopBoxes()) do
     groupKeys[#groupKeys + 1] = top.key
   end
 
@@ -395,13 +395,13 @@ end
 --- Get a top-level group's box key, which numbering the group never changes
 ---@param path string
 ---@return string
-function M.BoxKey(path)
-  return BOX_PREFIX .. (TSM.PlainLevels(path)[1] or path):lower()
+function M.GetBoxKey(path)
+  return BOX_PREFIX .. (TSM.GetPlainLevels(path)[1] or path):lower()
 end
 
 --- Get a group's section key, which numbering the group never changes
-function M.GroupSectionKey(path)
-  return GROUP_PREFIX .. ShownKey(path)
+function M.GetGroupSectionKey(path)
+  return GROUP_PREFIX .. GetShownKey(path)
 end
 
 --- Check whether the bags show this box or section now
@@ -411,16 +411,16 @@ end
 
 --- List every top-level TSM group as a box, in TSM's order: { key, path }
 ---@return table[]
-function M.TopBoxKeys()
+function M.GetTopBoxes()
   local tops = {}
   for _, node in ipairs(groupTree) do
-    tops[#tops + 1] = { key = RoleSection(node.path) or M.BoxKey(node.path), path = node.path }
+    tops[#tops + 1] = { key = GetPathRoleSection(node.path) or M.GetBoxKey(node.path), path = node.path }
   end
   return tops
 end
 
 --- Get Full Inventory's name on screen
-function M.AllItemsLabel()
+function M.GetAllItemsLabel()
   return ALL_ITEMS.label
 end
 
@@ -434,17 +434,17 @@ M.Rebuild() -- the built-in layout, until the saved settings are there
 
 -- A flag row added while Suggest is off starts off too
 Flags.OnChanged(function()
-  local suggestOff, had = not M.IsRowShown("suggest"), {}
-  for _, key in ipairs(flagKeys) do had[key] = true end
+  local suggestOff, hadKeys = not M.IsRowShown("suggest"), {}
+  for _, key in ipairs(flagKeys) do hadKeys[key] = true end
   ReadFlagRows()
   for _, key in ipairs(flagKeys) do
-    if suggestOff and not had[key] then
-      Hidden()[key] = true
+    if suggestOff and not hadKeys[key] then
+      GetHiddenSections()[key] = true
     end
   end
 
   M.Rebuild()
-  M.SectionsChanged()
+  M.OnSectionsChanged()
 end)
 
 function M:OnSettingsLoaded()
@@ -452,15 +452,15 @@ function M:OnSettingsLoaded()
 end
 
 --- Tell what else shows the groups that their paths or jobs moved. Options.lua sets this
-function M.GroupsMoved() end
+function M.OnGroupsMoved() end
 
 --- Read TSM's groups again, and return whether anything changed. Never at login: TSM is still loading them then
-function M.GroupsChanged()
+function M.RebuildGroups()
   local paths, folders = {}, {}
-  for _, path in ipairs(Core.FileSystem.FolderPaths()) do -- waiting changes counted
+  for _, path in ipairs(Core.FileSystem.GetFolderPaths()) do -- waiting changes counted
     if type(path) == "string" then
       -- Its job and being kept count too: a job moves after its group does, and Do Not Sell gives a group its box
-      paths[#paths + 1] = path .. "=" .. (RoleSection(path) or "") .. (GroupIsKept(path) and "=kept" or "")
+      paths[#paths + 1] = path .. "=" .. (GetPathRoleSection(path) or "") .. (IsGroupKept(path) and "=kept" or "")
       folders[#folders + 1] = path
     end
   end
@@ -472,20 +472,20 @@ function M.GroupsChanged()
   end
 
   NoteNewGroups(folders)
-  groupsSignature, groupTree = signature, Core.FileSystem.Tree()
+  groupsSignature, groupTree = signature, Core.FileSystem.BuildTree()
   M.Rebuild()
-  M.GroupsMoved()
+  M.OnGroupsMoved()
   return true
 end
 
 --- List the player's own top-level groups in TSM's order, after reading TSM's groups again
 ---@return table[] rows { path, label }
-function M.GroupRows()
-  M.GroupsChanged()
+function M.GetGroupRows()
+  M.RebuildGroups()
   local rows = {}
   for _, node in ipairs(groupTree) do
-    if not RoleSection(node.path) then
-      rows[#rows + 1] = { path = node.path, label = TSM.PlainLevels(node.path)[1] or node.path }
+    if not GetPathRoleSection(node.path) then
+      rows[#rows + 1] = { path = node.path, label = TSM.GetPlainLevels(node.path)[1] or node.path }
     end
   end
 
@@ -494,21 +494,23 @@ end
 
 --- Save a group's eye, unless it's the group's default (on for a kept group, off for the rest)
 local function SaveGroupShown(path, on)
-  local roleKey = RoleSection(path)
+  local roleKey = GetPathRoleSection(path)
   if roleKey == SUGGEST.key then
-    for _, key in ipairs(flagKeys) do Hidden()[key] = (not on) or nil end
+    for _, key in ipairs(flagKeys) do
+      GetHiddenSections()[key] = (not on) or nil
+    end
     return
   end
 
   if roleKey then
-    Hidden()[roleKey] = (not on) or nil
+    GetHiddenSections()[roleKey] = (not on) or nil
     return
   end
 
-  if on == GroupIsKept(path) then
-    Shown()[ShownKey(path)] = nil
+  if on == IsGroupKept(path) then
+    GetShownGroups()[GetShownKey(path)] = nil
   else
-    Shown()[ShownKey(path)] = on
+    GetShownGroups()[GetShownKey(path)] = on
   end
 end
 
@@ -518,7 +520,7 @@ function M.SetGroupShown(path, on)
   end
 
   SaveGroupShown(path, on and true or false)
-  if not M.GroupsChanged() then
+  if not M.RebuildGroups() then
     M.Rebuild()
   end
 end
@@ -531,19 +533,19 @@ function M.SetGroupBranchShown(path, on)
 
   on = on and true or false
   SaveGroupShown(path, on)
-  for _, other in ipairs(Core.FileSystem.FolderPaths()) do
-    if other ~= path and Core.FileSystem.IsUnder(other, path) then
-      SaveGroupShown(other, on)
+  for _, otherPath in ipairs(Core.FileSystem.GetFolderPaths()) do
+    if otherPath ~= path and Core.FileSystem.IsUnder(otherPath, path) then
+      SaveGroupShown(otherPath, on)
     end
   end
 
-  if not M.GroupsChanged() then
+  if not M.RebuildGroups() then
     M.Rebuild()
   end
 end
 
 --- Redraw everything that shows the sections, the page and the trees included. Takeover.lua sets this
-function M.SectionsChanged() end
+function M.OnSectionsChanged() end
 
 --- The built-in rows: what in the window isn't one of the player's own groups, each with a switch, a name and a tip
 
@@ -554,7 +556,7 @@ local CHILDREN = { suggest = flagKeys }
 function M.IsRowShown(key)
   if key == "suggest" then
     for _, child in ipairs(CHILDREN.suggest) do
-      if not Hidden()[child] then
+      if not GetHiddenSections()[child] then
         return true
       end
     end
@@ -562,7 +564,7 @@ function M.IsRowShown(key)
     return false
   end
 
-  return not Hidden()[key]
+  return not GetHiddenSections()[key]
 end
 
 -- What each section holds, for its checkbox's tip
@@ -579,9 +581,9 @@ local SECTION_TIPS = {
     .. "show in the Group Picker, and RT Mail has its own Show junk items box.",
 }
 
-local function HoldsTip(key)
+local function GetHoldsTip(key)
   if Flags.Has(key) then
-    return Flags.Holds(key) or ("Items your %s flag suggests."):format(Flags.Label(key))
+    return Flags.GetHoldsText(key) or ("Items your %s flag suggests."):format(Flags.GetLabel(key))
   end
 
   if key ~= "suggest" then
@@ -590,7 +592,7 @@ local function HoldsTip(key)
 
   local labels = {} -- "Vendor, Disenchant and AH"
   for index, flagKey in ipairs(flagKeys) do
-    labels[index] = Flags.Label(flagKey)
+    labels[index] = Flags.GetLabel(flagKey)
   end
 
   local last = table.remove(labels) or ""
@@ -599,14 +601,14 @@ end
 
 ---@param key string a section row's key
 ---@return string
-function M.SectionTip(key)
+function M.GetSectionTip(key)
   if key == "junk" or key == "all" then
     return SECTION_TIPS[key]
   end
 
-  local tip = HoldsTip(key) .. "\nOff: it isn't drawn; its items still show in Full Inventory."
+  local tip = GetHoldsTip(key) .. "\nOff: it isn't drawn; its items still show in Full Inventory."
   -- Suggest and its parts are only views. A flag row added later has no TSM group at all
-  if key == "suggest" or (CHILD_OF[key] and Flags.GroupName(key)) then
+  if key == "suggest" or (CHILD_OF[key] and Flags.GetGroupName(key)) then
     tip = tip .. "\nIts TSM group stays empty: what shows here is worked out item by item."
   end
 
@@ -616,18 +618,18 @@ end
 --- Turn a row on or off, its children too
 function M.SetRowShown(key, on)
   if key ~= "suggest" then
-    Hidden()[key] = not on or nil
+    GetHiddenSections()[key] = not on or nil
   end
 
   for _, child in ipairs(CHILDREN[key] or {}) do
-    Hidden()[child] = not on or nil
+    GetHiddenSections()[child] = not on or nil
   end
 
   M.Rebuild()
 end
 
-function M.RowName(key)
-  return DEFAULT_LABELS[key] or Flags.Label(key)
+function M.GetRowName(key)
+  return DEFAULT_LABELS[key] or Flags.GetLabel(key)
 end
 
 -- The rows as one list, top to bottom, each flag row with Suggest as its parent
@@ -635,18 +637,18 @@ M.SECTION_LIST = {
   rows = function()
     local rows = {}
     for index, key in ipairs(sectionRows) do
-      rows[index] = { key = key, label = M.RowName(key), parent = CHILD_OF[key] }
+      rows[index] = { key = key, label = M.GetRowName(key), parent = CHILD_OF[key] }
     end
     return rows
   end,
 }
 
-function M.Units()
+function M.GetUnits()
   return units
 end
 
 --- Check whether an item shows in an open section above, so Full Inventory dims it
-function M.ShownAbove(item, viewKey)
+function M.IsShownAbove(item, viewKey)
   local key = item and item.section
   local unit, section = key and unitOfSection[key], key and sectionByKey[key]
   if unit == nil or M.IsCollapsed(unit.key, viewKey) then
@@ -662,5 +664,5 @@ function M.ShownAbove(item, viewKey)
     return false
   end
 
-  return not (section.path and M.FoldedGroupOver(section.path, viewKey))
+  return not (section.path and M.FindFoldedGroupAbove(section.path, viewKey))
 end

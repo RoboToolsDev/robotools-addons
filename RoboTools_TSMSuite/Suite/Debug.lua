@@ -5,10 +5,10 @@ local Core = ns.Core
 local UI = Core.UI
 local Options = Core.Options
 local S = ns.Suite
-local PrintHelpLine, OffMessage = S.PrintHelpLine, S.OffMessage
+local PrintHelpLine, GetOffMessage = S.PrintHelpLine, S.GetOffMessage
 
 --- Read an on or off word. Nil for any other
-local function SwitchWord(word)
+local function ReadSwitchWord(word)
   word = (word or ""):lower()
   if word == "on" or word == "1" then
     return true
@@ -27,8 +27,8 @@ local function SayDebugState()
   )
 end
 
-local function RunDevTooltipCommand(rest)
-  local on = SwitchWord(rest)
+local function RunDevTooltipCommand(argument)
+  local on = ReadSwitchWord(argument)
   if on == nil then
     SayDebugState()
     return
@@ -43,9 +43,9 @@ local function RunDevTooltipCommand(rest)
   S:Print(on and "Dev tooltip on." or "Dev tooltip off.")
 end
 
-local function RunDebugCommand(rest)
-  local word, more = strtrim(rest or ""):match("^(%S*)%s*(.-)$")
-  local on = SwitchWord(word)
+local function RunDebugCommand(argument)
+  local word, toolArgument = strtrim(argument or ""):match("^(%S*)%s*(.-)$")
+  local on = ReadSwitchWord(word)
   if on ~= nil then
     Core.SetDebug(on)
     S:Print(on and "Debug on." or "Debug off.")
@@ -56,8 +56,8 @@ local function RunDebugCommand(rest)
   if not tool then
     SayDebugState()
     if Core.IsDebugOn() then
-      for _, listed in ipairs(S.debugOrder) do
-        PrintHelpLine("debug " .. listed, S.debugCommands[listed].help)
+      for _, commandName in ipairs(S.debugOrder) do
+        PrintHelpLine("debug " .. commandName, S.debugCommands[commandName].help)
       end
     else
       S:Print(TURN_DEBUG_ON)
@@ -71,11 +71,11 @@ local function RunDebugCommand(rest)
     return
   end
 
-  local offMessage = OffMessage(tool.module)
+  local offMessage = GetOffMessage(tool.module)
   if offMessage then
     S:Print(offMessage)
   else
-    Core.SafeCall(tool.module, "running /rts debug " .. word, tool.fn, more)
+    Core.RunSafely(tool.module, "running /rts debug " .. word, tool.callback, toolArgument)
   end
 end
 
@@ -84,9 +84,9 @@ S.AddCommand("dtt", S, "the dev tooltip (needs debug mode)", RunDevTooltipComman
 S.AddDebugCommand("dtt", S, "dev tooltip (on|off)", RunDevTooltipCommand)
 
 --- Start a test run: debug and the dev tooltip on, the error log emptied, then a reload. Off turns both off
-local function RunDevCommand(rest)
-  local word = strtrim(rest or ""):lower()
-  local on = SwitchWord(word)
+local function RunDevCommand(argument)
+  local word = strtrim(argument or ""):lower()
+  local on = ReadSwitchWord(word)
   if on == nil then
     SayDebugState()
     if word ~= "" then
@@ -116,7 +116,7 @@ S.AddCommand("dev", S, "test-run start-up: debug, dev tooltip, empty error log, 
 
 --- Start a dev build in debug mode. Only the dev copy's TOC loads the file that sets ns.devStart, never a player's
 ---@param isInitialLogin boolean|nil a fresh launch, not a /reload
-function S.DevStart(_, isInitialLogin)
+function S.StartDev(_, isInitialLogin)
   if not ns.devStart then
     return
   end
@@ -134,7 +134,7 @@ function S.DevStart(_, isInitialLogin)
   S:Print(
     ("Dev build: debug and dev tooltip on%s v%s"):format(
       isInitialLogin and ", earlier errors cleared." or ".",
-      Core.Version()
+      Core.GetVersion()
     )
   )
 end
@@ -149,10 +149,10 @@ local DEBUG_PAGE_TIP = "Troubleshooting tools. This page shows only while debug 
 local function CreateDebugPage()
   local page = Options.NewPage(S, { title = "Debug", parent = S.page, noEnable = true })
   S.debugPage = page
-  local anchor = page:Text(page.title, DEBUG_PAGE_TIP, nil, -8)
+  local anchor = page:AddText(page.title, DEBUG_PAGE_TIP, nil, -8)
 
-  anchor = page:Header(anchor, "Dev tooltip")
-  anchor = page:CheckRow(
+  anchor = page:AddHeader(anchor, "Dev tooltip")
+  anchor = page:AddCheckRow(
     anchor,
     "Dev tooltip (hold Ctrl + Alt over anything)",
     UI.IsDevTooltipOn,
@@ -162,21 +162,21 @@ local function CreateDebugPage()
     "debug.devTooltip"
   )
 
-  anchor = page:Header(anchor, "Error log")
-  local showButton = Options.SmallButton(page.panel, "Show error log", DEBUG_BUTTON_WIDTH)
+  anchor = page:AddHeader(anchor, "Error log")
+  local showButton = Options.CreateSmallButton(page.panel, "Show error log", DEBUG_BUTTON_WIDTH)
   showButton:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10)
   showButton:SetScript(
     "OnClick",
     Core.Guard(S, "showing the error log", function() S.OpenErrorLog() end)
   )
 
-  local status = Core.Theme.Text(page.panel:CreateFontString(nil, "ARTWORK"), "dim")
-  local clearButton = Options.SmallButton(page.panel, "Clear error log", DEBUG_BUTTON_WIDTH)
+  local status = Core.Theme.StyleText(page.panel:CreateFontString(nil, "ARTWORK"), "dim")
+  local clearButton = Options.CreateSmallButton(page.panel, "Clear error log", DEBUG_BUTTON_WIDTH)
   clearButton:SetPoint("LEFT", showButton, "RIGHT", 10, 0)
   status:SetPoint("LEFT", clearButton, "RIGHT", 10, 0)
   local function ShowCounts()
-    local thisSession, earlier = Core.Errors.Split()
-    status:SetText(("%d this session, %d earlier"):format(#thisSession, #earlier))
+    local thisSession, earlierErrors = Core.Errors.Split()
+    status:SetText(("%d this session, %d earlier"):format(#thisSession, #earlierErrors))
   end
 
   clearButton:SetScript(
@@ -187,16 +187,16 @@ local function CreateDebugPage()
     end)
   )
 
-  anchor = page:Header(showButton, "Troubleshooting tools")
+  anchor = page:AddHeader(showButton, "Troubleshooting tools")
   local tools = { "Run these in chat as /rts debug <tool>:" }
-  for _, listed in ipairs(S.debugOrder) do
-    tools[#tools + 1] = ("  /rts debug %s: %s"):format(listed, S.debugCommands[listed].help)
+  for _, commandName in ipairs(S.debugOrder) do
+    tools[#tools + 1] = ("  /rts debug %s: %s"):format(commandName, S.debugCommands[commandName].help)
   end
 
-  anchor = page:Text(anchor, table.concat(tools, "\n"))
+  anchor = page:AddText(anchor, table.concat(tools, "\n"))
 
-  anchor = page:Header(anchor, "Debug mode")
-  local offButton = Options.SmallButton(page.panel, "Turn debug mode off", DEBUG_BUTTON_WIDTH)
+  anchor = page:AddHeader(anchor, "Debug mode")
+  local offButton = Options.CreateSmallButton(page.panel, "Turn debug mode off", DEBUG_BUTTON_WIDTH)
   offButton:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10)
   offButton:SetScript(
     "OnClick",
@@ -206,12 +206,12 @@ local function CreateDebugPage()
     end)
   )
 
-  page:Loader(ShowCounts)
+  page:AddLoader(ShowCounts)
   return page
 end
 
 --- Make the Debug page, once every other page is there
-function S.SetupDebugPage()
+function S.CreateDebugPage()
   local page = CreateDebugPage()
   Options.SetPageListed(page, Core.IsDebugOn())
   Core.OnDebugChanged(function(key)

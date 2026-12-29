@@ -5,44 +5,44 @@ local Core, M, S = ns.Core, ns.RTSetup, ns.Suite
 local Options, Theme, UI = Core.Options, Core.Theme, Core.UI
 
 --- Color codes for the page's text, read as each line is written, so a theme switched in TSM shows
-local function Gold()
-  return Options.Code("key")
+local function GetGoldCode()
+  return Options.GetCode("key")
 end
 
-local function Dim()
-  return Options.Code("dim")
+local function GetDimCode()
+  return Options.GetCode("dim")
 end
 
-local function Good()
-  return Options.Code("good")
+local function GetGoodCode()
+  return Options.GetCode("good")
 end
 
 local PROFILE_LIST_WIDTH = 250
 local PROFILE_OFF = "Off (each keeps its own)" -- short enough to show whole in the dropdown
 
 --- Write that a newer version of the Preferred settings is out, or ""
-function M.NewerNote()
-  local applied = M.db.global.applied
-  if not (applied and M.NewerThanApplied()) then
+function M.GetNewerNote()
+  local lastApply = M.db.global.applied
+  if not (lastApply and M.IsNewerThanApplied()) then
     return ""
   end
-  return ("Newer than the version you applied (%s)."):format(tostring(applied.date))
+  return ("Newer than the version you applied (%s)."):format(tostring(lastApply.date))
 end
 
-local NewerNote = M.NewerNote
+local GetNewerNote = M.GetNewerNote
 
 --- Write the version line, and the TSM profile it was applied to. That's from the last Apply, not the profile pick
-function M.InfoText()
+function M.GetInfoText()
   local preferred = ns.RTSetupData
   if type(preferred) ~= "table" then
     return ""
   end
 
   local text = ("Version %s"):format(tostring(preferred.date))
-  local applied = M.db.global.applied
-  if applied and not M.NewerThanApplied() then
-    local where = type(applied.profile) == "string" and (" to TSM profile: %s"):format(applied.profile) or ""
-    text = text .. Good() .. " - applied" .. where .. "|r"
+  local lastApply = M.db.global.applied
+  if lastApply and not M.IsNewerThanApplied() then
+    local profileText = type(lastApply.profile) == "string" and (" to TSM profile: %s"):format(lastApply.profile) or ""
+    text = text .. GetGoodCode() .. " - applied" .. profileText .. "|r"
   end
 
   return text
@@ -51,14 +51,14 @@ end
 --- Write the warning under the version line: a newer version, and what an Apply by this choice would skip
 ---@param mode string|nil
 ---@return string
-function M.InfoNote(mode)
+function M.GetInfoNote(mode)
   local lines = {}
-  if NewerNote() ~= "" then
-    lines[#lines + 1] = NewerNote()
+  if GetNewerNote() ~= "" then
+    lines[#lines + 1] = GetNewerNote()
   end
 
   local preferred = ns.RTSetupData
-  local installedDBVersion = M.DBVersion()
+  local installedDBVersion = M.GetDBVersion()
   if
     mode
     and type(preferred) == "table"
@@ -66,10 +66,10 @@ function M.InfoNote(mode)
     and preferred.tsmDBVersion
     and installedDBVersion ~= preferred.tsmDBVersion
   then
-    local names = M.PreferredWontFit(mode)
+    local names = M.GetPreferredSkippedParts(mode)
     if #names > 0 then
       lines[#lines + 1] = ("%s skipped (made with TSM %s)."):format(
-        M.SkippedNames(names),
+        M.BuildSkippedText(names),
         tostring(preferred.tsmVersion)
       )
     end
@@ -90,40 +90,40 @@ local FRESH_ASK = 'Start fresh in a new TSM profile, "%s"?'
 local UPDATE_ASK = 'Update your TSM profile "%s"?'
 
 --- Write what Start fresh replaces for every profile, or ""
-local function ReplacedNote()
-  local changes = M.Check() and M.PreferredPreview(M.MODE_FRESH)
+local function GetReplacedNote()
+  local changes = M.Check() and M.GetPreferredPreview(M.MODE_FRESH)
   if not changes then
     return ""
   end
 
-  local named, what = {}, {}
+  local sameNamedKinds, replacedKinds = {}, {}
   if #changes.sources.replaced > 0 then
-    named[1] = "custom sources"
+    sameNamedKinds[1] = "custom sources"
   end
 
   if M.IsSharedPart("operations") and #changes.operations.replaced > 0 then
-    named[#named + 1] = "operations"
+    sameNamedKinds[#sameNamedKinds + 1] = "operations"
   end
 
-  if #named > 0 then
-    what[1] = "same-named " .. table.concat(named, " and ")
+  if #sameNamedKinds > 0 then
+    replacedKinds[1] = "same-named " .. table.concat(sameNamedKinds, " and ")
   end
 
   -- A brand-new TSM still has its own settings, so nothing of the player's is lost
   if #changes.settings.changed > 0 and not M.IsCleanTSM() then
-    what[#what + 1] = "some TSM settings"
+    replacedKinds[#replacedKinds + 1] = "some TSM settings"
   end
 
-  if #what == 0 then
+  if #replacedKinds == 0 then
     return ""
   end
 
-  return ("\n\nReplaces your %s for every profile."):format(table.concat(what, ", and "))
+  return ("\n\nReplaces your %s for every profile."):format(table.concat(replacedKinds, ", and "))
 end
 
 --- Write the ask for a choice, by its plan
-local function AskText(mode)
-  local plan = M.ApplyPlan(mode)
+local function GetAskText(mode)
+  local plan = M.GetApplyPlan(mode)
   if plan.copyFrom then
     return KEEP_ASK:format(tostring(plan.copyFrom), plan.profile)
   end
@@ -132,7 +132,7 @@ local function AskText(mode)
     return UPDATE_ASK:format(plan.profile)
   end
 
-  return FRESH_ASK:format(plan.profile) .. ReplacedNote()
+  return FRESH_ASK:format(plan.profile) .. GetReplacedNote()
 end
 
 -- Keep my TSM groups comes first, since it's the recommended one
@@ -144,18 +144,18 @@ local CHOICE_POPUPS = { [M.MODE_ADD] = "ROBOTOOLS_RTSETUP_ADD", [M.MODE_FRESH] =
 local function AskApply(mode)
   mode = mode == M.MODE_ADD and M.MODE_ADD or M.MODE_FRESH
   Core.ProfileMatch.Run() -- a TSM profile renamed or deleted with the page open
-  local ok, why = M.CanApply(nil, mode)
+  local ok, reason = M.CanApply(nil, mode)
   if not ok then
-    return M:Print(why)
+    return M:Print(reason)
   end
 
-  UI.ShowConfirm(CHOICE_POPUPS[mode], AskText(mode), M.WaitingNote())
+  UI.ShowConfirm(CHOICE_POPUPS[mode], GetAskText(mode), M.GetWaitingNote())
 end
 
 --- Reload, and write inside that reload. A reload asked for after the write can be blocked (Saves.lua)
-local function ApplyAndReload(did, label, apply)
+local function ApplyAndReload(action, label, apply)
   UI.Reload(nil, function()
-    if M.WriteInReload(did, label, apply) then
+    if M.WriteInReload(action, label, apply) then
       Core.Sync.MarkSyncing() -- this write is the sync, so the next login takes TSM's groups as they are
     end
   end)
@@ -165,39 +165,39 @@ local GONE = "That backup isn't there anymore." -- deleted, or pushed out by new
 
 --- Make the page's popups
 local function CreatePopups()
-  local Confirm = UI.Confirm
+  local CreateConfirm = UI.CreateConfirm
   --- Make a popup's Accept, which writes inside the reload. label(popup, data) names it if it fails
-  local function ApplyThen(did, label, apply)
+  local function CreateApplyAccept(action, label, apply)
     return function(popup, data)
-      ApplyAndReload(did, label(popup, data), function()
+      ApplyAndReload(action, label(popup, data), function()
         return apply(popup, data)
       end)
     end
   end
 
-  local function Preferred() return M.PREFERRED end
-  -- The first %s is AskText, the second M.WaitingNote
-  Confirm(
+  local function GetPreferred() return M.PREFERRED end
+  -- The first %s is GetAskText, the second M.GetWaitingNote
+  CreateConfirm(
     "ROBOTOOLS_RTSETUP_APPLY",
     "%s%s" .. RELOADS,
-    ApplyThen("applied", Preferred, function()
+    CreateApplyAccept("applied", GetPreferred, function()
       return M.Apply(nil, M.MODE_FRESH)
     end),
     { module = M, context = "starting fresh with the " .. M.PREFERRED }
   )
-  Confirm(
+  CreateConfirm(
     "ROBOTOOLS_RTSETUP_ADD",
     "%s%s" .. RELOADS,
-    ApplyThen("applied", Preferred, function()
+    CreateApplyAccept("applied", GetPreferred, function()
       return M.Apply(nil, M.MODE_ADD)
     end),
     { module = M, context = "adding the " .. M.PREFERRED .. " to a copy of your TSM profile" }
   )
-  -- The first %s is the setup's name, the second M.WaitingNote
-  Confirm(
+  -- The first %s is the setup's name, the second M.GetWaitingNote
+  CreateConfirm(
     "ROBOTOOLS_RTSETUP_APPLY_IMPORT",
     "Apply %s?\n\n" .. OVERWRITE .. "%s" .. RELOADS,
-    ApplyThen("applied", function()
+    CreateApplyAccept("applied", function()
       return M.imported and ('"%s"'):format(tostring(M.imported.label)) or "the imported setup"
     end, function()
       if not M.imported then
@@ -211,14 +211,14 @@ local function CreatePopups()
       window = function() return M.importWin end,
     }
   )
-  -- The second %s is RestoreNote (Backups.lua)
-  Confirm(
+  -- The second %s is GetRestoreNote (Backups.lua)
+  CreateConfirm(
     "ROBOTOOLS_RTSETUP_RESTORE",
     'Restore "%s"?\n\n%s\n\nYour UI will reload.',
-    ApplyThen("restored", function(_, save)
-      return type(save) == "table" and M.BackupName(save) or "that backup"
+    CreateApplyAccept("restored", function(_, save)
+      return type(save) == "table" and M.GetBackupName(save) or "that backup"
     end, function(_, save)
-      local index = M.SaveIndex(save)
+      local index = M.FindSaveIndex(save)
       if not index then
         return false, GONE
       end
@@ -227,8 +227,8 @@ local function CreatePopups()
     { module = M, context = "restoring a TSM backup" }
   )
   -- These hold the backup itself, not its spot: the list can shift while the popup is up
-  Confirm("ROBOTOOLS_RTSETUP_DELETE", 'Delete backup "%s"?', function(_, save)
-    local index = M.SaveIndex(save)
+  CreateConfirm("ROBOTOOLS_RTSETUP_DELETE", 'Delete backup "%s"?', function(_, save)
+    local index = M.FindSaveIndex(save)
     if index then
       M.Delete(index)
     else
@@ -240,8 +240,8 @@ local function CreatePopups()
     end
   end, { accept = DELETE or "Delete", module = M, context = "deleting a TSM backup" })
 
-  Confirm("ROBOTOOLS_RTSETUP_RENAME", 'Rename backup "%s":', function(popup, save)
-    local index = M.SaveIndex(save)
+  CreateConfirm("ROBOTOOLS_RTSETUP_RENAME", 'Rename backup "%s":', function(popup, save)
+    local index = M.FindSaveIndex(save)
     local box = popup and popup.editBox
     if index then
       M.Rename(index, box and box:GetText() or "")
@@ -264,7 +264,7 @@ local IMPORT_BUTTON_WIDTH = 100
 --- Open the window where a setup string is pasted. Import reads and previews it, then Apply asks
 function M.OpenImportWindow()
   if not M.importWin then
-    local win = UI.TextWindow("RoboTools_RTSetupImportWindow", {
+    local window = UI.CreateTextWindow("RoboTools_RTSetupImportWindow", {
       width = IMPORT_WIDTH,
       height = IMPORT_HEIGHT,
       strata = "DIALOG",
@@ -274,101 +274,101 @@ function M.OpenImportWindow()
       minHeight = IMPORT_MIN_HEIGHT,
       module = M,
     })
-    M.importWin = win
-    local pasteBox = win.box
+    M.importWin = window
+    local pasteBox = window.box
     -- The error, or which setup it is and what it changes
-    win.status = Theme.Text(win:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
-    win.status:SetPoint("TOPLEFT", win, "BOTTOMLEFT", IMPORT_EDGE, IMPORT_BOTTOM - Theme.SIZE.pad)
-    win.status:SetPoint("RIGHT", win, "RIGHT", -IMPORT_EDGE, 0)
-    win.status:SetJustifyH("LEFT")
-    win.status:SetJustifyV("TOP")
-    win.import = UI.Button(win, IMPORT_BUTTON_WIDTH)
-    win.import:SetText("Import")
-    win.apply = UI.Button(win, IMPORT_BUTTON_WIDTH)
-    win.apply:SetText("Apply")
-    win.apply:Hide()
-    UI.FooterRow(win, win.apply, win.import, { grip = true })
+    window.status = Theme.StyleText(window:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
+    window.status:SetPoint("TOPLEFT", window, "BOTTOMLEFT", IMPORT_EDGE, IMPORT_BOTTOM - Theme.SIZE.pad)
+    window.status:SetPoint("RIGHT", window, "RIGHT", -IMPORT_EDGE, 0)
+    window.status:SetJustifyH("LEFT")
+    window.status:SetJustifyV("TOP")
+    window.import = UI.CreateButton(window, IMPORT_BUTTON_WIDTH)
+    window.import:SetText("Import")
+    window.apply = UI.CreateButton(window, IMPORT_BUTTON_WIDTH)
+    window.apply:SetText("Apply")
+    window.apply:Hide()
+    UI.PlaceFooterRow(window, window.apply, window.import, { grip = true })
     --- Clear the summary and hide Apply, when the text changes or is about to be read again
-    local function BackToImport()
-      win.status:SetText("")
-      win.apply:Hide()
+    local function ReturnToImport()
+      window.status:SetText("")
+      window.apply:Hide()
     end
 
-    win.import:SetScript(
+    window.import:SetScript(
       "OnClick",
       Core.Guard(M, "importing a setup", function()
-        BackToImport()
-        local ok, why = M.Import(pasteBox:GetText())
+        ReturnToImport()
+        local ok, reason = M.Import(pasteBox:GetText())
         if not ok then
-          win.status:SetText(Theme.Code("negative") .. tostring(why) .. "|r")
+          window.status:SetText(Theme.GetCode("negative") .. tostring(reason) .. "|r")
           return
         end
 
-        local imported = M.imported
-        win.status:SetText(
+        local importedSetup = M.imported
+        window.status:SetText(
           ('Imported: %s"%s"|r %s%s, TSM %s|r\n'):format(
-            Gold(),
-            tostring(imported.label),
-            Dim(),
-            tostring(imported.date),
-            tostring(imported.tsmVersion)
-          ) .. M.PreviewText(imported)
+            GetGoldCode(),
+            tostring(importedSetup.label),
+            GetDimCode(),
+            tostring(importedSetup.date),
+            tostring(importedSetup.tsmVersion)
+          ) .. M.BuildPreviewText(importedSetup)
         )
-        win.apply:Show()
-        win.apply:SetEnabled(M.HasChanges(imported)) -- greyed out when there's nothing to change
+        window.apply:Show()
+        window.apply:SetEnabled(M.HasChanges(importedSetup)) -- greyed out when there's nothing to change
       end)
     )
-    win.apply:SetScript(
+    window.apply:SetScript(
       "OnClick",
       Core.Guard(M, "asking before applying an imported setup", function()
         if M.imported then
-          local ok, why = M.CanApply(M.imported) -- say no before the ask
+          local ok, reason = M.CanApply(M.imported) -- say no before the ask
           if not ok then
-            return M:Print(why)
+            return M:Print(reason)
           end
 
           UI.ShowConfirm(
             "ROBOTOOLS_RTSETUP_APPLY_IMPORT",
-            ('%s"%s"|r'):format(Gold(), tostring(M.imported.label)),
-            M.WaitingNote()
+            ('%s"%s"|r'):format(GetGoldCode(), tostring(M.imported.label)),
+            M.GetWaitingNote()
           )
         end
       end)
     )
     pasteBox:HookScript("OnTextChanged", function(_, typedByPlayer)
       if typedByPlayer then
-        BackToImport()
+        ReturnToImport()
       end
     end)
   end
 
-  local win = M.importWin
-  win.box:SetText("")
-  win.status:SetText("")
-  win.apply:Hide()
-  win:Show()
-  win.box:SetFocus()
-  return win
+  local window = M.importWin
+  window.box:SetText("")
+  window.status:SetText("")
+  window.apply:Hide()
+  window:Show()
+  window.box:SetFocus()
+  return window
 end
 
 --- Add "Every character uses", the pick of the account's TSM profile. The section places it at each load
 local function AddProfilePick(page)
-  local profileLabel = Theme.Text(page.panel:CreateFontString(nil, "ARTWORK"), "text")
+  local profileLabel = Theme.StyleText(page.panel:CreateFontString(nil, "ARTWORK"), "text")
   profileLabel:SetText("Every character uses")
-  page:TipOver(profileLabel, nil, "Select the TSM profile all characters should use.")
+  page:AddTextTip(profileLabel, nil, "Select the TSM profile all characters should use.")
   -- Off is "", since a dropdown entry's value can't be nil
-  local profileDropdown, refreshProfile = Options.Dropdown(
+  local profileDropdown, refreshProfile = Options.CreateDropdown(
     page.panel,
     PROFILE_LIST_WIDTH,
     PROFILE_OFF,
     function()
       local entries = { { text = PROFILE_OFF, value = "" } }
-      for _, name in ipairs(M.TSMProfiles()) do
+      for _, name in ipairs(M.GetTSMProfiles()) do
         entries[#entries + 1] = { text = name, value = name }
       end
       return entries
     end,
-    function(profile) return profile == (M.AccountProfile() or "") end,
+    function(profile) return profile == (M.GetAccountProfile() or "") end,
     Core.Guard(M, "picking the account's TSM profile", function(profile)
       M.SetAccountProfile(profile)
       if profile == "" then
@@ -384,32 +384,32 @@ local function AddProfilePick(page)
   )
   profileDropdown:SetPoint("LEFT", profileLabel, "RIGHT", 8, 0)
   -- Shows while this character is on another profile than the pick. The gap clears the dropdown, taller than its label
-  local profileNote = page:Note(profileLabel, "", nil, -12)
+  local profileNote = page:AddNote(profileLabel, "", nil, -12)
   page.profileLabel, page.profilePick, page.profileNote = profileLabel, profileDropdown, profileNote
-  page:Loader(refreshProfile)
+  page:AddLoader(refreshProfile)
   return profileLabel, profileNote
 end
 
 --- Show the pick's new name after its TSM profile was renamed
-function M.AccountProfileRenamed()
+function M.OnAccountProfileRenamed()
   local page = M.page
-  if page and Options.ShownPageName() == page.outer.name then
+  if page and Options.GetShownPageName() == page.outer.name then
     page:Reload()
   end
 end
 
 --- Write which TSM profile this character is on, when it isn't the account's pick
-local function OtherProfileLine()
-  local accountProfile, current = M.AccountProfile(), M.Profile()
-  if not (accountProfile and current) or current == accountProfile then
+local function GetOtherProfileLine()
+  local accountProfile, currentProfile = M.GetAccountProfile(), M.GetProfile()
+  if not (accountProfile and currentProfile) or currentProfile == accountProfile then
     return ""
   end
-  return ('This character is on TSM profile "%s".'):format(current)
+  return ('This character is on TSM profile "%s".'):format(currentProfile)
 end
 
 --- Add the tour's own box, shown in place of the page's while the tour runs
 local function AddSetupFace(page, infoNote)
-  local setupBox = S.SetupRowFrame("tsm", page.panel, function()
+  local setupBox = S.CreateSetupRowFrame("tsm", page.panel, function()
     page:Reload()
   end)
 
@@ -418,14 +418,14 @@ local function AddSetupFace(page, infoNote)
   end
 
   page.setupBox = setupBox
-  page:Loader(function()
+  page:AddLoader(function()
     if not setupBox then
       return
     end
 
-    local shown = S.IsGuided() and S.SetupRowShown(setupBox)
-    setupBox:SetShown(shown)
-    if shown and setupBox.Refresh then
+    local isShown = S.IsGuided() and S.IsSetupRowShown(setupBox)
+    setupBox:SetShown(isShown)
+    if isShown and setupBox.Refresh then
       setupBox.Refresh()
     end
   end)
@@ -438,9 +438,9 @@ local PROFILE_GAP = 8 -- above and below the profile pick, under the two choices
 local function AddPreferredSection(page, anchor)
   CreatePopups()
   M.page = page
-  local info = page:Text(anchor, "", nil, -8)
-  page:TipOver(info, M.PREFERRED, function()
-    local profile = ('TSM profile "%s"'):format(M.TargetProfile())
+  local info = page:AddText(anchor, "", nil, -8)
+  page:AddTextTip(info, M.PREFERRED, function()
+    local profile = ('TSM profile "%s"'):format(M.GetTargetProfile())
     local infoTip = "The custom sources, groups, operations and settings RoboTools recommends, in one click."
       .. "\n\nBoth choices put them in "
       .. profile
@@ -453,15 +453,16 @@ local function AddPreferredSection(page, anchor)
       .. profile
       .. " with only ours."
     local preferred = ns.RTSetupData
-    local made = type(preferred) == "table" and ("\n\nMade with TSM %s."):format(tostring(preferred.tsmVersion)) or ""
-    return infoTip .. made
+    local madeWithLine = type(preferred) == "table" and ("\n\nMade with TSM %s."):format(tostring(preferred.tsmVersion))
+      or ""
+    return infoTip .. madeWithLine
   end)
 
-  local infoNote = page:Note(info) -- a newer version, or parts an Apply skips
+  local infoNote = page:AddNote(info) -- a newer version, or parts an Apply skips
   -- Already applied, or why it can't be
-  local preview = page:Note(infoNote, "", nil, -8)
+  local preview = page:AddNote(infoNote, "", nil, -8)
   --- Get the room the profile pick takes under the two choices
-  local function ProfileRoom()
+  local function GetProfileRoom()
     local dropdown, note = page.profilePick, page.profileNote
     local room = PROFILE_GAP + (tonumber(dropdown and dropdown:GetHeight()) or 0) + PROFILE_GAP
     if note and note:IsShown() then
@@ -472,7 +473,7 @@ local function AddPreferredSection(page, anchor)
   end
 
   -- The page's own pick, never the tour's, or the tour's Finish would apply it
-  local choiceBox = M.ChoiceBox(page.panel, function()
+  local choiceBox = M.CreateChoiceBox(page.panel, function()
     return page.pick
   end, function(mode)
     if mode then
@@ -481,10 +482,10 @@ local function AddPreferredSection(page, anchor)
     page:Reload()
   end, function()
     return false
-  end, true, ProfileRoom)
+  end, true, GetProfileRoom)
 
   choiceBox:SetPoint("TOPLEFT", infoNote, "BOTTOMLEFT", 0, -8)
-  local applyButton = Options.SmallButton(page.panel, "Apply", APPLY_WIDTH)
+  local applyButton = Options.CreateSmallButton(page.panel, "Apply", APPLY_WIDTH)
   applyButton:SetPoint("TOPLEFT", choiceBox, "BOTTOMLEFT", 0, -8)
   applyButton:SetScript(
     "OnClick",
@@ -494,59 +495,62 @@ local function AddPreferredSection(page, anchor)
   )
   local profileLabel, profileNote = AddProfilePick(page)
   -- Where the next section starts. Placed at each load, below
-  local sectionEnd = page:Marker(nil)
+  local sectionEnd = page:AddMarker(nil)
   sectionEnd.rtAnchorOnly = true
   page.preferredEnd = sectionEnd
   page.choiceBox, page.applyButton, page.info, page.preview = choiceBox, applyButton, info, preview
   page.infoNote = infoNote
-  page:Loader(function()
-    info:SetText(M.InfoText())
+  page:AddLoader(function()
+    info:SetText(M.GetInfoText())
     if page.pick ~= M.MODE_ADD and page.pick ~= M.MODE_FRESH then
-      page.pick = M.Choice()
+      page.pick = M.GetChoice()
     end
 
-    local guided, offered = S.IsGuided(), M.ChoiceOffered()
-    local picked = page.pick
-    if guided then
-      picked = M.SetupPick()
+    local isGuided, isOffered = S.IsGuided(), M.IsChoiceOffered()
+    local pickedMode = page.pick
+    if isGuided then
+      pickedMode = M.GetSetupPick()
     end
 
-    infoNote:Set(M.InfoNote(picked), "warn")
-    local why = M.CantApplyWhy()
-    if why then
-      preview:Set(why, "bad")
+    infoNote:Set(M.GetInfoNote(pickedMode), "warn")
+    local reason = M.GetCantApplyReason()
+    if reason then
+      preview:Set(reason, "bad")
     else
-      preview:Set(M.AppliedLine(true, (M.PreferredPreview(page.pick))), "good")
+      preview:Set(M.BuildAppliedLine(true, (M.GetPreferredPreview(page.pick))), "good")
     end
 
-    preview:SetShown(not guided and not offered)
-    choiceBox:SetShown(not guided and offered)
-    applyButton:SetShown(not guided and offered)
-    profileNote:Set(guided and "" or OtherProfileLine(), "warn") -- before the box, whose room counts this note
-    if offered then
+    preview:SetShown(not isGuided and not isOffered)
+    choiceBox:SetShown(not isGuided and isOffered)
+    applyButton:SetShown(not isGuided and isOffered)
+    profileNote:Set(isGuided and "" or GetOtherProfileLine(), "warn") -- before the box, whose room counts this note
+    if isOffered then
       choiceBox.Refresh()
     end
 
     local can = M.HasChanges(nil, page.pick)
     applyButton:SetEnabled(can)
     -- An older version's setup in another profile is done, so Apply doesn't glow until a newer version is out
-    local stands = M.AppliedElsewhere() and not M.NewerThanApplied()
-    Options.Glow(applyButton, can and page.pick == M.Choice() and not stands and not M.OnlyOwnSettingsChange(page.pick))
+    local isAppliedElsewhere = M.WasAppliedElsewhere() and not M.IsNewerThanApplied()
+    Options.SetGlow(
+      applyButton,
+      can and page.pick == M.GetChoice() and not isAppliedElsewhere and not M.HasOnlyOwnSettingsLeft(page.pick)
+    )
     profileLabel:ClearAllPoints()
-    if offered then
+    if isOffered then
       local dropdownHeight = tonumber(page.profilePick:GetHeight()) or 0
       profileLabel:SetPoint("LEFT", choiceBox.slot, "TOPLEFT", 0, -(PROFILE_GAP + dropdownHeight / 2))
     else
       profileLabel:SetPoint("TOPLEFT", preview, "BOTTOMLEFT", 0, -16)
     end
 
-    profileLabel:SetShown(not guided)
-    page.profilePick:SetShown(not guided)
+    profileLabel:SetShown(not isGuided)
+    page.profilePick:SetShown(not isGuided)
   end)
 
   AddSetupFace(page, infoNote)
   -- Added after AddSetupFace, whose loader shows or hides the tour's box
-  page:Loader(function()
+  page:AddLoader(function()
     sectionEnd:ClearAllPoints()
     if S.IsGuided() then
       local last = page.setupBox and page.setupBox:IsShown() and page.setupBox or infoNote

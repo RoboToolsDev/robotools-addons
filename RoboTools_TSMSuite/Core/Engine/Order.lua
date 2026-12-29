@@ -17,7 +17,7 @@ Order.GAP, Order.FIRST, Order.MAX = 10, 10, 999 -- the step between neighbours, 
 --- Get the number in front of one level's name, or nil when it has none
 ---@param level string one level of a group path
 ---@return integer|nil
-function Order.NumberOf(level)
+function Order.GetNumber(level)
   local number = type(level) == "string" and level:match(PREFIX)
   return number and tonumber(number) or nil
 end
@@ -25,26 +25,26 @@ end
 --- Get one level's name without its number. "010 - " alone is a name of its own, not an empty one
 ---@param level string
 ---@return string
-function Order.PlainName(level)
+function Order.GetPlainName(level)
   if type(level) ~= "string" then
     return ""
   end
-  local _, plain = level:match(PREFIX)
-  return plain or level
+  local _, plainLevel = level:match(PREFIX)
+  return plainLevel or level
 end
 
 --- Put a number in front of a level's plain name. An old number is replaced, never stacked
 ---@param level string
 ---@param number integer 0 to MAX
 ---@return string
-function Order.WithNumber(level, number)
-  return ("%03d - %s"):format(math.max(0, math.min(Order.MAX, math.floor(number))), Order.PlainName(level))
+function Order.AddNumber(level, number)
+  return ("%03d - %s"):format(math.max(0, math.min(Order.MAX, math.floor(number))), Order.GetPlainName(level))
 end
 
 --- Get a whole path without the numbers ("Sell`Mats" for "010 - Sell`020 - Mats")
 ---@param path string
 ---@return string
-function Order.PlainPath(path)
+function Order.GetPlainPath(path)
   if type(path) ~= "string" then
     return ""
   end
@@ -52,7 +52,7 @@ function Order.PlainPath(path)
   local separator = Core.TSM.GROUP_SEPARATOR -- asked here: Core/Engine/TSM/Groups.lua loads after this file
   local levels = {}
   for level in (path .. separator):gmatch("(.-)" .. separator) do
-    levels[#levels + 1] = Order.PlainName(level)
+    levels[#levels + 1] = Order.GetPlainName(level)
   end
 
   return table.concat(levels, separator)
@@ -63,7 +63,7 @@ end
 ---@param b string
 ---@return boolean
 function Order.Compare(a, b)
-  local numberA, numberB = Order.NumberOf(a), Order.NumberOf(b)
+  local numberA, numberB = Order.GetNumber(a), Order.GetNumber(b)
   if numberA and not numberB then
     return true
   end
@@ -76,7 +76,7 @@ function Order.Compare(a, b)
     return numberA < numberB
   end
 
-  local plainA, plainB = Order.PlainName(a):lower(), Order.PlainName(b):lower()
+  local plainA, plainB = Order.GetPlainName(a):lower(), Order.GetPlainName(b):lower()
   if plainA ~= plainB then
     return plainA < plainB
   end

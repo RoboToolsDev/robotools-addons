@@ -19,7 +19,7 @@ local TITLE = "Changes wait for Sync."
 
 --- Check whether our groups are in TSM on this profile. Only then does a Sync number what it made or moved
 local function IsManaged()
-  return Core.DNSGroup.PathOf("equipment") ~= nil
+  return Core.DNSGroup.GetRolePath("equipment") ~= nil
 end
 
 --[[
@@ -27,19 +27,20 @@ end
   Sync and /rts sync all go by this count. It's for every profile, since RT Bags draws a box for each of our groups.
   While the setup is pending it's nothing: the tour's first step writes the groups the way the player picks there.
 ]]
-local function Repair()
-  if S.SetupPending() then
+local function CountRepairs()
+  if S.IsSetupPending() then
     return { add = 0, strays = 0 }
   end
   local DNSGroup = Core.DNSGroup
-  return { add = #DNSGroup.Missing(), strays = #DNSGroup.Strays() }
+  return { add = #DNSGroup.GetMissingRoles(), strays = #DNSGroup.GetStrays() }
 end
 
 --- Count what Sync would write, with an entry for each kind that has something
-local function SyncCounts()
-  local repair = Repair()
-  local newGroups, groupMoves, items = TSM.WaitingNewGroupCount(), TSM.WaitingGroupMoveCount(), TSM.WaitingItemCount()
-  local dns = math.max(0, TSM.WaitingCount() - newGroups - groupMoves - items)
+local function CountSync()
+  local repair = CountRepairs()
+  local newGroups, groupMoves, items =
+    TSM.CountWaitingNewGroups(), TSM.CountWaitingGroupMoves(), TSM.CountWaitingItems()
+  local dns = math.max(0, TSM.CountWaiting() - newGroups - groupMoves - items)
   local counts = {}
   local groups = newGroups + groupMoves + repair.add
   if groups > 0 then
@@ -59,15 +60,15 @@ end
 
 --- Count our own edits that wait for Sync
 ---@return integer
-function S.WaitingChanges()
-  return TSM.WaitingCount()
+function S.CountWaitingChanges()
+  return TSM.CountWaiting()
 end
 
 --- Get what the footer says, or nil when nothing waits
 ---@return table|nil
-local function SyncFooter()
+local function GetSyncFooter()
   local lines = {}
-  for _, entry in ipairs(SyncCounts()) do
+  for _, entry in ipairs(CountSync()) do
     lines[#lines + 1] = ("%d %s %s"):format(entry.count, entry.kind, entry.count == 1 and "change" or "changes")
   end
 
@@ -80,9 +81,9 @@ end
 
 --- Get the footer as one text, for the tests
 ---@return string|nil
-function S.SyncLine()
-  local said = SyncFooter()
-  return said and (said.title .. "\n" .. table.concat(said.lines, "\n")) or nil
+function S.GetSyncLine()
+  local footer = GetSyncFooter()
+  return footer and (footer.title .. "\n" .. table.concat(footer.lines, "\n")) or nil
 end
 
 --[[
@@ -96,16 +97,16 @@ local function DoSync()
     -- What waits is written under the name TSM has for the profile now
     Core.ProfileMatch.Run()
 
-    local repair = Repair()
+    local repair = CountRepairs()
     if repair.add > 0 or repair.strays > 0 then
       -- In one go: the missing groups, their numbers, the kept items put in and the strays taken out
-      local _, why = Core.DNSGroup.Build()
-      if why then
-        S:Print(("Couldn't queue every change: %s"):format(why))
+      local _, reason = Core.DNSGroup.Build()
+      if reason then
+        S:Print(("Couldn't queue every change: %s"):format(reason))
       end
     end
 
-    Core.Sync.MarkSyncing(TSM.ProfileName())
+    Core.Sync.MarkSyncing(TSM.GetProfileName())
   end)
 end
 
@@ -120,10 +121,10 @@ local function DoCancel()
   Core.FileSystem.Refresh()
 end
 
-Core.Sync.Offer({ sync = DoSync, cancel = DoCancel, footer = SyncFooter })
+Core.Sync.SetOffer({ sync = DoSync, cancel = DoCancel, footer = GetSyncFooter })
 
 --- Run Sync from chat, for a player who can't see the footer
-local function SyncCommand()
+local function RunSyncCommand()
   -- RT Group Picker writes what waits, and it's part of RT Bags
   if not Core.Sync.HasExitWriter() then
     S:Print(
@@ -134,8 +135,8 @@ local function SyncCommand()
 
   -- This reads TSM first, and works out the footer again
   Core.Sync.Check("command")
-  if not Core.Sync.FooterState() then
-    if S.SetupPending() and (#Core.DNSGroup.Missing() > 0 or #Core.DNSGroup.Strays() > 0) then
+  if not Core.Sync.GetFooterState() then
+    if S.IsSetupPending() and (#Core.DNSGroup.GetMissingRoles() > 0 or #Core.DNSGroup.GetStrays() > 0) then
       S:Print("Your setup isn't finished: the tour adds RoboTools' groups to TSM. Type /rts setup.")
       return
     end
@@ -144,10 +145,10 @@ local function SyncCommand()
     return
   end
 
-  Core.Sync.Sync()
+  Core.Sync.RunSync()
 end
 
-S.AddCommand("sync", S, "sync changes with TSM, then reload", SyncCommand)
+S.AddCommand("sync", S, "sync changes with TSM, then reload", RunSyncCommand)
 
 -- What the last check point read from TSM, for the tests and the dev session log. Each one makes a new table
 S.lastSyncChanges = {}
@@ -163,8 +164,8 @@ function S.CheckSync(reason)
   -- First, since everything below reads by the profile's name
   Core.ProfileMatch.Run()
 
-  local profile = TSM.ProfileName()
-  if profile == "" or not TSM.RawGroupPaths(profile) then
+  local profile = TSM.GetProfileName()
+  if profile == "" or not TSM.GetRawGroupPaths(profile) then
     return
   end
 
@@ -179,7 +180,7 @@ function S.CheckSync(reason)
   Core.FileSystem.UpgradeJobs(true)
 
   -- After our own reload TSM's groups are what we wrote, and with no snapshot there's nothing to compare. So save one
-  if Core.Sync.TakeSyncing(profile) or not Core.Sync.Snapshot(profile) then
+  if Core.Sync.TakeSyncing(profile) or not Core.Sync.GetSnapshot(profile) then
     Core.Sync.Save(profile)
     TSM.PruneKept(profile)
     Core.FileSystem.PruneJobs(profile)
@@ -189,11 +190,11 @@ function S.CheckSync(reason)
       Core.FileSystem.Refresh()
     end
 
-    Core.Sync.FooterChanged()
+    Core.Sync.TellFooterChanged()
     return
   end
 
-  local changes = Core.Sync.Diff(profile)
+  local changes = Core.Sync.ListDifferences(profile)
   for _, change in ipairs(changes) do
     if change.what == "renamed" or change.what == "renumbered" then
       Core.FileSystem.CarryAttrs(change.from, change.to)
@@ -202,16 +203,16 @@ function S.CheckSync(reason)
   end
 
   -- After the renames, so a renamed group keeps its own job
-  local taken = Core.DNSGroup.TakeBack()
+  local takenCount = Core.DNSGroup.TakeBack()
   TSM.PruneKept(profile)
   Core.FileSystem.PruneJobs(profile)
   Core.Sync.Save(profile)
   S.lastSyncChanges = changes
-  if #changes > 0 or taken > 0 or switched then
+  if #changes > 0 or takenCount > 0 or switched then
     Core.FileSystem.Refresh()
   end
 
-  Core.Sync.FooterChanged()
+  Core.Sync.TellFooterChanged()
 end
 
 Core.Sync.OnCheck(S.CheckSync)
@@ -229,8 +230,8 @@ local WATCH_EVERY = 1
 local watch = { elapsed = 0 }
 
 --- Check whether the bags or the settings are open. The groups sidebar only shows docked on the bags
-local function AnyWindowOpen()
-  local bags = UI.DockWindow("bags")
+local function IsAnyWindowOpen()
+  local bags = UI.GetDockWindow("bags")
   if bags and bags:IsShown() then
     return true
   end
@@ -249,14 +250,14 @@ watcher:SetScript(
     end
 
     watch.elapsed = 0
-    if not AnyWindowOpen() then
+    if not IsAnyWindowOpen() then
       watch.last = nil
       return
     end
 
     -- With the profile's name, since two profiles can have the same groups and items but not the same jobs
-    local fingerprint = Core.Sync.Fingerprint()
-    local now = fingerprint and (TSM.ProfileName() .. "|" .. fingerprint)
+    local fingerprint = Core.Sync.CalculateFingerprint()
+    local now = fingerprint and (TSM.GetProfileName() .. "|" .. fingerprint)
     if watch.last and now and now ~= watch.last then
       Core.Sync.Check("tsm")
     end
@@ -273,14 +274,14 @@ UI.OnReload(function()
   end
 
   if IsManaged() then
-    local plan = Core.Order.Plan()
+    local plan = Core.Order.PlanOrder()
     if #plan.renames > 0 then
       Core.Order.Apply(plan)
     end
   end
 
   -- The next login takes TSM's groups as the new snapshot
-  if TSM.WaitingCount() > 0 then
-    Core.Sync.MarkSyncing(TSM.ProfileName())
+  if TSM.CountWaiting() > 0 then
+    Core.Sync.MarkSyncing(TSM.GetProfileName())
   end
 end)

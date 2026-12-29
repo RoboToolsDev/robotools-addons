@@ -61,22 +61,22 @@ local FORGET_SECONDS = 300 -- a message that stopped halfway, or was read, is fo
 local MAX_OPEN = 20 -- messages one character can have halfway at once
 local IDLE_SECONDS = 30 -- over that, the one that stood still longest makes room, once it did for this long
 
-local accepts -- fn(character) -> whether that character's messages count; nil = not started
-local readers = {} -- kind -> fn(data, character) -> true when it took it
+local accepts -- callback(character) -> whether that character's messages count; nil = not started
+local readers = {} -- kind -> callback(data, character) -> true when it took it
 local strangerReaders = {} -- the same, for the kinds a character whose messages don't count may send too
 --[[
   What we are sending, by message id: { id, character, key, text, total, missing = how many parts the other side last
   said it misses, tries, round = the number of the last question, sending, held = the game holds it back, onDone }
 ]]
-local outgoing = {}
+local outgoingMessages = {}
 -- What is coming in, by character key and message id: { total, parts, count, at, answer = TAKEN or REFUSED once read }
-local incoming = {}
+local incomingRecords = {}
 local whispers = {} -- character key -> when we whispered them, oldest first, the last NOT_FOUND_SECONDS
 local heardAt = {} -- character key -> when we last heard from them
 local offline = {} -- character key -> true: the game said so, and nothing came from them since
 
 --- Get a character's name as a whisper takes it. On WoW Forever names are unique, so a realm behind it goes
-local function PlainName(character)
+local function GetPlainName(character)
   if Core.IsForever() then
     character = character:gsub("%-.*$", "")
   end
@@ -84,30 +84,30 @@ local function PlainName(character)
 end
 
 --- Get the name our tables know a character by: the game takes one in any letter case
-local function CharacterKey(character)
-  return PlainName(character):lower()
+local function GetCharacterKey(character)
+  return GetPlainName(character):lower()
 end
 
 --- Get one text for a character in whatever letter case its name is written, and on WoW Forever with or without a realm
 ---@param character string
 ---@return string
-function Messages.CharacterKey(character)
-  return CharacterKey(character)
+function Messages.GetCharacterKey(character)
+  return GetCharacterKey(character)
 end
 
 --- Whispers
 
 --- Get one of the game's results for a sent whisper by its name, or nil on a client without them
-local function ResultCode(name)
+local function GetResultCode(name)
   local codes = Enum.SendAddonMessageResult
   return codes and codes[name]
 end
 
 --- Get our whispers to a character that the game may still answer with "No player named ..."
-local function LateWhispers(key)
+local function GetLateWhispers(key)
   local list = whispers[key] or {}
   whispers[key] = list
-  while list[1] and Core.Now() - list[1] > NOT_FOUND_SECONDS do
+  while list[1] and Core.GetNow() - list[1] > NOT_FOUND_SECONDS do
     table.remove(list, 1)
   end
 
@@ -116,15 +116,15 @@ end
 
 --- Note that something came from this character, so they are in the game
 local function NoteHeard(key)
-  heardAt[key], offline[key] = Core.Now(), nil
+  heardAt[key], offline[key] = Core.GetNow(), nil
 end
 
 --- Whisper one line. onSent(result) runs once it's handed to the game: right away, or when the limiter lets it go
-local function Whisper(character, line, onSent)
-  local key = CharacterKey(character)
+local function SendWhisper(character, line, onSent)
+  local key = GetCharacterKey(character)
   local function OnHandedOver(_, _, result)
-    local list = LateWhispers(key)
-    list[#list + 1] = Core.Now()
+    local list = GetLateWhispers(key)
+    list[#list + 1] = Core.GetNow()
     if onSent then
       onSent(result)
     end
@@ -143,14 +143,14 @@ end
 --- Sending
 
 --- End a message that is through or given up on, and tell whoever sent it, once
-local function Finish(message, ok, why)
-  if outgoing[message.id] ~= message then
+local function Finish(message, ok, reason)
+  if outgoingMessages[message.id] ~= message then
     return
   end
 
-  outgoing[message.id] = nil
+  outgoingMessages[message.id] = nil
   if message.onDone then
-    Core.SafeCall(OWNER, SENDING, message.onDone, ok, why)
+    Core.RunSafely(OWNER, SENDING, message.onDone, ok, reason)
   end
 end
 
@@ -158,14 +158,14 @@ end
 local function MarkOffline(key)
   offline[key] = true
   -- Listed first: Finish takes them out of outgoing, and its onDone can put new ones in
-  local stopped = {}
-  for _, message in pairs(outgoing) do
+  local stoppedMessages = {}
+  for _, message in pairs(outgoingMessages) do
     if message.key == key then
-      stopped[#stopped + 1] = message
+      stoppedMessages[#stoppedMessages + 1] = message
     end
   end
 
-  for _, message in ipairs(stopped) do
+  for _, message in ipairs(stoppedMessages) do
     Finish(message, false, Messages.OFFLINE)
   end
 end
@@ -178,7 +178,7 @@ local function WaitForAnswer(message)
   C_Timer.After(
     ANSWER_SECONDS,
     Core.Guard(OWNER, SENDING, function()
-      if outgoing[message.id] ~= message or message.sending or message.round ~= round then
+      if outgoingMessages[message.id] ~= message or message.sending or message.round ~= round then
         return
       end
 
@@ -212,7 +212,7 @@ function SendRound(message, parts, ask)
   --- Send the next line once the limiter let the last one go, so one that turns out to be offline gets no more
   local function SendOn()
     while nextLine <= lineCount do
-      if outgoing[message.id] ~= message then
+      if outgoingMessages[message.id] ~= message then
         return
       end
 
@@ -226,15 +226,15 @@ function SendRound(message, parts, ask)
         line = LINE_FORMAT:format(ASK, message.id, message.round, message.total, "")
       end
 
-      -- One that goes at once comes back here before Whisper returns: the loop takes the next, so calls don't pile up
+      -- One that goes at once is back here before SendWhisper returns: the loop takes the next, so calls don't pile up
       local isInside, isSent = true, false
-      Whisper(message.character, line, function(result)
+      SendWhisper(message.character, line, function(result)
         isSent = true
-        if result ~= nil and result == ResultCode("TargetOffline") then
+        if result ~= nil and result == GetResultCode("TargetOffline") then
           return MarkOffline(message.key)
         end
 
-        if result ~= nil and result == ResultCode("AddOnMessageLockdown") then
+        if result ~= nil and result == GetResultCode("AddOnMessageLockdown") then
           message.held, nextLine = true, lineCount + 1
         end
 
@@ -249,7 +249,7 @@ function SendRound(message, parts, ask)
       end
     end
 
-    if outgoing[message.id] ~= message then
+    if outgoingMessages[message.id] ~= message then
       return
     end
 
@@ -261,8 +261,8 @@ function SendRound(message, parts, ask)
 end
 
 --- Send the parts the other side says it misses again ("3:4,7,9")
-local function OnMissing(message, round, rest)
-  local count, list = rest:match("^(%d+):([%d,%*]+)$")
+local function OnMissing(message, round, partText)
+  local count, list = partText:match("^(%d+):([%d,%*]+)$")
   count = tonumber(count)
   -- Only the answer to the last question counts, and only once: an old one says nothing new
   if message.sending or round ~= message.round or not count then
@@ -304,16 +304,16 @@ local lastNumber = 0
 ---@param character string its full name, spelled as the game does (it tells an e from an accented one)
 ---@param kind string
 ---@param data any
----@param onDone fun(ok: boolean, why: string|nil)|nil
+---@param onDone fun(ok: boolean, reason: string|nil)|nil
 ---@return boolean ok
----@return string|nil why
+---@return string|nil reason
 function Messages.Send(character, kind, data, onDone)
   if not accepts then
     return false, Messages.NOT_STARTED
   end
 
   local body = DataText.Serialize({ kind = kind, data = data })
-  local text = DataText.Checksum(body) .. body
+  local text = DataText.CalculateChecksum(body) .. body
   local total = math.ceil(#text / PART_LENGTH)
   if total > MAX_PARTS then
     return false, Messages.TOO_BIG
@@ -327,8 +327,8 @@ function Messages.Send(character, kind, data, onDone)
   lastNumber = lastNumber + 1
   local message = {
     id = sessionTag .. ("%x"):format(lastNumber),
-    character = PlainName(character),
-    key = CharacterKey(character),
+    character = GetPlainName(character),
+    key = GetCharacterKey(character),
     text = text,
     total = total,
     missing = total + 1,
@@ -336,7 +336,7 @@ function Messages.Send(character, kind, data, onDone)
     round = 0,
     onDone = onDone,
   }
-  outgoing[message.id] = message
+  outgoingMessages[message.id] = message
   if total == 1 then
     SendRound(message, { 1 }, false)
   else
@@ -350,34 +350,34 @@ end
 ---@param character string
 ---@return boolean
 function Messages.IsOffline(character)
-  return offline[CharacterKey(character)] == true
+  return offline[GetCharacterKey(character)] == true
 end
 
 --- Receiving
 
 --[[
-  Set who reads a kind of message. fn(data, character) checks everything it is handed and returns true when it took it.
-  Anything else, an error too, tells the other side it was refused
+  Set who reads a kind of message. callback(data, character) checks everything it is handed and returns true when it
+  took it. Anything else, an error too, tells the other side it was refused
 ]]
 ---@param kind string
----@param fn fun(data: any, character: string): boolean|nil
-function Messages.Read(kind, fn)
-  readers[kind] = fn
+---@param callback fun(data: any, character: string): boolean|nil
+function Messages.Read(kind, callback)
+  readers[kind] = callback
 end
 
 --[[
-  The same for a kind that fits in one part, from a character whose messages don't count (yet): fn has to make sure who
-  it is. What it doesn't take is dropped, and the sender hears nothing
+  The same for a kind that fits in one part, from a character whose messages don't count (yet): callback has to make
+  sure who it is. What it doesn't take is dropped, and the sender hears nothing
 ]]
 ---@param kind string
----@param fn fun(data: any, character: string): boolean|nil
-function Messages.ReadFromStrangers(kind, fn)
-  strangerReaders[kind] = fn
+---@param callback fun(data: any, character: string): boolean|nil
+function Messages.ReadFromStrangers(kind, callback)
+  strangerReaders[kind] = callback
 end
 
 --- Whisper an answer. round = the question it answers, 0 when none was asked
-local function Answer(character, answer, id, round, total, rest)
-  Whisper(character, LINE_FORMAT:format(answer, id, round, total, rest or ""))
+local function Answer(character, answer, id, round, total, answerText)
+  SendWhisper(character, LINE_FORMAT:format(answer, id, round, total, answerText or ""))
 end
 
 --- Say how many parts of a message we miss, and which
@@ -386,22 +386,22 @@ local function AnswerMissing(character, id, round, total, record)
     return Answer(character, MISSING, id, round, total, total .. ":" .. ALL_PARTS)
   end
 
-  local listed = {}
+  local listedParts = {}
   for part = 1, total do
     if not record.parts[part] then
-      listed[#listed + 1] = part
-      if #listed == MAX_LISTED then
+      listedParts[#listedParts + 1] = part
+      if #listedParts == MAX_LISTED then
         break
       end
     end
   end
 
-  Answer(character, MISSING, id, round, total, (total - record.count) .. ":" .. table.concat(listed, ","))
+  Answer(character, MISSING, id, round, total, (total - record.count) .. ":" .. table.concat(listedParts, ","))
 end
 
 --- Make a record for a message whose first part just came, or nil when this character has too many halfway
 local function NewRecord(records, id, total)
-  local now, open, idleID = Core.Now(), 0, nil
+  local now, open, idleID = Core.GetNow(), 0, nil
   for oldID, record in pairs(records) do
     if now - record.at > FORGET_SECONDS then
       records[oldID] = nil
@@ -428,7 +428,7 @@ end
 --- Hand a whole message's text to its kind's reader. Returns whether it took it, or nil for a text mangled on the way
 local function ReadText(text, kindReaders, character)
   local body = text:sub(CHECKSUM_LENGTH + 1)
-  if DataText.Checksum(body) ~= text:sub(1, CHECKSUM_LENGTH) then
+  if DataText.CalculateChecksum(body) ~= text:sub(1, CHECKSUM_LENGTH) then
     return nil
   end
 
@@ -436,7 +436,7 @@ local function ReadText(text, kindReaders, character)
   local reader = type(message) == "table" and type(message.kind) == "string" and kindReaders[message.kind]
   return reader ~= nil
     and reader ~= false
-    and Core.SafeCall(OWNER, "reading what your other account sent", reader, message.data, character) == true
+    and Core.RunSafely(OWNER, "reading what your other account sent", reader, message.data, character) == true
 end
 
 --- Read a message whose parts are all here, and answer it
@@ -453,7 +453,7 @@ local function ReadWhole(character, id, record)
   Answer(character, record.answer, id, 0, record.total)
 end
 
-local function OnPart(character, records, id, part, total, rest)
+local function OnPart(character, records, id, part, total, partText)
   if part < 1 or part > total then
     return
   end
@@ -464,12 +464,12 @@ local function OnPart(character, records, id, part, total, rest)
     return
   end
 
-  record.at = Core.Now()
+  record.at = Core.GetNow()
   if record.parts[part] then
     return
   end
 
-  record.parts[part], record.count = rest, record.count + 1
+  record.parts[part], record.count = partText, record.count + 1
   if record.count == total then
     ReadWhole(character, id, record)
   end
@@ -493,7 +493,7 @@ local function OnWhisper(_, prefix, text, channel, sender)
     return
   end
 
-  local line, id, number, total, rest = text:match(LINE_PATTERN)
+  local line, id, number, total, partText = text:match(LINE_PATTERN)
   if not line or #id > MAX_ID then
     return
   end
@@ -503,12 +503,12 @@ local function OnWhisper(_, prefix, text, channel, sender)
     return
   end
 
-  local character, key = PlainName(sender), CharacterKey(sender)
+  local character, key = GetPlainName(sender), GetCharacterKey(sender)
 
   if line == PART or line == ASK then
     if not accepts(character) then
       -- From a stranger only a kind of one part that a reader takes, and no answer when it doesn't
-      if line == PART and total == 1 and ReadText(rest, strangerReaders, character) then
+      if line == PART and total == 1 and ReadText(partText, strangerReaders, character) then
         NoteHeard(key)
         Answer(character, TAKEN, id, 0, total)
       end
@@ -517,18 +517,18 @@ local function OnWhisper(_, prefix, text, channel, sender)
     end
 
     NoteHeard(key)
-    incoming[key] = incoming[key] or {}
+    incomingRecords[key] = incomingRecords[key] or {}
     if line == PART then
-      OnPart(character, incoming[key], id, number, total, rest)
+      OnPart(character, incomingRecords[key], id, number, total, partText)
     else
-      OnAsk(character, incoming[key], id, number, total)
+      OnAsk(character, incomingRecords[key], id, number, total)
     end
 
     return
   end
 
   -- An answer, which counts only from the one the message is for
-  local message = outgoing[id]
+  local message = outgoingMessages[id]
   if not message or message.key ~= key then
     return
   end
@@ -539,7 +539,7 @@ local function OnWhisper(_, prefix, text, channel, sender)
   elseif line == REFUSED then
     Finish(message, false, Messages.REFUSED)
   elseif line == MISSING then
-    OnMissing(message, number, rest)
+    OnMissing(message, number, partText)
   end
 end
 
@@ -556,18 +556,18 @@ local notFoundPattern -- the game's line as a Lua pattern, in the player's langu
 local lastLine = {}
 
 --- Get the key of the character a chat line says isn't there, when a whisper of ours caused it
-local function OurNotFound(text, lineID)
-  text = Core.Readable(text)
+local function FindOurNotFound(text, lineID)
+  text = Core.GetReadable(text)
   local name = type(text) == "string" and text:match(notFoundPattern)
   if not name then
     return nil
   end
 
   -- The game says one line for each whisper, so each of ours takes one. The player's own whisper keeps its line
-  if lastLine.id ~= lineID or lastLine.text ~= text or lastLine.at ~= Core.Now() then
-    local key = CharacterKey(name)
-    local isOurs = table.remove(LateWhispers(key), 1) ~= nil
-    lastLine = { id = lineID, text = text, at = Core.Now(), key = isOurs and key or nil }
+  if lastLine.id ~= lineID or lastLine.text ~= text or lastLine.at ~= Core.GetNow() then
+    local key = GetCharacterKey(name)
+    local isOurs = table.remove(GetLateWhispers(key), 1) ~= nil
+    lastLine = { id = lineID, text = text, at = Core.GetNow(), key = isOurs and key or nil }
   end
 
   return lastLine.key
@@ -576,8 +576,8 @@ end
 local LINE_ID = 11 -- where a chat event has the line's own number
 
 local function OnSystemLine(_, ...)
-  local key = OurNotFound((...), (select(LINE_ID, ...)))
-  if key and not (heardAt[key] and Core.Now() - heardAt[key] < HEARD_SECONDS) then
+  local key = FindOurNotFound((...), (select(LINE_ID, ...)))
+  if key and not (heardAt[key] and Core.GetNow() - heardAt[key] < HEARD_SECONDS) then
     MarkOffline(key)
   end
 end
@@ -595,14 +595,14 @@ function Messages.Start(mayRead)
   Core.RegisterEvent(Messages, "CHAT_MSG_ADDON", OnWhisper, "hearing from your other account")
   -- "No player named '%s' is ...": everything but the %s (or %1$s) stands for itself
   local before, after = ERR_CHAT_PLAYER_NOT_FOUND_S:match("^(.-)%%[%d%$]*s(.*)$")
-  local function Escaped(text) return (text:gsub("%p", "%%%0")) end
-  notFoundPattern = "^" .. Escaped(before) .. "(.-)" .. Escaped(after) .. "$"
+  local function EscapePattern(text) return (text:gsub("%p", "%%%0")) end
+  notFoundPattern = "^" .. EscapePattern(before) .. "(.-)" .. EscapePattern(after) .. "$"
   Core.RegisterEvent(Messages, "CHAT_MSG_SYSTEM", OnSystemLine, "noticing that your other account is offline")
   -- A chat window asks the filter for each line it is about to show: true = leave it out
   ChatFrameUtil.AddMessageEventFilter(
     "CHAT_MSG_SYSTEM",
     Core.Guard(OWNER, "hiding a chat line our own message caused", function(_, _, ...)
-      return OurNotFound((...), (select(LINE_ID, ...))) ~= nil
+      return FindOurNotFound((...), (select(LINE_ID, ...))) ~= nil
     end)
   )
 end

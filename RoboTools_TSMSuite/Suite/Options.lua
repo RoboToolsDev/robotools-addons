@@ -4,7 +4,7 @@ local _, ns = ...
 local Core = ns.Core
 local UI, Options = Core.UI, Core.Options
 local S = ns.Suite
-local IsOptional, IsOn, SetOn, OffMessage = S.IsOptional, S.IsOn, S.SetOn, S.OffMessage
+local IsOptional, IsOn, SetOn, GetOffMessage = S.IsOptional, S.IsOn, S.SetOn, S.GetOffMessage
 
 local TITLE = Core.Config.TITLE
 local TSM_SYNC = "TSM Sync" -- the group with the Preferred settings and the TSM profile pick
@@ -22,7 +22,7 @@ local BUG_LINK_POPUP = "ROBOTOOLS_SUITE_BUG_LINK"
 -- Ctrl+C copies the address and closes it
 local BUG_LINK_LINE = "Copy the Bug Report URL below. Send your error log with it (/rts errors)."
 
-UI.Confirm(BUG_LINK_POPUP, BUG_LINK_LINE, function() end, {
+UI.CreateConfirm(BUG_LINK_POPUP, BUG_LINK_LINE, function() end, {
   copy = true,
   title = "Report a Bug: Link to GitHub",
   module = S,
@@ -46,16 +46,16 @@ local RESET_ASK = "Reset RoboTools Settings?\n\nEvery RoboTools setting goes bac
 local WAITING_CANCELLED = "\n\nGroup changes waiting to sync are cancelled, as on any reload "
   .. "(moves into a Do Not Sell group stay). Sync first to keep them."
 
-local function WaitingNote()
-  return S.WaitingChanges() > 0 and WAITING_CANCELLED or ""
+local function GetWaitingNote()
+  return S.CountWaitingChanges() > 0 and WAITING_CANCELLED or ""
 end
 
-UI.Confirm(RESET_POPUP, RESET_ASK, function()
-  local reset, why = Core.ResetSettings()
+UI.CreateConfirm(RESET_POPUP, RESET_ASK, function()
+  local reset, reason = Core.ResetSettings()
   if reset then
     UI.Reload()
   else
-    S:Print(why)
+    S:Print(reason)
   end
 end, { accept = "Reset", module = S, context = "resetting RoboTools' settings" })
 
@@ -73,12 +73,12 @@ local RESET_MODULE_WIDTH = 200 -- the button at its narrowest
 local RESET_MODULE_RIGHT = Options.PAGE_WIDTH - 32
 
 -- The ask is written at the click, for the module that's passed along
-UI.Confirm(RESET_MODULE_POPUP, "%s", function(_, M)
-  local reset, why = Core.ResetSettings(M)
+UI.CreateConfirm(RESET_MODULE_POPUP, "%s", function(_, M)
+  local reset, reason = Core.ResetSettings(M)
   if reset then
     UI.Reload()
   else
-    S:Print(why)
+    S:Print(reason)
   end
 end, { accept = "Reset", module = S, context = "resetting a module's settings" })
 
@@ -96,7 +96,8 @@ end
 
 local function AddModuleSections(page, anchor)
   for _, section in ipairs(S.pageSections) do
-    anchor = Core.SafeCall(section.module, "building its part of the Suite page", section.build, page, anchor) or anchor
+    anchor = Core.RunSafely(section.module, "building its part of the Suite page", section.build, page, anchor)
+      or anchor
   end
   return anchor
 end
@@ -121,7 +122,7 @@ end
 --- Turn a module on or off from its box. It's saved at once, and a running tour's steps follow
 local function TickModule(M, on)
   SetOn(M, on)
-  S.TourModulesChanged()
+  S.OnTourModulesChanged()
 end
 
 local ShownOn = IsOn
@@ -129,23 +130,23 @@ local ShownOn = IsOn
 --- Add a module page's Reset button, at the right end of its Enable row
 local function AddResetButton(page, row)
   local M = page.M
-  local button = Options.SmallButton(page.panel, RESET_MODULE_BUTTON:format(M.title), RESET_MODULE_WIDTH)
+  local button = Options.CreateSmallButton(page.panel, RESET_MODULE_BUTTON:format(M.title), RESET_MODULE_WIDTH)
   Options.FitButton(button, RESET_MODULE_WIDTH)
   button:SetPoint("RIGHT", row, "LEFT", RESET_MODULE_RIGHT, 0)
   button:SetScript(
     "OnClick",
     Core.Guard(S, "asking before resetting a module's settings", function()
-      local canReset, whyNot = Core.CanResetSettings(M)
+      local canReset, reason = Core.CanResetSettings(M)
       if not canReset then
-        return S:Print(whyNot)
+        return S:Print(reason)
       end
 
-      if Core.SettingsAtDefaults(M) then
+      if Core.AreSettingsAtDefaults(M) then
         return S:Print(ALREADY_DEFAULT:format(M.title))
       end
 
       local note = M.spec.resetNote and (" " .. M.spec.resetNote) or ""
-      UI.ShowConfirm(RESET_MODULE_POPUP, RESET_MODULE_ASK:format(M.title, M.title, note, WaitingNote()), nil, M)
+      UI.ShowConfirm(RESET_MODULE_POPUP, RESET_MODULE_ASK:format(M.title, M.title, note, GetWaitingNote()), nil, M)
     end)
   )
   Options.AddTip(button, nil, RESET_MODULE_TIP:format(M.title), S)
@@ -155,7 +156,7 @@ end
 --- Add the row under a module page's title: its Enable box and its Reset button
 Options.EnableRow = function(page)
   local M = page.M
-  local canReset = M ~= S and not page.opts.noReset
+  local canReset = M ~= S and not page.options.noReset
   if not (IsOptional(M) or canReset) then
     return
   end
@@ -171,10 +172,10 @@ Options.EnableRow = function(page)
     return
   end
 
-  local checkbox = UI.Checkbox(row, nil, M)
+  local checkbox = UI.CreateCheckbox(row, nil, M)
   UI.SetDevName(checkbox, "Enable " .. tostring(M.title))
   checkbox:SetPoint("LEFT", row, "LEFT", 0, 0)
-  local text = Core.Theme.Text(row:CreateFontString(nil, "ARTWORK"), "text")
+  local text = Core.Theme.StyleText(row:CreateFontString(nil, "ARTWORK"), "text")
   text:SetPoint("LEFT", checkbox, "RIGHT", 6, 0)
   text:SetText("Enable")
   checkbox:SetScript(
@@ -186,27 +187,27 @@ Options.EnableRow = function(page)
   )
   -- The tip is titled Enable or Disable, with the module's one line under it
   Options.AddTip(checkbox, function()
-    return Options.ToggleTitle(M.title, ShownOn(M))
+    return Options.BuildToggleTitle(M.title, ShownOn(M))
   end, function()
-    return Options.ModuleLine(M)
+    return Options.GetModuleLine(M)
   end, S)
 
   page.enableCheck = checkbox
-  page:Loader(function() checkbox:SetChecked(ShownOn(M)) end)
+  page:AddLoader(function() checkbox:SetChecked(ShownOn(M)) end)
 end
 
 --- The Suite's page. Each part adds its section under `anchor` and gives the next one's anchor. Help is last, with none
 
 --- Add Look and Feel, the settings our windows share
 local function AddLookAndFeel(page, anchor)
-  anchor = page:Header(anchor, Options.LOOK_AND_FEEL)
+  anchor = page:AddHeader(anchor, Options.LOOK_AND_FEEL)
   -- The box shows the saved "hide" turned around
-  local minimapRow = page:CheckRow(anchor, "Show minimap button", function()
+  local minimapRow = page:AddCheckRow(anchor, "Show minimap button", function()
     return not S.db.global.minimap.hide
   end, function(show)
     S.SetMinimapHidden(not show)
   end, function() end, { toggles = "minimap button" }, "global.minimap.hide (shown turned around)")
-  local opacityRow = page:SliderRow(
+  local opacityRow = page:AddSliderRow(
     minimapRow,
     "Background Opacity",
     Core.Config.OPACITY_MIN,
@@ -214,7 +215,7 @@ local function AddLookAndFeel(page, anchor)
     Core.Config.OPACITY_STEP,
     function() return S.db.global.opacity end,
     function(opacity) S.db.global.opacity = opacity end,
-    UI.RelayoutPanels,
+    UI.LayoutPanels,
     "Background Opacity of RT Windows",
     "global.opacity"
   )
@@ -230,20 +231,20 @@ local function AddRowsUnder(page, M, anchor)
       local holder = CreateFrame("Frame", nil, page.panel)
       holder:SetSize(1, 1)
       holder:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, 0)
-      local frame = S.SetupRowFrame(row.key, holder, function()
+      local frame = S.CreateSetupRowFrame(row.key, holder, function()
         page:Reload()
       end)
 
       if frame then
         frame:SetPoint("TOPLEFT", holder, "TOPLEFT", UNDER_MODULE_INDENT, -2)
-        page:Loader(function()
-          local shown = S.IsGuided() and IsOn(M) and S.SetupRowShown(frame)
-          if shown and frame.Refresh then
+        page:AddLoader(function()
+          local isShown = S.IsGuided() and IsOn(M) and S.IsSetupRowShown(frame)
+          if isShown and frame.Refresh then
             frame.Refresh()
           end
 
-          frame:SetShown(shown and true or false)
-          holder:SetHeight(shown and (tonumber(frame:GetHeight()) or 0) + 4 or 1)
+          frame:SetShown(isShown and true or false)
+          holder:SetHeight(isShown and (tonumber(frame:GetHeight()) or 0) + 4 or 1)
         end)
 
         page.rowsUnderModules = page.rowsUnderModules or {}
@@ -258,22 +259,22 @@ end
 
 --- Add Modules, a box for each one. On the tour, a module's own setup rows go under its box
 local function AddModuleChecks(page, anchor)
-  anchor = page:Header(anchor, MODULES)
-  for _, M in ipairs(S.ModuleList()) do
+  anchor = page:AddHeader(anchor, MODULES)
+  for _, M in ipairs(S.GetModuleList()) do
     if IsOptional(M) then
       --- Get what the module has to say right now. Its tip shows this even with help tooltips off
-      local function Note()
-        return M.spec.statusNote and Core.SafeCall(M, "checking its status", M.spec.statusNote) or nil
+      local function GetNote()
+        return M.spec.statusNote and Core.RunSafely(M, "checking its status", M.spec.statusNote) or nil
       end
 
-      local function Line()
-        local note = Note()
-        local line = Options.ModuleLine(M)
-        return note and (line .. "\n\n" .. Options.Code("bad") .. note .. "|r") or line
+      local function GetLine()
+        local note = GetNote()
+        local line = Options.GetModuleLine(M)
+        return note and (line .. "\n\n" .. Options.GetCode("bad") .. note .. "|r") or line
       end
 
       -- A part goes off with its module, so the page redraws and its box follows
-      anchor = page:CheckRow(anchor, M.title, function()
+      anchor = page:AddCheckRow(anchor, M.title, function()
         return ShownOn(M)
       end, function(on)
         TickModule(M, on)
@@ -282,8 +283,8 @@ local function AddModuleChecks(page, anchor)
         page:Reload()
       end, {
         toggles = M.title,
-        text = Line,
-        data = function() return Note() ~= nil end,
+        text = GetLine,
+        data = function() return GetNote() ~= nil end,
       }, "global.enabled." .. M.name .. " (nothing saved = on)")
       anchor = AddRowsUnder(page, M, anchor)
     end
@@ -294,8 +295,8 @@ end
 
 --- Add the switch for help tooltips. UI/Tips.lua says what counts as help
 local function AddHelpTooltips(page, anchor)
-  anchor = page:Header(anchor, HELP_TOOLTIPS)
-  local row = page:DropdownRow(
+  anchor = page:AddHeader(anchor, HELP_TOOLTIPS)
+  local row = page:AddDropdownRow(
     anchor,
     "Show help tooltips",
     function()
@@ -305,7 +306,7 @@ local function AddHelpTooltips(page, anchor)
       end
       return entries
     end,
-    UI.HelpTipChoice,
+    UI.GetHelpTipChoice,
     function(choice) S.db.global.helpTips = choice end,
     HELP_TOOLTIPS_TIP
   )
@@ -315,15 +316,15 @@ end
 
 --- Add Help: the commands, the bug link, the error log and Reset
 local function AddHelp(page, anchor)
-  anchor = page:Header(anchor, "Help")
-  anchor = page:Text(anchor, "Commands: /rts (or /robotools). Found a bug?")
+  anchor = page:AddHeader(anchor, "Help")
+  anchor = page:AddText(anchor, "Commands: /rts (or /robotools). Found a bug?")
   -- As wide as its words, so the link sits right after them
   anchor:SetWidth(0)
 
   -- In the line's own font, so both sit on one baseline
-  local linkText = Core.Theme.Text(page.panel:CreateFontString(nil, "ARTWORK"), "text")
+  local linkText = Core.Theme.StyleText(page.panel:CreateFontString(nil, "ARTWORK"), "text")
   linkText:SetPoint("LEFT", anchor, "RIGHT", 4, 0)
-  linkText:SetText(Options.Code("key") .. BUG_LINK_TEXT .. "|r")
+  linkText:SetText(Options.GetCode("key") .. BUG_LINK_TEXT .. "|r")
 
   -- A page's text can't be selected, so a click opens the address in a window to copy from
   local link = CreateFrame("Button", nil, page.panel)
@@ -338,32 +339,33 @@ local function AddHelp(page, anchor)
   Options.AddTip(link, nil, "Opens the address to copy.", S)
   page.bugLink, page.bugLinkText = link, linkText
 
-  local errorsButton = Options.SmallButton(page.panel, "Show error log", 160)
+  local errorsButton = Options.CreateSmallButton(page.panel, "Show error log", 160)
   errorsButton:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10)
   errorsButton:SetScript(
     "OnClick",
     Core.Guard(S, "showing the error log", function() S.OpenErrorLog() end)
   )
 
-  local errorsText = Core.Theme.Text(page.panel:CreateFontString(nil, "ARTWORK"), "dim")
+  local errorsText = Core.Theme.StyleText(page.panel:CreateFontString(nil, "ARTWORK"), "dim")
   errorsText:SetPoint("LEFT", errorsButton, "RIGHT", 10, 0)
-  local resetButton = Options.SmallButton(page.panel, RESET_BUTTON, 200)
+  local resetButton = Options.CreateSmallButton(page.panel, RESET_BUTTON, 200)
   resetButton:SetPoint("TOPLEFT", errorsButton, "BOTTOMLEFT", 0, -10)
   resetButton:SetScript(
     "OnClick",
     Core.Guard(S, "asking before resetting RoboTools' settings", function()
-      UI.ShowConfirm(RESET_POPUP, WaitingNote())
+      UI.ShowConfirm(RESET_POPUP, GetWaitingNote())
     end)
   )
   Options.AddTip(resetButton, nil, "Puts every RoboTools setting back to its default. Your TSM is not touched.", S)
   page.resetButton = resetButton
 
-  page:Loader(function()
-    local thisSession, earlier = Core.Errors.Split()
+  page:AddLoader(function()
+    local thisSession, earlierErrors = Core.Errors.Split()
     local text = #thisSession == 0 and "No errors this session."
       or (#thisSession == 1 and "1 error this session." or (#thisSession .. " errors this session."))
-    if #earlier > 0 then
-      text = text .. (" %s(%d from the last %d days)|r"):format(Options.Code("dim"), #earlier, Core.Errors.KEEP_DAYS)
+    if #earlierErrors > 0 then
+      text = text
+        .. (" %s(%d from the last %d days)|r"):format(Options.GetCode("dim"), #earlierErrors, Core.Errors.KEEP_DAYS)
     end
 
     errorsText:SetText(text)
@@ -372,8 +374,8 @@ end
 
 --- Check whether TSM Sync has a pick to make on the tour. A row under a module's box doesn't count
 local function HasSetupPick()
-  for _, drawn in ipairs(S.setupRowFrames) do
-    if not drawn.row.underModule and S.SetupRowShown(drawn.frame) then
+  for _, drawnRow in ipairs(S.setupRowFrames) do
+    if not drawnRow.row.underModule and S.IsSetupRowShown(drawnRow.frame) then
       return true
     end
   end
@@ -384,18 +386,18 @@ end
 --- Make the Suite's page, top to bottom. The three sections the tour lights stay together
 local function CreateSuitePage()
   -- A dev copy's TOC has a longer title, and the list shows it, so you can tell which copy this is
-  local tocTitle = Core.Meta("Title")
+  local tocTitle = Core.GetMeta("Title")
   local name = type(tocTitle) == "string" and tocTitle:find(TITLE, 1, true) == 1 and tocTitle or TITLE
 
   local page = Options.NewPage(S, { title = name, shortTitle = "Suite" })
   S.page = page
   local anchor =
-    page:Text(page.title, "Settings for the whole suite. Each module has its own page in the sidebar.", nil, -8)
+    page:AddText(page.title, "Settings for the whole suite. Each module has its own page in the sidebar.", nil, -8)
 
   anchor = S.AddGettingStarted(page, anchor)
 
-  anchor = page:Group(anchor, TSM_SYNC)
-  anchor = page:Header(anchor, Core.Config.PREFERRED_SETUP)
+  anchor = page:StartGroup(anchor, TSM_SYNC)
+  anchor = page:AddHeader(anchor, Core.Config.PREFERRED_SETUP)
   anchor = AddModuleSections(page, anchor)
   anchor = page:EndGroup(anchor)
 
@@ -409,7 +411,7 @@ local function CreateSuitePage()
 
   AddHelp(page, anchor)
 
-  page:Loader(S.RefreshReloadNeeded)
+  page:AddLoader(S.RefreshReloadNeeded)
   page:Register()
 
   -- What the tour's first step lights, in the page's order
@@ -433,8 +435,8 @@ end
 function S.CreateOffPage(M)
   local page = Options.NewPage(M, { parent = S.page, noReset = true })
   M.offPage = page
-  local note = page:Text(page.title, "", "header", -12)
+  local note = page:AddText(page.title, "", "header", -12)
   page:EnableUnder(note)
-  page:Loader(function() note:SetText(OffMessage(M) or "") end)
+  page:AddLoader(function() note:SetText(GetOffMessage(M) or "") end)
   page:Register()
 end

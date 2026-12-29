@@ -28,10 +28,10 @@ local NOT_AN_ATTR = "Do Not Sell isn't a saved group setting." -- for the old na
 local NO_PROFILE = "TSM can't say which profile is in use. Nothing was changed." -- a job is saved per TSM profile
 FileSystem.DNS_ATTR = "dns" -- Do Not Sell's old name as an attribute. It's never saved
 FileSystem.ROLE_ATTR = "dnsRole" -- a group's job, one of the shape's roles (DNSGroup.SHAPE)
-FileSystem.DNS_BLIZZARD = "blizzard" -- FileSystem.DNSFrom's answer for an item that Blizzard leaves no way out
+FileSystem.DNS_BLIZZARD = "blizzard" -- FileSystem.CheckDNS's answer for an item that Blizzard leaves no way out
 
 local getStore -- gives the saved table above, or nil
-local listeners = Core.Listeners.New(FileSystem, "redrawing after your groups changed")
+local listeners = Core.Listeners.NewList(FileSystem, "redrawing after your groups changed")
 
 --- Take where the file system is saved from the Suite, once as it loads
 ---@param get fun(): table|nil
@@ -39,13 +39,13 @@ function Core.UseFileSystemStore(get)
   getStore = get
 end
 
---- Run fn() after a group, an item's group or an attribute changed
----@param fn fun()
-function FileSystem.OnChanged(fn)
-  listeners.Add(fn)
+--- Run callback() after a group, an item's group or an attribute changed
+---@param callback fun()
+function FileSystem.OnChanged(callback)
+  listeners.Add(callback)
 end
 
-local function Changed()
+local function TellChanged()
   -- FileSystem/DNS.lua loads after this file
   if FileSystem.ClearInferred then
     FileSystem.ClearInferred()
@@ -53,7 +53,7 @@ local function Changed()
   listeners.Tell()
 end
 
-local function Store()
+local function GetStore()
   local saved = getStore and getStore()
   if type(saved) ~= "table" then
     return nil
@@ -67,8 +67,8 @@ end
   login step that asks before TSM lists its profiles would find no jobs.
   make: make the table when it's missing, for a write. Without it, nil can also mean nothing is saved yet
 ]]
-local function JobsOf(profile, make)
-  local store = Store()
+local function GetJobs(profile, make)
+  local store = GetStore()
   if not store then
     return nil
   end
@@ -81,20 +81,20 @@ local function JobsOf(profile, make)
     return store.attrs
   end
 
-  local name = TSM.ProfileName(profile)
+  local name = TSM.GetProfileName(profile)
   if name == "" then
     return nil
   end
 
-  local held = type(store.jobsHeld) == "table" and store.jobsHeld[name]
-  if type(held) == "table" and FileSystem.UpgradeJobs and TSM.ProfileTable("groups", name) then
+  local heldJobs = type(store.jobsHeld) == "table" and store.jobsHeld[name]
+  if type(heldJobs) == "table" and FileSystem.UpgradeJobs and TSM.GetProfileTable("groups", name) then
     -- TSM can read this profile now, so hand its share out before anything reads it
     FileSystem.UpgradeJobs()
-    held = type(store.jobsHeld) == "table" and store.jobsHeld[name]
+    heldJobs = type(store.jobsHeld) == "table" and store.jobsHeld[name]
   end
 
-  if type(held) == "table" then
-    return held
+  if type(heldJobs) == "table" then
+    return heldJobs
   end
 
   if type(store.groupAttrs) ~= "table" then
@@ -118,21 +118,23 @@ local function JobsOf(profile, make)
   return jobs
 end
 
---- Move every attribute to the path where(path) gives, in place, since this is the saved table
-local function Repath(jobs, where)
-  local moved = {}
-  for path, values in pairs(jobs) do moved[where(path) or path] = values end
+--- Move every attribute to the path getNewPath(path) gives, in place, since this is the saved table
+local function RepathJobs(jobs, getNewPath)
+  local movedJobs = {}
+  for path, values in pairs(jobs) do
+    movedJobs[getNewPath(path) or path] = values
+  end
   for path in pairs(jobs) do jobs[path] = nil end
-  for path, values in pairs(moved) do jobs[path] = values end
+  for path, values in pairs(movedJobs) do jobs[path] = values end
 end
 
-FileSystem.parts = { Store = Store, Changed = Changed }
+FileSystem.parts = { GetStore = GetStore, TellChanged = TellChanged }
 
 --- Get a saved table for one of the core's own pieces, made when it's missing
 ---@param name string
 ---@return table|nil
-function FileSystem.Section(name)
-  local store = Store()
+function FileSystem.GetSection(name)
+  local store = GetStore()
   if not store then
     return nil
   end
@@ -149,15 +151,15 @@ end
 --- Get the path of the group above. A top-level group's is ""
 ---@param path string
 ---@return string
-function FileSystem.Parent(path)
-  return TSM.ParentGroup(path)
+function FileSystem.GetParent(path)
+  return TSM.GetParentGroup(path)
 end
 
 --- Get a group's plain name, without its order number
 ---@param path string
 ---@return string
-function FileSystem.Name(path)
-  local levels = TSM.PlainLevels(path)
+function FileSystem.GetName(path)
+  local levels = TSM.GetPlainLevels(path)
   return levels[#levels] or ""
 end
 
@@ -165,9 +167,11 @@ FileSystem.IsUnder = TSM.IsUnder -- (path, folder)
 
 --- Move the attributes of a group and the groups in it to a new path, in the profile in use
 local function RepathAttrs(from, to)
-  local jobs = JobsOf()
+  local jobs = GetJobs()
   if jobs then
-    Repath(jobs, function(path) return TSM.MovePath(path, from, to) end)
+    RepathJobs(jobs, function(path)
+      return TSM.GetPathAfterMove(path, from, to)
+    end)
   end
 end
 
@@ -175,7 +179,7 @@ end
 ---@param from string
 ---@param to string
 function FileSystem.CarryAttrs(from, to)
-  local store = Store()
+  local store = GetStore()
   if not store or type(from) ~= "string" or type(to) ~= "string" or from == to then
     return
   end
@@ -189,52 +193,52 @@ end
 
 --- Redraw after TSM's groups changed under us, by an edit in TSM or a Cancel
 function FileSystem.Refresh()
-  Changed()
+  TellChanged()
 end
 
 -- After a Cancel, the attributes go back too, in the profile the changes were made in, whichever TSM is on now
 TSM.OnWaitingCancelled(function(unmove, profile)
-  local jobs = JobsOf(profile)
+  local jobs = GetJobs(profile)
   if not jobs or not next(jobs) then
     return
   end
 
-  Repath(jobs, unmove)
-  Changed()
+  RepathJobs(jobs, unmove)
+  TellChanged()
 end)
 
 --- Groups
 
 --- List every group's path as shown now
 ---@return string[]
-function FileSystem.FolderPaths()
-  return TSM.GroupPaths()
+function FileSystem.GetFolderPaths()
+  return TSM.GetGroupPaths()
 end
 
 --- Check whether a group shows at a path
 ---@param path string|nil
 ---@param anyCase boolean|nil
 ---@return boolean
-function FileSystem.Exists(path, anyCase)
-  return TSM.GroupExists(path, anyCase)
+function FileSystem.DoesGroupExist(path, anyCase)
+  return TSM.DoesGroupExist(path, anyCase)
 end
 
 --- List the items for the tree: what's in your bags, and everything waiting to move, so a change shows until TSM has it
-local function TreeItems()
-  local items, listed = {}, {} -- listed: the waiting moves of items in the bags
+local function GetTreeItems()
+  local items, listedMoves = {}, {} -- listedMoves: the waiting moves of items in the bags
   for _, entry in ipairs(Core.Bags.Read("bags").entries) do
-    local itemString = TSM.ItemString(entry.link)
+    local itemString = TSM.GetItemString(entry.link)
     if itemString then
       items[itemString] = entry.link
-      local move = TSM.WaitingMove(itemString)
+      local move = TSM.GetWaitingMove(itemString)
       if move then
-        listed[move] = true
+        listedMoves[move] = true
       end
     end
   end
 
-  for itemString, move in pairs(TSM.WaitingMoves()) do
-    if not listed[move] then
+  for itemString, move in pairs(TSM.GetWaitingMoves()) do
+    if not listedMoves[move] then
       items[itemString] = move.link or true
     end
   end
@@ -256,23 +260,23 @@ local NAME_LOADING = "Loading..."
 ]]
 ---@param withFiles boolean|nil
 ---@return table[] nodes the top-level groups
-function FileSystem.Tree(withFiles)
-  local tree, counts, left = TSM.GroupTree(), TSM.GroupItemCounts(), TSM.WaitingLeftParents()
-  local files, loading = {}, {} -- the item nodes by group path
+function FileSystem.BuildTree(withFiles)
+  local tree, counts, left = TSM.BuildGroupTree(), TSM.CountGroupItems(), TSM.GetParentsLeftByMoves()
+  local files, loadingItems = {}, {} -- the item nodes by group path
   if withFiles then
-    for itemString, link in pairs(TreeItems()) do
-      local folder = FileSystem.FolderOf(itemString)
+    for itemString, link in pairs(GetTreeItems()) do
+      local folder = FileSystem.GetItemFolder(itemString)
       -- Grey items are junk, whatever group they're in
       if folder and not Item.IsJunk(itemString) then
-        local info = Item.Info(itemString) or {}
-        local name = info.name or Item.LinkName(link)
+        local info = Item.GetInfo(itemString) or {}
+        local name = info.name or Item.GetLinkName(link)
         if not name then
-          loading[Item.ItemID(itemString) or itemString] = true
+          loadingItems[Item.GetItemID(itemString) or itemString] = true
         end
 
         local list = files[folder] or {}
         files[folder] = list
-        local isDNS, dnsFrom = FileSystem.DNSFrom(itemString)
+        local isDNS, dnsFrom = FileSystem.CheckDNS(itemString)
         list[#list + 1] = {
           isFile = true,
           itemString = itemString,
@@ -282,17 +286,17 @@ function FileSystem.Tree(withFiles)
           link = info.link or (name and link) or nil,
           isDNS = isDNS,
           dnsFrom = dnsFrom,
-          synced = TSM.WaitingMove(itemString) == nil,
-          kind = FileSystem.KindOf and FileSystem.KindOf(folder),
-          groupType = FileSystem.GroupTypeOf and FileSystem.GroupTypeOf(folder),
+          synced = TSM.GetWaitingMove(itemString) == nil,
+          kind = FileSystem.GetKind and FileSystem.GetKind(folder),
+          groupType = FileSystem.GetGroupType and FileSystem.GetGroupType(folder),
         }
       end
     end
   end
 
-  local function Decorate(nodes)
+  local function DecorateNodes(nodes)
     for _, node in ipairs(nodes) do
-      Decorate(node.children)
+      DecorateNodes(node.children)
       local isDNS, from = FileSystem.IsDNSGroup(node.path)
       node.isDNS, node.ownDNS = isDNS, isDNS and from == node.path
       node.ownSynced, node.ownItemCount = FileSystem.IsSynced(node.path), counts[node.path] or 0
@@ -303,8 +307,8 @@ function FileSystem.Tree(withFiles)
         node.itemCount = node.itemCount + group.itemCount
       end
 
-      node.kind = FileSystem.KindOf and FileSystem.KindOf(node.path)
-      node.groupType = FileSystem.GroupTypeOf and FileSystem.GroupTypeOf(node.path)
+      node.kind = FileSystem.GetKind and FileSystem.GetKind(node.path)
+      node.groupType = FileSystem.GetGroupType and FileSystem.GetGroupType(node.path)
       local list = files[node.path]
       if list then
         -- A group's own items first, like in a file explorer
@@ -318,115 +322,115 @@ function FileSystem.Tree(withFiles)
     end
   end
 
-  Decorate(tree)
-  tree.loading = next(loading) and loading or nil
+  DecorateNodes(tree)
+  tree.loading = next(loadingItems) and loadingItems or nil
   return tree
 end
 
 --- Get one group's node of that tree, without its items
 ---@param path string
 ---@return table|nil node
-function FileSystem.TreeNode(path)
+function FileSystem.GetTreeNode(path)
   local function Find(nodes)
     for _, node in ipairs(nodes) do
-      local found = node.path == path and node or Find(node.children)
-      if found then
-        return found
+      local foundNode = node.path == path and node or Find(node.children)
+      if foundNode then
+        return foundNode
       end
     end
   end
 
-  return Find(FileSystem.Tree())
+  return Find(FileSystem.BuildTree())
 end
 
 --- Check whether nothing about a group waits for Sync
 ---@param path string
 ---@return boolean
 function FileSystem.IsSynced(path)
-  return not TSM.GroupHasWaiting(path)
+  return not TSM.HasWaitingChange(path)
 end
 
 --- Make a group, waiting for Sync. "Food > Fish" makes one inside the other. Gives its path, or nil + why
 ---@param name string
 ---@param parent string|nil
----@return string|nil path, string|nil why
+---@return string|nil path, string|nil reason
 function FileSystem.NewFolder(name, parent)
   parent = parent or ""
-  if parent ~= "" and not FileSystem.Exists(parent) then
+  if parent ~= "" and not FileSystem.DoesGroupExist(parent) then
     return nil, PARENT_GONE
   end
 
-  local path, why = TSM.AddWaitingGroup(name, parent)
+  local path, reason = TSM.AddWaitingGroup(name, parent)
   if path then
-    Changed()
+    TellChanged()
   end
 
-  return path, why
+  return path, reason
 end
 
 --- Rename a group, waiting for Sync. Gives its new path, or nil + why
 ---@param path string
 ---@param name string the new name
----@param exact boolean|nil the name is the whole level, number too (the order's numbering, Core/Engine/OrderPlan.lua)
----@return string|nil path, string|nil why
-function FileSystem.RenameFolder(path, name, exact)
-  local store = Store()
+---@param isExact boolean|nil the name is the whole level, number too (the order's numbering, Core/Engine/OrderPlan.lua)
+---@return string|nil path, string|nil reason
+function FileSystem.RenameFolder(path, name, isExact)
+  local store = GetStore()
   if not store then
     return nil, NOT_LOADED
   end
 
-  local newPath, why = TSM.RenameWaitingGroup(path, name, exact)
+  local newPath, reason = TSM.RenameWaitingGroup(path, name, isExact)
   if not newPath then
-    return nil, why
+    return nil, reason
   end
 
   RepathAttrs(path, newPath)
-  Changed()
+  TellChanged()
   return newPath
 end
 
 --- Move a group inside another, waiting for Sync. "" is the top level. Gives its new path, or nil + why
 ---@param path string
 ---@param toParent string
----@return string|nil path, string|nil why
+---@return string|nil path, string|nil reason
 function FileSystem.MoveFolder(path, toParent)
-  local store = Store()
+  local store = GetStore()
   if not store then
     return nil, NOT_LOADED
   end
 
-  local newPath, why = TSM.MoveWaitingGroup(path, toParent)
+  local newPath, reason = TSM.MoveWaitingGroup(path, toParent)
   if not newPath then
-    return nil, why
+    return nil, reason
   end
 
   RepathAttrs(path, newPath)
-  Changed()
+  TellChanged()
   return newPath
 end
 
 --- Check whether a group could move inside another. Changes nothing. Gives the path it would get, or nil + why
 ---@param path string
 ---@param toParent string
----@return string|nil path, string|nil why
+---@return string|nil path, string|nil reason
 function FileSystem.CheckMoveFolder(path, toParent)
   return TSM.CheckGroupMove(path, toParent)
 end
 
 --- Delete a group and the groups in it, waiting for Sync. Its attributes stay saved, so a Cancel brings it all back
 ---@param path string
----@return boolean deleted, string|nil why
+---@return boolean deleted, string|nil reason
 function FileSystem.DeleteFolder(path)
-  if not FileSystem.Exists(path) then
+  if not FileSystem.DoesGroupExist(path) then
     return false, GONE
   end
 
-  local deleted, why = TSM.DeleteWaitingGroup(path)
-  if deleted then
-    Changed()
+  local isDeleted, reason = TSM.DeleteWaitingGroup(path)
+  if isDeleted then
+    TellChanged()
   end
 
-  return deleted, why
+  return isDeleted, reason
 end
 
 --- Attributes
@@ -436,8 +440,8 @@ end
 ---@param name string
 ---@param profile string|nil
 ---@return any
-function FileSystem.FolderAttr(path, name, profile)
-  local jobs = JobsOf(profile)
+function FileSystem.GetFolderAttr(path, name, profile)
+  local jobs = GetJobs(profile)
   local attrs = jobs and jobs[path]
   if type(attrs) == "table" then
     return attrs[name]
@@ -448,9 +452,9 @@ end
 
 --- Save one attribute. False when TSM can't name the profile it belongs to
 local function SaveAttr(path, name, value, profile)
-  local jobs = JobsOf(profile, value ~= nil)
+  local jobs = GetJobs(profile, value ~= nil)
   if not jobs then
-    return value == nil and TSM.ProfileName(profile) ~= ""
+    return value == nil and TSM.GetProfileName(profile) ~= ""
   end
 
   local attrs = type(jobs[path]) == "table" and jobs[path] or {}
@@ -481,12 +485,12 @@ end
 ---@param from string the TSM profile copied
 ---@param to string its copy
 function FileSystem.CopyJobs(from, to)
-  local store = Store()
+  local store = GetStore()
   if not store or type(from) ~= "string" or type(to) ~= "string" or from == to then
     return
   end
 
-  local jobs = JobsOf(from)
+  local jobs = GetJobs(from)
   if type(store.attrs) ~= "table" then
     if type(store.groupAttrs) ~= "table" then
       store.groupAttrs = {}
@@ -495,9 +499,13 @@ function FileSystem.CopyJobs(from, to)
     store.groupAttrs[to] = jobs and Core.Copy(jobs) or nil
   end
 
-  local held = store.dnsBefore
-  if type(held) == "table" and type(held.profiles) == "table" and type(held.profiles[from]) == "table" then
-    held.profiles[to] = Core.Copy(held.profiles[from])
+  local heldSettings = store.dnsBefore
+  if
+    type(heldSettings) == "table"
+    and type(heldSettings.profiles) == "table"
+    and type(heldSettings.profiles[from]) == "table"
+  then
+    heldSettings.profiles[to] = Core.Copy(heldSettings.profiles[from])
   end
 end
 
@@ -511,12 +519,12 @@ function FileSystem.SetFolderAttr(path, name, value)
     return false, NOT_AN_ATTR
   end
 
-  local store = Store()
+  local store = GetStore()
   if not store then
     return false, NOT_LOADED
   end
 
-  if not FileSystem.Exists(path) then
+  if not FileSystem.DoesGroupExist(path) then
     return false, GONE
   end
 
@@ -528,7 +536,7 @@ function FileSystem.SetFolderAttr(path, name, value)
     return false, NO_PROFILE
   end
 
-  Changed()
+  TellChanged()
   return true
 end
 
@@ -537,24 +545,24 @@ end
 ---@param name string
 ---@param profile string|nil
 ---@return any value, string|nil from
-function FileSystem.InheritedAttr(path, name, profile)
+function FileSystem.GetInheritedAttr(path, name, profile)
   if type(path) ~= "string" or path == "" then
     return nil
   end
 
-  local jobs = JobsOf(profile)
+  local jobs = GetJobs(profile)
   if not jobs or not next(jobs) then
     return nil
   end
 
-  local walk = path
-  while walk ~= "" do
-    local attrs = jobs[walk]
+  local currentPath = path
+  while currentPath ~= "" do
+    local attrs = jobs[currentPath]
     if type(attrs) == "table" and attrs[name] ~= nil then
-      return attrs[name], walk
+      return attrs[name], currentPath
     end
 
-    walk = FileSystem.Parent(walk)
+    currentPath = FileSystem.GetParent(currentPath)
   end
 
   return nil
@@ -565,51 +573,51 @@ end
 --- Get the group an item is in as shown now, or nil
 ---@param itemString string|nil
 ---@return string|nil
-function FileSystem.FolderOf(itemString)
+function FileSystem.GetItemFolder(itemString)
   if type(itemString) ~= "string" then
     return nil
   end
-  return TSM.GroupPath(itemString)
+  return TSM.GetGroupPath(itemString)
 end
 
 --- Move an item into a group, or out of every group, waiting for Sync. False with no reason: it was there already
 ---@param itemString string
 ---@param path string|nil
 ---@param link string|nil kept for the after-reload message
----@return boolean changed, string|nil why
+---@return boolean changed, string|nil reason
 function FileSystem.Move(itemString, path, link)
   -- From DNSGroup.lua, which loads after this file
-  local refused = path and FileSystem.RefuseItems and FileSystem.RefuseItems(path)
-  if refused then
-    return false, refused
+  local refusal = path and FileSystem.GetGroupRefusal and FileSystem.GetGroupRefusal(path)
+  if refusal then
+    return false, refusal
   end
 
-  local changed, why = TSM.AssignGroup(itemString, path, link)
-  if why then
-    return false, why
+  local isChanged, reason = TSM.AssignGroup(itemString, path, link)
+  if reason then
+    return false, reason
   end
 
-  if changed then
-    Changed()
+  if isChanged then
+    TellChanged()
   end
 
-  return changed
+  return isChanged
 end
 
 --[[
   Get everything the Suite knows about an item, in one record.
-  facts: what only a bag slot knows, from Core.Bags.FactsOf. Without a slot they count as false
+  facts: what only a bag slot knows, from Core.Bags.GetFacts. Without a slot they count as false
   dnsFrom: FileSystem.DNS_BLIZZARD, the group that makes it Do Not Sell, or nil
 ]]
 ---@param itemString string
 ---@param facts table|nil
 ---@return table
-function FileSystem.Stat(itemString, facts)
+function FileSystem.GetItemRecord(itemString, facts)
   facts = facts or {}
-  local folder = FileSystem.FolderOf(itemString)
-  local isDNS, dnsFrom = FileSystem.DNSFrom(itemString, facts.isBound)
+  local folder = FileSystem.GetItemFolder(itemString)
+  local isDNS, dnsFrom = FileSystem.CheckDNS(itemString, facts.isBound)
   local record = {
-    key = Item.Key(itemString),
+    key = Item.GetKey(itemString),
     itemString = itemString,
     folder = folder,
     grouped = folder ~= nil,
@@ -617,15 +625,15 @@ function FileSystem.Stat(itemString, facts)
     dnsFrom = dnsFrom,
     isEquipment = Core.EquipmentList.Has(itemString)
       or facts.inSet and true
-      or Core.DNSGroup.ItemRole(itemString) == "equipment"
+      or Core.DNSGroup.GetItemRole(itemString) == "equipment"
       or false,
     isBound = facts.isBound and true or false,
     inSet = facts.inSet and true or false,
     isQuest = facts.isQuest and true or false,
     isKey = facts.isKey and true or false,
-    info = Item.Info(itemString) or {},
+    info = Item.GetInfo(itemString) or {},
   }
-  record.suggest = Core.Suggest.For(itemString, {
+  record.suggest = Core.Suggest.GetItemSuggest(itemString, {
     itemID = facts.itemID,
     isBound = record.isBound,
     inSet = record.inSet,
@@ -682,36 +690,36 @@ function FileSystem.Get(itemString, name, facts)
 
   local lower = name:lower()
   if lower == "suggest" or lower == "verdict" then
-    return FileSystem.Stat(itemString, facts).suggest.kind
+    return FileSystem.GetItemRecord(itemString, facts).suggest.kind
   end
 
   if RECORD_NAMES[lower] then
-    return FileSystem.Stat(itemString, facts)[RECORD_NAMES[lower]]
+    return FileSystem.GetItemRecord(itemString, facts)[RECORD_NAMES[lower]]
   end
 
   if INFO_NAMES[lower] then
-    local info = Item.Info(itemString)
+    local info = Item.GetInfo(itemString)
     return info and info[INFO_NAMES[lower]]
   end
 
-  return Core.Prices.Value(name, itemString)
+  return Core.Prices.GetValue(name, itemString)
 end
 
--- What UI.GroupTree reads its groups through (opts.model), so the widget never asks TSM itself
+-- What UI.CreateGroupTree reads its groups through (options.model), so the widget never asks TSM itself
 local treeModel = {
-  Nodes = function() return TSM.GroupTree() end,
-  Rows = function(nodes, collapsed, filter)
-    return TSM.GroupRows(nodes, collapsed, filter)
+  GetNodes = function() return TSM.BuildGroupTree() end,
+  GetRows = function(nodes, collapsedPaths, filter)
+    return TSM.GetGroupRows(nodes, collapsedPaths, filter)
   end,
-  Collapsed = function(nodes, current, openLevels)
-    return TSM.CollapsedGroups(nodes, current, openLevels)
+  GetCollapsed = function(nodes, currentPath, openLevels)
+    return TSM.GetCollapsedGroups(nodes, currentPath, openLevels)
   end,
   IsUnder = function(path, group) return TSM.IsUnder(path, group) end,
-  Parent = function(path) return TSM.ParentGroup(path) end,
+  GetParent = function(path) return TSM.GetParentGroup(path) end,
   Format = function(path) return TSM.FormatGroup(path) end,
 }
 
 ---@return table model the group tree's model (the fields are listed above)
-function FileSystem.TreeModel()
+function FileSystem.GetTreeModel()
   return treeModel
 end
