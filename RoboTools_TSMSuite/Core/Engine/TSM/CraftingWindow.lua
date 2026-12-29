@@ -47,20 +47,35 @@ local function GetCraftName(craft)
   end
 
   local spellID = TSM.GetRecipeSpellID(craft.recipe)
-  local info = spellID and C_TradeSkillUI and C_TradeSkillUI.GetRecipeInfo and C_TradeSkillUI.GetRecipeInfo(spellID)
-  return (type(info) == "table" and info.name)
-    or (spellID and C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(spellID))
-    or nil
+  local recipeInfo = spellID
+    and C_TradeSkillUI
+    and C_TradeSkillUI.GetRecipeInfo
+    and C_TradeSkillUI.GetRecipeInfo(spellID)
+  if type(recipeInfo) == "table" and recipeInfo.name then
+    return recipeInfo.name
+  end
+
+  if spellID and C_Spell and C_Spell.GetSpellName then
+    return C_Spell.GetSpellName(spellID)
+  end
+
+  return nil
+end
+
+--- Check whether any of these texts is a queue line's count
+local function HasQueueCount(texts)
+  for _, text in ipairs(texts) do
+    if text:match(QUEUE_COUNT_TEXT) then
+      return true
+    end
+  end
+
+  return false
 end
 
 --- Find the queued craft these texts are the line of. A count alone won't do: TSM's mats list shows counts too
 local function MatchCraft(texts, queue)
-  local isQueueLine
-  for _, text in ipairs(texts) do
-    isQueueLine = isQueueLine or text:match(QUEUE_COUNT_TEXT) ~= nil
-  end
-
-  if not isQueueLine then
+  if not HasQueueCount(texts) then
     return
   end
 

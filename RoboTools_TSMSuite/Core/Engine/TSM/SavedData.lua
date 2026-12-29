@@ -9,6 +9,7 @@ local TSM = Core.TSM
 
 -- Why a write was refused, for RT Setup's report
 local WHY_MISSING, WHY_OTHER_KIND = "this TSM doesn't have it", "this TSM keeps it differently"
+local WHY_NAME = "TSM names can only use letters." -- Lang.IsTSMName has the rule
 
 --- Add a key TSM doesn't have yet. rawset, since TSM locks its table against new keys while the game runs
 ---@param key string
@@ -210,8 +211,6 @@ local function GetCustomSourceTables()
 
   return sources, formats
 end
-
-local WHY_NAME = "TSM names can only use letters." -- Lang.IsTSMName has the rule
 
 --- Check whether TSM would take a write to all these sources. Ask before writing, so it can't stop half way
 ---@param names string[]

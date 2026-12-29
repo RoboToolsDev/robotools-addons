@@ -11,6 +11,29 @@ function TSM.FormatGroup(path)
   return table.concat(TSM.GetPlainLevels(path), " > ")
 end
 
+--- Sort a level and all under it. A new group with no number goes last, in the order made, as Sync will number it
+local function SortChildren(node)
+  local madePlaces = {}
+  for _, child in ipairs(node.children) do
+    madePlaces[child] = not Core.Order.GetNumber(child.level) and TSM.GetWaitingGroupPlace(child.path) or nil
+  end
+
+  table.sort(node.children, function(a, b)
+    local placeA, placeB = madePlaces[a], madePlaces[b]
+    if (placeA ~= nil) ~= (placeB ~= nil) then
+      return placeB ~= nil
+    end
+
+    if placeA and placeA ~= placeB then
+      return placeA < placeB
+    end
+
+    return Core.Order.Compare(a.level, b.level)
+  end)
+
+  for _, child in ipairs(node.children) do SortChildren(child) end
+end
+
 --[[
   Build the group tree, every level in TSM's order: numbered groups first, then a-z. Without paths, it's every group.
   A node is { name, level, path, children }. name is the plain name, and level is TSM's own, with its number.
@@ -29,6 +52,7 @@ function TSM.BuildGroupTree(paths)
   end
 
   Core.SortNames(paths)
+
   --- Get the node for a path. The first ask makes it, and the ones above it
   local function GetNode(path)
     if byPath[path] then
@@ -43,6 +67,7 @@ function TSM.BuildGroupTree(paths)
       children = {},
     }
     byPath[path] = node
+
     local parentPath = #levels > 1 and table.concat(levels, TSM.GROUP_SEPARATOR, 1, #levels - 1) or nil
     local parent = parentPath and GetNode(parentPath) or root
     parent.children[#parent.children + 1] = node
@@ -51,31 +76,16 @@ function TSM.BuildGroupTree(paths)
 
   for _, path in ipairs(paths) do GetNode(path) end
 
-  --- Sort a level. A new group with no number goes last, in the order made, where Sync's reload will number it
-  local function Sort(node)
-    local madePlaces = {}
-    for _, child in ipairs(node.children) do
-      madePlaces[child] = not Core.Order.GetNumber(child.level) and TSM.GetWaitingGroupPlace(child.path) or nil
-    end
-
-    table.sort(node.children, function(a, b)
-      local placeA, placeB = madePlaces[a], madePlaces[b]
-      if (placeA ~= nil) ~= (placeB ~= nil) then
-        return placeB ~= nil
-      end
-
-      if placeA and placeA ~= placeB then
-        return placeA < placeB
-      end
-
-      return Core.Order.Compare(a.level, b.level)
-    end)
-
-    for _, child in ipairs(node.children) do Sort(child) end
-  end
-
-  Sort(root)
+  SortChildren(root)
   return root.children
+end
+
+--- Get a search result's label: an item in a group shows its own name, a group its full path
+local function GetMatchLabel(node)
+  if node.isFile then
+    return node.name
+  end
+  return TSM.FormatGroup(node.path)
 end
 
 --- List the rows a group list shows: the open part of the tree, or while searching every match, with its full path
@@ -86,26 +96,41 @@ end
 function TSM.GetGroupRows(tree, collapsedPaths, filter)
   local rows = {}
   filter = strtrim(filter or ""):lower()
+
   local function Walk(nodes, depth)
     for _, node in ipairs(nodes) do
-      if filter ~= "" then
-        if node.name:lower():find(filter, 1, true) then
-          -- An item in a group shows its own name
-          rows[#rows + 1] = { node = node, depth = 0, label = node.isFile and node.name or TSM.FormatGroup(node.path) }
-        end
-
-        Walk(node.children, depth + 1)
-      else
+      if filter == "" then
         rows[#rows + 1] = { node = node, depth = depth, label = node.name }
         if not collapsedPaths[node.path] then
           Walk(node.children, depth + 1)
         end
+      else
+        if node.name:lower():find(filter, 1, true) then
+          rows[#rows + 1] = { node = node, depth = 0, label = GetMatchLabel(node) }
+        end
+
+        Walk(node.children, depth + 1)
       end
     end
   end
 
   Walk(tree, 0)
   return rows
+end
+
+--- Check whether a branch holds an item whose move waits for Sync
+local function DoesHoldWaiting(node)
+  for _, child in ipairs(node.children) do
+    if child.isFile then
+      if child.synced == false then
+        return true
+      end
+    elseif DoesHoldWaiting(child) then
+      return true
+    end
+  end
+
+  return false
 end
 
 --[[
@@ -118,20 +143,6 @@ end
 ---@return table<string, boolean>
 function TSM.GetCollapsedGroups(tree, currentPath, openLevels)
   local collapsedPaths = {}
-  --- Check whether a branch holds an item whose move waits for Sync
-  local function DoesHoldWaiting(node)
-    for _, child in ipairs(node.children) do
-      if child.isFile then
-        if child.synced == false then
-          return true
-        end
-      elseif DoesHoldWaiting(child) then
-        return true
-      end
-    end
-
-    return false
-  end
 
   local function Walk(nodes, depth)
     for _, node in ipairs(nodes) do

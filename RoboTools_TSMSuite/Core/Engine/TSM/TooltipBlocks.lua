@@ -11,6 +11,7 @@ local TSM = Core.TSM
 
 local CRAFTING = "Crafting" -- TSM's name for the module whose tooltip lines these are
 local HIDDEN = "none" -- TSM's value for "don't show what it breaks down into"
+local standIns -- what shows each of TSM's blocks instead, offered by RT Tooltip. With no offer, nothing does
 
 -- TSM's own defaults: its two Crafting lines, and its "break down" format
 local DEFAULTS = { craftingCost = true, detailedMats = false, destroy = "simple" }
@@ -51,9 +52,7 @@ function TSM.GetTSMBlocksShown()
   return { crafting = settings.craftingCost or settings.detailedMats, disenchant = settings.destroy ~= HIDDEN }
 end
 
--- What shows each of TSM's blocks instead, offered by RT Tooltip. With no offer, nothing does
-local standIns
-
+--- Take the offer of what shows each of TSM's blocks instead
 ---@param callback fun(): { crafting: boolean, disenchant: boolean }
 function TSM.SetBlockStandIns(callback)
   standIns = callback
@@ -94,12 +93,16 @@ end
 function TSM.GetBlocksTurnedOff(changedSettings)
   local isChanged, shownBlocks = {}, TSM.GetTSMBlocksShown()
   for _, setting in ipairs(changedSettings) do isChanged[setting] = true end
+
   local isShowing, ourBlocks = TSM.DoesShowTooltips(), standIns and standIns() or {}
   local crafting = isShowing and shownBlocks.crafting and isChanged[TSM.KEYS.moduleTooltips] or false
   local disenchant = isShowing and shownBlocks.disenchant and isChanged[TSM.KEYS.destroyTooltip] or false
+
+  local isCraftingCovered = ourBlocks.crafting or not crafting
+  local isDisenchantCovered = ourBlocks.disenchant or not disenchant
   return {
     crafting = crafting,
     disenchant = disenchant,
-    isReplaced = (ourBlocks.crafting or not crafting) and (ourBlocks.disenchant or not disenchant) and true or false,
+    isReplaced = isCraftingCovered and isDisenchantCovered and true or false,
   }
 end

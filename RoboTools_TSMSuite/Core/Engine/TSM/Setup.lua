@@ -120,17 +120,21 @@ function TSM.IsSharedSetupPart(part)
   return type(key) == "string" and key:sub(1, 2) == "g@"
 end
 
---- Get the key and the empty value of a part in a new profile. Nil for a part TSM keeps once for every profile
-local function GetNewPart(part, name)
-  local isProfilePart = false
+--- Check whether TSM keeps a part per profile
+local function IsProfilePart(part)
   for _, profilePart in ipairs(PROFILE_PARTS) do
     if profilePart == part then
-      isProfilePart = true
+      return true
     end
   end
 
+  return false
+end
+
+--- Get the key and the empty value of a part in a new profile. Nil for a part TSM keeps once for every profile
+local function GetNewPart(part, name)
   local key, activeKey = TSM.GetSetupKey(part, name), TSM.GetSetupKey(part)
-  if not (isProfilePart and key) or key == activeKey then
+  if not (IsProfilePart(part) and key) or key == activeKey then
     return nil
   end
 

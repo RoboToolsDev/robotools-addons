@@ -119,9 +119,11 @@ end
 local function IsIgnored(operation)
   local realmFaction = Core.GetRealmFaction()
   local byPlayer, byRealm = operation.ignorePlayer, operation.ignoreFactionrealm
-  return type(byPlayer) == "table" and byPlayer[Core.GetPlayerFullName() .. " - " .. realmFaction] and true
-    or type(byRealm) == "table" and byRealm[realmFaction] and true
-    or false
+  if type(byPlayer) == "table" and byPlayer[Core.GetPlayerFullName() .. " - " .. realmFaction] then
+    return true
+  end
+
+  return type(byRealm) == "table" and byRealm[realmFaction] and true or false
 end
 
 --- Get an operation's setting, from the operation it's linked to when the player linked it
@@ -147,8 +149,12 @@ local function GetCraftingOperation(operations, itemString)
   end
 
   local path = TSM.GetGroupPath(itemString)
-  -- "" is the Base Group, for an item with no group
-  local group = groups[path and (TSM.GetSavedGroupPath(path) or path) or ""]
+  local savedPath = "" -- the Base Group, for an item with no group
+  if path then
+    savedPath = TSM.GetSavedGroupPath(path) or path
+  end
+
+  local group = groups[savedPath]
   local names = type(group) == "table" and group[CRAFTING]
   if type(names) ~= "table" then
     return nil
