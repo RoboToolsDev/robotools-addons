@@ -82,9 +82,14 @@ function UI.CreateWindow(name, options)
     window:Hide()
   end
 
-  local box = BOXES[options.box == nil and "window" or options.box]
-  if box then
-    box(window)
+  local boxName = options.box
+  if boxName == nil then
+    boxName = "window"
+  end
+
+  local addBox = BOXES[boxName]
+  if addBox then
+    addBox(window)
   end
 
   UI.CloseOnEscape(name)
