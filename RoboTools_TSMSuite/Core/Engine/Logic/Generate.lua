@@ -12,6 +12,7 @@ Logic.Generate = Generate
 
 local parsedTrees = {} -- formula name -> its tree, no levers typed in yet
 
+--- Get a formula's tree, parsed once
 local function GetTree(name)
   local tree = parsedTrees[name]
   if not tree then
@@ -22,8 +23,8 @@ local function GetTree(name)
   return tree
 end
 
-local function CreateCallNode(name, args)
-  return { kind = "call", value = name, raw = name, args = args }
+local function CreateCallNode(name, arguments)
+  return { kind = "call", value = name, raw = name, args = arguments }
 end
 
 --- Wrap a formula for typing it into another one, by its shape (Formulas.SHAPES)
@@ -40,52 +41,65 @@ local function WrapFormula(name, tree)
   return CreateCallNode("check", { CreateCallNode("round", { tree }), CreateCallNode("round", { tree }) })
 end
 
---- Type every formula that isn't in `keptNames` into a tree
-local function Expand(tree, keptNames, levers)
-  local kind = tree.kind
-  -- Math on numbers alone is typed as its result, as TSM does it: (100-10)/100*dbmarket -> 0.9*dbmarket
-  if kind == "op" or kind == "neg" then
-    local constant = Eval.CalculateConstant(tree)
-    if constant and constant >= 0 and constant == constant and constant ~= math.huge then
-      return { kind = "num", value = constant, raw = Eval.WriteNumber(constant) }
-    end
+--- Find the number node for math on numbers alone, as TSM folds it: (100-10)/100*dbmarket -> 0.9*dbmarket
+local function FindFoldedNode(tree)
+  if tree.kind ~= "op" and tree.kind ~= "neg" then
+    return nil
   end
 
+  -- Below 0, endless and not a number stay as written
+  local constant = Eval.CalculateConstant(tree)
+  if constant and constant >= 0 and constant < math.huge then
+    return { kind = "num", value = constant, raw = Eval.WriteNumber(constant) }
+  end
+
+  return nil
+end
+
+--- Type every formula that isn't in `keptNames` into a tree
+local function ExpandFormulas(tree, keptNames, levers)
+  local foldedNode = FindFoldedNode(tree)
+  if foldedNode then
+    return foldedNode
+  end
+
+  local kind = tree.kind
   if kind == "var" then
     local name = tree.value
     if Formulas.SOURCES[name] and not keptNames[name] then
-      return WrapFormula(name, Expand(Eval.BindLevers(GetTree(name), levers), keptNames, levers))
+      local boundTree = Eval.BindLevers(GetTree(name), levers)
+      return WrapFormula(name, ExpandFormulas(boundTree, keptNames, levers))
     end
 
     return tree
   end
 
   if kind == "neg" then
-    return { kind = "neg", arg = Expand(tree.arg, keptNames, levers) }
+    return { kind = "neg", arg = ExpandFormulas(tree.arg, keptNames, levers) }
   end
 
   if kind == "op" then
     return {
       kind = "op",
       operator = tree.operator,
-      left = Expand(tree.left, keptNames, levers),
-      right = Expand(tree.right, keptNames, levers),
+      left = ExpandFormulas(tree.left, keptNames, levers),
+      right = ExpandFormulas(tree.right, keptNames, levers),
     }
   end
 
   if kind == "call" then
-    local args = {}
+    local arguments = {}
     for index, argument in ipairs(tree.args) do
-      args[index] = Expand(argument, keptNames, levers)
+      arguments[index] = ExpandFormulas(argument, keptNames, levers)
     end
 
-    return CreateCallNode(tree.value, args)
+    return CreateCallNode(tree.value, arguments)
   end
 
   return tree
 end
 
-local function GetNamedSet()
+local function GetShortListSet()
   local keptNames = {}
   for _, name in ipairs(Formulas.SHORT_LIST) do keptNames[name] = true end
   return keptNames
@@ -98,7 +112,8 @@ end
 function Generate.WriteSource(name, levers)
   assert(Formulas.SOURCES[name], "unknown formula: " .. tostring(name))
   assert(type(levers) == "table", "Generate.Source needs the levers")
-  return Lang.WriteTSM(Expand(Eval.BindLevers(GetTree(name), levers), GetNamedSet(), levers))
+  local boundTree = Eval.BindLevers(GetTree(name), levers)
+  return Lang.WriteTSM(ExpandFormulas(boundTree, GetShortListSet(), levers))
 end
 
 --- Write the short list as TSM strings, by name
