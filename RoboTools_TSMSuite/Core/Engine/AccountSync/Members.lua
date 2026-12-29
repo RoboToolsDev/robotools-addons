@@ -1,9 +1,7 @@
 --[[
   Account Sync's list of accounts. Every linked account keeps the whole list, and two lists that meet become one, the
   same whichever account does it and in whatever order. This file sends nothing and saves nothing.
-]]
---
---[[
+
   The list, inside the saved link (AccountSync.lua). Times are the server's
   key: a secret all linked accounts know. A character nobody has seen proves with it that it belongs to one of them.
     Unlinking an account makes a new key, which that account never hears
@@ -78,45 +76,53 @@ local function ReadNames(names)
   return #copy > 0 and copy or nil
 end
 
---- Copy a list from outside or from the saved file, with nothing else in it, or nil when any of it isn't right
----@param data any
----@param isSaved boolean|nil
----@return table|nil list
-function Members.Read(data, isSaved)
-  local latestTime = not isSaved and GetServerTime() + Members.MAX_AHEAD or nil
+--- Copy one account's entry from outside, or nil when any of it isn't right
+local function ReadRecord(record, latestTime)
+  local characters = type(record) == "table" and ReadNames(record.characters)
   if
-    type(data) ~= "table"
-    or not Members.IsID(data.key)
-    or not IsTime(data.keyAt, latestTime)
-    or type(data.members) ~= "table"
-    or type(data.removed) ~= "table"
+    not characters
+    or not IsTime(record.at, latestTime)
+    or not IsTime(record.joined, latestTime)
+    or (record.host ~= nil and not Members.IsID(record.host))
   then
     return nil
   end
 
-  local list = { key = data.key, keyAt = data.keyAt, members = {}, removed = {} }
-  for id, record in pairs(data.members) do
-    local characters = type(record) == "table" and ReadNames(record.characters)
-    if
-      not Members.IsID(id)
-      or not characters
-      or not IsTime(record.at, latestTime)
-      or not IsTime(record.joined, latestTime)
-      or (record.host ~= nil and not Members.IsID(record.host))
-    then
-      return nil
-    end
-
-    local otherNames = ReadNames(record.others)
-    if record.others ~= nil and (not otherNames or #otherNames > MAX_OTHERS) then
-      return nil
-    end
-
-    list.members[id] =
-      { characters = characters, others = otherNames, at = record.at, joined = record.joined, host = record.host }
+  local otherNames = ReadNames(record.others)
+  if record.others ~= nil and (not otherNames or #otherNames > MAX_OTHERS) then
+    return nil
   end
 
-  for id, removedAt in pairs(data.removed) do
+  return { characters = characters, others = otherNames, at = record.at, joined = record.joined, host = record.host }
+end
+
+--- Copy a list from outside or from the saved file, with nothing else in it, or nil when any of it isn't right
+---@param rawList any
+---@param isSaved boolean|nil
+---@return table|nil list
+function Members.Read(rawList, isSaved)
+  local latestTime = not isSaved and GetServerTime() + Members.MAX_AHEAD or nil
+  if
+    type(rawList) ~= "table"
+    or not Members.IsID(rawList.key)
+    or not IsTime(rawList.keyAt, latestTime)
+    or type(rawList.members) ~= "table"
+    or type(rawList.removed) ~= "table"
+  then
+    return nil
+  end
+
+  local list = { key = rawList.key, keyAt = rawList.keyAt, members = {}, removed = {} }
+  for id, record in pairs(rawList.members) do
+    local entry = Members.IsID(id) and ReadRecord(record, latestTime)
+    if not entry then
+      return nil
+    end
+
+    list.members[id] = entry
+  end
+
+  for id, removedAt in pairs(rawList.removed) do
     if not Members.IsID(id) or not IsTime(removedAt, latestTime) then
       return nil
     end
@@ -143,6 +149,7 @@ end
 
 --- Asking it
 
+--- Check whether a list of names has this character, however it is written
 local function HasName(names, character)
   local key = Messages.GetCharacterKey(character)
   for _, name in ipairs(names) do
@@ -224,15 +231,13 @@ end
 ---@param link table
 function Members.Settle(link)
   repeat
-    local removedAt = {}
+    local removals = {}
     for id, record in pairs(link.members) do
-      removedAt[id] = GetRemovedAt(link, id, record)
+      removals[id] = GetRemovedAt(link, id, record)
     end
 
-    for id, removedAt in pairs(removedAt) do
-      MarkRemoved(link, id, removedAt)
-    end
-  until next(removedAt) == nil
+    for id, removedAt in pairs(removals) do MarkRemoved(link, id, removedAt) end
+  until next(removals) == nil
 end
 
 local function CreateKey(link)
@@ -250,41 +255,56 @@ local function DoesKnowMore(unlinkedAccounts, otherUnlinked)
   return false
 end
 
+--- Take the later of two lists' keys
+local function MergeKeys(link, list)
+  if list.key == link.key then
+    return
+  end
+
+  -- The later key wins. Who made it may have given it to an account it didn't know was unlinked: then make a new one
+  local isTheirs = list.keyAt > link.keyAt or (list.keyAt == link.keyAt and list.key > link.key)
+  local winnerRemoved, loserRemoved = link.removed, list.removed
+  if isTheirs then
+    winnerRemoved, loserRemoved = loserRemoved, winnerRemoved
+  end
+
+  local isLeaked = DoesKnowMore(loserRemoved, winnerRemoved)
+  if isTheirs then
+    link.key, link.keyAt = list.key, list.keyAt
+  end
+
+  if isLeaked then
+    CreateKey(link)
+  end
+end
+
+--- Check whether their entry of an account replaces ours. An account writes only its own, so the later one is right
+local function IsLaterRecord(record, ownRecord)
+  if not ownRecord then
+    return true
+  end
+
+  if record.at ~= ownRecord.at then
+    return record.at > ownRecord.at
+  end
+
+  -- The same time but not the same entry is a copied saved file: any rule does, as long as every account has it
+  return DataText.Serialize(record) > DataText.Serialize(ownRecord)
+end
+
 --- Bring another account's list into this one. It has to come from Members.Read
 ---@param link table
 ---@param list table
 function Members.Merge(link, list)
-  -- The later key wins. Who made it may have given it to an account it didn't know was unlinked: then make a new one
-  if list.key ~= link.key then
-    local isTheirs = list.keyAt > link.keyAt or (list.keyAt == link.keyAt and list.key > link.key)
-    local winner, loser = link.removed, list.removed
-    if isTheirs then
-      winner, loser = loser, winner
-    end
-
-    local isLeaked = DoesKnowMore(loser, winner)
-    if isTheirs then
-      link.key, link.keyAt = list.key, list.keyAt
-    end
-
-    if isLeaked then
-      CreateKey(link)
-    end
-  end
+  MergeKeys(link, list)
 
   -- Unlinked wins over linked
   for id, removedAt in pairs(list.removed) do
     MarkRemoved(link, id, removedAt)
   end
 
-  -- An account writes only its own entry, so the later one of two is right
   for id, record in pairs(list.members) do
-    local ownRecord = link.members[id]
-    -- The same time but not the same entry is a copied saved file: any rule does, as long as every account has it
-    local isLater = not ownRecord
-      or record.at > ownRecord.at
-      or (record.at == ownRecord.at and DataText.Serialize(record) > DataText.Serialize(ownRecord))
-    if isLater and not link.removed[id] then
+    if IsLaterRecord(record, link.members[id]) and not link.removed[id] then
       link.members[id] = Core.Copy(record)
     end
   end

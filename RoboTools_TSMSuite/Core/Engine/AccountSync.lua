@@ -2,9 +2,7 @@
   Account Sync: a player's linked WoW accounts agree on what happens to an item. This file knows which settings cross
   between them, and stamps a change with the server's time and this account, so the newest change wins everywhere.
   Settings.lua decides what wins, Sharing.lua tells the others, Members.lua, Link.lua and Meet.lua keep who is linked.
-]]
---
---[[
+
   A module names what crosses in its spec (Core:NewModule). A key it doesn't name stays on its own account:
     crosses = { { "global.levers.*", check = callback }, { "profiles.*.targets", check = callback, counts = callback,
     saves = callback } }
@@ -13,9 +11,7 @@
   check(value, key): true when a value from another account can be this setting's. A line without it takes none
   counts(value): the part of a value that counts, nil for none (RT Mail's empty last line comes and goes by itself)
   saves(value): what is saved for such a part, nil to delete the setting
-]]
---
---[[
+
   Saved where the Suite says (UseStore), once linked
   id: this account's ID in the link
   stamps: { [module name] = { [path] = { [the key its * stands for, "" with no *] = { at, account, gone } } } }. at is
@@ -36,6 +32,7 @@ Core.AccountSync = AccountSync
 
 local LOOK_SECONDS = 1 -- between two looks for a changed setting
 local OWNER = "Linked Accounts" -- what an error here is logged under
+local NOTICING = "noticing the settings you changed"
 local ANY_KEY, NO_KEY = "*", "" -- a path's "every key here", and the key of a setting whose path has none
 
 local getStore -- callback() -> the saved table above, or nil while there is none
@@ -190,35 +187,49 @@ end
 --- Stamp a setting as changed now, by this account
 local function StampSetting(link, M, setting, key, isGone)
   local stamps = AccountSync.EnsureStamps(link, M, setting)
-  local before = type(stamps[key]) == "table" and tonumber(stamps[key].at) or 0
+  local lastChangedAt = type(stamps[key]) == "table" and tonumber(stamps[key].at) or 0
   -- Always later than the stamp it had, so two changes in one second keep their order, also with one that just came in
-  stamps[key] = { at = math.max(GetServerTime(), before + 1), account = link.id, gone = isGone or nil }
+  stamps[key] = { at = math.max(GetServerTime(), lastChangedAt + 1), account = link.id, gone = isGone or nil }
 end
 
---- Add what changed in a line of crosses since the last look to changes, and remember how it is now
-local function LookAt(link, M, setting, changes)
-  local before, now = EnsureTable(EnsureTable(lastLook, M.name), setting.path), AccountSync.GetValues(M, setting)
+--- Note what changed in a line of crosses since the last look, in changes too
+local function NoteLineChanges(link, M, setting, changes)
+  local lastValues, values = EnsureTable(EnsureTable(lastLook, M.name), setting.path), AccountSync.GetValues(M, setting)
   local function NoteChanged(key, value)
-    before[key] = type(value) == "table" and Core.Copy(value) or value
+    lastValues[key] = type(value) == "table" and Core.Copy(value) or value
     if link then
       StampSetting(link, M, setting, key, value == nil)
     end
+
     changes[#changes + 1] = { M = M, setting = setting, key = key }
   end
 
-  for key, value in pairs(now) do
-    if not Core.IsSame(value, before[key]) then
+  for key, value in pairs(values) do
+    if not Core.IsSame(value, lastValues[key]) then
       NoteChanged(key, value)
     end
   end
 
-  for key in pairs(before) do
-    if now[key] == nil then
+  for key in pairs(lastValues) do
+    if values[key] == nil then
       NoteChanged(key, nil)
     end
   end
 
-  return true -- StampChanges takes anything else for a failure
+  return true -- LookAtLine takes anything else for a failure
+end
+
+--- Note a line's changes, unless comparing it has failed before
+local function LookAtLine(link, M, setting, changes)
+  if skipped[setting] then
+    return
+  end
+
+  -- One that fails (a damaged saved file) is left alone from then on, so no stamp the player didn't make
+  if not Core.RunSafely(OWNER, NOTICING, NoteLineChanges, link, M, setting, changes) then
+    skipped[setting] = true
+    AccountSync.Settings.ForgetEntries()
+  end
 end
 
 --- Stamp what changed in every setting that crosses, and list it. Without a link it's only remembered
@@ -226,14 +237,7 @@ local function StampChanges(link)
   local changes = {}
   for _, M in ipairs(Core.GetModulesOnOwnSettings()) do
     for _, setting in ipairs(AccountSync.GetSettings(M)) do
-      -- One that fails (a damaged saved file) is left alone from then on, so no stamp the player didn't make
-      if
-        not skipped[setting]
-        and not Core.RunSafely(OWNER, "noticing the settings you changed", LookAt, link, M, setting, changes)
-      then
-        skipped[setting] = true
-        AccountSync.Settings.ForgetEntries()
-      end
+      LookAtLine(link, M, setting, changes)
     end
   end
 
@@ -264,20 +268,21 @@ function AccountSync.NoteChanges()
   AccountSync.Sharing.Push(link, changes)
 end
 
-local lookWaits = false -- a look is on its way: never two, also when the watch ended and started again meanwhile
+local isLookPlanned = false -- never two looks, also when the watch ended and started again meanwhile
 
+--- Look for changed settings once a second while they're watched
 local function KeepLooking()
-  if lookWaits then
+  if isLookPlanned then
     return
   end
 
-  lookWaits = true
+  isLookPlanned = true
   C_Timer.After(
     LOOK_SECONDS,
-    Core.Guard(OWNER, "noticing the settings you changed", function()
-      lookWaits = false
+    Core.Guard(OWNER, NOTICING, function()
+      isLookPlanned = false
       -- Caught here, so an error never ends the watch
-      Core.RunSafely(OWNER, "noticing the settings you changed", AccountSync.NoteChanges)
+      Core.RunSafely(OWNER, NOTICING, AccountSync.NoteChanges)
       Core.RunSafely(OWNER, "taking the settings from your other account", AccountSync.Sharing.LandWaiting)
       if lastLook then
         KeepLooking()
