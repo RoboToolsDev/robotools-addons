@@ -268,6 +268,7 @@ function M.Plan(snapshot, merge, profile, mode)
   changes.blocksOff = TSM.BlocksTurnedOff(changes.settings.changed)
   table.sort(changes.sources.replaced)
   table.sort(changes.operations.replaced)
+  -- Not shape.items: a new quest item in the bags is no reason to apply again
   changes.total = changes.sources.new
     + changes.sources.updated
     + #changes.sources.replaced

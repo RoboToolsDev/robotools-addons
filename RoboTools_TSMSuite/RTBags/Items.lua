@@ -322,7 +322,7 @@ function M.Scan(bank)
       local entry = entryAt[bag] and entryAt[bag][slot]
       if entry then
         local item = ItemFromSlot(entry, #scan.items + 1, setSlots)
-        -- Marked by hand or in that job's group counts here only: the Suggest reads the game's own facts
+        -- An Equipment mark or its group's job counts too. item.facts stays without: the Suggest adds these itself
         local role = Core.DNSGroup.ItemRole(item.itemString)
         item.groupRole = role
         item.inSet = item.inSet or Core.EquipmentList.Has(item.itemString) or role == "equipment"

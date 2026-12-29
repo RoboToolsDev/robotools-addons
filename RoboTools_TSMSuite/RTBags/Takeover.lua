@@ -107,7 +107,7 @@ end
 
 local bankHidden = false
 
--- Set until Blizzard's bank window is put away: it runs the game's bag functions, which would close our bags
+-- True from the first bank visit until Blizzard's bank window is put away: its bag calls would close our bags
 local bankSettling = false
 
 --- Put Blizzard's bank window away for good, its scripts off so it never opens over ours

@@ -390,7 +390,7 @@ local function CollapsedTable(viewKey)
   return M.db.global[setting]
 end
 
--- On a new install what you keep starts folded, and what you act on starts open
+-- What starts folded on a new install: the boxes you keep things in, but Other only in the bank
 local FOLDED_AT_START = {
   bags = { gear = true, quest = true, keys = true },
   bank = { gear = true, quest = true, keys = true, dns = true },

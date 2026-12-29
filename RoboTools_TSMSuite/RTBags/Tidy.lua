@@ -264,7 +264,7 @@ local run
 -- Whether anything changed in the bags / the bank since their last tidy that finished
 local changedSinceTidy = { bags = true, bank = true }
 local tidyFinishedAt = {} -- when that tidy finished
--- Whose last run the game blocked. Opening them doesn't sort again until a run gets through
+-- Whose last run the game blocked. Opening them won't tidy again until a run moves something or finishes
 local gameBlocks = {}
 -- What a special bag refused, so it isn't asked again this session
 local refusedFits = {}
@@ -467,7 +467,7 @@ local function Look()
     end
 
     run.sent = nil
-    -- A bag it refused may read differently now
+    -- A normal bag that just refused an item takes nothing from now on, so read the bags again
     if run.gameRefused then
       state = M.TidyState(run.where)
     end

@@ -15,7 +15,7 @@ end
 local Same = Core.Same
 M.Same = Same
 
---- Merge a setup's group into the player's: ours for each module the setup has operations for, theirs for the rest
+--- Merge a setup's group (theirs) into the player's (mine). mine stays for a module the setup has no operations for
 local function MergedGroup(theirs, mine, shippedOperations)
   if type(theirs) ~= "table" then
     return theirs
@@ -86,6 +86,7 @@ local function IsOurs(name, text)
     return true
   end
 
+  -- shipped has the texts from before the levers, which WroteText can miss. Drop one, and an old copy reads as theirs
   local shipped = type(ns.RTSetupData) == "table"
     and type(ns.RTSetupData.shipped) == "table"
     and ns.RTSetupData.shipped[name]
@@ -168,7 +169,7 @@ local function SourcesToRemove(theirs, profile)
     return {}
   end
 
-  local read, seen = {}, {} -- the names that texts which stay read, and the texts done
+  local read, seen = {}, {} -- the names used by texts that stay, and the texts already looked at
   for _, text in ipairs(Core.TSM.PriceStrings(AfterWrite(theirs, profile))) do
     if not seen[text] then
       seen[text] = true
@@ -280,6 +281,7 @@ local function AddedFields(theirs, profile)
         end
       end
 
+      -- Kept apart from the groups: a merge keeps the player's lists for kinds the setup ships no operations for
       added.doNotSell = held
     end
   end
@@ -315,7 +317,7 @@ local function AddedFields(theirs, profile)
   end
 
   if type(theirs.settings) == "table" then
-    -- Only TSM's own tooltip blocks, and its Destroying filter while that's still TSM's own and names a source of ours
+    -- Only the tooltip blocks ours replace go off. A Destroying filter still TSM's own takes ours if its source is ours
     added.settings = TSM.OwnBlocksOff()
     local filter = theirs.settings[TSM.KEYS.destroyFilter]
     if filter and added.sources and added.sources[filter] and TSM.IsStockDestroyFilter() then

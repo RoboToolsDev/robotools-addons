@@ -239,6 +239,7 @@ function View:Sort(opening)
   end)
 
   if started then
+    -- A tidy with nothing to move is over before StartTidy returns, and "Sorting" would stay up
     if M.IsTidying(self.key) then
       self:ShowSorting(true)
     end

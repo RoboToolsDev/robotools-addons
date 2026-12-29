@@ -10,7 +10,7 @@ local TSM = Core.TSM
 --[[
   Saved settings, account-wide
   global.backupsToMove: { entries, lastNumber }, the old list of backups, until login moves it to Core.Backups
-  global.applied: what the last Apply wrote
+  global.applied: what the last Apply of the Preferred settings wrote. An imported setup leaves it alone
     date: the Preferred settings' version
     at: when, from time()
     mode: M.MODE_ADD or M.MODE_FRESH
@@ -19,6 +19,9 @@ local TSM = Core.TSM
   global.report: what a write did, said in chat once after the reload
     what: "applied", "updated", "restored", or "refused" with did and why
     skipped: { { name, why }, ... }
+    label, profile, copied: what was written, the TSM profile it went into, and the one copied into it first
+    mode: the rules it went by, not the choice. nil for an imported setup
+    removed, keptSources: our old sources taken out, and the player's same-named ones that stayed
     renamed: our groups made with the (RT) tag
   global.accountProfile: the TSM profile every character uses, false when each keeps its own, nil when never set
   global.profilePick: how many times that profile was picked, nil for once
@@ -29,7 +32,7 @@ local TSM = Core.TSM
 
   A backup is a snapshot on Core.Backups' setup shelf, with more on it
     label, number: what it's called. One of a kind has no number when an older version made it
-    auto: made before an Apply or a Restore
+    auto: made by itself before an Apply, a Restore or group moves. Update TSM's isn't marked
     profile: the TSM profile it came from
     kind: "moves" for the one before group moves, "reset" for an older version's
     groupData: what RoboTools kept for that profile's groups. An older backup has none
@@ -41,12 +44,13 @@ local function IsPlain(save)
   return type(save) == "table" and save.kind == nil and save.label == save.date
 end
 
--- The TSM profile the Preferred settings go into. The one the player was on is never written
+-- The name our TSM profile is made under. The Preferred settings never write another profile of the player's
 local PREFERRED_PROFILE = Core.Config.PREFERRED_PROFILE
 -- Start fresh's profile up to 2.2. Only migration 3 names it, since it's the player's data now
 local FIRST_PROFILE = "RoboTools Default"
 local MODE_ADD, MODE_FRESH = "add", "fresh" -- Keep my TSM groups, and Start fresh
 
+-- These run on a new install too, before saved.global is made, so each one checks for it
 local migrations = {
   -- Every plain backup gets its number for good, oldest first. It was the spot in the list before
   [2] = function(saved)
@@ -107,7 +111,7 @@ local M = Core:NewModule("RTSetup", {
   migrations = migrations,
   profiles = false,
   defaults = { global = {}, profile = {} },
-  -- What Reset RoboTools Settings leaves alone, or Apply would read as never done
+  -- What a Reset leaves alone: backups waiting to move, what was applied, the account's TSM profile, an unsaid report
   keepGlobal = { Core.Backups.WAITING_KEY, "applied", "accountProfile", "profilePick", "pickApplied", "report" },
 })
 ns.RTSetup = M

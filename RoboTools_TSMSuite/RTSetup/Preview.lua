@@ -29,7 +29,7 @@ local function Plural(count, one, many)
   return ("%d %s"):format(count, count == 1 and one or (many or one .. "s"))
 end
 
-M.Plural = Plural -- Options.lua says counts the same way
+M.Plural = Plural
 
 --- List the first names, then "+N more"
 local function Names(names)
@@ -170,6 +170,7 @@ function M.AppliedLine(isPreferred, changes)
     )
   end
 
+  -- An item waiting for one of our groups is no reason to apply again: any new quest item would be one
   local waiting = changes and changes.shape.items or 0
   if waiting > 0 then
     return ("Already applied. The next Apply also moves %s from your bags into RoboTools' groups."):format(
@@ -361,7 +362,7 @@ function M.PreviewText(snapshot, short, mode)
   local OperationsLine = short and M.IsSharedPart("operations") and SharedLine or AddLine
   OperationsLine(operations.new + #operations.replaced, "operation", ReplacedDetail(operations.replaced))
   if isAdd then
-    -- The player-wins rules write only these settings
+    -- The player-wins rules write only these settings, and the formats of our sources, which aren't listed
     lines[#lines + 1] = BlocksOffLine(changes, shared)
     if changes.destroyFilter then
       lines[#lines + 1] = "- " .. DESTROY_FILTER .. shared

@@ -192,7 +192,7 @@ function M.CheckOrder()
   return checkOrder
 end
 
---- Check whether a group shows in the bags: by the player's own choice, else on for a kept group and off for the rest
+--- Check whether a group shows in the bags: by its box's row if it has a job, else its eye, on by default when kept
 function M.IsGroupShown(path)
   if type(path) ~= "string" then
     return false
@@ -457,9 +457,9 @@ function M.GroupsMoved() end
 --- Read TSM's groups again, and return whether anything changed. Never at login: TSM is still loading them then
 function M.GroupsChanged()
   local paths, folders = {}, {}
-  for _, path in ipairs(Core.FileSystem.FolderPaths()) do -- TSM groups and RT folders
+  for _, path in ipairs(Core.FileSystem.FolderPaths()) do -- waiting changes counted
     if type(path) == "string" then
-      -- The job counts too: a waiting move gets here before its job has moved, and the bags must redraw once it has
+      -- Its job and being kept count too: a job moves after its group does, and Do Not Sell gives a group its box
       paths[#paths + 1] = path .. "=" .. (RoleSection(path) or "") .. (GroupIsKept(path) and "=kept" or "")
       folders[#folders + 1] = path
     end

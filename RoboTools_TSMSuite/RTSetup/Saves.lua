@@ -65,6 +65,7 @@ local function CaptureBackup(kind, opts)
   save.kind = kind
   save.profile = opts.profile or M.Profile()
   if save.profile then
+    -- Not in M.Capture, since what that takes goes into share strings too
     save.groupData = Core.ProfileData.Capture(save.profile)
   end
 
@@ -225,7 +226,7 @@ local function WriteShortListAfter(snapshot, report, listed)
   Core.Prices.NoteWritten(sources, snapshot.levers or Core.Levers.Values())
 end
 
---- Cancel the group moves that wait for Sync, or the backup would hold changes nobody confirmed
+--- Cancel the group moves that wait for Sync. Left waiting, they'd be written or undone over what we write
 local function CancelWaitingMoves()
   Core.ProfileMatch.Run() -- a TSM profile renamed just now: the moves go by its name
   if TSM.WaitingCount() > 0 then
@@ -338,6 +339,7 @@ end
 ---@param write fun(): boolean, string|nil
 ---@return boolean
 function M.WriteInReload(did, label, write)
+  -- Looks replaced on every path, but it stays when write() stops on an error
   M.db.global.report = { what = "refused", did = did, label = label, why = STOPPED }
   local ok, why = write()
   if ok then

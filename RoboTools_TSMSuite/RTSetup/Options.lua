@@ -78,7 +78,7 @@ function M.InfoNote(mode)
   return table.concat(lines, "\n")
 end
 
--- Ends every ask that reloads
+-- Ends an Apply's ask. Restore's has its own copy of these words
 local RELOADS = "\n\nYour UI will reload."
 
 local OVERWRITE = "Your matching TSM custom sources, groups, operations and settings will be overwritten."
@@ -288,7 +288,7 @@ function M.OpenImportWindow()
     win.apply:SetText("Apply")
     win.apply:Hide()
     UI.FooterRow(win, win.apply, win.import, { grip = true })
-    --- Clear the summary and hide Apply, since the pasted text changed
+    --- Clear the summary and hide Apply, when the text changes or is about to be read again
     local function BackToImport()
       win.status:SetText("")
       win.apply:Hide()

@@ -45,7 +45,7 @@ local RESTORE_OTHER_PROFILE = '\n\nMade on TSM profile "%s": its groups go back 
 local RESTORE_GONE_PROFILE = '\n\nMade on TSM profile "%s", which TSM doesn\'t have anymore: its groups go into '
   .. '"%s", the profile you\'re on now.'
 
---- Write what Restore's ask says: what goes back, into which profile, and which group changes it cancels
+--- Write what Restore's ask says: what goes back, into which profile, and how many group moves it cancels
 local function RestoreNote(save)
   local otherProfile, isThere = M.BackupFromOtherProfile(save)
   local otherLine = otherProfile

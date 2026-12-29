@@ -129,7 +129,7 @@ end
 
 local SlotKey = M.SlotKey -- "bag:slot" for a bag slot
 
---- Item buttons: Blizzard's own. What we keep on one starts with "rt", so it can't clash with the game's fields
+--- Item buttons: Blizzard's own. Our fields start with "rt" to miss the game's, all but bag, slot, key, slotKey, area
 
 --- Paint a slot's square in the theme's colors, the outline 1px around the fill
 local function PaintSlot(square)
@@ -160,6 +160,7 @@ local function AddHintIcon(frame)
   return icon
 end
 
+-- Keyed like "top", so a lock change finds it too (EachButton). Its container is no bag, so no key clashes
 local BAG_SLOT_AREA = "bagslot"
 local BUTTON_AREAS = { "top", "all" } -- a bag slot can have a button in each
 

@@ -12,15 +12,15 @@ local TSM = Core.TSM
   global.shown: { [group key] = true or false }, the eyes the player flipped. A group key is its TSM path, lowercase and
     without its order numbers
   global.knownGroups: { [group key] = true }, the groups the bags have seen, so one made later starts shown
-  global.hidden: { [box key, or "all" for Full Inventory] = true }, the built-in boxes that are off. They still claim
-    their items
+  global.hidden: { [section key, or "all" for Full Inventory] = true }, the built-in sections that are off. They
+    still claim their items
   global.boxOrder: { box key, ... }, or nil for the default. "*groups*" stands for the player's own groups
   global.layoutBefore: the layout from before schema 3. Nothing reads it
   global.autoSort: "open" (when the bags open) or "button". Read it with M.SortMode
   global.tidy: false when the real bags aren't tidied
-  global.point, global.bankPoint: { point, x, y }, where a window was dragged
+  global.point, global.bankPoint: { point, x, y, the screen's point }, where a window was dragged
   global.collapsed, global.bankCollapsed: { [box or section key] = true for folded, false for open }
-  global.foldNew: true when the kept boxes start folded (Sections.lua's FOLDED_AT_START). false for bags from before
+  global.foldNew: true when the kept boxes start folded (BoxOrder.lua's FOLDED_AT_START). false for bags from before
     schema 7
   global.sizes: { [window frame name] = { width, height } }
   global.newItemGlow, global.unusableMark, global.dimShownAbove, global.setMark: false when that highlight is off
@@ -144,7 +144,7 @@ local M = Core:NewModule("RTBags", {
         end
       end
     end,
-    -- A new install starts with every box folded but Suggest. Everyone else keeps theirs as it is
+    -- A new install starts with its kept boxes folded. Everyone else keeps theirs as it is
     [7] = function(saved, startedAt)
       if (startedAt or 0) == 0 then
         return
