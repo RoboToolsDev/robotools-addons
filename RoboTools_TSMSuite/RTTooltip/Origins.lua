@@ -102,13 +102,13 @@ local SOURCE_ORIGINS = {
 
 -- The flags, under their names now and from before their rename, which an older TSM setup still has
 for _, key in ipairs(Flags.GetKeys()) do
-  local row = Flags.GetRow(key)
-  if row.source and row.meaning then
-    SOURCE_ORIGINS[row.source] = { FROM_RT, row.meaning }
+  local flag = Flags.GetRow(key)
+  if flag.source and flag.meaning then
+    SOURCE_ORIGINS[flag.source] = { FROM_RT, flag.meaning }
   end
 
-  if row.oldSource then
-    SOURCE_ORIGINS[row.oldSource] = { FROM_RT, "Old name of RoboTools' " .. row.suggestion .. " flag." }
+  if flag.oldSource then
+    SOURCE_ORIGINS[flag.oldSource] = { FROM_RT, "Old name of RoboTools' " .. flag.suggestion .. " flag." }
   end
 end
 

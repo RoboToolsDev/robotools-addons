@@ -15,6 +15,9 @@ M.SECTIONS = {
 -- The page's two buttons, in order
 M.SECTION_SOURCES = { "rt:header", "rt:divider" }
 
+-- The block's own heading while it's off, as an entry of the page's Add sources table
+M.HEADING_SOURCE = "rt:heading"
+
 --- Get which of M.SECTIONS a line's source names
 ---@param source string|nil
 ---@return table|nil
@@ -41,9 +44,7 @@ function M.BuildTopHeader(heading, color, isOn)
   return line
 end
 
--- The block's own heading while it's off, as an entry of the page's Add sources table
-M.HEADING_SOURCE = "rt:heading"
-
+--- Get the entry of a block's heading for the page's Add sources table
 ---@param heading string
 ---@return table source
 function M.GetHeadingSource(heading)
@@ -119,12 +120,12 @@ end
 ---@return table[]
 function M.GetRowsToDraw(rows)
   -- isFilled[a header's row] = something shows under it
-  local isFilled, header = {}, nil
+  local isFilled, headerRow = {}, nil
   for _, row in ipairs(rows) do
     if row.section == "header" then
-      header = row
-    elseif not row.section and header then
-      isFilled[header] = true
+      headerRow = row
+    elseif not row.section and headerRow then
+      isFilled[headerRow] = true
     end
   end
 

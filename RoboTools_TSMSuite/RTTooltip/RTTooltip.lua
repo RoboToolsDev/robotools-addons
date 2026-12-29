@@ -22,8 +22,8 @@ local TSM = Core.TSM
 ]]
 
 --- Make one line of the block. hideZero is true unless false is passed
-local function BuildLine(source, label, format, on, hideZero, color)
-  return { source = source, label = label, format = format, on = on, hideZero = hideZero ~= false, color = color }
+local function BuildLine(source, label, format, isOn, hideZero, color)
+  return { source = source, label = label, format = format, on = isOn, hideZero = hideZero ~= false, color = color }
 end
 
 local LINE_COLORS = Core.Config.LINE_COLORS
@@ -60,9 +60,42 @@ local DEFAULT_LINES = {
   BuildLine("dbregionsaleavg", "Region Sale Avg", "gold", false),
 }
 
---- Checks on what a linked account sends (crosses, below)
+-- Readable names for RoboTools' own sources
+local OUR_SOURCE_NAMES = {
+  ahprofit = "AH Profit",
+  crashing = "Crashing",
+  defloor = "DE Floor",
+  depositloss = "Deposit Loss",
+  hardcrashing = "Hard Crashing",
+  hardrising = "Hard Rising",
+  listweight = "List Weight",
+  minbuyoutcorrected = "Min Buyout (Corrected)",
+  rising = "Rising",
+  [NET_SOURCES.vendorFloor] = "Vendor Floor",
+}
+for _, line in ipairs(DEFAULT_LINES) do
+  OUR_SOURCE_NAMES[line.source] = line.label
+end
 
-local MAX_TEXT = 1000 -- bytes
+local MAX_TEXT = 1000 -- bytes, the longest text a linked account may send
+
+-- The sources TSM shows a trend for, and what it compares each one to (LibTSMApp Tooltip/Internal/AuctionDB.lua)
+local TREND_REFERENCE = {
+  dbmarket = "dbhistorical",
+  dbregionmarketavg = "dbregionhistorical",
+  dbaltmarket = "dbalthistorical",
+}
+
+-- An item's values are reused this long, since tooltips redraw several times a second
+local CACHE_SECONDS = 1
+
+-- This module's format for each format TSM has for a custom source
+local TSM_FORMATS = { gold = "gold", number = "number", pct = "percent" }
+
+-- A built-in source with one of these in its name isn't a price
+local NUMBER_NAME_PARTS = { "num", "rate", "sold", "quality", "level" }
+
+--- Checks on what a linked account sends (crosses, below)
 
 local function IsText(value)
   return Core.AccountSync.IsText(value, MAX_TEXT)
@@ -72,6 +105,7 @@ local function IsKeyChoice(value)
   return type(value) == "string" and Core.Keybinds.CHOICES[value] ~= nil
 end
 
+--- Check for a color a linked account sends: { r, g, b }, each 0 to 1
 local function IsColor(value)
   if type(value) ~= "table" then
     return false
@@ -87,22 +121,23 @@ local function IsColor(value)
   return true
 end
 
+--- Check one line of the block that a linked account sends
+local function IsSentLine(line)
+  return type(line) == "table"
+    and IsText(line.source)
+    and IsText(line.format)
+    and (line.label == nil or IsText(line.label))
+    and (line.color == nil or IsColor(line.color))
+end
+
+--- Check the list of lines a linked account sends
 local function AreLines(lines)
   if type(lines) ~= "table" then
     return false
   end
 
   for index, line in pairs(lines) do
-    if
-      type(index) ~= "number"
-      or index < 1
-      or index > #lines
-      or type(line) ~= "table"
-      or not IsText(line.source)
-      or not IsText(line.format)
-      or (line.label ~= nil and not IsText(line.label))
-      or (line.color ~= nil and not IsColor(line.color))
-    then
+    if type(index) ~= "number" or index < 1 or index > #lines or not IsSentLine(line) then
       return false
     end
   end
@@ -110,49 +145,59 @@ local function AreLines(lines)
   return true
 end
 
+--- Migrations
+
+--- Change a saved Shift to Ctrl: it wasn't a Show key for a while. A newer save can have it again
+local function MoveShowOffShift(saved)
+  if saved.global and saved.global.show == "shift" then
+    saved.global.show = "ctrl"
+  end
+end
+
+--[[
+  Take the flag lines out of a saved list. Returns the other lines, the spot the Suggest takes (that of the first flag
+  that was on, or of the first flag, or nil with no flag lines) and whether a flag was on
+]]
+local function SplitOffFlagLines(lines)
+  local keptLines, firstSpot, firstSpotOn = {}, nil, nil
+  for _, line in ipairs(lines) do
+    if Flags.GetSourceKey(line.source) then
+      firstSpot = firstSpot or #keptLines + 1
+      if line.on then
+        firstSpotOn = firstSpotOn or #keptLines + 1
+      end
+    else
+      keptLines[#keptLines + 1] = line
+    end
+  end
+
+  return keptLines, firstSpotOn or firstSpot, firstSpotOn ~= nil
+end
+
+--- Replace the flag lines with one Suggest line
+local function MergeFlagLines(saved)
+  local lines = saved.global and saved.global.lines
+  if type(lines) ~= "table" then
+    return
+  end
+
+  local keptLines, spot, isOn = SplitOffFlagLines(lines)
+  if not spot then
+    return
+  end
+
+  local suggestLine = { source = "rt:suggest", label = "Suggest", format = "suggest", on = isOn, hideZero = true }
+  table.insert(keptLines, spot, suggestLine)
+  saved.global.lines = keptLines
+end
+
 local M = Core:NewModule("RTTooltip", {
   title = "RT Tooltip",
   order = 3, -- after RT Group Picker in every module list
   description = "Adds your choice of TSM prices to item tooltips.",
   schema = 3,
-  migrations = {
-    -- Shift wasn't a Show key for a while, so whoever had it got Ctrl. A newer save can have it again
-    [2] = function(saved)
-      if saved.global and saved.global.show == "shift" then
-        saved.global.show = "ctrl"
-      end
-    end,
-    -- One Suggest line, no longer a line per flag. It takes the spot of the first flag that was on
-    [3] = function(saved)
-      local lines = saved.global and saved.global.lines
-      if type(lines) ~= "table" then
-        return
-      end
+  migrations = { [2] = MoveShowOffShift, [3] = MergeFlagLines },
 
-      local keptLines, firstSpot, firstSpotOn = {}, nil, nil
-      for _, line in ipairs(lines) do
-        if Flags.GetSourceKey(line.source) then
-          firstSpot = firstSpot or #keptLines + 1
-          if line.on then
-            firstSpotOn = firstSpotOn or #keptLines + 1
-          end
-        else
-          keptLines[#keptLines + 1] = line
-        end
-      end
-
-      if not firstSpot then
-        return
-      end
-
-      table.insert(
-        keptLines,
-        firstSpotOn or firstSpot,
-        { source = "rt:suggest", label = "Suggest", format = "suggest", on = firstSpotOn ~= nil, hideZero = true }
-      )
-      saved.global.lines = keptLines
-    end,
-  },
   profiles = false,
   defaults = { global = { show = "always", stackKey = "shift" }, profile = {} },
   -- What the player's linked accounts share
@@ -173,6 +218,22 @@ local M = Core:NewModule("RTTooltip", {
 ns.RTTooltip = M
 M.DEFAULT_LINES, M.BLOCK_LABELS = DEFAULT_LINES, BLOCK_LABELS
 M.SUGGEST_FORMAT = SUGGEST_FORMAT
+M.HEADING = "Pricing Info" -- until the player renames it
+M.FORMATS = { "gold", "trend", "percent", "number", "flag" }
+
+-- Info lines: text about the item itself, [key] = { label, text(itemString) }. Only offered while debug mode is on
+M.INFO_SOURCES = {}
+
+-- The key choices both settings offer, in the order the page lists them
+M.KEY_OFFERS = { "always", "ctrl", "alt", "shift", "custom" }
+M.KEY_OFFERED = {}
+for _, choice in ipairs(M.KEY_OFFERS) do M.KEY_OFFERED[choice] = true end
+
+M.SHOW_ACTION = "ROBOTOOLS_RTTOOLTIP_SHOW" -- the "RT Tooltip: show prices" binding
+M.STACK_ACTION = "ROBOTOOLS_RTTOOLTIP_STACK" -- the "RT Tooltip: stack total" binding
+
+-- What the core's same-key note calls each setting
+M.SHOW_LABEL, M.STACK_LABEL = "RT Tooltip: Show", "RT Tooltip: Stack total"
 
 ---@param source string|nil
 ---@return boolean
@@ -191,6 +252,7 @@ end
 
 M.CopyColor = CopyColor
 
+--- Copy a line, with on and hideZero as true or false
 local function CopyLine(line)
   return {
     source = line.source,
@@ -227,34 +289,22 @@ local function IsSameLine(a, b)
     and IsSameColor(a.color, b.color)
 end
 
---- Check whether two lists have the same on lines in the same order, and the same off lines in any order
-function M.HasSameLines(linesA, linesB)
-  --- Split a list into its on lines in order, and its off lines by source name
-  local function Split(lines)
-    local shownLines, hiddenBySource = {}, {}
-    for _, line in ipairs(lines) do
-      if line.on then
-        shownLines[#shownLines + 1] = line
-      else
-        hiddenBySource[(line.source or ""):lower()] = line
-      end
-    end
-
-    return shownLines, hiddenBySource
-  end
-
-  local shownA, hiddenA = Split(linesA)
-  local shownB, hiddenB = Split(linesB)
-  if #shownA ~= #shownB then
-    return false
-  end
-
-  for index, line in ipairs(shownA) do
-    if not IsSameLine(line, shownB[index]) then
-      return false
+--- Split a list into its on lines in order, and its off lines by source name
+local function SplitByShown(lines)
+  local shownLines, hiddenBySource = {}, {}
+  for _, line in ipairs(lines) do
+    if line.on then
+      shownLines[#shownLines + 1] = line
+    else
+      hiddenBySource[(line.source or ""):lower()] = line
     end
   end
 
+  return shownLines, hiddenBySource
+end
+
+--- Check whether two sets of off lines are the same, by source name
+local function HasSameHiddenLines(hiddenA, hiddenB)
   for source, line in pairs(hiddenA) do
     if not hiddenB[source] or not IsSameLine(line, hiddenB[source]) then
       return false
@@ -270,23 +320,28 @@ function M.HasSameLines(linesA, linesB)
   return true
 end
 
+--- Check whether two lists have the same on lines in the same order, and the same off lines in any order
+function M.HasSameLines(linesA, linesB)
+  local shownA, hiddenA = SplitByShown(linesA)
+  local shownB, hiddenB = SplitByShown(linesB)
+  if #shownA ~= #shownB then
+    return false
+  end
+
+  for index, line in ipairs(shownA) do
+    if not IsSameLine(line, shownB[index]) then
+      return false
+    end
+  end
+
+  return HasSameHiddenLines(hiddenA, hiddenB)
+end
+
 --- Save a list of lines. One that matches the defaults is saved as nil, so later default changes reach it
 function M.SaveLines(lines)
   M.db.global.lines = not M.HasSameLines(lines, DEFAULT_LINES) and M.CopyLines(lines) or nil
   M.OnSettingsChanged()
 end
-
-M.FORMATS = { "gold", "trend", "percent", "number", "flag" }
-
--- Info lines: text about the item itself, [key] = { label, text(itemString) }. Only offered while debug mode is on
-M.INFO_SOURCES = {}
-
--- The sources TSM shows a trend for, and what it compares each one to (LibTSMApp Tooltip/Internal/AuctionDB.lua)
-local TREND_REFERENCE = {
-  dbmarket = "dbhistorical",
-  dbregionmarketavg = "dbregionhistorical",
-  dbaltmarket = "dbalthistorical",
-}
 
 --- Check whether TSM itself shows a trend for a source
 function M.HasTSMTrend(source)
@@ -298,16 +353,6 @@ function M.GetTrendReference(source)
   return TREND_REFERENCE[strtrim(source or ""):lower()] or "dbhistorical"
 end
 
--- The key choices both settings offer, in the order the page lists them
-M.KEY_OFFERS = { "always", "ctrl", "alt", "shift", "custom" }
-M.KEY_OFFERED = {}
-for _, choice in ipairs(M.KEY_OFFERS) do M.KEY_OFFERED[choice] = true end
-
-M.SHOW_ACTION = "ROBOTOOLS_RTTOOLTIP_SHOW" -- the "RT Tooltip: show prices" binding
-M.STACK_ACTION = "ROBOTOOLS_RTTOOLTIP_STACK" -- the "RT Tooltip: stack total" binding
-
--- What the core's same-key note calls each setting
-M.SHOW_LABEL, M.STACK_LABEL = "RT Tooltip: Show", "RT Tooltip: Stack total"
 Core.Keybinds.UseChoice(M, M.SHOW_LABEL, function()
   return M.db and M.db.global.show
 end)
@@ -315,9 +360,6 @@ end)
 Core.Keybinds.UseChoice(M, M.STACK_LABEL, function()
   return M.db and M.db.global.stackKey
 end)
-
-local CACHE_SECONDS = 1 -- an item's values are reused this long, since tooltips redraw several times a second
-M.HEADING = "Pricing Info" -- until the player renames it
 
 function M.GetHeading()
   local heading = M.db.global.heading
@@ -340,12 +382,6 @@ end
 
 --- Sources for the options page
 
--- This module's format for each format TSM has for a custom source
-local TSM_FORMATS = { gold = "gold", number = "number", pct = "percent" }
-
--- A built-in source with one of these in its name isn't a price
-local NUMBER_NAME_PARTS = { "num", "rate", "sold", "quality", "level" }
-
 --- Guess the format a built-in source starts with from its name
 local function GuessBuiltInFormat(sourceName)
   for _, part in ipairs(NUMBER_NAME_PARTS) do
@@ -357,76 +393,80 @@ local function GuessBuiltInFormat(sourceName)
   return "gold"
 end
 
---- List the sources a player can add to the tooltip
-function M.GetAllSources()
-  local sources, builtIn = {}, {}
-  local listedNames = {}
+--- Get TSM's custom sources, and the default logic's names TSM doesn't keep: the Suite has their values too
+local function GetCustomEntries()
+  local entries, listedNames = {}, {}
   for name, tsmFormat in pairs(TSM.GetCustomSources()) do
     if not Flags.GetSourceKey(name) then
-      sources[#sources + 1] = { key = name, custom = true, format = TSM_FORMATS[tsmFormat] or "gold" }
+      entries[#entries + 1] = { key = name, custom = true, format = TSM_FORMATS[tsmFormat] or "gold" }
     end
 
     listedNames[name:lower()] = true
   end
 
-  -- The default logic's names TSM doesn't keep. The Suite has their values, so they can be lines too
   for name, format in pairs(Core.Prices.GetFormats()) do
     if not listedNames[name] and not Flags.GetSourceKey(name) then
-      sources[#sources + 1] = { key = name, custom = true, format = TSM_FORMATS[format] or "gold" }
+      entries[#entries + 1] = { key = name, custom = true, format = TSM_FORMATS[format] or "gold" }
     end
   end
 
+  return entries
+end
+
+--- Get TSM's built-in sources
+local function GetBuiltInEntries()
+  local entries = {}
   for _, tsmSource in ipairs(Core.Prices.GetSourceList()) do
     local key = tsmSource.key:lower()
-    builtIn[#builtIn + 1] = { key = key, label = tsmSource.label, custom = false, format = GuessBuiltInFormat(key) }
+    entries[#entries + 1] = { key = key, label = tsmSource.label, custom = false, format = GuessBuiltInFormat(key) }
   end
 
-  local byKey = function(a, b) return a.key < b.key end
-  table.sort(sources, byKey)
-  table.sort(builtIn, byKey)
+  return entries
+end
+
+local function IsKeyBefore(a, b)
+  return a.key < b.key
+end
+
+--- Check whether a goes before b: debug info lines last, then by key
+local function IsBeforeWithInfoLast(a, b)
+  if a.info ~= b.info then
+    return b.info == true
+  end
+  return a.key < b.key
+end
+
+--- Add the debug info lines, and sort again with them last
+local function AddInfoEntries(sources)
+  for key, infoSource in pairs(M.INFO_SOURCES) do
+    sources[#sources + 1] =
+      { key = key, label = "Debug - " .. infoSource.label, custom = false, format = "text", info = true }
+  end
+
+  table.sort(sources, IsBeforeWithInfoLast)
+end
+
+--- List the sources a player can add to the tooltip
+function M.GetAllSources()
+  local sources = GetCustomEntries()
+  local builtIn = GetBuiltInEntries()
+  table.sort(sources, IsKeyBefore)
+  table.sort(builtIn, IsKeyBefore)
+
+  -- The Suggest goes first, then the blocks, the custom sources and TSM's built-in ones
   for index, block in ipairs(M.GetBlockSources()) do
     table.insert(sources, index, block)
   end
 
-  table.insert(
-    sources,
-    1,
-    { key = SUGGEST_SOURCE, label = Core.Config.SUGGEST_NAME, custom = false, format = SUGGEST_FORMAT }
-  )
-
+  local suggest = { key = SUGGEST_SOURCE, label = Core.Config.SUGGEST_NAME, custom = false, format = SUGGEST_FORMAT }
+  table.insert(sources, 1, suggest)
   for _, source in ipairs(builtIn) do sources[#sources + 1] = source end
-  if Core.IsDebugOn() then
-    for key, info in pairs(M.INFO_SOURCES) do
-      sources[#sources + 1] =
-        { key = key, label = "Debug - " .. info.label, custom = false, format = "text", info = true }
-    end
 
-    table.sort(sources, function(a, b)
-      if a.info ~= b.info then
-        return b.info == true
-      end
-      return a.key < b.key
-    end)
+  if Core.IsDebugOn() then
+    AddInfoEntries(sources)
   end
 
   return sources
-end
-
--- Readable names for RoboTools' own sources
-local OUR_SOURCE_NAMES = {
-  ahprofit = "AH Profit",
-  crashing = "Crashing",
-  defloor = "DE Floor",
-  depositloss = "Deposit Loss",
-  hardcrashing = "Hard Crashing",
-  hardrising = "Hard Rising",
-  listweight = "List Weight",
-  minbuyoutcorrected = "Min Buyout (Corrected)",
-  rising = "Rising",
-  [NET_SOURCES.vendorFloor] = "Vendor Floor",
-}
-for _, line in ipairs(DEFAULT_LINES) do
-  OUR_SOURCE_NAMES[line.source] = line.label
 end
 
 --- Get a source's readable name
@@ -454,7 +494,7 @@ end
 
 M.INFO_SOURCES["rt:tsmgroup"] = {
   label = "TSM Group",
-  text = function(item) return M.GetGroupText(item) end,
+  text = function(itemString) return M.GetGroupText(itemString) end,
 }
 
 --- Values for one item
@@ -493,6 +533,58 @@ function M.DoesSourceExist(source)
   return Core.Prices.IsValid(source) and true or false
 end
 
+--- Add a price line's value to the list, with what a trend compares it to
+local function AddPriceEntry(lineEntries, line, source, itemString)
+  local value, reference = Core.Prices.GetValue(source, itemString, IsValid), nil
+  local referenceSource = line.format == "trend" and M.GetTrendReference(source)
+  if referenceSource and value then
+    -- false, never nil: FormatValue shows a dash for false, and only the price for nil
+    reference = IsValid(referenceSource) and Core.Prices.GetProvidedValue(referenceSource, itemString) or false
+  end
+
+  if type(value) == "number" then
+    lineEntries[#lineEntries + 1] = { line = line, source = source, value = value, reference = reference }
+  end
+end
+
+--- Add what one line has for the item to the list. A line that's off has nothing
+local function AddLineEntries(lineEntries, line, itemString)
+  if not line.on then
+    return
+  end
+
+  local source = strtrim(line.source or "")
+  local isSuggest = M.IsSuggest(source)
+  if isSuggest then
+    lineEntries[#lineEntries + 1] = { line = line, source = source, isSuggest = true }
+  end
+
+  local infoSource = M.INFO_SOURCES[source:lower()]
+  if infoSource then
+    local text = infoSource.text(itemString)
+    if text then
+      lineEntries[#lineEntries + 1] = { line = line, source = source, text = text }
+    end
+  end
+
+  local blockKind = M.GetSourceBlock(source)
+  local block = blockKind and M.ReadBlock(blockKind, itemString)
+  if block then
+    lineEntries[#lineEntries + 1] = { line = line, source = source, block = block }
+  end
+
+  local section = M.GetSourceSection(source)
+  if section then
+    lineEntries[#lineEntries + 1] = { line = line, source = source, section = section.kind }
+  end
+
+  -- The default logic's names always work, since the Suite has a value for the ones TSM doesn't
+  local isPrice = not (infoSource or blockKind or section or isSuggest) and source ~= ""
+  if isPrice and (Core.Prices.IsFormula(source) or IsValid(source)) then
+    AddPriceEntry(lineEntries, line, source, itemString)
+  end
+end
+
 --- Get what every line that's on has for the item, in tooltip order
 function M.BuildLines(itemString)
   local now = Core.GetNow()
@@ -502,45 +594,7 @@ function M.BuildLines(itemString)
 
   local lineEntries = {}
   for _, line in ipairs(M.GetLines()) do
-    local source = strtrim(line.source or "")
-    local isSuggest = M.IsSuggest(source)
-    if isSuggest and line.on then
-      lineEntries[#lineEntries + 1] = { line = line, source = source, isSuggest = true }
-    end
-
-    local info = M.INFO_SOURCES[source:lower()]
-    if info and line.on then
-      local text = info.text(itemString)
-      if text then
-        lineEntries[#lineEntries + 1] = { line = line, source = source, text = text }
-      end
-    end
-
-    local kind = M.GetSourceBlock(source)
-    local block = kind and line.on and M.ReadBlock(kind, itemString)
-    if block then
-      lineEntries[#lineEntries + 1] = { line = line, source = source, block = block }
-    end
-
-    local section = M.GetSourceSection(source)
-    if section and line.on then
-      lineEntries[#lineEntries + 1] = { line = line, source = source, section = section.kind }
-    end
-
-    -- The default logic's names always work, since the Suite has a value for the ones TSM doesn't
-    local isPrice = not (info or kind or section or isSuggest) and source ~= ""
-    if line.on and isPrice and (Core.Prices.IsFormula(source) or IsValid(source)) then
-      local value, reference = Core.Prices.GetValue(source, itemString, IsValid), nil
-      local referenceSource = line.format == "trend" and M.GetTrendReference(source)
-      if referenceSource and value then
-        -- false, never nil: FormatValue shows a dash for false, and only the price for nil
-        reference = IsValid(referenceSource) and Core.Prices.GetProvidedValue(referenceSource, itemString) or false
-      end
-
-      if type(value) == "number" then
-        lineEntries[#lineEntries + 1] = { line = line, source = source, value = value, reference = reference }
-      end
-    end
+    AddLineEntries(lineEntries, line, itemString)
   end
 
   lastRead.item, lastRead.time, lastRead.lines = itemString, now, lineEntries
