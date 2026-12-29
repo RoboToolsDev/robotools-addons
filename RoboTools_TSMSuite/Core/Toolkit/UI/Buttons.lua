@@ -6,12 +6,20 @@ local Theme = Core.Theme
 local UI = Core.UI
 local SIZE = Theme.SIZE
 
+--- Settings
+
+-- A labeled settings button: its edge to the text and to the gear, and the text to the gear
+local SETTINGS_LABEL_PAD, SETTINGS_LABEL_GAP = 6, 4
+local SETTINGS_LABEL_WIDTH = 24 -- when the game can't measure text (tests)
+local SETTINGS_BARE_SIZE = 16 -- a bare gear's click area
+
+local FLAG_POLE_WIDTH, FLAG_BANNER_WIDTH, FLAG_BANNER_HEIGHT = 2, 9, 7 -- the drawn flag, in px
+
 --[[
   Icons TSM's sheet doesn't have, drawn from solid shapes. They take SetVertexColor like a sheet icon does.
   rest, hover: the theme role it's tinted in, and the one while the mouse is on it
   draw(frame, part): makes the shapes. part() gives it a new white texture
 ]]
-local FLAG_POLE_WIDTH, FLAG_BANNER_WIDTH, FLAG_BANNER_HEIGHT = 2, 9, 7
 local DRAWN_ICONS = {
   flag = {
     rest = "text",
@@ -27,14 +35,18 @@ local DRAWN_ICONS = {
     end,
   },
 }
+
+--- Buttons
+
 local drawnRoles = setmetatable({}, { __mode = "k" }) -- drawn icon -> its role at rest
 
+--- Make one of the DRAWN_ICONS, with SetVertexColor like a sheet icon's texture
 local function CreateDrawnIcon(parent, name)
-  local def = DRAWN_ICONS[name]
+  local drawnIcon = DRAWN_ICONS[name]
   local frame = CreateFrame("Frame", nil, parent)
   frame:SetSize(SIZE.icon, SIZE.icon)
   local parts = {}
-  def.draw(frame, function()
+  drawnIcon.draw(frame, function()
     local part = frame:CreateTexture(nil, "ARTWORK")
     part:SetColorTexture(1, 1, 1, 1)
     parts[#parts + 1] = part
@@ -48,8 +60,8 @@ local function CreateDrawnIcon(parent, name)
   end
 
   frame.icon = name
-  drawnRoles[frame] = def.rest
-  frame:SetVertexColor(Theme.GetColor(def.rest))
+  drawnRoles[frame] = drawnIcon.rest
+  frame:SetVertexColor(Theme.GetColor(drawnIcon.rest))
   return frame
 end
 
@@ -101,16 +113,61 @@ function UI.CreateIconButton(parent, size, icon, tip, tipText, module)
   return button
 end
 
--- A labeled settings button: its edge to the text and to the gear, and the text to the gear
-local SETTINGS_LABEL_PAD, SETTINGS_LABEL_GAP = 6, 4
-local SETTINGS_LABEL_WIDTH = 24 -- when the game can't measure text (tests)
-local SETTINGS_BARE_SIZE = 16 -- a bare gear's click area
-
 --- Word a settings tip, the same on every gear and in the settings window's page list
 ---@param name string what it opens, in words ("RT Bags", "TSM Groups")
 ---@return string
 function UI.OpenSettingsTip(name)
   return ("Open %s settings."):format(name)
+end
+
+--- Add a settings button's gear texture, anchored by the arguments of SetPoint
+local function AddGear(button, ...)
+  button.icon = button:CreateTexture(nil, "ARTWORK")
+  button.icon:SetPoint(...)
+  UI.SetIcon(button.icon, "configure", "textDim")
+end
+
+--- Make just the gear, no box
+local function CreateBareGear(parent, size)
+  local button = CreateFrame("Button", nil, parent)
+  button:SetSize(size, size)
+  AddGear(button, "CENTER")
+  return button
+end
+
+--- Make a boxed button with the target's name beside the gear, as wide as both need
+local function CreateLabeledGear(parent, height, labelText)
+  local button = UI.CreateButton(parent, 1, height)
+  AddGear(button, "RIGHT", button, "RIGHT", -SETTINGS_LABEL_PAD, 0)
+
+  local name = button:CreateFontString(nil, "OVERLAY")
+  Theme.StyleText(name, "settingsLabel")
+  name:SetText(labelText)
+  name:SetPoint("LEFT", button, "LEFT", SETTINGS_LABEL_PAD, 0)
+
+  local function PaintName() name:SetTextColor(Theme.GetColor("text")) end
+  Theme.OnRefresh(PaintName)
+  PaintName()
+  button.name = name
+
+  local textWidth = tonumber(name.GetStringWidth and name:GetStringWidth()) or 0
+  if textWidth <= 0 then
+    textWidth = SETTINGS_LABEL_WIDTH
+  end
+
+  button:SetWidth(2 * SETTINGS_LABEL_PAD + textWidth + SETTINGS_LABEL_GAP + SIZE.icon)
+  return button
+end
+
+--- Brighten a settings button's gear while the mouse is on it
+local function AddGearHover(button)
+  button:HookScript("OnEnter", function(self)
+    self.icon:SetVertexColor(Theme.GetColor("text"))
+  end)
+
+  button:HookScript("OnLeave", function(self)
+    self.icon:SetVertexColor(Theme.GetColor("textDim"))
+  end)
 end
 
 --[[
@@ -127,62 +184,29 @@ end
 ---@param options table
 ---@return Button
 function UI.CreateSettingsButton(parent, target, options)
-  local entry = Core.Config.SETTINGS_BUTTONS[target]
+  local settingsTarget = Core.Config.SETTINGS_BUTTONS[target]
   local module = options.module
   local button
   if options.bare then
-    local size = options.size or SETTINGS_BARE_SIZE
-    button = CreateFrame("Button", nil, parent)
-    button:SetSize(size, size)
-
-    button.icon = button:CreateTexture(nil, "ARTWORK")
-    button.icon:SetPoint("CENTER")
-    UI.SetIcon(button.icon, "configure", "textDim")
+    button = CreateBareGear(parent, options.size or SETTINGS_BARE_SIZE)
   elseif options.label == false then
     button = UI.CreateIconButton(parent, options.size or SIZE.button, "configure")
   else
-    button = UI.CreateButton(parent, 1, options.height)
-
-    button.icon = button:CreateTexture(nil, "ARTWORK")
-    button.icon:SetPoint("RIGHT", button, "RIGHT", -SETTINGS_LABEL_PAD, 0)
-    UI.SetIcon(button.icon, "configure", "textDim")
-
-    local name = button:CreateFontString(nil, "OVERLAY")
-    Theme.StyleText(name, "settingsLabel")
-    name:SetText(entry.label)
-    name:SetPoint("LEFT", button, "LEFT", SETTINGS_LABEL_PAD, 0)
-
-    local function PaintName() name:SetTextColor(Theme.GetColor("text")) end
-    Theme.OnRefresh(PaintName)
-    PaintName()
-    button.name = name
-    -- As wide as the label and the gear need
-    local textWidth = tonumber(name.GetStringWidth and name:GetStringWidth()) or 0
-    if textWidth <= 0 then
-      textWidth = SETTINGS_LABEL_WIDTH
-    end
-
-    button:SetWidth(2 * SETTINGS_LABEL_PAD + textWidth + SETTINGS_LABEL_GAP + SIZE.icon)
+    button = CreateLabeledGear(parent, options.height, settingsTarget.label)
   end
 
+  -- The boxed gear is an icon button, which tints it already
   if options.bare or options.label ~= false then
-    -- The boxed gear is an icon button, which tints it already
-    button:HookScript("OnEnter", function(self)
-      self.icon:SetVertexColor(Theme.GetColor("text"))
-    end)
-
-    button:HookScript("OnLeave", function(self)
-      self.icon:SetVertexColor(Theme.GetColor("textDim"))
-    end)
+    AddGearHover(button)
   end
 
   button.target = target
   button:SetScript("OnClick", Core.Guard(module, options.context or "opening a settings page", options.onClick))
-  local tipText = options.opens and UI.OpenSettingsTip(options.opens) or entry.title
+  local tipText = options.opens and UI.OpenSettingsTip(options.opens) or settingsTarget.title
   UI.AddTip(button, { text = tipText, module = module })
   UI.AddDevInfo(button, "settings button", module, function()
-    return { { "Opens", tostring(options.opens or entry.title) }, { "Target", target } }
-  end, entry.title)
+    return { { "Opens", tostring(options.opens or settingsTarget.title) }, { "Target", target } }
+  end, settingsTarget.title)
 
   return button
 end
@@ -264,9 +288,9 @@ function UI.CreateClickCatcher(module, context, onClick, place)
   end
 
   --- While it watches, place(catcher) runs every frame, so it can follow the mouse
-  function catcher:Watch(on)
-    driver:SetShown(on)
-    if not on then
+  function catcher:Watch(isWatching)
+    driver:SetShown(isWatching)
+    if not isWatching then
       self:Hide()
     end
   end

@@ -28,9 +28,9 @@ function Options.CreateDropdown(parent, width, placeholder, getList, isSelected,
     return items
   end
 
-  local get
+  local getSelected
   if isSelected then
-    get = function()
+    getSelected = function()
       for _, item in ipairs(GetItems()) do
         if isSelected(item.key) then
           return item.key
@@ -42,7 +42,7 @@ function Options.CreateDropdown(parent, width, placeholder, getList, isSelected,
   local dropdown = UI.CreateDropdown(parent, {
     width = width,
     items = GetItems,
-    get = get,
+    get = getSelected,
     set = onPick,
     placeholder = placeholder,
     context = "picking from a settings list",
