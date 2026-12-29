@@ -47,19 +47,19 @@ local settingsWindow -- made the first time it opens, when every page is registe
 ---@param page RoboTools.Page
 ---@return number|nil index
 local function FindTabIndex(page)
-  for index, other in ipairs(Options.windowPages) do
-    if other == page then
+  for index, otherPage in ipairs(Options.windowPages) do
+    if otherPage == page then
       return index
     end
   end
 end
 
 --- Place the page area beside the list, or across the whole window for a page that isn't in the list
----@param alone boolean
-local function PlaceContent(alone)
-  settingsWindow.pageList:SetShown(not alone)
+---@param isAlone boolean
+local function PlaceContent(isAlone)
+  settingsWindow.pageList:SetShown(not isAlone)
   if settingsWindow.tabBar then
-    settingsWindow.tabBar:SetShown(not alone)
+    settingsWindow.tabBar:SetShown(not isAlone)
   end
 
   settingsWindow.content:ClearAllPoints()
@@ -67,7 +67,7 @@ local function PlaceContent(alone)
     "TOPLEFT",
     settingsWindow,
     "TOPLEFT",
-    alone and EDGE or (EDGE + LIST_BOX_WIDTH + BODY_GAP),
+    isAlone and EDGE or (EDGE + LIST_BOX_WIDTH + BODY_GAP),
     -BODY_TOP
   )
   settingsWindow.content:SetPoint("BOTTOMRIGHT", settingsWindow, "BOTTOMRIGHT", -EDGE, EDGE)
@@ -83,11 +83,11 @@ local function ShowPage(page)
   settingsWindow.page = page
   local index = FindTabIndex(page)
   PlaceContent(index == nil)
-  local outer = page.outer
-  outer:SetParent(settingsWindow.content)
-  outer:ClearAllPoints()
-  outer:SetAllPoints(settingsWindow.content)
-  outer:Show()
+  local outerFrame = page.outer
+  outerFrame:SetParent(settingsWindow.content)
+  outerFrame:ClearAllPoints()
+  outerFrame:SetAllPoints(settingsWindow.content)
+  outerFrame:Show()
   if index then
     settingsWindow.tabBar:Select(index)
   end
@@ -206,13 +206,13 @@ local function GetGuideBubble()
   text:SetWidth(PAGE_LIST_WIDTH - 2 * BUBBLE_PAD)
   text:SetJustifyH("LEFT")
 
-  local back = Options.CreateSmallButton(bubble, BACK_TEXT, PAGE_LIST_WIDTH - 2 * BUBBLE_PAD)
-  back:SetPoint("TOPLEFT", text, "BOTTOMLEFT", 0, -BUBBLE_GAP)
+  local backButton = Options.CreateSmallButton(bubble, BACK_TEXT, PAGE_LIST_WIDTH - 2 * BUBBLE_PAD)
+  backButton:SetPoint("TOPLEFT", text, "BOTTOMLEFT", 0, -BUBBLE_GAP)
 
   local skip = Options.CreateSmallButton(bubble, "Skip tour", PAGE_LIST_WIDTH - 2 * BUBBLE_PAD)
   Options.AddTip(skip, nil, "Ends the tour. What you changed stays. /rts setup brings it back.", nil)
 
-  back:SetScript(
+  backButton:SetScript(
     "OnClick",
     Core.Guard(nil, "going back to the tour's page", function()
       local guide = Options.GetGuide()
@@ -239,7 +239,7 @@ local function GetGuideBubble()
   link:Hide()
   -- The lit section moves as the page scrolls or the window resizes, and the bubble follows
   bubble:SetScript("OnUpdate", function() Options.PlaceGuideBubble() end)
-  bubble.text, bubble.back, bubble.skip, bubble.link = text, back, skip, link
+  bubble.text, bubble.back, bubble.skip, bubble.link = text, backButton, skip, link
   -- They pulse in the text color, in step with the lit section's gold
   UI.PulseEdge(bubble, BUBBLE_PULSE_ROLE, Options.GLOW.pulse)
   UI.PulseEdge(skip, BUBBLE_PULSE_ROLE, Options.GLOW.pulse)
@@ -262,12 +262,14 @@ function Options.PlaceGuideBubble()
     return
   end
 
-  local beside = type(edgeTop) == "number"
+  local isBeside = type(edgeTop) == "number"
   local underTabs = type(tabsBottom) == "number" and (listTop - tabsBottom + BUBBLE_GAP) or LIST_PAD
-  local least = beside and LIST_PAD or underTabs
-  local most = (tonumber(settingsWindow.pageList:GetHeight()) or 0) - (tonumber(bubble:GetHeight()) or 0) - LIST_PAD
-  local level = beside and (listTop - edgeTop) or underTabs
-  local offset = math.max(least, math.min(level, math.max(most, least)))
+  local leastOffset = isBeside and LIST_PAD or underTabs
+  local mostOffset = (tonumber(settingsWindow.pageList:GetHeight()) or 0)
+    - (tonumber(bubble:GetHeight()) or 0)
+    - LIST_PAD
+  local level = isBeside and (listTop - edgeTop) or underTabs
+  local offset = math.max(leastOffset, math.min(level, math.max(mostOffset, leastOffset)))
   if bubble.offset == offset then
     return
   end
@@ -276,11 +278,11 @@ function Options.PlaceGuideBubble()
   bubble:ClearAllPoints()
   bubble:SetPoint("TOPLEFT", settingsWindow.pageList, "TOPLEFT", LIST_PAD, -offset)
   -- The link only shows while the bubble is level with the section
-  local edgeLeft, bubbleRight = beside and offset == level and edge:GetLeft(), bubble:GetRight()
-  local reach = type(edgeLeft) == "number" and type(bubbleRight) == "number" and (edgeLeft - bubbleRight) or 0
-  bubble.link:SetShown(reach > 0)
-  if reach > 0 then
-    bubble.link:SetWidth(reach)
+  local edgeLeft, bubbleRight = isBeside and offset == level and edge:GetLeft(), bubble:GetRight()
+  local linkWidth = type(edgeLeft) == "number" and type(bubbleRight) == "number" and (edgeLeft - bubbleRight) or 0
+  bubble.link:SetShown(linkWidth > 0)
+  if linkWidth > 0 then
+    bubble.link:SetWidth(linkWidth)
     bubble.link:SetColorTexture(Options.GetRGB("key"))
   end
 end
@@ -297,10 +299,10 @@ local function RefreshGuideBubble(guide)
     return
   end
 
-  local current = Core.RunSafely(nil, "finding the tour's page", guide.GetCurrentPage)
-  bubble.away = settingsWindow.page ~= current
+  local currentPage = Core.RunSafely(nil, "finding the tour's page", guide.GetCurrentPage)
+  bubble.away = settingsWindow.page ~= currentPage
   if bubble.away then
-    local name = current and (current.options.shortTitle or current.outer.name) or ""
+    local name = currentPage and (currentPage.options.shortTitle or currentPage.outer.name) or ""
     bubble.text:SetText(AWAY_LINE:format(name))
   else
     bubble.text:SetText(Core.RunSafely(nil, "reading the tour's line", guide.GetText) or "")

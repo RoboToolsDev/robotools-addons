@@ -50,8 +50,8 @@ end
 ---@param page RoboTools.Page
 ---@param on boolean
 function Options.SetPageListed(page, on)
-  for index, other in ipairs(Options.windowPages) do
-    if other == page then
+  for index, otherPage in ipairs(Options.windowPages) do
+    if otherPage == page then
       if not on then
         table.remove(Options.windowPages, index)
       end

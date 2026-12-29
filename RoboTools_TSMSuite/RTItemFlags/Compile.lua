@@ -19,8 +19,8 @@ end
 --- Split a cell's text into tokens, { kind, value, raw, line }
 local function SplitPythonTokens(text)
   local tokens, position, line, depth, length = {}, 1, 1, 0, #text
-  local function Add(kind, value, raw)
-    tokens[#tokens + 1] = { kind = kind, value = value, raw = raw or value, line = line }
+  local function Add(kind, value, rawText)
+    tokens[#tokens + 1] = { kind = kind, value = value, raw = rawText or value, line = line }
   end
 
   local function RaiseError(message)
@@ -53,22 +53,22 @@ local function SplitPythonTokens(text)
           first, last = text:find("^%d*%.?%d*", position)
         end
 
-        local raw = text:sub(first, last)
-        if not tonumber(raw) then
-          RaiseError(('"%s" isn\'t a number'):format(raw))
+        local rawText = text:sub(first, last)
+        if not tonumber(rawText) then
+          RaiseError(('"%s" isn\'t a number'):format(rawText))
         end
 
-        Add("num", tonumber(raw), raw)
+        Add("num", tonumber(rawText), rawText)
         position = last + 1
       end
     elseif char == '"' or char == "'" then
-      local closing = text:find(char, position + 1, true)
-      if not closing then
+      local closingAt = text:find(char, position + 1, true)
+      if not closingAt then
         RaiseError("a text in quotes isn't closed")
       end
 
-      Add("str", text:sub(position + 1, closing - 1))
-      position = closing + 1
+      Add("str", text:sub(position + 1, closingAt - 1))
+      position = closingAt + 1
     elseif char:match("[%a_]") then
       local first, last = text:find("^[%a_][%w_]*", position)
       local word = text:sub(first, last)
@@ -161,8 +161,8 @@ local function ExpectLineEnd(parser)
   end
 end
 
-local function IsOperator(token, first, second)
-  return token ~= nil and token.kind == "op" and (token.value == first or token.value == second)
+local function IsOperator(token, firstOperator, secondOperator)
+  return token ~= nil and token.kind == "op" and (token.value == firstOperator or token.value == secondOperator)
 end
 
 --- Find the TSM name that a name in the cell stands for
@@ -234,15 +234,15 @@ local function Call(parser, nameToken)
     ExpectToken(parser, ",", ("%s( is missing its )"):format(functionName))
   end
 
-  local allowed = Lang.FUNCTIONS[functionName]
+  local allowedCounts = Lang.FUNCTIONS[functionName]
   local argumentCount = #node.args
-  if allowed and (argumentCount < allowed[1] or argumentCount > allowed[2]) then
+  if allowedCounts and (argumentCount < allowedCounts[1] or argumentCount > allowedCounts[2]) then
     RaiseError(
       parser,
-      ("%s() takes %s, not %d"):format(functionName, GetArgumentCountText(allowed), argumentCount),
+      ("%s() takes %s, not %d"):format(functionName, GetArgumentCountText(allowedCounts), argumentCount),
       nameToken
     )
-  elseif not allowed then
+  elseif not allowedCounts then
     local source = FindSourceName(parser, nameToken)
     if argumentCount ~= 1 then
       RaiseError(parser, ('%s() takes one item, like %s("i:123")'):format(nameToken.value, nameToken.value), nameToken)
@@ -264,9 +264,9 @@ local function ReadAtom(parser)
   if token.kind == "num" or token.kind == "money" then
     return { kind = token.kind, value = token.value, raw = token.raw }
   elseif token.kind == "(" then
-    local inner = ReadCondition(parser)
+    local innerNode = ReadCondition(parser)
     ExpectToken(parser, ")", "a ( is missing its )")
-    return inner
+    return innerNode
   elseif token.kind == "name" then
     local nextToken = PeekToken(parser)
     if nextToken and nextToken.kind == "(" then
@@ -283,14 +283,14 @@ local function ReadAtom(parser)
 end
 
 local function ReadPower(parser)
-  local base = ReadAtom(parser)
+  local baseNode = ReadAtom(parser)
   if IsOperator(PeekToken(parser), "**") then
     parser.index = parser.index + 1
     -- Python reads powers from right to left
-    return { kind = "op", operator = "^", left = base, right = ReadUnary(parser) }
+    return { kind = "op", operator = "^", left = baseNode, right = ReadUnary(parser) }
   end
 
-  return base
+  return baseNode
 end
 
 function ReadUnary(parser)
@@ -349,9 +349,9 @@ function ReadCondition(parser)
 
   parser.index = parser.index + 1
   local right = ReadSum(parser)
-  local following = PeekToken(parser)
-  if following and following.kind == "op" and PYTHON_COMPARE[following.value] then
-    RaiseError(parser, "one comparison per if (TSM can't chain a < b < c)", following)
+  local nextToken = PeekToken(parser)
+  if nextToken and nextToken.kind == "op" and PYTHON_COMPARE[nextToken.value] then
+    RaiseError(parser, "one comparison per if (TSM can't chain a < b < c)", nextToken)
   end
 
   ExpectToken(parser, "else", "an if needs its else (else None if there isn't one)")
@@ -388,8 +388,8 @@ local function ReadAssignment(parser, result, nameToken)
   parser.defining = nil
   ExpectLineEnd(parser)
 
-  for _, earlier in ipairs(result.uvars) do
-    if earlier.name == uvar then
+  for _, earlierUvar in ipairs(result.uvars) do
+    if earlierUvar.name == uvar then
       RaiseError(parser, ("%s is assigned twice"):format(nameToken.value), nameToken)
     end
   end

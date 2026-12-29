@@ -37,22 +37,23 @@ end
 
 --- Pick the recipe TSM's cost is about: the cheapest without a cooldown, or one with it when it's the only recipe
 local function PickRecipe(recipes, priceOf)
-  local best, bestCost, plain, only = nil, nil, 0, nil -- plain = how many have no cooldown, only = the last of them
+  -- plainCount = how many have no cooldown, onlyRecipe = the last of them
+  local bestRecipe, bestCost, plainCount, onlyRecipe = nil, nil, 0, nil
   for _, recipe in ipairs(recipes) do
     if not recipe.hasCooldown or #recipes == 1 then
       if not recipe.hasCooldown then
-        plain, only = plain + 1, recipe
+        plainCount, onlyRecipe = plainCount + 1, recipe
       end
 
       local cost = CalculateRecipeCost(recipe, priceOf)
       if cost and (not bestCost or cost < bestCost) then
-        best, bestCost = recipe, cost
+        bestRecipe, bestCost = recipe, cost
       end
     end
   end
 
   -- With no cost at all, the only recipe without a cooldown: its materials still say what's needed
-  return best or (plain == 1 and only) or nil
+  return bestRecipe or (plainCount == 1 and onlyRecipe) or nil
 end
 
 --- List our own table's recipes for an item, oldest first
@@ -63,17 +64,17 @@ local function GetOwnRecipes(itemString)
   end
 
   -- An entry: " <item ID>=<how many it makes>[c]:<mat's item ID>*<how many>,...", with a c when it has a cooldown
-  local text, wanted = Core.RecipeTable.ENTRIES, (" %d="):format(itemID)
-  local _, found = text:find(wanted, 1, true)
-  while found do
-    local makes, cooldown, matText = text:match("^([%d%.]+)(c?):(%S+)", found + 1)
+  local text, searchText = Core.RecipeTable.ENTRIES, (" %d="):format(itemID)
+  local _, foundAt = text:find(searchText, 1, true)
+  while foundAt do
+    local makesText, cooldown, matText = text:match("^([%d%.]+)(c?):(%S+)", foundAt + 1)
     local mats = {}
     for mat, quantity in matText:gmatch("(%d+)%*(%d+)") do
       mats[#mats + 1] = { item = Item.GetKey(tonumber(mat)), quantity = tonumber(quantity) }
     end
 
-    recipes[#recipes + 1] = { mats = mats, makes = tonumber(makes), hasCooldown = cooldown == "c" }
-    _, found = text:find(wanted, found, true)
+    recipes[#recipes + 1] = { mats = mats, makes = tonumber(makesText), hasCooldown = cooldown == "c" }
+    _, foundAt = text:find(searchText, foundAt, true)
   end
 
   return recipes
@@ -81,27 +82,27 @@ end
 
 --- Pick which of our own recipes to show: the cheapest without a cooldown, or the cheapest when they all have one
 local function PickOwn(recipes, priceOf)
-  local plain = {}
+  local plainRecipes = {}
   for _, recipe in ipairs(recipes) do
     if not recipe.hasCooldown then
-      plain[#plain + 1] = recipe
+      plainRecipes[#plainRecipes + 1] = recipe
     end
   end
 
-  if #plain == 0 then
-    plain = recipes
+  if #plainRecipes == 0 then
+    plainRecipes = recipes
   end
 
   -- With no cost to go by the oldest: what an item is made of always shows
-  local best, bestCost = plain[1], nil
-  for _, recipe in ipairs(plain) do
+  local bestRecipe, bestCost = plainRecipes[1], nil
+  for _, recipe in ipairs(plainRecipes) do
     local cost = CalculateRecipeCost(recipe, priceOf)
     if cost and (not bestCost or cost < bestCost) then
-      best, bestCost = recipe, cost
+      bestRecipe, bestCost = recipe, cost
     end
   end
 
-  return best
+  return bestRecipe
 end
 
 --- Work out what it takes to craft one of an item, or nil when no recipe we know makes it

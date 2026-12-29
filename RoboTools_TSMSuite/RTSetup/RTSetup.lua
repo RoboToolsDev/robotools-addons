@@ -72,13 +72,13 @@ local migrations = {
   end,
   -- What was applied says which choice and into which profile. Before this, there was only a fresh start
   [3] = function(saved)
-    local applied = type(saved.global) == "table" and saved.global.applied
-    if type(applied) ~= "table" or applied.mode ~= nil then
+    local lastApply = type(saved.global) == "table" and saved.global.applied
+    if type(lastApply) ~= "table" or lastApply.mode ~= nil then
       return
     end
 
-    applied.mode = MODE_FRESH
-    applied.profile = applied.profile or FIRST_PROFILE
+    lastApply.mode = MODE_FRESH
+    lastApply.profile = lastApply.profile or FIRST_PROFILE
   end,
   -- The mark of a button that's gone. Never reuse the key
   [4] = function(saved)
@@ -132,8 +132,8 @@ end
 --- Get the choice the setup starts on: the one last applied, or Keep my TSM groups
 ---@return string
 function M.GetChoice()
-  local applied = M.db.global.applied
-  local mode = type(applied) == "table" and applied.mode
+  local lastApply = M.db.global.applied
+  local mode = type(lastApply) == "table" and lastApply.mode
   if mode == MODE_ADD or mode == MODE_FRESH then
     return mode
   end
@@ -144,15 +144,15 @@ end
 --- Check whether the Preferred settings were last applied into a profile that isn't ours, as 2.2 and before did
 ---@return boolean
 function M.WasAppliedElsewhere()
-  local applied = M.db.global.applied
-  return type(applied) == "table" and applied.profile ~= PREFERRED_PROFILE and not applied.isOurs
+  local lastApply = M.db.global.applied
+  return type(lastApply) == "table" and lastApply.profile ~= PREFERRED_PROFILE and not lastApply.isOurs
 end
 
 --- Check whether a newer version of the Preferred settings is out, and would change something in TSM
 ---@return boolean
 function M.IsNewerThanApplied()
-  local applied, preferred = M.db.global.applied, ns.RTSetupData
-  if not (type(applied) == "table" and type(preferred) == "table" and applied.date ~= preferred.date) then
+  local lastApply, preferred = M.db.global.applied, ns.RTSetupData
+  if not (type(lastApply) == "table" and type(preferred) == "table" and lastApply.date ~= preferred.date) then
     return false
   end
   return M.HasChanges(nil, M.GetChoice()) and true or false

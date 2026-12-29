@@ -22,7 +22,7 @@ local Read
 local groupPath
 
 -- The boxes the player changed: [key] = what it should be
-local touched = {}
+local touchedBoxes = {}
 
 local function AddRule()
   local rule = window:CreateTexture(nil, "ARTWORK")
@@ -106,7 +106,7 @@ local function GetBoxRow(index)
 
       local on = not self.check:GetChecked()
       self.check:SetChecked(on)
-      touched[self.box.key] = on
+      touchedBoxes[self.box.key] = on
 
       -- The note says where the setting comes from, so it goes while the box says something else
       self.note:SetShown(on == self.box.on)
@@ -169,7 +169,7 @@ local function Draw()
   for index, box in ipairs(facts.boxes) do
     local row = GetBoxRow(index)
     row.box = box
-    local choice = touched[box.key]
+    local choice = touchedBoxes[box.key]
     if choice == nil or not box.can then
       choice = box.on
     end
@@ -194,7 +194,7 @@ end
 local function Accept()
   local facts, changes = Read(), {}
   for _, box in ipairs(facts and facts.boxes or {}) do
-    local choice = touched[box.key]
+    local choice = touchedBoxes[box.key]
     if box.can and choice ~= nil and choice ~= box.on then
       changes[#changes + 1] = { box = box, on = choice }
     end
@@ -263,7 +263,7 @@ local function Open(path, read)
     CreateWindow()
   end
 
-  groupPath, Read, touched = path, read, {}
+  groupPath, Read, touchedBoxes = path, read, {}
   window:Show()
   window:Raise()
   Draw()

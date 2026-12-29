@@ -123,14 +123,14 @@ local function BuildMessagePrefix(craft, crafts)
     return recipeLink .. timesText .. ": ", false
   end
 
-  local label, loading
+  local label, isLabelLoading
   if craft.item then
     local link, name, isLoading = Item.GetChatLink(craft.item)
-    label, loading = link or name, isLoading
+    label, isLabelLoading = link or name, isLoading
   end
 
   label = label or GetRecipeName(craft.recipe) or "this craft"
-  return "Mats for " .. label .. timesText .. ": ", loading
+  return "Mats for " .. label .. timesText .. ": ", isLabelLoading
 end
 
 --- Add up the mats for this many crafts, whatever the player owns
@@ -140,13 +140,13 @@ local function CollectMats(craft, crafts)
     return {}, false
   end
 
-  local mats, loading = {}, false
+  local mats, areMatsLoading = {}, false
   for itemString, quantityPerCraft in pairs(perCraft) do
     local quantity = math.ceil(quantityPerCraft * crafts)
     if quantity > 0 then
       local link, name, isLoading = Item.GetChatLink(itemString)
       if isLoading then
-        loading = true
+        areMatsLoading = true
       end
 
       name = name or TSM.GetItemName(itemString) or itemString
@@ -156,7 +156,7 @@ local function CollectMats(craft, crafts)
 
   table.sort(mats, function(a, b) return a.name:lower() < b.name:lower() end)
 
-  return mats, loading
+  return mats, areMatsLoading
 end
 
 local function DoesFit(text, visibleLimit, rawLimit)
@@ -186,11 +186,11 @@ local function BuildParts(mats, prefix)
 end
 
 --- Build the message's parts for a craft
-function M.BuildMessage(craft, single)
-  local crafts = single and 1 or craft.quantity
-  local mats, loading = CollectMats(craft, crafts)
+function M.BuildMessage(craft, isSingle)
+  local crafts = isSingle and 1 or craft.quantity
+  local mats, areMatsLoading = CollectMats(craft, crafts)
   local prefix, prefixLoading = BuildMessagePrefix(craft, crafts)
-  if loading or prefixLoading then
+  if areMatsLoading or prefixLoading then
     return nil, "loading"
   end
 
@@ -229,9 +229,9 @@ function M.ResetPending()
 end
 
 --- Put the next part of a craft's message in the chat box
-local function PutNextPart(craft, single, key)
+local function PutNextPart(craft, isSingle, key)
   if pendingKey ~= key or not pendingParts or pendingIndex >= #pendingParts then
-    local parts, reason = M.BuildMessage(craft, single)
+    local parts, reason = M.BuildMessage(craft, isSingle)
     if not parts then
       M.ResetPending()
       M:Print(
@@ -252,7 +252,7 @@ local function PutNextPart(craft, single, key)
     return
   end
 
-  local amount = single and "1x" or ("x" .. craft.quantity)
+  local amount = isSingle and "1x" or ("x" .. craft.quantity)
   if pendingIndex < total then
     M:Print(
       ("Part %d of %d in the chat box (%s). Shift-click again for part %d."):format(
@@ -286,8 +286,8 @@ function M.LinkRecipe(spellID, link)
     seenRecipeLinks[spellID] = link
   end
 
-  local queued = FindQueuedSpell(spellID)
-  local craft = queued or { recipe = TSM.BuildRecipeString(spellID), item = GetRecipeItem(spellID), quantity = 1 }
+  local queuedCraft = FindQueuedSpell(spellID)
+  local craft = queuedCraft or { recipe = TSM.BuildRecipeString(spellID), item = GetRecipeItem(spellID), quantity = 1 }
   PutNextPart(craft, true, craft.recipe .. ":1x")
 end
 
@@ -297,14 +297,14 @@ S.AddDebugCommand("chat", M, "chat box limits", function()
     return editBox and editBox[method] and editBox[method](editBox)
   end
 
-  local visible, raw = Item.GetChatLimits()
+  local visibleLimit, rawLimit = Item.GetChatLimits()
   M:Print(
     ("Chat box: visibleLimit=%s maxBytes=%s maxLetters=%s -> using visible %d, raw %d"):format(
       tostring(Ask("GetVisibleTextByteLimit")),
       tostring(Ask("GetMaxBytes")),
       tostring(Ask("GetMaxLetters")),
-      visible,
-      raw
+      visibleLimit,
+      rawLimit
     )
   )
 end)

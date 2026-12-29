@@ -23,9 +23,9 @@ function Core.GetModulesOnOwnSettings()
 end
 
 local function GetKeptKeys(M)
-  local kept = {}
-  for _, key in ipairs(M.spec.keepGlobal or {}) do kept[key] = true end
-  return kept
+  local keptKeys = {}
+  for _, key in ipairs(M.spec.keepGlobal or {}) do keptKeys[key] = true end
+  return keptKeys
 end
 
 --- Get the keys a compare of settings leaves out
@@ -55,9 +55,9 @@ end
 
 --- Make what a new install starts with. The migrations run too, since one can set a default
 local function CreateNewInstallGlobal(M)
-  local fresh = { profiles = {} } -- like a first login has it
-  Core.MigrateSettings(fresh, M.spec.schema or 0, M.spec.migrations)
-  return Core.Fill(fresh.global or {}, M.spec.defaults and M.spec.defaults.global)
+  local newSaved = { profiles = {} } -- like a first login has it
+  Core.MigrateSettings(newSaved, M.spec.schema or 0, M.spec.migrations)
+  return Core.Fill(newSaved.global or {}, M.spec.defaults and M.spec.defaults.global)
 end
 
 --- Copy a value without its empty tables. A module can make one just by reading, and that's no change of a setting
@@ -67,17 +67,19 @@ local function RemoveEmptyTables(value)
   end
 
   local copy = {}
-  for key, inner in pairs(value) do copy[key] = RemoveEmptyTables(inner) end
+  for key, innerValue in pairs(value) do
+    copy[key] = RemoveEmptyTables(innerValue)
+  end
   return next(copy) ~= nil and copy or nil
 end
 
 --- Check whether a module's settings are a new install's
 local function IsModuleAtDefaults(M)
-  local saved, kept = M.db.saved, GetNotCompared(M)
-  local now, fresh = {}, {}
-  CopyInto(now, saved.global, kept)
-  CopyInto(fresh, CreateNewInstallGlobal(M), kept)
-  if not Core.IsSame(RemoveEmptyTables(now), RemoveEmptyTables(fresh)) then
+  local saved, keptKeys = M.db.saved, GetNotCompared(M)
+  local currentValues, defaults = {}, {}
+  CopyInto(currentValues, saved.global, keptKeys)
+  CopyInto(defaults, CreateNewInstallGlobal(M), keptKeys)
+  if not Core.IsSame(RemoveEmptyTables(currentValues), RemoveEmptyTables(defaults)) then
     return false
   end
 
@@ -91,11 +93,11 @@ local function IsModuleAtDefaults(M)
 end
 
 --- Check whether a reset would change nothing. True for a module it can't reset too (ask Core.CanResetSettings first)
----@param only RoboTools.Module|nil
+---@param onlyModule RoboTools.Module|nil
 ---@return boolean
-function Core.AreSettingsAtDefaults(only)
+function Core.AreSettingsAtDefaults(onlyModule)
   for _, M in ipairs(Core.GetModulesOnOwnSettings()) do
-    if (only == nil or M == only) and not IsModuleAtDefaults(M) then
+    if (onlyModule == nil or M == onlyModule) and not IsModuleAtDefaults(M) then
       return false
     end
   end
@@ -112,8 +114,8 @@ local STOPPED = "Nothing was reset: %s."
 --- Work out a module's reset, changing nothing yet. Every table is emptied in place, because the modules hold them
 ---@return { Reset: fun(), Undo: fun() }
 local function PlanReset(M)
-  local saved, kept = M.db.saved, GetKeptKeys(M)
-  local fresh, before = CreateNewInstallGlobal(M), {}
+  local saved, keptKeys = M.db.saved, GetKeptKeys(M)
+  local defaults, before = CreateNewInstallGlobal(M), {}
   --- The tables inside aren't copied: a reset replaces them whole, and a module may be holding one
   local function RememberTable(target)
     before[target] = {}
@@ -124,8 +126,8 @@ local function PlanReset(M)
   for _, profile in pairs(saved.profiles) do RememberTable(profile) end
   local plan = {}
   function plan.Reset()
-    WipeTable(saved.global, kept)
-    CopyInto(saved.global, fresh, kept)
+    WipeTable(saved.global, keptKeys)
+    CopyInto(saved.global, defaults, keptKeys)
     for _, profile in pairs(saved.profiles) do
       WipeTable(profile)
       M.db:FillProfile(profile)
@@ -157,28 +159,28 @@ function Core.CanResetSettings(M)
 end
 
 --- Reset every module's settings on every realm and faction, or just one module's. On an error, nothing changes
----@param only RoboTools.Module|nil
+---@param onlyModule RoboTools.Module|nil
 ---@return boolean reset
 ---@return string|nil reason
-function Core.ResetSettings(only)
+function Core.ResetSettings(onlyModule)
   local modules = Core.GetModulesOnOwnSettings()
-  if only then
-    local canReset, reason = Core.CanResetSettings(only)
+  if onlyModule then
+    local canReset, reason = Core.CanResetSettings(onlyModule)
     if not canReset then
       return false, reason
     end
 
-    modules = { only }
+    modules = { onlyModule }
   end
 
   local plans = {}
-  local done = Core.RunSafely(only or "Settings", "resetting RoboTools' settings", function()
+  local isDone = Core.RunSafely(onlyModule or "Settings", "resetting RoboTools' settings", function()
     for index, M in ipairs(modules) do plans[index] = PlanReset(M) end
     for _, plan in ipairs(plans) do plan.Reset() end
     return true
   end)
 
-  if done then
+  if isDone then
     return true
   end
 

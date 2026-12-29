@@ -12,10 +12,10 @@ M.SETTINGS_TITLE = "Tooltip Settings"
 ---@param page RoboTools.Page
 ---@param anchor RoboTools.Anchor
 ---@param draftOf fun(): table|nil
----@param changed fun()
+---@param onChanged fun()
 ---@return fun() refresh
 ---@return Frame lastRow
-function M.CreateShowSection(page, anchor, draftOf, changed)
+function M.CreateShowSection(page, anchor, draftOf, onChanged)
   --- Make the row for a saved setting, "show" or "stackKey"
   local function CreateKeyRow(rowAnchor, gap, field, options)
     options.offers, options.gap = M.KEY_OFFERS, gap
@@ -29,7 +29,7 @@ function M.CreateShowSection(page, anchor, draftOf, changed)
       if draft then
         draft[field] = choice
       end
-      changed()
+      onChanged()
     end
 
     return Options.CreateKeyChoiceRow(page, rowAnchor, options)
@@ -101,8 +101,8 @@ function M.AddOriginTip(fontString, sourceOf)
   end
 
   local function GetOrigin()
-    local key, tsmLabel, isCustom, missing = sourceOf()
-    if not key or (missing and not M.SOURCE_ORIGINS[key]) then
+    local key, tsmLabel, isCustom, isMissing = sourceOf()
+    if not key or (isMissing and not M.SOURCE_ORIGINS[key]) then
       return
     end
     return M.FindSourceOrigin(key, tsmLabel, isCustom)

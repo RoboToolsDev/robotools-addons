@@ -66,7 +66,7 @@ end
 ---@param maxHeight number
 ---@return number columns
 function M.PickColumns(slotCount, heightFor, maxHeight)
-  local best
+  local bestButton
   for columns = AUTO_MIN_COLUMNS, AUTO_MAX_COLUMNS do
     local height = heightFor(columns)
     local width, shownHeight = WIDTH_BASE + columns * CELL, math.min(height, maxHeight)
@@ -80,27 +80,27 @@ function M.PickColumns(slotCount, heightFor, maxHeight)
       -- Empty squares in the last row
       openSpots = (columns - slotCount % columns) % columns,
     }
-    local better
-    if not best then
-      better = true
-    elseif candidate.fits ~= best.fits then
-      better = candidate.fits
+    local isBetter
+    if not bestButton then
+      isBetter = true
+    elseif candidate.fits ~= bestButton.fits then
+      isBetter = candidate.fits
     elseif not candidate.fits then -- neither fits, so the one that scrolls least
-      better = candidate.height < best.height
-    elseif candidate.inRange ~= best.inRange then
-      better = candidate.inRange
-    elseif candidate.inRange and candidate.openSpots ~= best.openSpots then
-      better = candidate.openSpots < best.openSpots
+      isBetter = candidate.height < bestButton.height
+    elseif candidate.inRange ~= bestButton.inRange then
+      isBetter = candidate.inRange
+    elseif candidate.inRange and candidate.openSpots ~= bestButton.openSpots then
+      isBetter = candidate.openSpots < bestButton.openSpots
     else
-      better = candidate.miss < best.miss
+      isBetter = candidate.miss < bestButton.miss
     end
 
-    if better then
-      best = candidate
+    if isBetter then
+      bestButton = candidate
     end
   end
 
-  return best.columns
+  return bestButton.columns
 end
 
 --- Call an item button's method, or below a global function, only where this client has it
@@ -435,7 +435,7 @@ local function AddBagSlotTip(button)
     title = "Bank bag slot",
     text = "Drop a bag here to add its slots to your bank.",
     owner = tipOwner,
-    when = function(hovered) return hovered.rtEmpty end,
+    when = function(hoveredButton) return hoveredButton.rtEmpty end,
     module = M,
     context = "explaining a bank bag slot",
   })
@@ -465,19 +465,19 @@ function View:GetButton(area, bag, slot)
   local view = self
   button:HookScript(
     "OnEnter",
-    Core.Guard(M, "clearing a new item's glow", function(hovered)
-      if not hovered.rtNewGlow then
+    Core.Guard(M, "clearing a new item's glow", function(hoveredButton)
+      if not hoveredButton.rtNewGlow then
         return
       end
 
       if C_NewItems and C_NewItems.RemoveNewItem then
-        C_NewItems.RemoveNewItem(hovered.bag, hovered.slot)
+        C_NewItems.RemoveNewItem(hoveredButton.bag, hoveredButton.slot)
       end
 
       for _, twinArea in ipairs(BUTTON_AREAS) do
-        local twin = view.buttons[GetButtonKey(twinArea, hovered.slotKey)]
-        if twin then
-          SetNewGlow(twin, false)
+        local twinButton = view.buttons[GetButtonKey(twinArea, hoveredButton.slotKey)]
+        if twinButton then
+          SetNewGlow(twinButton, false)
         end
       end
     end)
@@ -485,8 +485,8 @@ function View:GetButton(area, bag, slot)
   -- The Group Picker lights the row this item belongs to
   button:HookScript(
     "OnEnter",
-    Core.Guard(M, "saying which bag item the mouse is on", function(hovered)
-      local item = view.scan and view.scan.byKey[hovered.slotKey]
+    Core.Guard(M, "saying which bag item the mouse is on", function(hoveredButton)
+      local item = view.scan and view.scan.byKey[hoveredButton.slotKey]
       UI.SetHoveredItem(item and item.itemString and {
         itemString = item.itemString,
         link = item.link,
@@ -505,8 +505,8 @@ function View:GetButton(area, bag, slot)
   end
 
   -- What the bags know about this slot, for the dev tooltip
-  UI.AddDevInfo(button, "bag item", M, function(hovered)
-    return M.GetItemDevFields(view.scan, hovered)
+  UI.AddDevInfo(button, "bag item", M, function(hoveredButton)
+    return M.GetItemDevFields(view.scan, hoveredButton)
   end)
 
   self.buttons[key] = button
@@ -517,16 +517,16 @@ end
 
 --- Put new buttons in place of the ones made in combat. Call it once the fight is over
 function View:ReplaceFightButtons()
-  local replaced = false
+  local isReplaced = false
   for key, button in pairs(self.buttons) do
     if button.rtMadeInFight then
       button:Hide()
       self.buttons[key], self.holders[button.bag] = nil, nil
-      replaced = true
+      isReplaced = true
     end
   end
 
-  if replaced then
+  if isReplaced then
     self:Refresh(false)
   end
 end
@@ -542,17 +542,17 @@ function View:CreateAllButtons()
   end
 
   local Bags = Core.Bags
-  local made = 0
+  local madeCount = 0
   for _, bag in ipairs(self.spec.bank and Bags.GetBankIDs() or Bags.GetBagIDs()) do
     for slot = 1, Bags.CountSlots(bag) do
       for _, area in ipairs(BUTTON_AREAS) do
         if self.buttons[GetButtonKey(area, GetSlotKey(bag, slot))] == nil then
-          if made >= M.BUTTONS_PER_FRAME and C_Timer then
+          if madeCount >= M.BUTTONS_PER_FRAME and C_Timer then
             return self:CreateRestNextFrame()
           end
 
           self:GetButton(area, bag, slot):Hide() -- shown when the window lays it out
-          made = made + 1
+          madeCount = madeCount + 1
         end
       end
     end

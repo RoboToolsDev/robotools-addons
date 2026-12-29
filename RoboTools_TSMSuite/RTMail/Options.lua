@@ -69,10 +69,10 @@ end
 
 --- List a line's picks with one ticked or unticked. A group an older version let a line pick twice goes in one click
 local function BuildPicks(row, key, on)
-  local unticked = not on and Core.MailTargets.GetPickID(FindPick(key))
+  local untickedID = not on and Core.MailTargets.GetPickID(FindPick(key))
   local picks = {}
   for _, pick in ipairs(row and row.picks or {}) do
-    local samePick = unticked and Core.MailTargets.GetPickID(pick) == unticked
+    local samePick = untickedID and Core.MailTargets.GetPickID(pick) == untickedID
     if GetPickKey(pick) ~= key and not samePick then
       picks[#picks + 1] = { role = pick.role, group = pick.group }
     end
@@ -91,8 +91,8 @@ local function IsLineShown(rows, slot)
     return false
   end
 
-  for earlier = 1, slot - 1 do
-    if (rows[earlier].name or "") == "" then
+  for earlierSlot = 1, slot - 1 do
+    if (rows[earlierSlot].name or "") == "" then
       return false
     end
   end
@@ -113,32 +113,32 @@ local function CreatePicksList(parent, spec, slot, entry)
     placeholder = PICKS_HINT,
     context = "picking which items a character gets",
     items = function()
-      local items, offered = {}, {}
+      local items, offeredIDs = {}, {}
 
       -- This line's picks by GetPickID, since a group shows under the key it was saved with
-      local own = {}
+      local ownPicks = {}
       for _, pick in ipairs(GetLine() and GetLine().picks or {}) do
-        own[Core.MailTargets.GetPickID(pick)] = pick
+        ownPicks[Core.MailTargets.GetPickID(pick)] = pick
       end
 
       for _, choice in ipairs(M.GetGroupChoices()) do
         local choicePick = Core.MailTargets.BuildGroupPick(choice.path)
         local pickId = Core.MailTargets.GetPickID(choicePick)
         if
-          not offered[pickId]
+          not offeredIDs[pickId]
           and not choice.mailsNothing
           and not M.IsPickOnOtherLine(spec.getLines(), slot, choicePick)
         then
-          offered[pickId] = true
-          local pick = own[pickId]
+          offeredIDs[pickId] = true
+          local pick = ownPicks[pickId]
           items[#items + 1] = { key = GetPickKey(pick or choicePick), label = choice.label }
         end
       end
 
       -- The rest of its picks: a group TSM doesn't have, or one another line has too (an older version let it)
       for _, pick in ipairs(GetLine() and GetLine().picks or {}) do
-        if not offered[Core.MailTargets.GetPickID(pick)] then
-          offered[Core.MailTargets.GetPickID(pick)] = true
+        if not offeredIDs[Core.MailTargets.GetPickID(pick)] then
+          offeredIDs[Core.MailTargets.GetPickID(pick)] = true
           items[#items + 1] = { key = GetPickKey(pick), label = Core.MailTargets.GetPickLabel(pick) }
         end
       end
@@ -179,9 +179,9 @@ local function CreatePicksList(parent, spec, slot, entry)
     gets,
     nil,
     function()
-      local bad = GetBadGroups()
-      if #bad > 0 then
-        return BAD_GROUPS .. "\n" .. table.concat(bad, "\n")
+      local badGroups = GetBadGroups()
+      if #badGroups > 0 then
+        return BAD_GROUPS .. "\n" .. table.concat(badGroups, "\n")
       end
       return PICKS_TIP
     end,
@@ -220,16 +220,16 @@ local function AddMinus(frame, spec, slot, box)
   minus:SetScript(
     "OnClick",
     Core.Guard(M, "removing a mail line", function()
-      local typed = frame.GetTypedNames()
+      local typedNames = frame.GetTypedNames()
       frame.removing = true -- else losing the focus saves that box by itself, which can move the lines
-      for _, other in ipairs(frame.lines) do
-        if other.box:HasFocus() then
-          other.box:ClearFocus()
+      for _, otherEntry in ipairs(frame.lines) do
+        if otherEntry.box:HasFocus() then
+          otherEntry.box:ClearFocus()
         end
       end
 
       frame.removing = false
-      spec.remove(slot, typed)
+      spec.remove(slot, typedNames)
     end)
   )
 
@@ -265,14 +265,14 @@ local function CreateLines(parent, spec)
   frame.lines = lines
 
   function frame.GetTypedNames()
-    local typed = {}
+    local typedNames = {}
     for slot, entry in ipairs(lines) do
       if entry.box:IsShown() and entry.GetTypedName() ~= entry.GetSavedName() then
-        typed[slot] = entry.GetTypedName()
+        typedNames[slot] = entry.GetTypedName()
       end
     end
 
-    return typed
+    return typedNames
   end
 
   for slot = 1, MAX_TARGET_ROWS do
@@ -342,14 +342,14 @@ local function CreateLines(parent, spec)
   end
 
   function frame.Refresh()
-    local current, shownCount = spec.getLines(), 0
+    local currentLines, shownCount = spec.getLines(), 0
     for slot, entry in ipairs(lines) do
-      local shown = IsLineShown(current, slot)
-      entry.gets:SetShown(shown)
-      entry.arrow:SetShown(shown)
-      entry.box:SetShown(shown)
-      entry.minus:SetShown(shown and not Core.MailTargets.IsBlank(current[slot]))
-      if shown then
+      local isShown = IsLineShown(currentLines, slot)
+      entry.gets:SetShown(isShown)
+      entry.arrow:SetShown(isShown)
+      entry.box:SetShown(isShown)
+      entry.minus:SetShown(isShown and not Core.MailTargets.IsBlank(currentLines[slot]))
+      if isShown then
         shownCount = slot
         entry.gets:Refresh()
         if not entry.box:HasFocus() then
@@ -357,7 +357,7 @@ local function CreateLines(parent, spec)
         end
 
         entry.box.RefreshHint()
-        entry.state = M.GetLineState(current[slot])
+        entry.state = M.GetLineState(currentLines[slot])
         Core.UI.SetTextRole(entry.gets, STATE_ROLES[entry.state.picks])
         Core.UI.SetTextRole(entry.box, STATE_ROLES[entry.state.character])
       end
@@ -432,9 +432,9 @@ local function AddPageLines(anchor)
       end
       OnLinesChanged()
     end,
-    remove = function(slot, typed)
+    remove = function(slot, typedNames)
       local rows = M.CopyTargets()
-      for typedSlot, name in pairs(typed) do
+      for typedSlot, name in pairs(typedNames) do
         if rows[typedSlot] then
           rows[typedSlot].name = name
         end

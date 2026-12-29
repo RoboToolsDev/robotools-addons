@@ -26,9 +26,9 @@ local knownItems = {} -- [item ID] = its fit
 
 --- Get what decides where an item fits: its max stack, whether the reagent bag takes it, and its bag family
 local function GetFit(itemID)
-  local known = knownItems[itemID]
-  if known then
-    return known
+  local knownItem = knownItems[itemID]
+  if knownItem then
+    return knownItem
   end
 
   local info = Core.Item.GetInfo(itemID)
@@ -43,9 +43,9 @@ local function GetFit(itemID)
     family = Core.Item.GetFamily(itemID) or 0
   end
 
-  known = { max = maxStack, reagent = info.isReagent and true or false, family = family }
-  knownItems[itemID] = known
-  return known
+  knownItem = { max = maxStack, reagent = info.isReagent and true or false, family = family }
+  knownItems[itemID] = knownItem
+  return knownItem
 end
 
 -- WoW Forever reads a soul bag or a mining bag as a normal one, so a bag that refuses an item is remembered
@@ -95,9 +95,9 @@ function M.ForgetRefusingBags()
 end
 
 --- Read the bags or the bank as they are now: the bags in order, and the items by slot key
-function M.ReadTidyState(where)
+function M.ReadTidyState(place)
   local state = { bags = {}, items = {} }
-  local read = Bags.Read(where == "bank" and "bank" or "bags", true)
+  local read = Bags.Read(place == "bank" and "bank" or "bags", true)
   local tidied = {} -- [bag] = true for one the tidy works on
   for _, bagInfo in ipairs(read.bags) do
     local bag = bagInfo.id
@@ -161,8 +161,8 @@ local function DoesFit(item, bag)
 end
 
 --- Plan the next moves, at most limit. No slot is in two of them, so they can all go out at once
-function M.TidyMoves(state, blocked, limit)
-  blocked, limit = blocked or {}, limit or MOVES_PER_PASS
+function M.TidyMoves(state, blockedMoves, limit)
+  blockedMoves, limit = blockedMoves or {}, limit or MOVES_PER_PASS
   local items, moves = state.items, {}
   local inAMove = {} -- [slot key] = true once a move uses it
   --- Add a move. block is the name it's left out under once the game refused it
@@ -208,7 +208,7 @@ function M.TidyMoves(state, blocked, limit)
       for from = #stackKeys, onto + 1, -1 do
         local ontoKey, fromKey = stackKeys[onto], stackKeys[from]
         local block = "stack:" .. fromKey .. ">" .. ontoKey
-        if not inAMove[ontoKey] and not inAMove[fromKey] and not blocked[block] then
+        if not inAMove[ontoKey] and not inAMove[fromKey] and not blockedMoves[block] then
           AddMove("stack", fromKey, ontoKey, block)
         end
       end
@@ -227,7 +227,7 @@ function M.TidyMoves(state, blocked, limit)
       for _, specialSlot in ipairs(specialSlots) do
         local block = "fit:" .. item.id .. ">" .. specialSlot.bag.id
         local isFree = not items[specialSlot.key] and not inAMove[specialSlot.key]
-        if isFree and not blocked[block] and DoesFit(item, specialSlot.bag) then
+        if isFree and not blockedMoves[block] and DoesFit(item, specialSlot.bag) then
           AddMove("special", fromKey, specialSlot.key, block)
           break
         end
@@ -240,16 +240,16 @@ function M.TidyMoves(state, blocked, limit)
   end
 
   -- 3. Packing: the last item of the normal bags goes into their first empty slot, until the two meet
-  local front, back = 1, #normalSlots
-  while front < back and #moves < limit do
-    local fromKey, toKey = normalSlots[back].key, normalSlots[front].key
+  local frontIndex, backIndex = 1, #normalSlots
+  while frontIndex < backIndex and #moves < limit do
+    local fromKey, toKey = normalSlots[backIndex].key, normalSlots[frontIndex].key
     if items[toKey] or inAMove[toKey] then
-      front = front + 1
-    elseif not GetMovableItem(fromKey) or blocked["pack:" .. fromKey .. ">" .. toKey] then
-      back = back - 1
+      frontIndex = frontIndex + 1
+    elseif not GetMovableItem(fromKey) or blockedMoves["pack:" .. fromKey .. ">" .. toKey] then
+      backIndex = backIndex - 1
     else
       AddMove("pack", fromKey, toKey, "pack:" .. fromKey .. ">" .. toKey)
-      front, back = front + 1, back - 1
+      frontIndex, backIndex = frontIndex + 1, backIndex - 1
     end
   end
 
@@ -270,8 +270,8 @@ local gameBlocks = {}
 local refusedFits = {}
 
 --- Check whether a run is going, in those bags or in any
-function M.IsTidying(where)
-  return run ~= nil and (where == nil or run.where == where)
+function M.IsTidying(place)
+  return run ~= nil and (place == nil or run.where == place)
 end
 
 --- Check whether a sort tidies the real bags too
@@ -282,18 +282,18 @@ end
 --- Note that the bags changed, so the next sort has something to tidy
 function M.OnBagsChanged()
   -- The game doesn't say which bags, so both count, but not a run's own moves landing
-  for where in pairs(changedSinceTidy) do
-    local finishedAt = tidyFinishedAt[where]
-    local isTidysOwnMoves = (run and run.where == where) or (finishedAt and GetNow() - finishedAt < SETTLE_SECONDS)
+  for place in pairs(changedSinceTidy) do
+    local finishedAt = tidyFinishedAt[place]
+    local isTidysOwnMoves = (run and run.where == place) or (finishedAt and GetNow() - finishedAt < SETTLE_SECONDS)
     if not isTidysOwnMoves then
-      changedSinceTidy[where] = true
+      changedSinceTidy[place] = true
     end
   end
 end
 
 --- Check whether opening those bags should tidy them
-function M.NeedsTidy(where)
-  return changedSinceTidy[where] and not gameBlocks[where]
+function M.NeedsTidy(place)
+  return changedSinceTidy[place] and not gameBlocks[place]
 end
 
 local function IsCursorHolding()
@@ -329,35 +329,35 @@ local function IsInCombat()
   return InCombatLockdown ~= nil and InCombatLockdown()
 end
 
---- End the run. stopped says why it ended early
-local function Finish(stopped)
+--- End the run. stopReason says why it ended early
+local function Finish(stopReason)
   local finished = run
   run = nil
   RestoreErrorLines()
-  changedSinceTidy[finished.where] = stopped ~= nil
-  if stopped == "blocked" then
+  changedSinceTidy[finished.where] = stopReason ~= nil
+  if stopReason == "blocked" then
     gameBlocks[finished.where] = true
   end
 
-  if finished.moved > 0 or not stopped then
+  if finished.moved > 0 or not stopReason then
     gameBlocks[finished.where] = nil
   end
 
-  if not stopped then
+  if not stopReason then
     tidyFinishedAt[finished.where] = GetNow()
   end
 
   if finished.onDone then
-    finished.onDone({ moved = finished.moved, stopped = stopped })
+    finished.onDone({ moved = finished.moved, stopped = stopReason })
   end
 end
 
 --- Stop those bags' run without telling anyone (their window closed). Moves already sent still land
-function M.StopTidy(where)
-  if not M.IsTidying(where) then
+function M.StopTidy(place)
+  if not M.IsTidying(place) then
     return
   end
-  run, changedSinceTidy[where] = nil, true
+  run, changedSinceTidy[place] = nil, true
   RestoreErrorLines()
 end
 
@@ -427,11 +427,11 @@ local function IsSentDone(state)
   for _, move in ipairs(run.sent) do
     if not move.done then
       local fromItem, toItem = state.items[move.from], state.items[move.to]
-      local changed = GetSlotSignature(state, move.from) ~= move.fromBefore
+      local isChanged = GetSlotSignature(state, move.from) ~= move.fromBefore
         or GetSlotSignature(state, move.to) ~= move.toBefore
       if (fromItem and fromItem.locked) or (toItem and toItem.locked) then
         stillWaiting = true
-      elseif changed then
+      elseif isChanged then
         move.done = true
         run.moved = run.moved + 1
         -- The target stack didn't grow: the two swapped places instead of combining
@@ -549,7 +549,7 @@ function M.OnGameBlocked()
 end
 
 --- Start a run, or return false and why not. onDone gets { moved, stopped }, stopped being nil when it's all tidy
-function M.StartTidy(where, onDone)
+function M.StartTidy(place, onDone)
   if run then
     return false, "busy"
   end
@@ -562,7 +562,7 @@ function M.StartTidy(where, onDone)
     return false, "holding"
   end
 
-  run = { where = where, onDone = onDone, blocked = {}, passes = 0, moved = 0 }
+  run = { where = place, onDone = onDone, blocked = {}, passes = 0, moved = 0 }
   for block in pairs(refusedFits) do run.blocked[block] = true end
   MuteErrorLines()
   M.ContinueTidy()

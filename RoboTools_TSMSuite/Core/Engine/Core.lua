@@ -40,13 +40,13 @@ end
 ---@param target table|nil
 ---@return fun() undo
 function Core.KeepTable(target)
-  local kept = Core.Copy(target)
+  local keptValues = Core.Copy(target)
   return function()
     if not target then
       return
     end
     for key in pairs(target) do target[key] = nil end
-    for key, value in pairs(kept) do target[key] = value end
+    for key, value in pairs(keptValues) do target[key] = value end
   end
 end
 
@@ -199,19 +199,20 @@ function Core:NewModule(name, spec)
 end
 
 --- Compare two modules for the one order they're listed in everywhere: spec.order first, then a to z by title or name
----@param first RoboTools.Module|nil
----@param second RoboTools.Module|nil
+---@param firstModule RoboTools.Module|nil
+---@param secondModule RoboTools.Module|nil
 ---@param firstName string|nil
 ---@param secondName string|nil
 ---@return boolean
-function Core.CompareModules(first, second, firstName, secondName)
-  local firstOrder = first and first.spec.order or math.huge
-  local secondOrder = second and second.spec.order or math.huge
+function Core.CompareModules(firstModule, secondModule, firstName, secondName)
+  local firstOrder = firstModule and firstModule.spec.order or math.huge
+  local secondOrder = secondModule and secondModule.spec.order or math.huge
   if firstOrder ~= secondOrder then
     return firstOrder < secondOrder
   end
 
-  firstName, secondName = firstName or (first and first.title) or "", secondName or (second and second.title) or ""
+  firstName, secondName =
+    firstName or (firstModule and firstModule.title) or "", secondName or (secondModule and secondModule.title) or ""
   return tostring(firstName):lower() < tostring(secondName):lower()
 end
 
@@ -281,18 +282,18 @@ function Core.SetSavedRoot(globalName, spec)
   Core.rootName, Core.rootSpec = globalName, spec or {}
 end
 
---- Run the migrations up to latest in order, or change nothing and return false when a newer version saved this
+--- Run the migrations up to latestSchema in order, or change nothing and return false when a newer version saved this
 ---@param saved table
----@param latest number
+---@param latestSchema number
 ---@param migrations table<number, fun(saved: table, startedAt: number)>|nil
 ---@return boolean
-function Core.MigrateSettings(saved, latest, migrations)
-  if (saved.schema or 0) > latest then
+function Core.MigrateSettings(saved, latestSchema, migrations)
+  if (saved.schema or 0) > latestSchema then
     return false
   end
 
   local startedAt = saved.schema or 0 -- 0 = nothing saved yet: a new install
-  for schema = startedAt + 1, latest do
+  for schema = startedAt + 1, latestSchema do
     if migrations and migrations[schema] then
       migrations[schema](saved, startedAt)
     end
@@ -373,15 +374,15 @@ end
 --- Load a module's settings at login, or defaults for this session when they can't be used
 local function LoadModuleSettings(M, saved)
   -- NewDB gives nil for newer settings too, so a flag tells that apart from a migration that threw
-  local migrated = true
+  local isMigrated = true
   local db = Core.RunSafely(M, ("upgrading its saved settings to schema %d"):format(M.spec.schema or 0), function()
-    migrated = false
+    isMigrated = false
     local result = NewDB(M, saved)
-    migrated = true
+    isMigrated = true
     return result
   end)
 
-  if not migrated then
+  if not isMigrated then
     -- What is saved stays at the last step that worked, so the next login tries again after a fix
     M.brokenSettings = true
     return CreateDefaultsDB(M)
@@ -404,12 +405,12 @@ frame:SetScript("OnEvent", function(_, event, ...)
   if Core.otherCopy then
     -- A second copy: no settings, modules, pages or events, just one line at login naming the copy that runs
     if event == "PLAYER_LOGIN" then
-      local which = Core.otherCopy == true and "an older version" or ("the %s folder"):format(Core.otherCopy)
+      local otherCopyName = Core.otherCopy == true and "an older version" or ("the %s folder"):format(Core.otherCopy)
       -- stylua: ignore
       Core.Print(
         Core.GetMeta("Title") or ADDON_NAME,
         ("another copy is already on (%s), so this one stays off. "
-          .. "Turn one of them off in the AddOns list."):format(which)
+          .. "Turn one of them off in the AddOns list."):format(otherCopyName)
       )
     end
 

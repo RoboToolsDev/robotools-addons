@@ -40,8 +40,13 @@ local function ReadRecipe(spell, saved)
   end
 
   table.sort(mats, function(a, b) return a.item < b.item end)
-  local makes = tonumber(saved.numResult) or 1
-  return { spell = spell, mats = mats, makes = makes > 0 and makes or 1, hasCooldown = saved.hasCD and true or false }
+  local makesCount = tonumber(saved.numResult) or 1
+  return {
+    spell = spell,
+    mats = mats,
+    makes = makesCount > 0 and makesCount or 1,
+    hasCooldown = saved.hasCD and true or false,
+  }
 end
 
 local function CountRecipe(crafts)
@@ -180,9 +185,9 @@ function TSM.GetCraftPriceMethod(itemString)
   local saved = TSM.GetSetupPart("operations")
   local operations = type(saved) == "table" and saved[CRAFTING]
   local operation = type(operations) == "table" and GetCraftingOperation(operations, itemString)
-  local own = operation and GetOperationSetting(operations, operation, "craftPriceMethod")
-  if type(own) == "string" and own ~= "" then
-    return own
+  local ownMethod = operation and GetOperationSetting(operations, operation, "craftPriceMethod")
+  if type(ownMethod) == "string" and ownMethod ~= "" then
+    return ownMethod
   end
 
   local default = TSM.GetGlobal("craftPriceMethod")

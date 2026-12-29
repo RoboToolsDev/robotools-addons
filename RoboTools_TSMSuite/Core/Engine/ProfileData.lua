@@ -29,11 +29,11 @@ end
 ---@param profile string
 ---@return RoboTools.ProfileData|nil
 function ProfileData.GetSavedForProfile(profile)
-  local files, kept = FileSystem.CopySavedForProfile(profile), TSM.CopyKeptForProfile(profile)
-  if not next(files) and not next(kept) then
+  local files, keptOperations = FileSystem.CopySavedForProfile(profile), TSM.CopyKeptForProfile(profile)
+  if not next(files) and not next(keptOperations) then
     return nil
   end
-  return { files = files, kept = kept }
+  return { files = files, kept = keptOperations }
 end
 
 --[[
@@ -75,7 +75,7 @@ function ProfileData.PutBack(profile, data)
   end
 
   local undo = ProfileData.Keep()
-  local done = Core.RunSafely("TSM profiles", "putting back what a backup kept of your groups", function()
+  local isDone = Core.RunSafely("TSM profiles", "putting back what a backup kept of your groups", function()
     FileSystem.PutForProfile(profile, type(data.files) == "table" and data.files or {})
     TSM.PutKept(profile, type(data.kept) == "table" and data.kept or {})
     if type(data.snapshot) == "table" then
@@ -85,9 +85,9 @@ function ProfileData.PutBack(profile, data)
     return true
   end)
 
-  if not done then
+  if not isDone then
     undo()
   end
 
-  return done == true
+  return isDone == true
 end

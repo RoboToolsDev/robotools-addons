@@ -40,13 +40,13 @@ local ROW_TEXT_LEFT, ROW_TEXT_RIGHT = 6, 24 -- a row's words, from its edges. Th
 ---@param options table a UI.CreateDropdown's options
 ---@return table[] entries
 local function GetDropdownEntries(options)
-  local given = options.items
-  if type(given) == "function" then
-    given = Core.RunSafely(options.module, "listing the choices", given)
+  local givenItems = options.items
+  if type(givenItems) == "function" then
+    givenItems = Core.RunSafely(options.module, "listing the choices", givenItems)
   end
 
   local entries = {}
-  for index, item in ipairs(given or {}) do
+  for index, item in ipairs(givenItems or {}) do
     if type(item) == "table" then
       entries[index] = { key = item.key, label = item.label, heading = item.heading }
     else
@@ -74,12 +74,12 @@ end
 
 --- Get how tall the list may be before it scrolls
 local function GetMaxHeight(dropdown)
-  local below = UI.PlaceFloatList(dropdown.menu, dropdown)
-  if not below then
+  local isBelow = UI.PlaceFloatList(dropdown.menu, dropdown)
+  if not isBelow then
     return DROPDOWN_MAX_HEIGHT
   end
 
-  local fits = below - DROPDOWN_GAP - 2 * MENU_EDGE - SCREEN_MARGIN
+  local fits = isBelow - DROPDOWN_GAP - 2 * MENU_EDGE - SCREEN_MARGIN
   return math.max(math.min(DROPDOWN_MAX_HEIGHT, fits), DROPDOWN_MIN_ROWS * DROPDOWN_ROW_HEIGHT)
 end
 
@@ -133,16 +133,16 @@ local function GetListWidth(dropdown, count, room)
     widest = math.max(widest, tonumber(text.GetUnboundedStringWidth and text:GetUnboundedStringWidth()) or 0)
   end
 
-  local needed = math.ceil(widest) + ROW_TEXT_LEFT + ROW_TEXT_RIGHT + 2 * MENU_EDGE + room
-  return math.max(dropdown.boxWidth, math.min(needed, DROPDOWN_MAX_LIST_WIDTH))
+  local neededWidth = math.ceil(widest) + ROW_TEXT_LEFT + ROW_TEXT_RIGHT + 2 * MENU_EDGE + room
+  return math.max(dropdown.boxWidth, math.min(neededWidth, DROPDOWN_MAX_LIST_WIDTH))
 end
 
 --- Fill the list and size it. keepScroll keeps its place on a redraw, like after a tick in a long list
 local function FillList(dropdown, keepScroll)
   local options, menu = dropdown.options, dropdown.menu
   local scroll, content = menu.scroll, menu.content
-  local scrolled = keepScroll and scroll:GetVerticalScroll() or 0
-  local entries, current = GetDropdownEntries(options), GetPickedKey(dropdown)
+  local scrollOffset = keepScroll and scroll:GetVerticalScroll() or 0
+  local entries, currentKey = GetDropdownEntries(options), GetPickedKey(dropdown)
   local contentHeight, maxHeight = #entries * DROPDOWN_ROW_HEIGHT, GetMaxHeight(dropdown)
   local overflows = contentHeight > maxHeight
   local room = overflows and MENU_SCROLL_ROOM or 0
@@ -168,7 +168,7 @@ local function FillList(dropdown, keepScroll)
       if options.multi then
         row.check:SetShown(IsTicked(dropdown, entry.key))
       else
-        row.check:SetShown(options.get ~= nil and entry.key == current)
+        row.check:SetShown(options.get ~= nil and entry.key == currentKey)
       end
     end
 
@@ -182,11 +182,11 @@ local function FillList(dropdown, keepScroll)
   menu.listWidth = width - 2 * MENU_EDGE
   content:SetWidth(menu.listWidth - room)
   UI.SetListHeight(scroll, content, contentHeight)
-  if type(scrolled) ~= "number" then
-    scrolled = 0
+  if type(scrollOffset) ~= "number" then
+    scrollOffset = 0
   end
 
-  scroll:SetVerticalScroll(math.max(0, math.min(scrolled, contentHeight - viewHeight)))
+  scroll:SetVerticalScroll(math.max(0, math.min(scrollOffset, contentHeight - viewHeight)))
 end
 
 local DropdownMethods = {}
@@ -194,29 +194,29 @@ local DropdownMethods = {}
 --- Redraw the shown choice, and the list while it's open
 function DropdownMethods:Refresh()
   local options = self.options
-  local entries, current = GetDropdownEntries(options), GetPickedKey(self)
-  local shown, picked = options.placeholder or "", false
+  local entries, currentKey = GetDropdownEntries(options), GetPickedKey(self)
+  local shownText, isPicked = options.placeholder or "", false
 
   if options.multi then
     local summary = options.summary
       and Core.RunSafely(options.module, options.context or "reading a list's choices", options.summary)
     if type(summary) == "string" and summary ~= "" then
-      shown, picked = summary, true
+      shownText, isPicked = summary, true
     end
   elseif options.get then
     for _, entry in ipairs(entries) do
-      if entry.key == current then
-        shown, picked = entry.label, true
+      if entry.key == currentKey then
+        shownText, isPicked = entry.label, true
       end
     end
   end
 
   -- A color code, so the box's own repaint on hover keeps it gray
-  if options.dimPlaceholder and not picked and shown ~= "" then
-    shown = Theme.GetCode("textDim") .. shown .. "|r"
+  if options.dimPlaceholder and not isPicked and shownText ~= "" then
+    shownText = Theme.GetCode("textDim") .. shownText .. "|r"
   end
 
-  self:SetText(shown)
+  self:SetText(shownText)
   self:SetEnabled(#entries > 0)
   if self.menu:IsShown() then
     FillList(self, true)
@@ -243,7 +243,7 @@ local function GetDropdownFields(dropdown)
   local options = dropdown.options
   local entries, ticked = GetDropdownEntries(options), 0
   -- With no summary, the ticked entries are counted
-  local picked = options.multi
+  local pickedText = options.multi
     and options.summary
     and Core.RunSafely(options.module, "reading a list's choices", options.summary)
   for _, entry in ipairs(options.multi and entries or {}) do
@@ -253,12 +253,12 @@ local function GetDropdownFields(dropdown)
   end
 
   if options.multi then
-    picked = picked or ("%d ticked"):format(ticked)
+    pickedText = pickedText or ("%d ticked"):format(ticked)
   else
-    picked = GetPickedKey(dropdown)
+    pickedText = GetPickedKey(dropdown)
   end
 
-  return { { "Picked", tostring(picked) }, { "Entries", tostring(#entries) } }
+  return { { "Picked", tostring(pickedText) }, { "Entries", tostring(#entries) } }
 end
 
 --- Make the list that opens under the box

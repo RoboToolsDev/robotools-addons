@@ -10,13 +10,13 @@ local Lang, Eval, Formulas = Logic.Lang, Logic.Eval, Logic.Formulas
 local Generate = {}
 Logic.Generate = Generate
 
-local parsed = {} -- formula name -> its tree, no levers typed in yet
+local parsedTrees = {} -- formula name -> its tree, no levers typed in yet
 
 local function GetTree(name)
-  local tree = parsed[name]
+  local tree = parsedTrees[name]
   if not tree then
     tree = assert(Lang.Parse(Formulas.SOURCES[name]))
-    parsed[name] = tree
+    parsedTrees[name] = tree
   end
 
   return tree
@@ -40,8 +40,8 @@ local function WrapFormula(name, tree)
   return CreateCallNode("check", { CreateCallNode("round", { tree }), CreateCallNode("round", { tree }) })
 end
 
---- Type every formula that isn't in `named` into a tree
-local function Expand(tree, named, levers)
+--- Type every formula that isn't in `keptNames` into a tree
+local function Expand(tree, keptNames, levers)
   local kind = tree.kind
   -- Math on numbers alone is typed as its result, as TSM does it: (100-10)/100*dbmarket -> 0.9*dbmarket
   if kind == "op" or kind == "neg" then
@@ -53,30 +53,30 @@ local function Expand(tree, named, levers)
 
   if kind == "var" then
     local name = tree.value
-    if Formulas.SOURCES[name] and not named[name] then
-      return WrapFormula(name, Expand(Eval.BindLevers(GetTree(name), levers), named, levers))
+    if Formulas.SOURCES[name] and not keptNames[name] then
+      return WrapFormula(name, Expand(Eval.BindLevers(GetTree(name), levers), keptNames, levers))
     end
 
     return tree
   end
 
   if kind == "neg" then
-    return { kind = "neg", arg = Expand(tree.arg, named, levers) }
+    return { kind = "neg", arg = Expand(tree.arg, keptNames, levers) }
   end
 
   if kind == "op" then
     return {
       kind = "op",
       operator = tree.operator,
-      left = Expand(tree.left, named, levers),
-      right = Expand(tree.right, named, levers),
+      left = Expand(tree.left, keptNames, levers),
+      right = Expand(tree.right, keptNames, levers),
     }
   end
 
   if kind == "call" then
     local args = {}
     for index, argument in ipairs(tree.args) do
-      args[index] = Expand(argument, named, levers)
+      args[index] = Expand(argument, keptNames, levers)
     end
 
     return CreateCallNode(tree.value, args)
@@ -86,9 +86,9 @@ local function Expand(tree, named, levers)
 end
 
 local function GetNamedSet()
-  local named = {}
-  for _, name in ipairs(Formulas.SHORT_LIST) do named[name] = true end
-  return named
+  local keptNames = {}
+  for _, name in ipairs(Formulas.SHORT_LIST) do keptNames[name] = true end
+  return keptNames
 end
 
 --- Write one formula as a TSM string. It doesn't have to be on the short list

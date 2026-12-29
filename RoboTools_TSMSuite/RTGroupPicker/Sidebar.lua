@@ -96,29 +96,29 @@ end
 
 --- Read the fold of every group in a branch. Read before a move, since CarryFolds puts them on the new paths after it
 local function GetFolds(from)
-  local folds, kept = UI.folds, {}
+  local folds, keptFolds = UI.folds, {}
   if not folds then
-    return kept
+    return keptFolds
   end
 
   for _, path in ipairs(M.GetGroupsUnder(from)) do
-    kept[path] = Core.RunSafely(folds.module, "reading a group's fold", folds.isFolded, path)
+    keptFolds[path] = Core.RunSafely(folds.module, "reading a group's fold", folds.isFolded, path)
   end
 
-  return kept
+  return keptFolds
 end
 
 --- Put the folds GetFolds read on the groups' new paths
-local function CarryFolds(kept, from, newPath)
+local function CarryFolds(keptFolds, from, newPath)
   local folds = UI.folds
   if not folds then
     return
   end
 
-  for path, folded in pairs(kept) do
-    if folded ~= nil then
+  for path, isFolded in pairs(keptFolds) do
+    if isFolded ~= nil then
       local movedPath = M.GetPathAfterMove(path, from, newPath)
-      Core.RunSafely(folds.module, "keeping a moved group's fold", folds.setFolded, movedPath, folded)
+      Core.RunSafely(folds.module, "keeping a moved group's fold", folds.setFolded, movedPath, isFolded)
     end
   end
 end
@@ -147,10 +147,10 @@ local function AssignFromPanel(itemString, link, path)
     M:Print(M.NO_GROUP_LINE:format(link or itemString))
   end
 
-  local _, refused = M.AssignItem(itemString, path, link)
+  local _, refusal = M.AssignItem(itemString, path, link)
 
   -- It stays where it was, and chat said why
-  if refused then
+  if refusal then
     return
   end
 
@@ -208,12 +208,12 @@ local function MoveGroupFromPanel(from, toParent)
   end)
   panel.tree:Open(newPath)
 
-  local collapsed = {}
+  local collapsedPaths = {}
   for path, isShut in pairs(shut) do
-    collapsed[M.GetPathAfterMove(path, from, newPath)] = isShut
+    collapsedPaths[M.GetPathAfterMove(path, from, newPath)] = isShut
   end
 
-  panel.tree.collapsed = collapsed
+  panel.tree.collapsed = collapsedPaths
 
   OpenBranch(newPath)
   panel.tree:SetCurrent(panel.selected)
@@ -221,8 +221,8 @@ local function MoveGroupFromPanel(from, toParent)
 end
 
 --- Put a group right above or below one beside it. The groups that take a new number keep their folds
-local function PlaceGroupFromPanel(from, beside, below)
-  local renames = M.PlaceFolder(from, beside, below)
+local function PlaceGroupFromPanel(from, besidePath, isBelow)
+  local renames = M.PlaceFolder(from, besidePath, isBelow)
   if #renames == 0 then
     return
   end
@@ -234,12 +234,12 @@ local function PlaceGroupFromPanel(from, beside, below)
     return path
   end
 
-  local collapsed = {}
+  local collapsedPaths = {}
   for path, isShut in pairs(panel.tree.collapsed) do
-    collapsed[GetRenamedPath(path)] = isShut
+    collapsedPaths[GetRenamedPath(path)] = isShut
   end
 
-  panel.tree.collapsed = collapsed
+  panel.tree.collapsed = collapsedPaths
   FollowGroups(GetRenamedPath)
   panel.tree:Reload()
   panel.tree:SetCurrent(panel.selected)
@@ -260,8 +260,8 @@ local function OpenPanelTree()
   end
 
   -- A group lists all it holds, so the row can be far down
-  for index, shown in ipairs(panel.tree.rows) do
-    if shown.node.isFile and shown.node.itemString == item then
+  for index, shownRow in ipairs(panel.tree.rows) do
+    if shownRow.node.isFile and shownRow.node.itemString == item then
       panel.tree:ScrollToRow(index)
       break
     end
@@ -305,9 +305,9 @@ local function ReopenTree(focus, from, to)
     return (from and to) and M.GetPathAfterMove(path, from, to) or path
   end
 
-  local shut, opened = {}, {}
+  local shutPaths, openedPaths = {}, {}
   for path, isShut in pairs(panel.tree.collapsed) do
-    shut[GetMovedPath(path)] = isShut
+    shutPaths[GetMovedPath(path)] = isShut
   end
 
   --- The groups the player has open stay open, or one that lists items would start shut again
@@ -315,7 +315,7 @@ local function ReopenTree(focus, from, to)
     for _, node in ipairs(nodes) do
       if not node.isFile then
         if not panel.tree.collapsed[node.path] then
-          opened[GetMovedPath(node.path)] = true
+          openedPaths[GetMovedPath(node.path)] = true
         end
 
         Walk(node.children)
@@ -325,8 +325,10 @@ local function ReopenTree(focus, from, to)
 
   Walk(panel.tree.nodes)
   panel.tree:Open(focus)
-  for path, isShut in pairs(shut) do panel.tree.collapsed[path] = isShut end
-  for path in pairs(opened) do panel.tree.collapsed[path] = nil end
+  for path, isShut in pairs(shutPaths) do
+    panel.tree.collapsed[path] = isShut
+  end
+  for path in pairs(openedPaths) do panel.tree.collapsed[path] = nil end
   OpenBranch(focus)
   panel.tree:SetCurrent(panel.selected)
   LayoutPanel()
@@ -468,8 +470,8 @@ local function CreateTree(body)
 
     -- A group dropped on the edge of one beside it goes right above or below it
     onPlaceGroup = PlaceGroupFromPanel,
-    canPlaceGroup = function(from, beside, below)
-      return M.CanPlaceFolder(from, beside, below)
+    canPlaceGroup = function(from, besidePath, isBelow)
+      return M.CanPlaceFolder(from, besidePath, isBelow)
     end,
 
     onMoveFile = function(node, toPath)
@@ -495,8 +497,8 @@ local function CreatePanel()
     hideToggle = true,
     minHeight = PANEL_MIN_HEIGHT,
     collapsed = M.IsPanelCollapsed,
-    setCollapsed = function(collapsed)
-      M.db.global.panelCollapsed = collapsed and true or false
+    setCollapsed = function(isCollapsed)
+      M.db.global.panelCollapsed = isCollapsed and true or false
     end,
     onToggle = function() M.OnPanelChanged() end,
   })
@@ -626,9 +628,9 @@ local function CancelAfterBagsClosed()
   M.CancelPending(true)
 
   local waitingNow = M.CountWaiting()
-  local cancelled = waitingBefore - waitingNow
-  if cancelled > 0 then
-    local line = ("Bags closed: %s cancelled."):format(GetCountText(cancelled, itemsBefore - M.CountPending()))
+  local cancelledCount = waitingBefore - waitingNow
+  if cancelledCount > 0 then
+    local line = ("Bags closed: %s cancelled."):format(GetCountText(cancelledCount, itemsBefore - M.CountPending()))
     M:Print(waitingNow > 0 and line .. " " .. SYNC_WAITS or line)
   elseif dnsWaiting > 0 then
     M:Print("Bags closed. " .. SYNC_WAITS)

@@ -37,8 +37,8 @@ function UI.CloseOnEscape(name)
     return
   end
 
-  for _, listed in ipairs(UISpecialFrames) do
-    if listed == name then
+  for _, listedName in ipairs(UISpecialFrames) do
+    if listedName == name then
       return
     end
   end
@@ -226,10 +226,10 @@ function RoundRect:SetColor(r, g, b, a)
   for _, band in ipairs(self.bands) do band:SetColorTexture(r, g, b, a) end
 end
 
----@param shown boolean
-function RoundRect:SetShown(shown)
-  for _, corner in ipairs(self.corners) do corner:SetShown(shown) end
-  for _, band in ipairs(self.bands) do band:SetShown(shown) end
+---@param isShown boolean
+function RoundRect:SetShown(isShown)
+  for _, corner in ipairs(self.corners) do corner:SetShown(isShown) end
+  for _, band in ipairs(self.bands) do band:SetShown(isShown) end
 end
 
 --- Draw or redraw a frame's box. An outline is the edge color with the fill 1px inside it
@@ -560,13 +560,13 @@ function UI.AddHoverFill(row)
 end
 
 ---@param row Frame a row UI.AddHoverFill was called on
----@param hovered boolean
-function UI.SetHover(row, hovered)
+---@param isHovered boolean
+function UI.SetHover(row, isHovered)
   -- Read each time, so it follows the theme
-  if hovered then
+  if isHovered then
     row.hoverFill:SetColorTexture(Theme.GetColor("boxHigh"))
   end
-  row.hoverFill:SetShown(hovered and true or false)
+  row.hoverFill:SetShown(isHovered and true or false)
 end
 
 --- Make a flat button in the theme's colors. Use HookScript for OnEnter and OnLeave, or the hover look is lost
@@ -591,9 +591,9 @@ function UI.CreateButton(parent, width, height, template)
   button:SetFontString(label)
   button.label = label
 
-  local function Paint(hovered)
+  local function Paint(isHovered)
     local enabled = button:IsEnabled()
-    UI.AddBox(button, 1, hovered and enabled and "boxHigh" or "box", "border")
+    UI.AddBox(button, 1, isHovered and enabled and "boxHigh" or "box", "border")
     label:SetTextColor(Theme.GetRGB(enabled and (button.rtTextRole or "text") or "textDim"))
     button:SetAlpha(enabled and 1 or Theme.DISABLED_ALPHA)
   end

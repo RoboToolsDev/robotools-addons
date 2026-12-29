@@ -31,19 +31,19 @@ function S.SetLeverWriter(M, offer)
   updater = { module = M, plan = offer.plan, check = offer.check, write = offer.write, waitingNote = offer.waitingNote }
 end
 
-local function WritePlural(count, one, many)
-  return count == 1 and one or many
+local function WritePlural(count, singular, plural)
+  return count == 1 and singular or plural
 end
 
 --- Write the ask from the plan: the levers that change in TSM, what goes, what stays, and the reload
 local function GetAskText(plan)
   local lines = {}
-  for _, waiting in ipairs(plan.waiting) do
-    local lever = Levers.GetLever(waiting.name)
+  for _, waitingLever in ipairs(plan.waiting) do
+    local lever = Levers.GetLever(waitingLever.name)
     lines[#lines + 1] = ("%s: %s to %s"):format(
       lever.title,
-      Levers.GetValueText(waiting.name, waiting.inTSM),
-      Levers.GetValueText(waiting.name, waiting.wanted)
+      Levers.GetValueText(waitingLever.name, waitingLever.inTSM),
+      Levers.GetValueText(waitingLever.name, waitingLever.wanted)
     )
   end
 
@@ -118,16 +118,16 @@ local function AddUpdateSection(page, anchor)
 
   --- Show where TSM stands. It's the page's onChange too, so a lever that's typed or reset moves it at once
   function page.RefreshUpdate()
-    local waiting, from, text, state = Prices.GetWaitingLevers(), Prices.GetLeversFrom(), nil, nil
+    local waitingLevers, from, text, state = Prices.GetWaitingLevers(), Prices.GetLeversFrom(), nil, nil
     if not updater then
       text, state = "TSM can't be updated from here right now.", "bad"
-    elseif #waiting > 0 then
+    elseif #waitingLevers > 0 then
       text, state =
         ("%d changed %s %s for Update TSM. Until then TSM and the Suggest keep the old %s."):format(
-          #waiting,
-          WritePlural(#waiting, "lever", "levers"),
-          WritePlural(#waiting, "waits", "wait"),
-          WritePlural(#waiting, "value", "values")
+          #waitingLevers,
+          WritePlural(#waitingLevers, "lever", "levers"),
+          WritePlural(#waitingLevers, "waits", "wait"),
+          WritePlural(#waitingLevers, "value", "values")
         ),
         "warn"
     elseif from == "unmatched" then

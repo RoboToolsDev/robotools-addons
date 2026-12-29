@@ -17,7 +17,7 @@ local FILE_SCHEMA = 1
 local FILE_MIGRATIONS = {} -- [n] = callback(file), upgrades the file to schema n. Never edit an old one
 local fileName -- the saved table's global name
 local file -- that table once opened, or nil before login or when a newer version saved it
-local fileWhy -- why there's no file this session
+local fileRefusal -- why there's no file this session
 
 Backups.SETUP = "setup" -- the shelf of TSM setups, offered by RT Setup
 Backups.SOURCES = "sources" -- the shelf of custom sources, offered by RT Item Flags
@@ -52,9 +52,9 @@ end
 
 --- Open the saved table at login, before any module's settings load
 function Backups.OpenFile()
-  file, fileWhy = nil, nil
+  file, fileRefusal = nil, nil
   if not fileName then
-    fileWhy = NO_SHELF
+    fileRefusal = NO_SHELF
     return
   end
 
@@ -65,7 +65,7 @@ function Backups.OpenFile()
   end
 
   if not Core.MigrateSettings(saved, FILE_SCHEMA, FILE_MIGRATIONS) then
-    fileWhy = NEWER_FILE
+    fileRefusal = NEWER_FILE
     return
   end
 
@@ -84,7 +84,7 @@ local function GetHolder(name)
   end
 
   if not file then
-    return nil, nil, fileWhy or NO_SHELF
+    return nil, nil, fileRefusal or NO_SHELF
   end
 
   local holder = file.shelves[name]
@@ -148,8 +148,8 @@ end
 ---@param entry table
 ---@return number|nil
 function Backups.FindIndex(name, entry)
-  for index, existing in ipairs(Backups.GetList(name)) do
-    if existing == entry then
+  for index, listedEntry in ipairs(Backups.GetList(name)) do
+    if listedEntry == entry then
       return index
     end
   end
@@ -169,18 +169,18 @@ local function PruneList(list, max)
   end
 
   while CountAutomatic() > max do
-    local oldestAutomatic, oldest
+    local oldestAutomatic, oldestIndex
     for index = #list, 1, -1 do
       local entry = list[index]
       if not entry.kind then
-        oldest = oldest or index
+        oldestIndex = oldestIndex or index
         if index >= 2 and entry.auto and not oldestAutomatic then
           oldestAutomatic = index
         end
       end
     end
 
-    table.remove(list, oldestAutomatic or oldest)
+    table.remove(list, oldestAutomatic or oldestIndex)
   end
 end
 
@@ -214,8 +214,8 @@ function Backups.CommitBackup(name, entry)
   end
 
   local list = holder.entries
-  for _, existing in ipairs(list) do
-    if existing == entry then
+  for _, listedEntry in ipairs(list) do
+    if listedEntry == entry then
       return entry
     end
   end
@@ -268,13 +268,13 @@ function Backups.RunWithBackup(name, kind, options, write)
   end
 
   local spec = shelves[name]
-  local ran, ok, refusal = Core.RunSafely(
+  local isRun, ok, refusal = Core.RunSafely(
     spec.owner,
     options and options.context or "writing after a backup",
     function() return true, write(entry) end
   )
 
-  if not ran then
+  if not isRun then
     Backups.CommitBackup(name, entry)
     return false, Backups.WHY_STOPPED
   end
@@ -308,11 +308,11 @@ function Backups.Delete(name, index)
 end
 
 --- Check whether two entries are the same backup, since a list taken over twice has copies
-local function IsSameBackup(first, second)
-  return first.date == second.date
-    and first.label == second.label
-    and first.number == second.number
-    and first.kind == second.kind
+local function IsSameBackup(firstEntry, secondEntry)
+  return firstEntry.date == secondEntry.date
+    and firstEntry.label == secondEntry.label
+    and firstEntry.number == secondEntry.number
+    and firstEntry.kind == secondEntry.kind
 end
 
 --[[
@@ -332,15 +332,15 @@ function Backups.Adopt(name, entries, lastNumber)
 
   local list = holder.entries
   for _, entry in ipairs(type(entries) == "table" and entries or {}) do
-    local present = false
-    for _, existing in ipairs(list) do
-      if type(entry) == "table" and IsSameBackup(existing, entry) then
-        present = true
+    local isPresent = false
+    for _, listedEntry in ipairs(list) do
+      if type(entry) == "table" and IsSameBackup(listedEntry, entry) then
+        isPresent = true
       end
     end
 
     -- What's on the shelf already is newer, so these go after it
-    if type(entry) == "table" and not present then
+    if type(entry) == "table" and not isPresent then
       list[#list + 1] = entry
     end
   end
@@ -371,13 +371,13 @@ function Backups.AdoptWaiting(name, global)
     return true
   end
 
-  local waiting = global[Backups.WAITING_KEY]
-  local entries = type(waiting) == "table" and waiting.entries or nil
-  local lastNumber = type(waiting) == "table" and waiting.lastNumber or nil
-  local moved, reason = Backups.Adopt(name, entries, lastNumber)
-  if moved then
+  local waitingShelf = global[Backups.WAITING_KEY]
+  local entries = type(waitingShelf) == "table" and waitingShelf.entries or nil
+  local lastNumber = type(waitingShelf) == "table" and waitingShelf.lastNumber or nil
+  local isMoved, reason = Backups.Adopt(name, entries, lastNumber)
+  if isMoved then
     global[Backups.WAITING_KEY] = nil
   end
 
-  return moved, reason
+  return isMoved, reason
 end

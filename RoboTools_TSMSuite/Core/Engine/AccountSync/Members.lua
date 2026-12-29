@@ -48,9 +48,12 @@ function Members.IsID(id)
   return type(id) == "string" and id:find(ID_PATTERN) ~= nil
 end
 
---- Check whether a value is a time, and not after latest: one far ahead would win over every real change
-local function IsTime(value, latest)
-  return type(value) == "number" and value >= 0 and value == math.floor(value) and (not latest or value <= latest)
+--- Check whether a value is a time, and not after latestTime: one far ahead would win over every real change
+local function IsTime(value, latestTime)
+  return type(value) == "number"
+    and value >= 0
+    and value == math.floor(value)
+    and (not latestTime or value <= latestTime)
 end
 
 local function IsName(name)
@@ -80,11 +83,11 @@ end
 ---@param isSaved boolean|nil
 ---@return table|nil list
 function Members.Read(data, isSaved)
-  local latest = not isSaved and GetServerTime() + Members.MAX_AHEAD or nil
+  local latestTime = not isSaved and GetServerTime() + Members.MAX_AHEAD or nil
   if
     type(data) ~= "table"
     or not Members.IsID(data.key)
-    or not IsTime(data.keyAt, latest)
+    or not IsTime(data.keyAt, latestTime)
     or type(data.members) ~= "table"
     or type(data.removed) ~= "table"
   then
@@ -97,24 +100,24 @@ function Members.Read(data, isSaved)
     if
       not Members.IsID(id)
       or not characters
-      or not IsTime(record.at, latest)
-      or not IsTime(record.joined, latest)
+      or not IsTime(record.at, latestTime)
+      or not IsTime(record.joined, latestTime)
       or (record.host ~= nil and not Members.IsID(record.host))
     then
       return nil
     end
 
-    local others = ReadNames(record.others)
-    if record.others ~= nil and (not others or #others > MAX_OTHERS) then
+    local otherNames = ReadNames(record.others)
+    if record.others ~= nil and (not otherNames or #otherNames > MAX_OTHERS) then
       return nil
     end
 
     list.members[id] =
-      { characters = characters, others = others, at = record.at, joined = record.joined, host = record.host }
+      { characters = characters, others = otherNames, at = record.at, joined = record.joined, host = record.host }
   end
 
   for id, removedAt in pairs(data.removed) do
-    if not Members.IsID(id) or not IsTime(removedAt, latest) then
+    if not Members.IsID(id) or not IsTime(removedAt, latestTime) then
       return nil
     end
 
@@ -187,9 +190,9 @@ local function MarkRemoved(link, id, removedAt)
 end
 
 --- Check whether two members were seen with the same character
-local function DoShareCharacter(record, other)
+local function DoShareCharacter(record, otherRecord)
   for _, name in ipairs(record.characters) do
-    if Members.HasCharacter(other, name) then
+    if Members.HasCharacter(otherRecord, name) then
       return true
     end
   end
@@ -207,10 +210,10 @@ local function GetRemovedAt(link, id, record)
   end
 
   -- A character is on one account only, so the older entry with it is what is left of a link that is gone
-  for otherID, other in pairs(link.members) do
-    local isLater = other.joined > record.joined or (other.joined == record.joined and otherID > id)
-    if otherID ~= id and isLater and DoShareCharacter(record, other) then
-      removedAt = math.min(removedAt or other.joined, other.joined)
+  for otherID, otherRecord in pairs(link.members) do
+    local isLater = otherRecord.joined > record.joined or (otherRecord.joined == record.joined and otherID > id)
+    if otherID ~= id and isLater and DoShareCharacter(record, otherRecord) then
+      removedAt = math.min(removedAt or otherRecord.joined, otherRecord.joined)
     end
   end
 
@@ -221,13 +224,15 @@ end
 ---@param link table
 function Members.Settle(link)
   repeat
-    local gone = {}
+    local removedAt = {}
     for id, record in pairs(link.members) do
-      gone[id] = GetRemovedAt(link, id, record)
+      removedAt[id] = GetRemovedAt(link, id, record)
     end
 
-    for id, removedAt in pairs(gone) do MarkRemoved(link, id, removedAt) end
-  until next(gone) == nil
+    for id, removedAt in pairs(removedAt) do
+      MarkRemoved(link, id, removedAt)
+    end
+  until next(removedAt) == nil
 end
 
 local function CreateKey(link)
@@ -235,9 +240,9 @@ local function CreateKey(link)
 end
 
 --- Check whether one list of unlinked accounts names one the other doesn't
-local function DoesKnowMore(removed, other)
-  for id in pairs(removed) do
-    if other[id] == nil then
+local function DoesKnowMore(unlinkedAccounts, otherUnlinked)
+  for id in pairs(unlinkedAccounts) do
+    if otherUnlinked[id] == nil then
       return true
     end
   end
@@ -274,11 +279,11 @@ function Members.Merge(link, list)
 
   -- An account writes only its own entry, so the later one of two is right
   for id, record in pairs(list.members) do
-    local mine = link.members[id]
+    local ownRecord = link.members[id]
     -- The same time but not the same entry is a copied saved file: any rule does, as long as every account has it
-    local isLater = not mine
-      or record.at > mine.at
-      or (record.at == mine.at and DataText.Serialize(record) > DataText.Serialize(mine))
+    local isLater = not ownRecord
+      or record.at > ownRecord.at
+      or (record.at == ownRecord.at and DataText.Serialize(record) > DataText.Serialize(ownRecord))
     if isLater and not link.removed[id] then
       link.members[id] = Core.Copy(record)
     end
@@ -294,11 +299,11 @@ end
 ---@param host string|nil the ID of the account that let it in
 function Members.Add(link, id, character, host)
   -- Later than every other member's, so an old entry for the same character is the one that goes
-  local joined = GetServerTime()
+  local joinedAt = GetServerTime()
   for _, record in pairs(link.members) do
-    joined = math.max(joined, record.joined + 1)
+    joinedAt = math.max(joinedAt, record.joined + 1)
   end
-  link.members[id] = { characters = { character }, at = joined, joined = joined, host = host }
+  link.members[id] = { characters = { character }, at = joinedAt, joined = joinedAt, host = host }
 end
 
 --- Note a character in this account's own entry
@@ -316,7 +321,7 @@ end
 ---@param link table
 ---@param names string[]
 function Members.NoteOthers(link, names)
-  local record, others = link.members[link.id], {}
+  local record, otherNames = link.members[link.id], {}
   -- Settle takes our own entry out when the account that let us in is one we unlinked
   if not record then
     return
@@ -324,16 +329,16 @@ function Members.NoteOthers(link, names)
 
   for _, name in ipairs(names) do
     -- The other accounts refuse a whole list with a bad name in it, so one never goes in
-    if IsName(name) and not Members.HasCharacter(record, name) and #others < MAX_OTHERS then
-      others[#others + 1] = name
+    if IsName(name) and not Members.HasCharacter(record, name) and #otherNames < MAX_OTHERS then
+      otherNames[#otherNames + 1] = name
     end
   end
 
-  if Core.IsSame(others, record.others or {}) then
+  if Core.IsSame(otherNames, record.others or {}) then
     return
   end
 
-  record.others = #others > 0 and others or nil
+  record.others = #otherNames > 0 and otherNames or nil
   record.at = math.max(GetServerTime(), record.at + 1)
 end
 

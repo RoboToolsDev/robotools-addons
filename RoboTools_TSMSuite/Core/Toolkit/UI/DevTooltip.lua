@@ -91,17 +91,19 @@ function UI.AddDevFields(frame, moreFields)
 
   local before = tag.fields
   tag.fields = function(self)
-    local own = before and before(self)
-    if type(own) ~= "table" then
-      own = {}
+    local ownFields = before and before(self)
+    if type(ownFields) ~= "table" then
+      ownFields = {}
     end
 
-    local more = moreFields(self)
-    if type(more) == "table" then
-      for _, field in ipairs(more) do own[#own + 1] = field end
+    local extraFields = moreFields(self)
+    if type(extraFields) == "table" then
+      for _, field in ipairs(extraFields) do
+        ownFields[#ownFields + 1] = field
+      end
     end
 
-    return own
+    return ownFields
   end
 end
 
@@ -121,14 +123,14 @@ local function GetOwnerName(frame, tag)
     return tag.module.title
   end
 
-  local steps, above = 0, frame
-  while above and steps <= MAX_PARENT_STEPS do
-    local name = above.GetName and above:GetName()
+  local steps, parentFrame = 0, frame
+  while parentFrame and steps <= MAX_PARENT_STEPS do
+    local name = parentFrame.GetName and parentFrame:GetName()
     if type(name) == "string" and name:find("^RoboTools") then
       return name
     end
 
-    above = above.GetParent and above:GetParent() or nil
+    parentFrame = parentFrame.GetParent and parentFrame:GetParent() or nil
     steps = steps + 1
   end
 
@@ -183,15 +185,15 @@ local function GetTagFields(frame, tag)
   end
 
   if tag.fields and not tag.failed then
-    local own = Core.RunSafely(
+    local ownFields = Core.RunSafely(
       tag.module or "RT Dev Tooltip",
       "reading an element's fields for the dev tooltip",
       tag.fields,
       frame
     )
 
-    if type(own) == "table" then
-      for _, field in ipairs(own) do
+    if type(ownFields) == "table" then
+      for _, field in ipairs(ownFields) do
         Add(tostring(field[1]), tostring(field[2]))
       end
     else

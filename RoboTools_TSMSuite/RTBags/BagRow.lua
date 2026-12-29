@@ -52,11 +52,13 @@ function View:CreateFreeSlots()
   tile:SetPoint("BOTTOMRIGHT", window.free, "RIGHT", Theme.SIZE.gap, -ROW_HEIGHT / 2)
   UI.AddWindowMouse(tile, M) -- a right-click puts a held item back
   UI.AddHoverFill(tile)
-  tile:HookScript("OnEnter", function(hovered)
-    UI.SetHover(hovered, view:HasBagRow())
+  tile:HookScript("OnEnter", function(hoveredTile)
+    UI.SetHover(hoveredTile, view:HasBagRow())
   end)
 
-  tile:HookScript("OnLeave", function(hovered) UI.SetHover(hovered, false) end)
+  tile:HookScript("OnLeave", function(hoveredTile)
+    UI.SetHover(hoveredTile, false)
+  end)
   tile:SetScript(
     "OnClick",
     Core.Guard(M, "opening the bag row", function() view:ToggleBagRow() end)
@@ -191,15 +193,15 @@ local function RefreshEquippedSquare(square)
     return
   end
 
-  local held = M.GetEquippedBag(square.bag)
-  square.rtEmpty = held == nil
+  local heldBag = M.GetEquippedBag(square.bag)
+  square.rtEmpty = heldBag == nil
   if square.icon then
-    square.icon:SetTexture(held and held.icon or nil)
+    square.icon:SetTexture(heldBag and heldBag.icon or nil)
   end
 
-  square.rtBagIcon:SetShown(held == nil)
-  CallGlobal("SetItemButtonDesaturated", square, held ~= nil and held.isLocked)
-  ShowQuality(square, held and held.quality, held and held.itemID)
+  square.rtBagIcon:SetShown(heldBag == nil)
+  CallGlobal("SetItemButtonDesaturated", square, heldBag ~= nil and heldBag.isLocked)
+  ShowQuality(square, heldBag and heldBag.quality, heldBag and heldBag.itemID)
 end
 
 --- Make a square's handler for a click, a drag off or a drop, refused in combat
@@ -258,8 +260,8 @@ function View:GetEquippedSquare(bag)
   square:SetScript("OnClick", CreateSwapScript(M.ClickBag))
   square:SetScript("OnDragStart", CreateSwapScript(M.PickUpBag))
   square:SetScript("OnReceiveDrag", CreateSwapScript(M.DropOnBag))
-  UI.AddDevInfo(square, "bag slot", M, function(hovered)
-    return { { "Bag", hovered.bag }, { "Inventory slot", tostring(M.GetBagInventorySlot(hovered.bag)) } }
+  UI.AddDevInfo(square, "bag slot", M, function(hoveredSquare)
+    return { { "Bag", hoveredSquare.bag }, { "Inventory slot", tostring(M.GetBagInventorySlot(hoveredSquare.bag)) } }
   end)
 
   -- An open slot's tip is help, a bag's is data
@@ -267,11 +269,12 @@ function View:GetEquippedSquare(bag)
     kind = "item",
     module = M,
     context = "showing a bag you wear",
-    data = function(hovered) return not hovered.rtEmpty end,
+    data = function(hoveredSquare) return not hoveredSquare.rtEmpty end,
     title = GetSquareTitle,
     text = GetEmptySlotText,
-    lines = function(tooltip, hovered)
-      local inventorySlot = not hovered.rtEmpty and M.GetBagInventorySlot(hovered.bag) -- the backpack has none
+    lines = function(tooltip, hoveredSquare)
+      -- The backpack has no slot
+      local inventorySlot = not hoveredSquare.rtEmpty and M.GetBagInventorySlot(hoveredSquare.bag)
       if inventorySlot then
         tooltip:SetInventoryItem("player", inventorySlot)
       end
@@ -346,12 +349,12 @@ function View:CreateBuySlot()
   end
 
   buySlot.plus:SetText("+")
-  buySlot:HookScript("OnEnter", function(hovered)
-    hovered.plus:SetTextColor(Theme.GetColor("text"))
+  buySlot:HookScript("OnEnter", function(hoveredSquare)
+    hoveredSquare.plus:SetTextColor(Theme.GetColor("text"))
   end)
 
-  buySlot:HookScript("OnLeave", function(hovered)
-    Theme.StyleText(hovered.plus, "action")
+  buySlot:HookScript("OnLeave", function(hoveredSquare)
+    Theme.StyleText(hoveredSquare.plus, "action")
   end)
 
   Parts.AddBuyTip(buySlot, "Buy a bank bag slot")

@@ -50,9 +50,9 @@ end
 ---@return RoboTools.Module[]
 local function GetParts(M)
   local parts = {}
-  for _, other in ipairs(Core.moduleOrder) do
-    if GetHost(other) == M and IsOptional(other) then
-      parts[#parts + 1] = other
+  for _, otherModule in ipairs(Core.moduleOrder) do
+    if GetHost(otherModule) == M and IsOptional(otherModule) then
+      parts[#parts + 1] = otherModule
     end
   end
 
@@ -88,14 +88,14 @@ S.SetOn = SetOn
 
 S.commands, S.commandOrder, S.debugCommands, S.debugOrder = {}, {}, {}, {}
 
---- Add a /rts command as a file loads, so a turned-off module's can say it's off. hidden: it works, but isn't listed
-function S.AddCommand(name, M, help, callback, hidden)
+--- Add a /rts command as a file loads, so a turned-off module's can say it's off. isHidden: it works, but isn't listed
+function S.AddCommand(name, M, help, callback, isHidden)
   if Core.IsHidden(M) then
     return
   end
 
   S.commands[name] = { module = M, help = help, callback = callback }
-  if not hidden then
+  if not isHidden then
     S.commandOrder[#S.commandOrder + 1] = name
   end
 end
@@ -180,15 +180,15 @@ end
 
 --- List the modules that have settings of their own, in the module order
 local function GetPageModules()
-  local found = {}
+  local foundModules = {}
   for _, M in ipairs(Core.moduleOrder) do
     if M ~= S and M.CreateOptions and not Core.IsHidden(M) then
-      found[#found + 1] = M
+      foundModules[#foundModules + 1] = M
     end
   end
 
-  table.sort(found, function(a, b) return Core.CompareModules(a, b) end)
-  return found
+  table.sort(foundModules, function(a, b) return Core.CompareModules(a, b) end)
+  return foundModules
 end
 
 local function FindModuleByWord(word)
@@ -239,8 +239,8 @@ end
 S.OpenOptions = OpenOptions
 
 --- Show the error log as text to copy, or empty it with "clear"
-local function OpenErrorLog(rest)
-  if strtrim(rest or ""):lower() ~= "clear" then
+local function OpenErrorLog(argument)
+  if strtrim(argument or ""):lower() ~= "clear" then
     UI.OpenCopyWindow(TITLE .. ": error log", Core.Errors.BuildReport())
     return
   end
@@ -257,7 +257,7 @@ end, true)
 
 --- Run a command, or else open the settings of the module with that word
 S:RegisterSlash(Core.SLASH_KEY, { "/robotools", "/rts" }, function(message)
-  local name, rest = strtrim(message or ""):match("^(%S*)%s*(.-)$")
+  local name, argument = strtrim(message or ""):match("^(%S*)%s*(.-)$")
   name = (name or ""):lower()
   if name == "opt" or name == "options" then
     Core.RunSafely(S, "opening the options", OpenOptions)
@@ -284,7 +284,7 @@ S:RegisterSlash(Core.SLASH_KEY, { "/robotools", "/rts" }, function(message)
   if offMessage then
     S:Print(offMessage)
   else
-    Core.RunSafely(command.module, "running /rts " .. name, command.callback, rest)
+    Core.RunSafely(command.module, "running /rts " .. name, command.callback, argument)
   end
 end)
 
@@ -354,23 +354,23 @@ end
   It runs at every check point, since a TSM profile is only done once it's in use.
 ]]
 function S.UpgradeDNS()
-  local queued, named = Core.FileSystem.UpgradeDNS()
-  if queued > 0 then
-    local one = queued == 1
+  local queuedCount, groupNames = Core.FileSystem.UpgradeDNS()
+  if queuedCount > 0 then
+    local isOne = queuedCount == 1
     -- stylua: ignore
     S:Print((
       "%d Do Not Sell %s still %s operations in TSM. Sync to fix that: under Groups on your bags, or "
       .. "/rts sync."
-    ):format(queued, one and "group" or "groups", one and "has" or "have"))
+    ):format(queuedCount, isOne and "group" or "groups", isOne and "has" or "have"))
   end
 
-  if #named > 0 then
-    local one = #named == 1
+  if #groupNames > 0 then
+    local isOne = #groupNames == 1
     S:Print(
       ("%s %s Do Not Sell now. To sell from %s, add an operation in TSM."):format(
-        table.concat(named, ", "),
-        one and "is" or "are",
-        one and "it" or "them"
+        table.concat(groupNames, ", "),
+        isOne and "is" or "are",
+        isOne and "it" or "them"
       )
     )
   end

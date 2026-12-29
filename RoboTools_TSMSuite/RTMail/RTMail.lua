@@ -257,21 +257,21 @@ local migrations = {
   [10] = function(saved)
     for _, profile in pairs(saved.profiles or {}) do
       if type(profile) == "table" and type(profile.targets) == "table" then
-        local kept = {}
+        local keptRows = {}
         for _, row in ipairs(profile.targets) do
           local preset = type(row) == "table" and (row.key == "ah" or row.key == "de")
-          local named = type(row) == "table" and type(row.name) == "string" and strtrim(row.name) ~= ""
-          if type(row) == "table" and (named or not preset) then
-            kept[#kept + 1] = row
+          local isNamed = type(row) == "table" and type(row.name) == "string" and strtrim(row.name) ~= ""
+          if type(row) == "table" and (isNamed or not preset) then
+            keptRows[#keptRows + 1] = row
           end
         end
 
-        local last = kept[#kept]
+        local last = keptRows[#keptRows]
         if not (last and (last.name or "") == "" and #(last.picks or {}) == 0) then
-          kept[#kept + 1] = { name = "", picks = {} }
+          keptRows[#keptRows + 1] = { name = "", picks = {} }
         end
 
-        profile.targets = kept
+        profile.targets = keptRows
       end
     end
   end,
@@ -295,15 +295,15 @@ local migrations = {
   [12] = function(saved)
     for _, profile in pairs(saved.profiles or {}) do
       if type(profile) == "table" and type(profile.targets) == "table" then
-        local taken = {} -- the Suggest groups already picked
+        local takenRoles = {} -- the Suggest groups already picked
         for _, row in ipairs(profile.targets) do
           if type(row) == "table" and type(row.picks) == "table" then
             local picks = {}
             for _, pick in ipairs(row.picks) do
               local role = type(pick) == "table" and (pick.flag or pick.role)
               if type(role) == "string" then
-                if not taken[role] then
-                  taken[role] = true
+                if not takenRoles[role] then
+                  takenRoles[role] = true
                   picks[#picks + 1] = { role = role }
                 end
               elseif type(pick) == "table" then
@@ -338,33 +338,33 @@ local migrations = {
       end
     end
 
-    local listed = type(suite.profiles) == "table" and suite.profiles or {}
-    local old, own, used, aside = saved.profiles or {}, {}, {}, {}
+    local suiteProfiles = type(suite.profiles) == "table" and suite.profiles or {}
+    local oldProfiles, ownProfiles, usedNames, setAsideProfiles = saved.profiles or {}, {}, {}, {}
 
     for realmFaction, name in pairs(picks) do
-      if type(old[name]) == "table" then
-        own[realmFaction], used[name] = Core.Copy(old[name]), true
-      elseif listed[name] ~= nil then
-        own[realmFaction] = {} -- it used one RT Mail had nothing for, so no lines
+      if type(oldProfiles[name]) == "table" then
+        ownProfiles[realmFaction], usedNames[name] = Core.Copy(oldProfiles[name]), true
+      elseif suiteProfiles[name] ~= nil then
+        ownProfiles[realmFaction] = {} -- it used one RT Mail had nothing for, so no lines
       end
     end
 
-    for name, profile in pairs(old) do
+    for name, profile in pairs(oldProfiles) do
       local faction = type(name) == "string" and name:match("^(%a+) %- .")
       local isRealms = faction == "Horde"
         or faction == "Alliance"
         or faction == "Neutral"
         or name == Core.GetRealmFaction()
-      if isRealms and own[name] == nil then
-        own[name] = profile
-      elseif not used[name] then
-        aside[name] = profile
+      if isRealms and ownProfiles[name] == nil then
+        ownProfiles[name] = profile
+      elseif not usedNames[name] then
+        setAsideProfiles[name] = profile
       end
     end
 
-    saved.profiles, saved.assign = own, nil
-    if next(aside) ~= nil then
-      saved.oldProfiles = aside
+    saved.profiles, saved.assign = ownProfiles, nil
+    if next(setAsideProfiles) ~= nil then
+      saved.oldProfiles = setAsideProfiles
     end
 
     -- A Reset runs the migrations too, on nothing, and then the Suite's list isn't touched
@@ -376,19 +376,19 @@ local migrations = {
 
 --- List the mail lines that hold something, or nil for none
 local function GetFilledLines(rows)
-  local filled = {}
+  local filledRows = {}
   for _, row in ipairs(type(rows) == "table" and rows or {}) do
     if not Core.MailTargets.IsBlank(row) then
-      filled[#filled + 1] = row
+      filledRows[#filledRows + 1] = row
     end
   end
 
-  return #filled > 0 and filled or nil
+  return #filledRows > 0 and filledRows or nil
 end
 
 --- Turn that list back into what's saved
-local function AddBlankLine(filled)
-  local rows = Core.Copy(filled)
+local function AddBlankLine(filledRows)
+  local rows = Core.Copy(filledRows)
   rows[#rows + 1] = CreateDefaultTargets()[1]
   return rows
 end
@@ -531,10 +531,10 @@ end
 --- List the characters the pick lists offer: yours on this realm and faction, but not the one you're on
 ---@return string[]
 function M.GetTargetChoices()
-  local current = Core.GetPlayerFullName():lower()
+  local currentName = Core.GetPlayerFullName():lower()
   local names = {}
   for _, name in ipairs(TSM.GetCharacterNames(Core.GetRealmFaction())) do
-    if name:lower() ~= current then
+    if name:lower() ~= currentName then
       names[#names + 1] = name
     end
   end
@@ -625,30 +625,30 @@ end
 
 --- List the kinds with a tab at the mailbox
 function M.GetShownKinds()
-  local shown = {}
+  local shownKinds = {}
   for _, kind in ipairs(M.GetKinds()) do
     if M.GetAlt(kind) then
-      shown[#shown + 1] = kind
+      shownKinds[#shownKinds + 1] = kind
     end
   end
 
-  if #shown == 0 then
+  if #shownKinds == 0 then
     return { NOBODY }
   end
 
-  return shown
+  return shownKinds
 end
 
 --- Get the open tab's kind: the last one used while it still shows, else the first
 function M.GetOpenKind()
-  local key, shown = M.db.global.panel.tab, M.GetShownKinds()
-  for _, kind in ipairs(shown) do
+  local key, shownKinds = M.db.global.panel.tab, M.GetShownKinds()
+  for _, kind in ipairs(shownKinds) do
     if kind.key == key then
       return kind
     end
   end
 
-  return shown[1]
+  return shownKinds[1]
 end
 
 --- Start up

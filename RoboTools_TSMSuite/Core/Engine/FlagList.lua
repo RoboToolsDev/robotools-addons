@@ -54,14 +54,14 @@ function FlagList.NewList(description)
   ---@param itemString string
   ---@param quiet boolean|nil
   ---@return boolean
-  function list.Add(itemString, quiet)
+  function list.Add(itemString, isQuiet)
     local saved, key = GetStore(), list.GetKey(itemString)
     if not saved or not key or saved[key] ~= nil then
       return false
     end
 
     saved[key] = true
-    if not quiet then
+    if not isQuiet then
       TellChanged()
     end
 

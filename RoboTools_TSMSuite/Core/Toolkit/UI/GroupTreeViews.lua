@@ -55,21 +55,21 @@ local function CreateViewNode(view, offer, parentKey)
 end
 
 --- Add a view as the last row of the group it sits under, while that group is open
-local function AddUnderGroup(rows, view, offer, collapsed)
-  for index, shown in ipairs(rows) do
-    if not shown.node.isView and shown.node.path == view.under then
+local function AddUnderGroup(rows, view, offer, collapsedPaths)
+  for index, shownRow in ipairs(rows) do
+    if not shownRow.node.isView and shownRow.node.path == view.under then
       -- With no subgroups there's no caret to open it with, so an old shut mark doesn't count
-      if collapsed[view.under] and #shown.node.children > 0 then
+      if collapsedPaths[view.under] and #shownRow.node.children > 0 then
         return
       end
 
       local place = index + 1
-      while rows[place] and rows[place].depth > shown.depth do
+      while rows[place] and rows[place].depth > shownRow.depth do
         place = place + 1
       end
 
       local node = CreateViewNode(view, offer)
-      table.insert(rows, place, { node = node, depth = shown.depth + 1, label = node.name })
+      table.insert(rows, place, { node = node, depth = shownRow.depth + 1, label = node.name })
       return
     end
   end
@@ -78,25 +78,25 @@ end
 --- Add an offer's view rows to a tree's rows: above the group each one names, under it, or at the end
 ---@param rows table[]
 ---@param offer table|nil
----@param collapsed table|nil
-function UI.AddViewRows(rows, offer, collapsed)
+---@param collapsedPaths table|nil
+function UI.AddViewRows(rows, offer, collapsedPaths)
   offer = offer or UI.viewRows
-  collapsed = collapsed or {}
+  collapsedPaths = collapsedPaths or {}
   for _, view in ipairs(GetOfferedRows(offer)) do
     if type(view.key) == "string" and type(view.under) == "string" then
-      AddUnderGroup(rows, view, offer, collapsed)
+      AddUnderGroup(rows, view, offer, collapsedPaths)
     elseif type(view.key) == "string" then
       local node = CreateViewNode(view, offer)
       local place = #rows + 1
-      for index, shown in ipairs(rows) do
-        if view.before and shown.depth == 0 and not shown.node.isView and shown.node.path == view.before then
+      for index, shownRow in ipairs(rows) do
+        if view.before and shownRow.depth == 0 and not shownRow.node.isView and shownRow.node.path == view.before then
           place = index
           break
         end
       end
 
       table.insert(rows, place, { node = node, depth = 0, label = node.name })
-      if not collapsed[node.path] then
+      if not collapsedPaths[node.path] then
         for index, part in ipairs(node.children) do
           table.insert(rows, place + index, { node = part, depth = 1, label = part.name })
         end
@@ -106,12 +106,12 @@ function UI.AddViewRows(rows, offer, collapsed)
 end
 
 --- Shut every view that has parts, for a tree that starts with its groups shut
----@param collapsed table
+---@param collapsedPaths table
 ---@param offer table|nil
-function UI.ShutViewRows(collapsed, offer)
+function UI.ShutViewRows(collapsedPaths, offer)
   for _, view in ipairs(GetOfferedRows(offer or UI.viewRows)) do
     if type(view.key) == "string" and type(view.children) == "table" and #view.children > 0 then
-      collapsed[GetViewPath(view.key)] = true
+      collapsedPaths[GetViewPath(view.key)] = true
     end
   end
 end
@@ -166,14 +166,14 @@ end
 
 --- Move a view next to a top-level row: { view = key } or { path = a group's }
 ---@param node table
----@param beside table
----@param below boolean
-function UI.PlaceViewRow(node, beside, below)
+---@param besidePlace table
+---@param isBelow boolean
+function UI.PlaceViewRow(node, besidePlace, isBelow)
   local offer = GetNodeOffer(node)
   if not (offer and offer.place) then
     return
   end
-  Core.RunSafely(offer.module, "moving a view among your groups", offer.place, node.viewKey, beside, below)
+  Core.RunSafely(offer.module, "moving a view among your groups", offer.place, node.viewKey, besidePlace, isBelow)
 end
 
 --- Get a view row's switch tip: its title, its lines and the module it's from

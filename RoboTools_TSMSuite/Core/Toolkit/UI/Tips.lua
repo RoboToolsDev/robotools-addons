@@ -16,7 +16,7 @@ local TIP = Theme.TIP
 local Tooltip = {}
 Core.Tooltip = Tooltip
 local shownOwner, shownBuild, shownOptions -- the tip that's up: its frame, what draws it, Show's options
-local pending = { token = 0 } -- a tip waiting for its pause. Its token goes up on every cancel
+local pendingTip = { token = 0 } -- a tip waiting for its pause. Its token goes up on every cancel
 local revealFrame -- the one frame every reveal shows in
 
 --- Get a frame's left, right, top and bottom in screen pixels, or nil when the game can't say yet
@@ -74,8 +74,11 @@ end
 local function IsJoined(frame, side)
   local box = Theme.boxes[frame]
   local square = box and box.square or {}
-  local joined = frame.rtJoined or {}
-  return square["TOP" .. side] or square["BOTTOM" .. side] or joined["TOP" .. side] or joined["BOTTOM" .. side]
+  local joinedCorners = frame.rtJoined or {}
+  return square["TOP" .. side]
+    or square["BOTTOM" .. side]
+    or joinedCorners["TOP" .. side]
+    or joinedCorners["BOTTOM" .. side]
 end
 
 --- Place the tip outside its owner's window: on the right, or on the left when the right is docked or has no room
@@ -146,8 +149,8 @@ end
 
 --- Stop a tip that waits for its pause, and hide the reveal
 local function CancelPending()
-  pending.token = pending.token + 1
-  pending.owner = nil
+  pendingTip.token = pendingTip.token + 1
+  pendingTip.owner = nil
   if revealFrame then
     revealFrame:Hide()
   end
@@ -179,11 +182,11 @@ local function OnClickWhileUp()
     shownOwner = nil
   end
 
-  if shownOwner or pending.owner or (revealFrame and revealFrame:IsShown()) then
-    local hovered = pending.owner or shownOwner
+  if shownOwner or pendingTip.owner or (revealFrame and revealFrame:IsShown()) then
+    local hoveredOwner = pendingTip.owner or shownOwner
     Tooltip.Hide()
-    if hovered then
-      RevealAgain(hovered)
+    if hoveredOwner then
+      RevealAgain(hoveredOwner)
     end
   else
     StopTooltipEvents()
@@ -226,7 +229,7 @@ function Tooltip.Show(owner, build, options)
   -- A row's empty tip mustn't stop a waiting reveal, or help that waits for its key
   if not DrawTooltip() then
     shownOwner, shownBuild = nil, nil
-    if pending.owner or (revealFrame and revealFrame:IsShown()) then
+    if pendingTip.owner or (revealFrame and revealFrame:IsShown()) then
       HideOnClick()
     end
 
@@ -339,9 +342,9 @@ function UI.IsCut(text)
     return true
   end
 
-  local needed = tonumber(text.GetUnboundedStringWidth and text:GetUnboundedStringWidth())
+  local neededWidth = tonumber(text.GetUnboundedStringWidth and text:GetUnboundedStringWidth())
   local has = tonumber(text:GetWidth())
-  return needed ~= nil and has ~= nil and needed > has + 0.5
+  return neededWidth ~= nil and has ~= nil and neededWidth > has + 0.5
 end
 
 local function GetRevealFrame()
@@ -412,8 +415,8 @@ end
 
 --- Get the words a frame shows itself, so a title that repeats them is left out
 local function GetOwnText(frame)
-  local own = frame.GetText and frame:GetText()
-  return type(own) == "string" and own or nil
+  local ownText = frame.GetText and frame:GetText()
+  return type(ownText) == "string" and ownText or nil
 end
 
 local function BuildLines(tooltip, spec, owner)
@@ -526,18 +529,18 @@ local function OnHelpKey()
     end
   elseif IsTipOf(owner, spec) and IsHelp(owner, spec) then
     Tooltip.Hide()
-    local under = helpWatch.under
-    local row = under and IsUnderMouse(under) and under.rtTip
-    if row and not IsHelp(under, row) and CanShow(under, row) then
-      return DrawTip(under, row)
+    local frameUnder = helpWatch.under
+    local row = frameUnder and IsUnderMouse(frameUnder) and frameUnder.rtTip
+    if row and not IsHelp(frameUnder, row) and CanShow(frameUnder, row) then
+      return DrawTip(frameUnder, row)
     end
 
     RevealAgain(owner)
   end
 end
 
-local function WatchHelpKey(owner, under)
-  helpWatch.owner, helpWatch.isHeld, helpWatch.under = owner, IsHelpShown(), under
+local function WatchHelpKey(owner, frameUnder)
+  helpWatch.owner, helpWatch.isHeld, helpWatch.under = owner, IsHelpShown(), frameUnder
   Core.RegisterEvent(helpWatch, "MODIFIER_STATE_CHANGED", OnHelpKey, "showing help on a held key")
 end
 
@@ -550,14 +553,14 @@ function ShowTip(owner, spec)
   end
 
   local choice = UI.GetHelpTipChoice()
-  local under = IsTipUp() and shownOwner ~= owner and shownOwner.rtTip and shownOwner or nil
+  local frameUnder = IsTipUp() and shownOwner ~= owner and shownOwner.rtTip and shownOwner or nil
   if IsHelpShown() then
     DrawTip(owner, spec)
   end
 
   -- After the draw, which can end a watch
   if choice ~= "always" and choice ~= "off" then
-    WatchHelpKey(owner, under)
+    WatchHelpKey(owner, frameUnder)
   end
 end
 
@@ -569,11 +572,11 @@ local function RunAfterPause(owner, delay, show)
   end
 
   CancelPending()
-  local token = pending.token
-  pending.owner = owner -- kept while a reveal is up, so its frame hiding or the mouse leaving takes it away
+  local token = pendingTip.token
+  pendingTip.owner = owner -- kept while a reveal is up, so its frame hiding or the mouse leaving takes it away
   HideOnClick()
   C_Timer.After(delay, function()
-    if pending.token == token then
+    if pendingTip.token == token then
       show()
     end
   end)
@@ -635,7 +638,7 @@ end
 local function OnTipLeave(owner)
   local spec = owner.rtTip
   if spec and spec.kind == "reveal" then
-    if pending.owner == owner then
+    if pendingTip.owner == owner then
       CancelPending()
     end
 
@@ -645,7 +648,7 @@ local function OnTipLeave(owner)
   EndHelpWatch(owner)
   -- Help that isn't up leaves alone what is: the tip of the row under it, or another add-on's
   if spec and not IsHelpShown() and not IsTipOf(owner, spec) and IsHelp(owner, spec) then
-    if pending.owner == owner then
+    if pendingTip.owner == owner then
       CancelPending()
     end
 
@@ -658,7 +661,7 @@ end
 --- Take a frame's tip away when the frame hides
 local function OnTipHide(owner)
   local spec = owner.rtTip
-  if pending.owner == owner then
+  if pendingTip.owner == owner then
     CancelPending()
   end
 

@@ -67,9 +67,9 @@ function TSM.GetSettingsWithBlocksOff()
     return settings
   end
 
-  local ours, shown = standIns(), TSM.GetOwnBlocksShown()
+  local ourBlocks, shownBlocks = standIns(), TSM.GetOwnBlocksShown()
   local modules = TSM.GetGlobal("moduleTooltips")
-  if ours.crafting and shown.crafting and type(modules) == "table" then
+  if ourBlocks.crafting and shownBlocks.crafting and type(modules) == "table" then
     -- The whole setting gets replaced, so the copy keeps the rest of TSM's lines
     modules = Core.Copy(modules)
     if type(modules[CRAFTING]) ~= "table" then
@@ -81,7 +81,7 @@ function TSM.GetSettingsWithBlocksOff()
     settings[TSM.KEYS.moduleTooltips] = modules
   end
 
-  if ours.disenchant and shown.disenchant and type(TSM.GetGlobal("destroyTooltip")) == "string" then
+  if ourBlocks.disenchant and shownBlocks.disenchant and type(TSM.GetGlobal("destroyTooltip")) == "string" then
     settings[TSM.KEYS.destroyTooltip] = HIDDEN
   end
 
@@ -89,17 +89,17 @@ function TSM.GetSettingsWithBlocksOff()
 end
 
 --- Tell which of TSM's blocks writing these settings turns off. isReplaced: ours shows in place of each
----@param changed string[]
+---@param changedSettings string[]
 ---@return { crafting: boolean, disenchant: boolean, isReplaced: boolean }
-function TSM.FindBlocksTurnedOff(changed)
-  local isChanged, shown = {}, TSM.GetOwnBlocksShown()
-  for _, setting in ipairs(changed) do isChanged[setting] = true end
-  local isShowing, ours = TSM.DoesShowTooltips(), standIns and standIns() or {}
-  local crafting = isShowing and shown.crafting and isChanged[TSM.KEYS.moduleTooltips] or false
-  local disenchant = isShowing and shown.disenchant and isChanged[TSM.KEYS.destroyTooltip] or false
+function TSM.FindBlocksTurnedOff(changedSettings)
+  local isChanged, shownBlocks = {}, TSM.GetOwnBlocksShown()
+  for _, setting in ipairs(changedSettings) do isChanged[setting] = true end
+  local isShowing, ourBlocks = TSM.DoesShowTooltips(), standIns and standIns() or {}
+  local crafting = isShowing and shownBlocks.crafting and isChanged[TSM.KEYS.moduleTooltips] or false
+  local disenchant = isShowing and shownBlocks.disenchant and isChanged[TSM.KEYS.destroyTooltip] or false
   return {
     crafting = crafting,
     disenchant = disenchant,
-    isReplaced = (ours.crafting or not crafting) and (ours.disenchant or not disenchant) and true or false,
+    isReplaced = (ourBlocks.crafting or not crafting) and (ourBlocks.disenchant or not disenchant) and true or false,
   }
 end

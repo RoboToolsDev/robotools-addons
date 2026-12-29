@@ -79,20 +79,20 @@ end
 
 --- Place a footer's buttons, main left and other right, options.edge in. options.grip keeps the grip's corner clear
 ---@param frame Frame
----@param main Button|nil
----@param other Button|nil
+---@param mainButton Button|nil
+---@param otherButton Button|nil
 ---@param options table|nil
-function UI.PlaceFooterRow(frame, main, other, options)
+function UI.PlaceFooterRow(frame, mainButton, otherButton, options)
   options = options or {}
   local edge = options.edge or SIZE.edge
-  if main then
-    main:ClearAllPoints()
-    main:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", edge, edge)
+  if mainButton then
+    mainButton:ClearAllPoints()
+    mainButton:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", edge, edge)
   end
 
-  if other then
-    other:ClearAllPoints()
-    other:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -(edge + (options.grip and GRIP_ROOM or 0)), edge)
+  if otherButton then
+    otherButton:ClearAllPoints()
+    otherButton:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -(edge + (options.grip and GRIP_ROOM or 0)), edge)
   end
 end
 
@@ -219,10 +219,10 @@ function UI.BuildSyncFooter(frame, options)
 
   PlaceButtons(true)
   AddSyncPulse(frame)
-  local built = false -- no onResize for the first draw: the module doesn't have its frame back yet
+  local isBuilt = false -- no onResize for the first draw: the module doesn't have its frame back yet
   function frame.Draw()
     local state = Core.Sync.GetFooterState()
-    local shown = state ~= nil and (not options.showIf or options.showIf() ~= false)
+    local isShown = state ~= nil and (not options.showIf or options.showIf() ~= false)
     local heightBefore, shownBefore = frame:GetHeight(), frame:IsShown() and true or false
 
     if isFoot and state then
@@ -231,20 +231,20 @@ function UI.BuildSyncFooter(frame, options)
       frame:SetHeight(math.max(options.height, labelHeight + options.height - options.lineHeight))
     end
 
-    frame:SetShown(shown)
-    frame.confirm:SetShown(shown)
-    frame.cancel:SetShown(shown and state.canCancel == true)
-    if shown then
+    frame:SetShown(isShown)
+    frame.confirm:SetShown(isShown)
+    frame.cancel:SetShown(isShown and state.canCancel == true)
+    if isShown then
       PlaceButtons(state.canCancel == true)
     end
 
-    if built and options.onResize and (shown ~= shownBefore or heightBefore ~= frame:GetHeight()) then
+    if isBuilt and options.onResize and (isShown ~= shownBefore or heightBefore ~= frame:GetHeight()) then
       options.onResize()
     end
   end
 
   Core.Sync.OnFooterChanged(frame.Draw)
   frame.Draw()
-  built = true
+  isBuilt = true
   return frame
 end

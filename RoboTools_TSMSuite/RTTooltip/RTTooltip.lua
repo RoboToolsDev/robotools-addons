@@ -129,15 +129,15 @@ local M = Core:NewModule("RTTooltip", {
         return
       end
 
-      local kept, firstSpot, firstSpotOn = {}, nil, nil
+      local keptLines, firstSpot, firstSpotOn = {}, nil, nil
       for _, line in ipairs(lines) do
         if Flags.GetSourceKey(line.source) then
-          firstSpot = firstSpot or #kept + 1
+          firstSpot = firstSpot or #keptLines + 1
           if line.on then
-            firstSpotOn = firstSpotOn or #kept + 1
+            firstSpotOn = firstSpotOn or #keptLines + 1
           end
         else
-          kept[#kept + 1] = line
+          keptLines[#keptLines + 1] = line
         end
       end
 
@@ -146,11 +146,11 @@ local M = Core:NewModule("RTTooltip", {
       end
 
       table.insert(
-        kept,
+        keptLines,
         firstSpotOn or firstSpot,
         { source = "rt:suggest", label = "Suggest", format = "suggest", on = firstSpotOn ~= nil, hideZero = true }
       )
-      saved.global.lines = kept
+      saved.global.lines = keptLines
     end,
   },
   profiles = false,
@@ -231,16 +231,16 @@ end
 function M.HasSameLines(linesA, linesB)
   --- Split a list into its on lines in order, and its off lines by source name
   local function Split(lines)
-    local shown, hiddenBySource = {}, {}
+    local shownLines, hiddenBySource = {}, {}
     for _, line in ipairs(lines) do
       if line.on then
-        shown[#shown + 1] = line
+        shownLines[#shownLines + 1] = line
       else
         hiddenBySource[(line.source or ""):lower()] = line
       end
     end
 
-    return shown, hiddenBySource
+    return shownLines, hiddenBySource
   end
 
   local shownA, hiddenA = Split(linesA)
@@ -360,18 +360,18 @@ end
 --- List the sources a player can add to the tooltip
 function M.GetAllSources()
   local sources, builtIn = {}, {}
-  local listed = {}
+  local listedNames = {}
   for name, tsmFormat in pairs(TSM.GetCustomSources()) do
     if not Flags.GetSourceKey(name) then
       sources[#sources + 1] = { key = name, custom = true, format = TSM_FORMATS[tsmFormat] or "gold" }
     end
 
-    listed[name:lower()] = true
+    listedNames[name:lower()] = true
   end
 
   -- The default logic's names TSM doesn't keep. The Suite has their values, so they can be lines too
   for name, format in pairs(Core.Prices.GetFormats()) do
-    if not listed[name] and not Flags.GetSourceKey(name) then
+    if not listedNames[name] and not Flags.GetSourceKey(name) then
       sources[#sources + 1] = { key = name, custom = true, format = TSM_FORMATS[format] or "gold" }
     end
   end
@@ -459,14 +459,14 @@ M.INFO_SOURCES["rt:tsmgroup"] = {
 
 --- Values for one item
 
-local cache = { item = nil, time = 0, lines = nil }
+local lastRead = { item = nil, time = 0, lines = nil }
 
 -- [source] = true once TSM said it's valid
 local validity = {}
 
 --- Forget the item's values. Call this after the line list or a line changes
 function M.OnSettingsChanged()
-  cache.item, cache.lines = nil, nil
+  lastRead.item, lastRead.lines = nil, nil
   validity = {}
 
   Core.Suggest.Clear()
@@ -496,35 +496,35 @@ end
 --- Get what every line that's on has for the item, in tooltip order
 function M.BuildLines(itemString)
   local now = Core.GetNow()
-  if cache.item == itemString and cache.lines and now - cache.time < CACHE_SECONDS then
-    return cache.lines
+  if lastRead.item == itemString and lastRead.lines and now - lastRead.time < CACHE_SECONDS then
+    return lastRead.lines
   end
 
-  local priced = {}
+  local pricedLines = {}
   for _, line in ipairs(M.GetLines()) do
     local source = strtrim(line.source or "")
     local isSuggest = M.IsSuggest(source)
     if isSuggest and line.on then
-      priced[#priced + 1] = { line = line, source = source, isSuggest = true }
+      pricedLines[#pricedLines + 1] = { line = line, source = source, isSuggest = true }
     end
 
     local info = M.INFO_SOURCES[source:lower()]
     if info and line.on then
       local text = info.text(itemString)
       if text then
-        priced[#priced + 1] = { line = line, source = source, text = text }
+        pricedLines[#pricedLines + 1] = { line = line, source = source, text = text }
       end
     end
 
     local kind = M.GetSourceBlock(source)
     local block = kind and line.on and M.ReadBlock(kind, itemString)
     if block then
-      priced[#priced + 1] = { line = line, source = source, block = block }
+      pricedLines[#pricedLines + 1] = { line = line, source = source, block = block }
     end
 
     local section = M.GetSourceSection(source)
     if section and line.on then
-      priced[#priced + 1] = { line = line, source = source, section = section.kind }
+      pricedLines[#pricedLines + 1] = { line = line, source = source, section = section.kind }
     end
 
     -- The default logic's names always work, since the Suite has a value for the ones TSM doesn't
@@ -538,13 +538,13 @@ function M.BuildLines(itemString)
       end
 
       if type(value) == "number" then
-        priced[#priced + 1] = { line = line, source = source, value = value, reference = reference }
+        pricedLines[#pricedLines + 1] = { line = line, source = source, value = value, reference = reference }
       end
     end
   end
 
-  cache.item, cache.time, cache.lines = itemString, now, priced
-  return priced
+  lastRead.item, lastRead.time, lastRead.lines = itemString, now, pricedLines
+  return pricedLines
 end
 
 --- Get the core's Suggest for the copy being hovered. A bag copy is asked through its slot, so the bags say the same

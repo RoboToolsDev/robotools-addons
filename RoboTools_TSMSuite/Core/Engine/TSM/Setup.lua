@@ -175,8 +175,8 @@ function TSM.GetSetupPartOrNew(part, profile)
     return value, reason
   end
 
-  local key, new = GetNewPart(part, profile)
+  local key, newPart = GetNewPart(part, profile)
   if key then
-    return new
+    return newPart
   end
 end

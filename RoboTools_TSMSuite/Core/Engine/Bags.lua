@@ -258,10 +258,10 @@ end
   What the bags you carry held at their last walk: snapshot[bag] = { size, entries, unnamed }. A bag the game says
   changed is dirty and walked again at the next ask, alone. The bank isn't kept: only the bank window reads it
 ]]
-local snapshot, dirty, allDirty = {}, {}, true
-local named = false -- a BAG_UPDATE in this burst named its bag
+local snapshot, dirtyBags, allDirty = {}, {}, true
+local isBagNamed = false -- a BAG_UPDATE in this burst named its bag
 local walks = 0 -- bag walks this session (/rts debug bags; the tests count them)
-local changed = Core.Listeners.NewList(Bags, "redrawing after your bags changed")
+local changedListeners = Core.Listeners.NewList(Bags, "redrawing after your bags changed")
 
 --- Have every bag walked again at the next ask, for a change the game doesn't place
 local function ForgetAll()
@@ -270,19 +270,19 @@ end
 
 local function WalkBag(bag, size)
   walks = walks + 1
-  local entries, unnamed = {}, false
+  local entries, hasUnnamed = {}, false
   for slot = 1, size do
     local entry = Bags.GetSlot(bag, slot)
     if entry then
       entries[#entries + 1] = entry
       -- No name yet: the game hadn't loaded the item, as just after login. RT Bags sorts and searches by the name
       if entry.link:find("[]", 1, true) then
-        unnamed = true
+        hasUnnamed = true
       end
     end
   end
 
-  return { size = size, entries = entries, unnamed = unnamed }
+  return { size = size, entries = entries, unnamed = hasUnnamed }
 end
 
 -- The game names the bag whose slots changed
@@ -291,9 +291,9 @@ Core.RegisterEvent(Bags, "BAG_UPDATE", function(_, bag)
     return ForgetAll()
   end
 
-  named = true
+  isBagNamed = true
   if snapshot[bag] then
-    dirty[bag] = true
+    dirtyBags[bag] = true
     return
   end
 
@@ -311,24 +311,24 @@ end, "noting which bag changed")
 -- The burst of bag updates is over: every window redraws once
 Core.RegisterEvent(Bags, "BAG_UPDATE_DELAYED", function()
   -- Something changed, and the game didn't say where
-  if not named then
+  if not isBagNamed then
     ForgetAll()
   end
 
-  named = false
+  isBagNamed = false
   -- Whether every client names the keyring in BAG_UPDATE isn't known, so it's walked again with any change
   local keyring = Enum and Enum.BagIndex and Enum.BagIndex.Keyring
   if keyring then
-    dirty[keyring] = true
+    dirtyBags[keyring] = true
   end
 
-  changed.Tell()
+  changedListeners.Tell()
 end, "updating your bags")
 
 -- An item was picked up, put in a mail or a trade, or let go. No slot means it's one you wear
 Core.RegisterEvent(Bags, "ITEM_LOCK_CHANGED", function(_, bag, slot)
   if bag and slot and snapshot[bag] then
-    dirty[bag] = true
+    dirtyBags[bag] = true
   end
 end, "noting an item locked or unlocked")
 
@@ -355,7 +355,7 @@ end
 --- Run callback() once per change to the bags you carry, after the snapshot knows which bags to walk again
 ---@param callback fun()
 function Bags.OnChanged(callback)
-  changed.Add(callback)
+  changedListeners.Add(callback)
 end
 
 --- Count the bag walks this session, one per bag read from the game and not per ask
@@ -368,13 +368,13 @@ end
   Read every slot of the bags you carry ("bags", the reagent bag and the keyring included) or of the bank ("bank"), in
   bag order. The lists are the caller's, but the entries are shared by every window: read them, never change them
   bags = { { id, size, isKeyring, isReagentBag } }, entries = Bags.GetSlot's, slots = how many slots there are
-  fresh = walk every bag now, for what acts on what is there this moment (the bag sort, RT Mail's Send)
+  isFresh = walk every bag now, for what acts on what is there this moment (the bag sort, RT Mail's Send)
 ]]
----@param where "bags"|"bank"
----@param fresh boolean|nil
+---@param place "bags"|"bank"
+---@param isFresh boolean|nil
 ---@return table
-function Bags.Read(where, fresh)
-  local bank = where == "bank"
+function Bags.Read(place, isFresh)
+  local bank = place == "bank"
   local result = { bags = {}, entries = {}, slots = 0 }
   for _, bag in ipairs(bank and Bags.GetBankIDs() or Bags.GetBagIDs()) do
     local size = Bags.CountSlots(bag)
@@ -385,27 +385,27 @@ function Bags.Read(where, fresh)
       isReagentBag = not bank and Bags.IsReagentBag(bag),
     }
     result.slots = result.slots + size
-    local held = not bank and snapshot[bag]
+    local heldBag = not bank and snapshot[bag]
     -- A new size means a swapped bag, even if the game didn't say so. One with an unnamed item is read again each time
-    if bank or fresh or allDirty or dirty[bag] or not held or held.size ~= size or held.unnamed then
-      held = WalkBag(bag, size)
+    if bank or isFresh or allDirty or dirtyBags[bag] or not heldBag or heldBag.size ~= size or heldBag.unnamed then
+      heldBag = WalkBag(bag, size)
       if not bank then
-        snapshot[bag] = held
+        snapshot[bag] = heldBag
       end
     end
 
-    for _, entry in ipairs(held.entries) do
+    for _, entry in ipairs(heldBag.entries) do
       result.entries[#result.entries + 1] = entry
     end
   end
 
   if not bank then
-    allDirty, dirty = false, {}
+    allDirty, dirtyBags = false, {}
     -- A bag no longer carried leaves the snapshot
-    local carried = {}
-    for _, bagInfo in ipairs(result.bags) do carried[bagInfo.id] = true end
+    local carriedBags = {}
+    for _, bagInfo in ipairs(result.bags) do carriedBags[bagInfo.id] = true end
     for bag in pairs(snapshot) do
-      if not carried[bag] then
+      if not carriedBags[bag] then
         snapshot[bag] = nil
       end
     end

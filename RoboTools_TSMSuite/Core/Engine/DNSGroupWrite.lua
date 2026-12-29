@@ -50,11 +50,11 @@ function DNSGroup.PlanBuild(profile)
   local pathOf, ROLE = plan.pathOf, FileSystem.ROLE_ATTR
   -- A group with a job keeps it. Where the shape isn't marked built, the job can be a leftover, so it has to fit
   local section = parts.GetSection()
-  local built = section ~= nil and section.profiles[profile] ~= nil
+  local isBuilt = section ~= nil and section.profiles[profile] ~= nil
   --- Get a saved group's job. A waiting move carries the job to the new path at once, while TSM still has the old one
   local function GetSavedRole(path)
-    local shown = TSM.GetShownGroupPath(path, profile)
-    return shown and FileSystem.GetFolderAttr(shown, ROLE, profile) or nil
+    local shownPath = TSM.GetShownGroupPath(path, profile)
+    return shownPath and FileSystem.GetFolderAttr(shownPath, ROLE, profile) or nil
   end
 
   for _, path in ipairs(paths) do
@@ -63,22 +63,23 @@ function DNSGroup.PlanBuild(profile)
       type(role) == "string"
       and DNSGroup.GetDefaultName(role)
       and not pathOf[role]
-      and (built or DNSGroup.CanTakeJob(path, role, nil, profile, true))
+      and (isBuilt or DNSGroup.CanTakeJob(path, role, nil, profile, true))
     then
       pathOf[role] = path
     end
   end
 
   local function PlanLevel(parent, entries)
-    local siblings, existing = {}, {}
+    local siblings, existingGroups = {}, {}
     for _, path in ipairs(paths) do
       if TSM.GetParentGroup(path) == parent then
         siblings[#siblings + 1] = path
-        existing[#existing + 1] = { path = path, level = parts.GetLastLevel(path), role = GetSavedRole(path) }
+        existingGroups[#existingGroups + 1] =
+          { path = path, level = parts.GetLastLevel(path), role = GetSavedRole(path) }
       end
     end
 
-    local added = {}
+    local addedGroups = {}
     for _, entry in ipairs(entries) do
       local role = entry.role
       if not pathOf[role] then
@@ -89,13 +90,13 @@ function DNSGroup.PlanBuild(profile)
         if spot.take then
           pathOf[role] = spot.take
           plan.take[#plan.take + 1] = { role = role, path = spot.take, kept = entry.kept }
-          for _, group in ipairs(existing) do
+          for _, group in ipairs(existingGroups) do
             if group.path == spot.take then
               group.role = role
             end
           end
         elseif spot.name then
-          added[#added + 1] = { name = spot.name, role = role, kept = entry.kept }
+          addedGroups[#addedGroups + 1] = { name = spot.name, role = role, kept = entry.kept }
         else
           plan.left[#plan.left + 1] = role
         end
@@ -104,8 +105,8 @@ function DNSGroup.PlanBuild(profile)
       end
     end
 
-    local levels = Core.Order.GetFreeLevels(parent == "", existing, added)
-    for index, group in ipairs(added) do
+    local levels = Core.Order.GetFreeLevels(parent == "", existingGroups, addedGroups)
+    for index, group in ipairs(addedGroups) do
       local path = parent == "" and levels[index] or (parent .. TSM.GROUP_SEPARATOR .. levels[index])
       pathOf[group.role] = path
       plan.make[#plan.make + 1] = { role = group.role, path = path, kept = group.kept }
@@ -120,15 +121,15 @@ function DNSGroup.PlanBuild(profile)
   PlanLevel("", top)
   for _, entry in ipairs(DNSGroup.SHAPE) do
     if entry.parts then
-      local under = {}
+      local groupsUnder = {}
       for index, role in ipairs(entry.parts) do
-        under[index] = { role = role }
+        groupsUnder[index] = { role = role }
       end
 
       if pathOf[entry.role] then
-        PlanLevel(pathOf[entry.role], under)
+        PlanLevel(pathOf[entry.role], groupsUnder)
       else
-        for _, part in ipairs(under) do
+        for _, part in ipairs(groupsUnder) do
           if not pathOf[part.role] then
             plan.left[#plan.left + 1] = part.role
           end
@@ -164,8 +165,8 @@ function DNSGroup.CopyProfile(from, to)
     return false, Core.Config.WHY_NOT_LOADED
   end
 
-  local copied, reason = TSM.CopyProfile(from, to)
-  if not copied then
+  local isCopied, reason = TSM.CopyProfile(from, to)
+  if not isCopied then
     return false, reason
   end
 
@@ -196,9 +197,9 @@ function DNSGroup.BuildInto(profile)
   end
 
   for _, group in ipairs(plan.make) do
-    local made, refusal =
+    local isMade, refusal =
       TSM.CreateGroup(group.path, { profile = profile, blockOperations = group.kept and TSM.OPERATION_KINDS or nil })
-    if not made then
+    if not isMade then
       return nil, refusal
     end
   end
@@ -207,16 +208,16 @@ function DNSGroup.BuildInto(profile)
     A kept group with no operations sets every kind to none itself, or TSM copies the group above's down at its next
     load and it could sell. One that lists operations is left alone.
   ]]
-  local blocked = {}
+  local blockedPaths = {}
   for _, entry in ipairs(DNSGroup.SHAPE) do
     local path = entry.kept and plan.pathOf[entry.role]
     if path and TSM.HasOperations(path, profile) == false then
-      blocked[#blocked + 1] = path
+      blockedPaths[#blockedPaths + 1] = path
     end
   end
 
-  local held, whyNotHeld = TSM.SetNoOperations(blocked, profile)
-  if not held then
+  local isHeld, whyNotHeld = TSM.SetNoOperations(blockedPaths, profile)
+  if not isHeld then
     return nil, whyNotHeld
   end
 
@@ -225,8 +226,8 @@ function DNSGroup.BuildInto(profile)
     FileSystem.SaveFolderAttr(path, FileSystem.ROLE_ATTR, role, profile)
   end
 
-  local written, refusal = TSM.WriteGroupData(profile, "groupItems", plan.items, true)
-  if not written then
+  local isWritten, refusal = TSM.WriteGroupData(profile, "groupItems", plan.items, true)
+  if not isWritten then
     return nil, refusal
   end
 

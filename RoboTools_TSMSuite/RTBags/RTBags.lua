@@ -77,14 +77,14 @@ local M = Core:NewModule("RTBags", {
     [3] = function(saved, startedAt)
       saved.global = saved.global or {}
       local global = saved.global
-      local shown = type(global.shown) == "table" and global.shown or {}
-      for _, custom in ipairs(type(global.customSections) == "table" and global.customSections or {}) do
-        if type(custom) == "table" and type(custom.group) == "string" then
-          shown[custom.group:lower()] = true
+      local shownGroups = type(global.shown) == "table" and global.shown or {}
+      for _, customSection in ipairs(type(global.customSections) == "table" and global.customSections or {}) do
+        if type(customSection) == "table" and type(customSection.group) == "string" then
+          shownGroups[customSection.group:lower()] = true
         end
       end
 
-      global.shown = shown
+      global.shown = shownGroups
       if (startedAt or 0) > 0 then
         global.layoutBefore = {
           customSections = global.customSections,
@@ -257,16 +257,19 @@ end
 
 --- Tell a player whose bags didn't change which addon has them, and what to do
 function M.GetOtherBagAddonNote()
-  local other = M.otherAddon or M.GetOtherBagAddon()
-  if not other then
+  local otherAddon = M.otherAddon or M.GetOtherBagAddon()
+  if not otherAddon then
     return nil
   end
 
-  if not M.CanTurnOff(other) then
-    return ("%s's bags are on. To use RT Bags, turn off %s's bags in its settings (/ec > Bags)."):format(other, other)
+  if not M.CanTurnOff(otherAddon) then
+    return ("%s's bags are on. To use RT Bags, turn off %s's bags in its settings (/ec > Bags)."):format(
+      otherAddon,
+      otherAddon
+    )
   end
 
-  return ("%s is on. To use RT Bags, turn %s off."):format(other, other)
+  return ("%s is on. To use RT Bags, turn %s off."):format(otherAddon, otherAddon)
 end
 
 M.spec.statusNote = M.GetOtherBagAddonNote -- shown in the Suite page's module list

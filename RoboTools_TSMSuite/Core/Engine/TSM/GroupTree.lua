@@ -19,9 +19,9 @@ end
 ---@return table[] nodes the top-level groups
 function TSM.BuildGroupTree(paths)
   local root, byPath = { children = {} }, {}
-  local given = paths or TSM.GetGroupPaths()
+  local groupPaths = paths or TSM.GetGroupPaths()
   paths = {}
-  for _, path in ipairs(given) do
+  for _, path in ipairs(groupPaths) do
     if type(path) == "string" and not byPath[path] then
       paths[#paths + 1] = path
       byPath[path] = false
@@ -53,13 +53,13 @@ function TSM.BuildGroupTree(paths)
 
   --- Sort a level. A new group with no number goes last, in the order made, where Sync's reload will number it
   local function Sort(node)
-    local made = {}
+    local madeNodes = {}
     for _, child in ipairs(node.children) do
-      made[child] = not Core.Order.GetNumber(child.level) and TSM.GetWaitingGroupPlace(child.path) or nil
+      madeNodes[child] = not Core.Order.GetNumber(child.level) and TSM.GetWaitingGroupPlace(child.path) or nil
     end
 
     table.sort(node.children, function(a, b)
-      local madeA, madeB = made[a], made[b]
+      local madeA, madeB = madeNodes[a], madeNodes[b]
       if (madeA ~= nil) ~= (madeB ~= nil) then
         return madeB ~= nil
       end
@@ -80,10 +80,10 @@ end
 
 --- List the rows a group list shows: the open part of the tree, or while searching every match, with its full path
 ---@param tree table[] from TSM.BuildGroupTree
----@param collapsed table<string, boolean> group paths whose subgroups are folded away
+---@param collapsedPaths table<string, boolean> group paths whose subgroups are folded away
 ---@param filter string|nil the search text
 ---@return { node: table, depth: number, label: string }[]
-function TSM.GetGroupRows(tree, collapsed, filter)
+function TSM.GetGroupRows(tree, collapsedPaths, filter)
   local rows = {}
   filter = strtrim(filter or ""):lower()
   local function Walk(nodes, depth)
@@ -97,7 +97,7 @@ function TSM.GetGroupRows(tree, collapsed, filter)
         Walk(node.children, depth + 1)
       else
         rows[#rows + 1] = { node = node, depth = depth, label = node.name }
-        if not collapsed[node.path] then
+        if not collapsedPaths[node.path] then
           Walk(node.children, depth + 1)
         end
       end
@@ -110,14 +110,14 @@ end
 
 --[[
   Pick the groups that start folded: all with subgroups, but for the top `openLevels` levels (0 when left out).
-  A branch that holds `current`, or an item that waits for Sync, starts open.
+  A branch that holds `currentPath`, or an item that waits for Sync, starts open.
 ]]
 ---@param tree table[] from TSM.BuildGroupTree
----@param current string|nil a group path
+---@param currentPath string|nil a group path
 ---@param openLevels number|nil
 ---@return table<string, boolean>
-function TSM.GetCollapsedGroups(tree, current, openLevels)
-  local collapsed = {}
+function TSM.GetCollapsedGroups(tree, currentPath, openLevels)
+  local collapsedPaths = {}
   --- Check whether a branch holds an item whose move waits for Sync
   local function DoesHoldWaiting(node)
     for _, child in ipairs(node.children) do
@@ -139,10 +139,10 @@ function TSM.GetCollapsedGroups(tree, current, openLevels)
         -- A group that lists items starts folded at any level. On a big profile they'd bury the groups
         local holdsItems = node.children[1].isFile
         local startsOpen = (depth < (openLevels or 0) and not holdsItems)
-          or TSM.IsUnder(current, node.path)
+          or TSM.IsUnder(currentPath, node.path)
           or DoesHoldWaiting(node)
         if not startsOpen then
-          collapsed[node.path] = true
+          collapsedPaths[node.path] = true
         end
 
         Walk(node.children, depth + 1)
@@ -151,5 +151,5 @@ function TSM.GetCollapsedGroups(tree, current, openLevels)
   end
 
   Walk(tree, 0)
-  return collapsed
+  return collapsedPaths
 end

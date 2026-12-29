@@ -115,9 +115,9 @@ local function PlaceTabsInColumn(bar, shownButtons)
     y = y + LIST_TAB_HEIGHT + LIST_TAB_GAP
   end
 
-  local wanted = math.max(LIST_TAB_HEIGHT, y - LIST_TAB_GAP)
-  if bar:GetHeight() ~= wanted then
-    bar:SetHeight(wanted)
+  local wantedHeight = math.max(LIST_TAB_HEIGHT, y - LIST_TAB_GAP)
+  if bar:GetHeight() ~= wantedHeight then
+    bar:SetHeight(wantedHeight)
   end
 end
 

@@ -198,16 +198,16 @@ end
 function Theme.GetTSMTheme()
   local key = GetThemeSetting("theme")
   if key == "custom" then
-    local custom = GetThemeSetting("customTheme")
-    if type(custom) ~= "table" then
-      custom = NO_CUSTOM_THEME
+    local customTheme = GetThemeSetting("customTheme")
+    if type(customTheme) ~= "table" then
+      customTheme = NO_CUSTOM_THEME
     end
 
-    local fallback = THEMES.default
+    local fallbackTheme = THEMES.default
     -- TSM calls the Custom theme's neutral ramp "surface"
-    customRamps.neutral = GetValidRamp(custom.surface) or fallback.neutral
-    customRamps.primary = GetValidRamp(custom.primary) or fallback.primary
-    customRamps.secondary = GetValidRamp(custom.secondary) or fallback.secondary
+    customRamps.neutral = GetValidRamp(customTheme.surface) or fallbackTheme.neutral
+    customRamps.primary = GetValidRamp(customTheme.primary) or fallbackTheme.primary
+    customRamps.secondary = GetValidRamp(customTheme.secondary) or fallbackTheme.secondary
     return customRamps, "custom"
   end
 
@@ -278,9 +278,9 @@ local FIXED_COLORS = { positive = Theme.POSITIVE, negative = Theme.NEGATIVE, war
 ---@param role RoboTools.ColorRole|"positive"|"negative"|"warning"
 ---@return number r, number g, number b
 function Theme.GetRGB(role)
-  local fixed = FIXED_COLORS[role]
-  if fixed then
-    return fixed[1] / 255, fixed[2] / 255, fixed[3] / 255
+  local fixedColor = FIXED_COLORS[role]
+  if fixedColor then
+    return fixedColor[1] / 255, fixedColor[2] / 255, fixedColor[3] / 255
   end
   return Theme.GetColor(role)
 end

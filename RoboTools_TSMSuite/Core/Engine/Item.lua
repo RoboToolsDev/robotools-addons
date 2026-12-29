@@ -69,9 +69,9 @@ function Item.GetKey(item)
     return nil
   end
 
-  local base = item:match("^([ip]:%d+)")
-  if base then
-    return base
+  local baseItem = item:match("^([ip]:%d+)")
+  if baseItem then
+    return baseItem
   end
 
   local itemID = GetLinkDigits(item)
@@ -500,22 +500,22 @@ end
 ---@return number visible, number raw
 function Item.GetChatLimits()
   local editBox = (DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.editBox) or ChatFrame1EditBox
-  local visible, raw = DEFAULT_CHAT_LIMIT, DEFAULT_CHAT_LIMIT
+  local visibleMax, rawMax = DEFAULT_CHAT_LIMIT, DEFAULT_CHAT_LIMIT
   if editBox then
     local visibleLimit = editBox.GetVisibleTextByteLimit and editBox:GetVisibleTextByteLimit()
     local maxLetters = editBox.GetMaxLetters and editBox:GetMaxLetters()
     if visibleLimit and visibleLimit > 0 then
-      visible = visibleLimit
+      visibleMax = visibleLimit
       local maxBytes = editBox.GetMaxBytes and editBox:GetMaxBytes()
-      raw = (maxBytes and maxBytes > 0 and maxBytes - 1)
+      rawMax = (maxBytes and maxBytes > 0 and maxBytes - 1)
         or (maxLetters and maxLetters > 0 and maxLetters)
         or LINK_CHAT_LIMIT
     elseif maxLetters and maxLetters > 0 then
-      visible, raw = maxLetters, maxLetters
+      visibleMax, rawMax = maxLetters, maxLetters
     end
   end
 
-  return visible, raw
+  return visibleMax, rawMax
 end
 
 --- Equipment sets: an item in one counts as Equipment everywhere in the Suite, whether or not it's in a TSM group
@@ -539,9 +539,9 @@ function Item.FindEquipmentSetSlots()
         -- The game packs where the item is into that one number; its own helpers unpack it
         local inBags, slot, bag
         if EquipmentManager_GetLocationData then
-          local where = EquipmentManager_GetLocationData(location)
-          if type(where) == "table" then
-            inBags, slot, bag = where.isBags, where.slot, where.bag
+          local place = EquipmentManager_GetLocationData(location)
+          if type(place) == "table" then
+            inBags, slot, bag = place.isBags, place.slot, place.bag
           end
         elseif EquipmentManager_UnpackLocation then
           local _, _, isInBags, _, itsSlot, itsBag = EquipmentManager_UnpackLocation(location)

@@ -180,8 +180,8 @@ local function ForEachButton(bag, slot, callback)
 end
 
 -- Added at load, so a turned-off module's command can still say it's off
-ns.Suite.AddDebugCommand("bags", M, "bag report (reset: forget bags that refused an item)", function(rest)
-  if strtrim(rest or ""):lower() == "reset" then
+ns.Suite.AddDebugCommand("bags", M, "bag report (reset: forget bags that refused an item)", function(argument)
+  if strtrim(argument or ""):lower() == "reset" then
     M.ForgetRefusingBags()
     M:Print("Sort will use every bag again.")
     return
@@ -401,15 +401,15 @@ function M.EnableBags()
   M.otherAddon = M.GetOtherBagAddon()
   if M.otherAddon then
     -- One login line names it, never a popup, unless the player chose to keep it
-    local other = M.otherAddon
+    local otherAddon = M.otherAddon
     ns.Suite.AddLoginLine(M, "naming the other bag add-on", function()
       -- ElvUI's bags have a setting of their own
-      if not M.CanTurnOff(other) then
+      if not M.CanTurnOff(otherAddon) then
         return M.GetOtherBagAddonNote()
       end
 
-      if M.ShouldAskToTurnOff(other) then
-        return OTHER_ADDON_LINE:format(other)
+      if M.ShouldAskToTurnOff(otherAddon) then
+        return OTHER_ADDON_LINE:format(otherAddon)
       end
     end, true)
 

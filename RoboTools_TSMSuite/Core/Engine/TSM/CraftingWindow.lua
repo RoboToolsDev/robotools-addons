@@ -92,9 +92,9 @@ end
 ---@param describe boolean|nil
 ---@return Frame|nil row, table|nil craft, string[]|nil seen
 function TSM.FindQueueRow(describe)
-  local queue, seen = TSM.GetQueue(), describe and {} or nil
+  local queue, seenRows = TSM.GetQueue(), describe and {} or nil
   if #queue == 0 then
-    return nil, nil, seen
+    return nil, nil, seenRows
   end
 
   for _, craft in ipairs(queue) do craft.name = GetCraftName(craft) end
@@ -106,18 +106,18 @@ function TSM.FindQueueRow(describe)
       end
 
       local texts = GetFrameTexts(frame)
-      if seen then
-        seen[#seen + 1] = DescribeFrame(frame, texts)
+      if seenRows then
+        seenRows[#seenRows + 1] = DescribeFrame(frame, texts)
       end
 
       local craft = MatchCraft(texts, queue)
       if craft then
-        return frame, craft, seen
+        return frame, craft, seenRows
       end
 
       frame = frame.GetParent and frame:GetParent()
     end
   end
 
-  return nil, nil, seen
+  return nil, nil, seenRows
 end

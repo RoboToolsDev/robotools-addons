@@ -24,18 +24,20 @@ end
 
 local MAX_NAMES = 3 -- replaced names shown before "+N more"
 
---- Write "1 group" or "3 groups". many is the plural when it isn't just the word and an s
-local function WritePlural(count, one, many)
-  return ("%d %s"):format(count, count == 1 and one or (many or one .. "s"))
+--- Write "1 group" or "3 groups". plural is only given when it isn't just the word and an s
+local function WritePlural(count, singular, plural)
+  return ("%d %s"):format(count, count == 1 and singular or (plural or singular .. "s"))
 end
 
 M.WritePlural = WritePlural
 
 --- List the first names, then "+N more"
 local function WriteNames(names)
-  local shown = {}
-  for index = 1, math.min(#names, MAX_NAMES) do shown[index] = names[index] end
-  local text = table.concat(shown, ", ")
+  local shownNames = {}
+  for index = 1, math.min(#names, MAX_NAMES) do
+    shownNames[index] = names[index]
+  end
+  local text = table.concat(shownNames, ", ")
   if #names > MAX_NAMES then
     text = text .. (" +%d more"):format(#names - MAX_NAMES)
   end
@@ -45,23 +47,23 @@ end
 
 --- Name TSM's own tooltip blocks an Apply turns off, and say whether TSM's other values on that switch go too
 local function GetBlocksOff(changes)
-  local off = changes.blocksOff
-  if not (off.crafting or off.disenchant) then
+  local blocksOff = changes.blocksOff
+  if not (blocksOff.crafting or blocksOff.disenchant) then
     return nil, false
   end
 
-  return off.crafting and off.disenchant and "Crafting and Disenchant tooltip blocks"
-    or off.crafting and "Crafting tooltip block"
+  return blocksOff.crafting and blocksOff.disenchant and "Crafting and Disenchant tooltip blocks"
+    or blocksOff.crafting and "Crafting tooltip block"
     or "Disenchant tooltip block",
-    off.disenchant
+    blocksOff.disenchant
 end
 
 local SHARED_SWITCH = "Mill, Prospect, Transform and Vendor Trade hide too" -- TSM's other values on that switch
 
 --- Write the preview's line about the tooltip blocks that go off, or nil when none does
-local function GetBlocksOffLine(changes, shared)
-  local what, isShared = GetBlocksOff(changes)
-  if not what then
+local function GetBlocksOffLine(changes, scopeText)
+  local blocksText, isShared = GetBlocksOff(changes)
+  if not blocksText then
     return nil
   end
 
@@ -75,9 +77,9 @@ local function GetBlocksOffLine(changes, shared)
   end
 
   return "- TSM's "
-    .. what
+    .. blocksText
     .. " off"
-    .. shared
+    .. scopeText
     .. (#notes > 0 and GetDimCode() .. " (" .. table.concat(notes, "; ") .. ")|r" or "")
 end
 
@@ -90,14 +92,14 @@ function M.GetBlocksOffNote(mode)
     return ""
   end
 
-  local what, isShared = GetBlocksOff(changes)
-  if not what then
+  local blocksText, isShared = GetBlocksOff(changes)
+  if not blocksText then
     return ""
   end
 
   return ("TSM's %s turn%s off for every profile%s.%s"):format(
-    what,
-    what:find("blocks", 1, true) and "" or "s",
+    blocksText,
+    blocksText:find("blocks", 1, true) and "" or "s",
     changes.blocksOff.isReplaced and ": RT Tooltip has its own" or "",
     isShared and " " .. SHARED_SWITCH .. "." or ""
   )
@@ -146,12 +148,12 @@ local WONT_FIT_SHOWN = 2 -- names shown before "and N more"
 ---@param names string[]
 ---@return string
 function M.GetSkippedNames(names)
-  local shown = {}
+  local shownNames = {}
   for index = 1, math.min(#names, WONT_FIT_SHOWN) do
-    shown[index] = names[index]
+    shownNames[index] = names[index]
   end
 
-  local text = table.concat(shown, ", ")
+  local text = table.concat(shownNames, ", ")
   if #names > WONT_FIT_SHOWN then
     text = ("%s and %d more"):format(text, #names - WONT_FIT_SHOWN)
   end
@@ -171,10 +173,10 @@ function M.WriteAppliedLine(isPreferred, changes)
   end
 
   -- An item waiting for one of our groups is no reason to apply again: any new quest item would be one
-  local waiting = changes and changes.shape.items or 0
-  if waiting > 0 then
+  local waitingCount = changes and changes.shape.items or 0
+  if waitingCount > 0 then
     return ("Already applied. The next Apply also moves %s from your bags into RoboTools' groups."):format(
-      WritePlural(waiting, "item")
+      WritePlural(waitingCount, "item")
     )
   end
 
@@ -211,26 +213,26 @@ local function WritePlainPreview(changes, isPreferred, plan, mode)
 end
 
 --- Add the preview's last lines: what stays, whether every character moves, and where to restore
-local function AddClosingLines(lines, closing, isPreferred, plan, short, isSettingChanged)
+local function AddClosingLines(lines, closingLines, isPreferred, plan, isShort, isSettingChanged)
   local moves = isPreferred and M.GetAccountProfile() ~= plan.profile
   if plan.rules == M.MODE_ADD then
-    local stays = plan.copyFrom
+    local staysText = plan.copyFrom
         and ('Your profile "%s" isn\'t changed, and the copy keeps your groups, items and operations.'):format(
           tostring(plan.copyFrom)
         )
       or isSettingChanged and "Your groups, items, operations and other settings stay."
       or "Your groups, items, operations and settings stay."
-    closing[#closing + 1] = GetDimCode()
-      .. stays
+    closingLines[#closingLines + 1] = GetDimCode()
+      .. staysText
       .. (moves and (' Every character moves to "%s".'):format(plan.profile) or "")
-      .. (short and " Restore anytime in RoboTools settings." or "")
+      .. (isShort and " Restore anytime in RoboTools settings." or "")
       .. "|r"
-  elseif short then
+  elseif isShort then
     if moves then
       lines[#lines + 1] = ('- Every character moves to the "%s" profile'):format(plan.profile)
     end
 
-    closing[#closing + 1] = GetDimCode() .. "Restore anytime in RoboTools settings.|r"
+    closingLines[#closingLines + 1] = GetDimCode() .. "Restore anytime in RoboTools settings.|r"
   elseif isPreferred then
     lines[#lines + 1] = GetDimCode()
       .. (
@@ -244,7 +246,7 @@ local function AddClosingLines(lines, closing, isPreferred, plan, short, isSetti
 end
 
 --- Write what applying a setup changes, as a list. No snapshot means the Preferred settings, by the choice in mode
-function M.WritePreview(snapshot, short, mode)
+function M.WritePreview(snapshot, isShort, mode)
   local reason = M.GetCantApplyReason(snapshot)
   if reason then
     return GetErrorCode() .. reason .. "|r"
@@ -278,31 +280,37 @@ function M.WritePreview(snapshot, short, mode)
 
   local lines = { GetGoldCode() .. header .. "|r" }
   --- Add a line like "- 3 groups (detail)", unless the count is 0
-  local function AddLine(count, what, detail)
-    if count == 0 then
-      return
-    end
-    lines[#lines + 1] = "- " .. WritePlural(count, what) .. (detail and (GetDimCode() .. " (" .. detail .. ")|r") or "")
-  end
-
-  --- Write "2 replace yours: a, b", or nil when nothing is replaced
-  local function GetReplacedDetail(replaced)
-    if #replaced == 0 then
-      return nil
-    end
-    return ("%d replace%s yours: %s"):format(#replaced, #replaced == 1 and "s" or "", WriteNames(replaced))
-  end
-
-  local sources, groups, items, operations = changes.sources, changes.groups, changes.items, changes.operations
-  -- Custom sources and TSM settings are one set for every profile, and the setup's box says so
-  local shared = short and " for every profile" or ""
-  local function GetSharedLine(count, one, detail)
+  local function AddLine(count, singular, detail)
     if count == 0 then
       return
     end
     lines[#lines + 1] = "- "
-      .. WritePlural(count, one)
-      .. shared
+      .. WritePlural(count, singular)
+      .. (detail and (GetDimCode() .. " (" .. detail .. ")|r") or "")
+  end
+
+  --- Write "2 replace yours: a, b", or nil when nothing is replaced
+  local function GetReplacedDetail(replacedNames)
+    if #replacedNames == 0 then
+      return nil
+    end
+    return ("%d replace%s yours: %s"):format(
+      #replacedNames,
+      #replacedNames == 1 and "s" or "",
+      WriteNames(replacedNames)
+    )
+  end
+
+  local sources, groups, items, operations = changes.sources, changes.groups, changes.items, changes.operations
+  -- Custom sources and TSM settings are one set for every profile, and the setup's box says so
+  local scopeText = isShort and " for every profile" or ""
+  local function GetSharedLine(count, singular, detail)
+    if count == 0 then
+      return
+    end
+    lines[#lines + 1] = "- "
+      .. WritePlural(count, singular)
+      .. scopeText
       .. (detail and (GetDimCode() .. " (" .. detail .. ")|r") or "")
   end
 
@@ -312,7 +320,7 @@ function M.WritePreview(snapshot, short, mode)
     lines[#lines + 1] = "- "
       .. WritePlural(#sources.removed, "old RoboTools custom source")
       .. " taken out"
-      .. shared
+      .. scopeText
       .. GetDimCode()
       .. " (nothing uses "
       .. (#sources.removed == 1 and "it" or "them")
@@ -362,20 +370,20 @@ function M.WritePreview(snapshot, short, mode)
   end
 
   -- Operations are one set for every profile too, when TSM stores them globally
-  local OperationsLine = short and M.IsSharedPart("operations") and GetSharedLine or AddLine
+  local OperationsLine = isShort and M.IsSharedPart("operations") and GetSharedLine or AddLine
   OperationsLine(operations.new + #operations.replaced, "operation", GetReplacedDetail(operations.replaced))
   if isAdd then
     -- The player-wins rules write only these settings
-    lines[#lines + 1] = GetBlocksOffLine(changes, shared)
+    lines[#lines + 1] = GetBlocksOffLine(changes, scopeText)
     if changes.destroyFilter then
-      lines[#lines + 1] = "- " .. DESTROY_FILTER .. shared
+      lines[#lines + 1] = "- " .. DESTROY_FILTER .. scopeText
     end
 
     AddLine(changes.gathering and 1 or 0, "setting", "gathering order")
     -- The formats of our sources go with the sources, so they're listed only when nothing else changes
     local isOnlyFormats = changes.formats > 0 and changes.formats == changes.total
     GetSharedLine(isOnlyFormats and 1 or 0, "setting", "custom source formats")
-  elseif short then
+  elseif isShort then
     -- The gathering order gets its own line, since TSM keeps it per profile
     local settingNames = M.GetSettingNames(changes)
     GetSharedLine(#settingNames, "setting", #settingNames > 0 and WriteNames(settingNames) or nil)
@@ -386,10 +394,10 @@ function M.WritePreview(snapshot, short, mode)
   end
 
   -- The setup's box shows the last lines as a paragraph of their own, so they come back as a second value
-  local closing = short and {} or lines
-  AddClosingLines(lines, closing, isPreferred, plan, short, #changes.settings.changed > 0)
-  if short then
-    return table.concat(lines, "\n"), table.concat(closing, "\n")
+  local closingLines = isShort and {} or lines
+  AddClosingLines(lines, closingLines, isPreferred, plan, isShort, #changes.settings.changed > 0)
+  if isShort then
+    return table.concat(lines, "\n"), table.concat(closingLines, "\n")
   end
 
   return table.concat(lines, "\n")

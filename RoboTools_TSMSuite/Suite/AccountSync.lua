@@ -70,11 +70,11 @@ end
 local function WriteAccountLine(account, text, state)
   local GetCharacterKey = Core.Messages.GetCharacterKey
   local isNamed = account.character and text:find(account.character, 1, true)
-  local named = isNamed and GetCharacterKey(account.character)
+  local namedCharacter = isNamed and GetCharacterKey(account.character)
 
   local names = {}
   for _, name in ipairs(account.characters) do
-    if GetCharacterKey(name) ~= named then
+    if GetCharacterKey(name) ~= namedCharacter then
       names[#names + 1] = name
     end
   end
@@ -154,7 +154,7 @@ local function AddAccounts(page, anchor)
 
   --- Show every linked account. Gives what it shows, as one text
   function page.RefreshAccounts()
-    local shown, count = {}, 0
+    local shownTexts, count = {}, 0
     for _, account in ipairs(AccountSync.GetAccounts()) do
       if not account.isThis then
         count = count + 1
@@ -170,16 +170,16 @@ local function AddAccounts(page, anchor)
           UI.RefreshTip(row.hover)
         end
 
-        shown[count] = row.text:GetText()
+        shownTexts[count] = row.text:GetText()
       end
     end
 
     for index = count + 1, #list.rows do list.rows[index]:Hide() end
     list:SetSize(ROW_WIDTH, math.max(1, count * ROW_HEIGHT))
-    local ended = count == 0 and S.LINK_ENDED_LINES[AccountSync.GetEndedReason()] or ""
-    endedNote:Set(ended, "warn")
-    emptyLine:Set(count == 0 and ended == "" and NO_ACCOUNTS or "")
-    return table.concat(shown, "\n") .. ended
+    local endedText = count == 0 and S.LINK_ENDED_LINES[AccountSync.GetEndedReason()] or ""
+    endedNote:Set(endedText, "warn")
+    emptyLine:Set(count == 0 and endedText == "" and NO_ACCOUNTS or "")
+    return table.concat(shownTexts, "\n") .. endedText
   end
 
   return list
@@ -210,8 +210,8 @@ local function AddButtons(page, box, note)
     return button
   end
 
-  local function Pick(mine)
-    return function() AccountSync.StartFrom(mine) end
+  local function Pick(keepOwnSettings)
+    return function() AccountSync.StartFrom(keepOwnSettings) end
   end
 
   local thisButton = CreateButton("", CHOICE_WIDTH, "starting from this account's settings", Pick(true))
@@ -328,15 +328,15 @@ function S.AddLinkedAccounts(page, anchor)
   anchor = AddAccounts(page, anchor)
   anchor = AddLinking(page, anchor)
 
-  local shown -- what it showed last, since it's only laid out again when that changes
+  local shownNow -- what it showed last, since it's only laid out again when that changes
   local wasAsking = false
   local function Refresh()
     local now = page.RefreshAccounts() .. "\n" .. page.RefreshLinking()
-    if now ~= shown then
+    if now ~= shownNow then
       page:LayoutAgain()
     end
 
-    shown = now
+    shownNow = now
     local isAsking = page.thisButton:IsShown()
 
     -- Only scroll once it has its new layout

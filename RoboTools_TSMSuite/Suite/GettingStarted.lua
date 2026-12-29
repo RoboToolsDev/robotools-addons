@@ -10,18 +10,18 @@ local STEP_BUTTON_WIDTH = 300
 
 --- Stack the shown items under `top`, each at its own indent, and hide the rest. Gives the last one and its indent
 local function StackItems(top, items)
-  local above, aboveIndent = top, 0
+  local regionAbove, aboveIndent = top, 0
   for _, item in ipairs(items) do
-    local shown = item.shown == nil or item.shown() and true or false
-    item.region:SetShown(shown)
-    if shown then
+    local isShown = item.shown == nil or item.shown() and true or false
+    item.region:SetShown(isShown)
+    if isShown then
       item.region:ClearAllPoints()
-      item.region:SetPoint("TOPLEFT", above, "BOTTOMLEFT", item.indent - aboveIndent, -item.gap)
-      above, aboveIndent = item.region, item.indent
+      item.region:SetPoint("TOPLEFT", regionAbove, "BOTTOMLEFT", item.indent - aboveIndent, -item.gap)
+      regionAbove, aboveIndent = item.region, item.indent
     end
   end
 
-  return above, aboveIndent
+  return regionAbove, aboveIndent
 end
 
 --- Make a step's row: its button, and Done or To do. It only shows while the step isn't done
@@ -43,13 +43,13 @@ local function CreateStepRow(page, step, items)
     gap = 8,
     shown = function() return not stepRow.done end,
     load = function()
-      local done = Core.RunSafely(step.module, "checking a setup step", step.isDone) and true or false
-      stepRow.done = done
+      local isDone = Core.RunSafely(step.module, "checking a setup step", step.isDone) and true or false
+      stepRow.done = isDone
       mark:SetText(
-        done and (Options.GetCode("good") .. "Done|r")
+        isDone and (Options.GetCode("good") .. "Done|r")
           or (Options.GetCode("dim") .. (step.optional and "Optional" or "To do") .. "|r")
       )
-      Options.SetGlow(button, not done and not step.optional)
+      Options.SetGlow(button, not isDone and not step.optional)
     end,
   }
 
@@ -75,14 +75,14 @@ function S.AddGettingStarted(page, anchor)
   local finish = page:AddMarker(nil)
   page:AddLoader(function()
     for _, item in ipairs(items) do item.load() end
-    local shown = false -- an optional step alone doesn't count
+    local isShown = false -- an optional step alone doesn't count
     for _, stepRow in ipairs(page.stepRows) do
-      shown = shown or not (stepRow.done or stepRow.step.optional)
+      isShown = isShown or not (stepRow.done or stepRow.step.optional)
     end
 
-    header:SetShown(shown)
+    header:SetShown(isShown)
     finish:ClearAllPoints()
-    if shown then
+    if isShown then
       local last, lastIndent = StackItems(header, items)
       finish:SetPoint("TOPLEFT", last, "BOTTOMLEFT", -lastIndent, 0)
     else

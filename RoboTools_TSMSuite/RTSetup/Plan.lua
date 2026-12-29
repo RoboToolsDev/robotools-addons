@@ -19,23 +19,23 @@ local function Skip(report, name, reason)
 end
 
 --- Note in the report that a write was refused
-local function NoteWrite(report, name, written, reason)
-  if not written then
+local function NoteWrite(report, name, isWritten, reason)
+  if not isWritten then
     Skip(report, name, reason)
   end
 end
 
 --- Get the entries of a part that a merge would change, or nil when none would
-local function GetChangedEntries(field, value, mine, shippedOperations)
-  local changed = {}
+local function GetChangedEntries(field, value, ownEntries, shippedOperations)
+  local changedEntries = {}
   for name, entry in pairs(value) do
     if field == "groups" then
-      local merged = MergeGroup(entry, mine[name], shippedOperations)
-      if not IsSame(merged, mine[name]) then
-        changed[name] = merged
+      local mergedEntry = MergeGroup(entry, ownEntries[name], shippedOperations)
+      if not IsSame(mergedEntry, ownEntries[name]) then
+        changedEntries[name] = mergedEntry
       end
     elseif field == "operations" then
-      local myModule = type(mine[name]) == "table" and mine[name] or {}
+      local myModule = type(ownEntries[name]) == "table" and ownEntries[name] or {}
       local moduleChanged = {}
       for operationName, operation in pairs(type(entry) == "table" and entry or {}) do
         if not IsSame(myModule[operationName], operation) then
@@ -44,25 +44,25 @@ local function GetChangedEntries(field, value, mine, shippedOperations)
       end
 
       if next(moduleChanged) then
-        changed[name] = moduleChanged
+        changedEntries[name] = moduleChanged
       end
-    elseif not IsSame(mine[name], entry) then
-      changed[name] = entry
+    elseif not IsSame(ownEntries[name], entry) then
+      changedEntries[name] = entry
     end
   end
 
-  return next(changed) and changed or nil
+  return next(changedEntries) and changedEntries or nil
 end
 
---- Count the entries a merge writes into a part, for the preview. mine is what the part holds before
-local function CountEntries(changes, field, entries, mine)
+--- Count the entries a merge writes into a part, for the preview. ownEntries is what the part holds before
+local function CountEntries(changes, field, entries, ownEntries)
   for name, entry in pairs(entries) do
-    local existing = mine[name]
+    local ownEntry = ownEntries[name]
     if field == "sources" then
       local sources = changes.sources
-      if existing == nil then
+      if ownEntry == nil then
         sources.new = sources.new + 1
-      elseif M.IsOurSource(name, existing) then
+      elseif M.IsOurSource(name, ownEntry) then
         sources.updated = sources.updated + 1 -- an old text of ours, not one of the player's
       else
         sources.replaced[#sources.replaced + 1] = name
@@ -71,20 +71,20 @@ local function CountEntries(changes, field, entries, mine)
       changes.formats = changes.formats + 1
     elseif field == "groups" then
       local groups = changes.groups
-      if existing == nil then
+      if ownEntry == nil then
         groups.new = groups.new + 1
       else
         groups.changed = groups.changed + 1
       end
     elseif field == "items" then
       local items = changes.items
-      if existing == nil then
+      if ownEntry == nil then
         items.new = items.new + 1
       else
         items.moved = items.moved + 1
       end
     elseif field == "operations" then
-      local myModule = type(existing) == "table" and existing or {}
+      local myModule = type(ownEntry) == "table" and ownEntry or {}
       for operationName in pairs(entry) do
         if myModule[operationName] == nil then
           changes.operations.new = changes.operations.new + 1
@@ -123,14 +123,14 @@ end
 --- Plan a part that merges entry by entry, leaving out and naming what this TSM can't take
 local function PlanMergedPart(plan, field, value, key, shippedOperations)
   local name = M.FIELD_NAMES[field]
-  local current = GetSetupPartOrNew(field, plan.profile)
-  local mine = type(current) == "table" and current or {}
-  local entries = GetChangedEntries(field, value, mine, shippedOperations)
+  local currentPart = GetSetupPartOrNew(field, plan.profile)
+  local ownPart = type(currentPart) == "table" and currentPart or {}
+  local entries = GetChangedEntries(field, value, ownPart, shippedOperations)
   if not entries then
     return
   end
 
-  local reason = GetWriteRefusal(current, entries, true)
+  local reason = GetWriteRefusal(currentPart, entries, true)
   if reason then
     return SkipStep(plan, name, reason)
   end
@@ -140,7 +140,7 @@ local function PlanMergedPart(plan, field, value, key, shippedOperations)
     for module in pairs(entries) do modules[#modules + 1] = module end
     table.sort(modules)
     for _, module in ipairs(modules) do
-      if not TSM.CanKeepOperations(current, module) then
+      if not TSM.CanKeepOperations(currentPart, module) then
         SkipStep(plan, module .. " operations", WHY_NO_MODULE)
         entries[module] = nil
       end
@@ -152,13 +152,13 @@ local function PlanMergedPart(plan, field, value, key, shippedOperations)
   end
 
   plan.steps[#plan.steps + 1] = { part = field, name = name, key = key, value = entries, merge = true }
-  CountEntries(plan.changes, field, entries, mine)
+  CountEntries(plan.changes, field, entries, ownPart)
 end
 
 --- Plan the setup's parts, in M.FIELDS order
-local function PlanParts(plan, theirs, shippedOperations)
+local function PlanParts(plan, theirFields, shippedOperations)
   for _, field in ipairs(M.FIELDS) do
-    local value, name = theirs[field], M.FIELD_NAMES[field]
+    local value, name = theirFields[field], M.FIELD_NAMES[field]
     local key, whyNoKey = GetSetupKey(field, plan.profile)
     if value == nil then
       -- Not in this setup, so there's nothing to do
@@ -167,11 +167,11 @@ local function PlanParts(plan, theirs, shippedOperations)
     elseif plan.merge and MERGED_PARTS[field] and type(value) == "table" then
       PlanMergedPart(plan, field, value, key, shippedOperations)
     else
-      local current = GetSetupPartOrNew(field, plan.profile)
-      local reason = GetWriteRefusal(current, value, false)
+      local currentPart = GetSetupPartOrNew(field, plan.profile)
+      local reason = GetWriteRefusal(currentPart, value, false)
       if reason then
         SkipStep(plan, name, reason)
-      elseif not IsSame(current, value) then
+      elseif not IsSame(currentPart, value) then
         plan.steps[#plan.steps + 1] = { part = field, name = name, key = key, value = value, merge = false }
         if field == "gatheringSources" then
           plan.changes.gathering = true
@@ -182,7 +182,7 @@ local function PlanParts(plan, theirs, shippedOperations)
 
   -- The player's groups that list no operation stay Do Not Sell (GetAddedFields)
   local paths = {}
-  for path in pairs(plan.merge and theirs.doNotSell or {}) do
+  for path in pairs(plan.merge and theirFields.doNotSell or {}) do
     paths[#paths + 1] = path
   end
 
@@ -194,9 +194,9 @@ local function PlanParts(plan, theirs, shippedOperations)
 end
 
 --- Plan the TSM settings. Only the allow-listed ones are ever written, whatever the setup holds
-local function PlanSettings(plan, theirs)
+local function PlanSettings(plan, theirFields)
   local settings = {}
-  for setting in pairs(theirs.settings or {}) do
+  for setting in pairs(theirFields.settings or {}) do
     if M.SETTING_NAMES[setting] then
       settings[#settings + 1] = setting
     end
@@ -204,14 +204,14 @@ local function PlanSettings(plan, theirs)
 
   table.sort(settings)
   for _, setting in ipairs(settings) do
-    local value, key, name = theirs.settings[setting], GetSetupKey(setting), M.GetSettingName(setting)
-    local current = key and TSM.GetSetupPart(setting)
-    local reason = key and GetWriteRefusal(current, value, false)
+    local value, key, name = theirFields.settings[setting], GetSetupKey(setting), M.GetSettingName(setting)
+    local currentPart = key and TSM.GetSetupPart(setting)
+    local reason = key and GetWriteRefusal(currentPart, value, false)
     if not key then
       -- TSM isn't loaded, so nothing is written at all
     elseif reason then
       SkipStep(plan, name, reason)
-    elseif not IsSame(current, value) then
+    elseif not IsSame(currentPart, value) then
       plan.steps[#plan.steps + 1] = { part = "setting", name = name, key = key, value = value, merge = false }
       plan.changes.settings.changed[#plan.changes.settings.changed + 1] = setting
       if setting == TSM.KEYS.destroyFilter then
@@ -222,7 +222,7 @@ local function PlanSettings(plan, theirs)
 end
 
 --- Count what a merge does beyond its writes: groups made or taken, old sources taken out, the player's kept
-local function PlanMergeExtras(plan, snapshot, theirs, isAdd)
+local function PlanMergeExtras(plan, snapshot, theirFields, isAdd)
   local changes = plan.changes
   local shape = isAdd and Core.DNSGroup.PlanBuild(plan.profile)
   if shape then
@@ -239,11 +239,11 @@ local function PlanMergeExtras(plan, snapshot, theirs, isAdd)
   end
 
   if M.IsPreferred(snapshot) then
-    plan.removed = GetSourcesToRemove(theirs, plan.profile)
+    plan.removed = GetSourcesToRemove(theirFields, plan.profile)
   end
 
   changes.sources.removed = plan.removed
-  changes.sources.kept = theirs.keptSources or {}
+  changes.sources.kept = theirFields.keptSources or {}
 end
 
 --[[
@@ -256,13 +256,13 @@ end
 ---@return table
 function M.PlanWrite(snapshot, merge, profile, mode)
   local isAdd = mode == M.MODE_ADD
-  local theirs = isAdd and GetAddedFields(snapshot.fields, profile) or snapshot.fields
+  local theirFields = isAdd and GetAddedFields(snapshot.fields, profile) or snapshot.fields
   local plan =
     { merge = merge and true or false, profile = profile, steps = {}, changes = CreateNoChanges(), removed = {} }
-  PlanParts(plan, theirs, snapshot.fields.operations or {})
-  PlanSettings(plan, theirs)
+  PlanParts(plan, theirFields, snapshot.fields.operations or {})
+  PlanSettings(plan, theirFields)
   if merge then
-    PlanMergeExtras(plan, snapshot, theirs, isAdd)
+    PlanMergeExtras(plan, snapshot, theirFields, isAdd)
   end
 
   local changes = plan.changes

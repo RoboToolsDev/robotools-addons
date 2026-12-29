@@ -49,31 +49,31 @@ end
   withoutOwn: leave out the group's own edit
 ]]
 local function Read(path, withoutOwn)
-  local walk, shielded = path, false
-  while walk ~= "" do
+  local currentPath, isShielded = path, false
+  while currentPath ~= "" do
     local edit
-    if not (withoutOwn and walk == path) then
-      edit = TSM.GetDNSEdit(walk)
+    if not (withoutOwn and currentPath == path) then
+      edit = TSM.GetDNSEdit(currentPath)
     end
 
     if edit == false then
-      return false, nil, walk
+      return false, nil, currentPath
     end
 
     if edit == true then
-      if walk == path or not shielded then
-        return true, walk
+      if currentPath == path or not isShielded then
+        return true, currentPath
       end
 
       break
     end
 
-    local saved = TSM.GetSavedGroupPath(walk)
+    local saved = TSM.GetSavedGroupPath(currentPath)
     if saved and TSM.HasOwnOperations(saved) == true and not TSM.IsGivenOperations(saved) then
-      shielded = true
+      isShielded = true
     end
 
-    walk = FileSystem.GetParent(walk)
+    currentPath = FileSystem.GetParent(currentPath)
   end
 
   return WillTSMListNone(path)
@@ -122,18 +122,18 @@ function FileSystem.CanSetDNS(path, on)
   end
 
   local saved = TSM.GetSavedGroupPath(path)
-  local above = saved and TSM.GetParentGroup(saved)
+  local parentPath = saved and TSM.GetParentGroup(saved)
   if not saved then
     -- TSM doesn't have this group yet, so the nearest one above that it has gives the operations
-    local walk = FileSystem.GetParent(path)
-    while walk ~= "" and not TSM.GetSavedGroupPath(walk) do
-      walk = FileSystem.GetParent(walk)
+    local currentPath = FileSystem.GetParent(path)
+    while currentPath ~= "" and not TSM.GetSavedGroupPath(currentPath) do
+      currentPath = FileSystem.GetParent(currentPath)
     end
 
-    above = TSM.GetSavedGroupPath(walk) or ""
+    parentPath = TSM.GetSavedGroupPath(currentPath) or ""
   end
 
-  if TSM.CanGiveOperations(saved, above) then
+  if TSM.CanGiveOperations(saved, parentPath) then
     return true
   end
 
@@ -158,8 +158,8 @@ function FileSystem.SetDNS(path, on)
   if Read(path, true) == on then
     TSM.DropDNSEdit(path)
   else
-    local set, refusal = TSM.SetDNSEdit(path, on)
-    if not set then
+    local isSet, refusal = TSM.SetDNSEdit(path, on)
+    if not isSet then
       return false, refusal
     end
   end

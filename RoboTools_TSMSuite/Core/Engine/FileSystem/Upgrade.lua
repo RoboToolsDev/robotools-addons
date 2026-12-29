@@ -19,7 +19,7 @@ function FileSystem.Upgrade()
 
   local folders = type(store.folders) == "table" and store.folders or {}
   local files = type(store.files) == "table" and store.files or {}
-  local paths, queued = {}, 0
+  local paths, queuedCount = {}, 0
   for path in pairs(folders) do paths[#paths + 1] = path end
   table.sort(paths) -- a folder before the ones in it
   local wasThere = {} -- checked before any is made
@@ -28,7 +28,7 @@ function FileSystem.Upgrade()
     if wasThere[path] then
       folders[path] = nil
     elseif TSM.AddWaitingGroup(TSM.FormatGroup(path), "") then
-      queued = queued + 1
+      queuedCount = queuedCount + 1
     end
   end
 
@@ -36,15 +36,15 @@ function FileSystem.Upgrade()
     if type(path) ~= "string" or TSM.GetCurrentGroup(key) == path then
       files[key] = nil
     elseif TSM.DoesGroupExist(path) and TSM.AssignGroup(key, path) then
-      queued = queued + 1
+      queuedCount = queuedCount + 1
     end
   end
 
   store.folders = next(folders) and folders or nil
   store.files = next(files) and files or nil
-  if queued > 0 then
+  if queuedCount > 0 then
     TellChanged()
   end
 
-  return queued
+  return queuedCount
 end

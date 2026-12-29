@@ -102,9 +102,9 @@ local function AddPane(window)
   window.copyTSM:SetScript(
     "OnClick",
     Core.Guard(M, "copying a source", function()
-      local selected = M.GetSelectedSource()
-      local text = window.run and window.run.text or M.GetSources()[selected] or ""
-      UI.OpenCopyWindow(selected, text)
+      local selectedName = M.GetSelectedSource()
+      local text = window.run and window.run.text or M.GetSources()[selectedName] or ""
+      UI.OpenCopyWindow(selectedName, text)
     end)
   )
   UI.AddTip(window.copyTSM, { text = "The source as TSM's own one-line text, to paste into TSM.", module = M })
@@ -202,8 +202,8 @@ local function AddCell(window)
   cell:SetScript(
     "OnTabPressed",
     Core.Guard(M, "indenting a cell", function(self)
-      local selected = M.GetSelectedSource()
-      if selected and not M.IsDefault(selected) then
+      local selectedName = M.GetSelectedSource()
+      if selectedName and not M.IsDefault(selectedName) then
         self:Insert("    ")
         M.OnCellEdited()
       end

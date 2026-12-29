@@ -81,8 +81,8 @@ end
 
 --- Get how many rows below the list's top the cursor is (1.5 is halfway down the second row)
 local function GetCursorRowsDown(list)
-  local below = UI.GetCursorBelowTop(list)
-  return below and below / list.rowHeight
+  local distanceDown = UI.GetCursorBelowTop(list)
+  return distanceDown and distanceDown / list.rowHeight
 end
 
 --- Get the index the cursor points at: 1 is the top, #items + 1 is after the last
@@ -126,7 +126,7 @@ local function FindDropSlot(list, key, rowsDown)
   end
 
   rowsDown = math.max(0, math.min(itemCount, rowsDown))
-  local after, into -- the gold line sits under row number after, and into is the holder it lands in
+  local after, intoHolder -- the gold line sits under row number after, and intoHolder is the holder it lands in
   if dragged.holds or dragged.top then
     -- It lands between whole blocks (a depth-0 row and the rows inside it), at the nearer edge
     local blockFirst = math.max(1, math.min(itemCount, math.floor(rowsDown) + 1))
@@ -146,10 +146,10 @@ local function FindDropSlot(list, key, rowsDown)
     local rowAbove = items[after]
     if items[after + 1] and GetDepth(after + 1) > 0 then
       -- Between two rows inside a holder, or right under a holder that has rows: inside it, at that spot
-      into = GetHolderKey(after + 1)
+      intoHolder = GetHolderKey(after + 1)
     elseif rowAbove and (GetDepth(after) > 0 or rowAbove.holds) and rowsDown < after then
       -- On the lower half of a holder's last row, or of an empty holder: inside it, at the end
-      into = GetHolderKey(after)
+      intoHolder = GetHolderKey(after)
     end
   end
 
@@ -158,17 +158,17 @@ local function FindDropSlot(list, key, rowsDown)
   for index = after + 1, itemCount do
     local isMoving = index >= draggedIndex and index <= lastMovingIndex
     -- Past the end of that holder, so it lands at its end
-    if into and GetDepth(index) == 0 then
+    if intoHolder and GetDepth(index) == 0 then
       break
     end
 
-    if not isMoving and (into or GetDepth(index) == 0) then
+    if not isMoving and (intoHolder or GetDepth(index) == 0) then
       before = items[index].key
       break
     end
   end
 
-  return { before = before, into = into, after = after }
+  return { before = before, into = intoHolder, after = after }
 end
 
 --- Move the gold line to where the dragged row would land, every frame of a drag
@@ -382,10 +382,10 @@ local function RefreshRow(list, index, item)
   local row = GetListRow(list, index)
   row.key, row.label, row.removeTip = item.key, item.label, item.removeTip
   row.text:SetText(item.label)
-  local fixed = item.fixed and true or false
-  local plain = fixed or (item.plain and true or false)
+  local isFixed = item.fixed and true or false
+  local isPlain = isFixed or (item.plain and true or false)
   if row.minus then
-    row.minus:SetShown(not fixed and not item.keep)
+    row.minus:SetShown(not isFixed and not item.keep)
   end
 
   if row.check then
@@ -395,8 +395,8 @@ local function RefreshRow(list, index, item)
   end
 
   if row.edit then
-    row.edit:SetShown(not plain)
-    row.text:SetShown(plain)
+    row.edit:SetShown(not isPlain)
+    row.text:SetShown(isPlain)
     -- Leave a name alone while it's being typed
     if not (row.edit.HasFocus and row.edit:HasFocus()) then
       row.edit:SetText(item.label)
@@ -429,17 +429,17 @@ local function Refresh(list)
   for index = #items + 1, #list.rows do list.rows[index]:Hide() end
 
   local height = #items * rowHeight
-  local available = options.available and options.available() or {}
+  local availableEntries = options.available and options.available() or {}
   local addTop = height + LIST_ADD_GAP -- where the rows you can add start
 
   if list.addTitle then
     list.addTitle:ClearAllPoints()
     list.addTitle:SetPoint("TOPLEFT", list, "TOPLEFT", 2, -addTop)
-    list.addTitle:SetShown(#available > 0)
+    list.addTitle:SetShown(#availableEntries > 0)
     addTop = addTop + LIST_TITLE_HEIGHT
   end
 
-  for index, item in ipairs(available) do
+  for index, item in ipairs(availableEntries) do
     local row = GetAvailableRow(list, index)
     row.key = item.key
     row.text:SetText(item.label)
@@ -448,9 +448,11 @@ local function Refresh(list)
     row:Show()
   end
 
-  for index = #available + 1, #list.addRows do list.addRows[index]:Hide() end
-  if #available > 0 then
-    height = addTop + #available * rowHeight
+  for index = #availableEntries + 1, #list.addRows do
+    list.addRows[index]:Hide()
+  end
+  if #availableEntries > 0 then
+    height = addTop + #availableEntries * rowHeight
   end
 
   list:SetHeight(math.max(height, 1))
@@ -495,8 +497,8 @@ function Options.CreateReorderList(page, anchor, options)
   function list.MoveTo(key, index) RunChange(list, options.move, key, index) end
   function list.Remove(key) RunChange(list, options.remove, key) end
   function list.Rename(key, text) RunChange(list, options.rename, key, text) end
-  function list.Place(key, before, into)
-    RunChange(list, options.move, key, before, into)
+  function list.Place(key, before, intoHolder)
+    RunChange(list, options.move, key, before, intoHolder)
   end
 
   function list.Add(key) RunChange(list, options.add, key) end

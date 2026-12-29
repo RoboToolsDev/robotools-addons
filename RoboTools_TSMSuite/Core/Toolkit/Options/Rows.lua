@@ -147,9 +147,9 @@ end
 ---@return Frame note
 function Page:AddNote(anchor, text, state, gap, width)
   local note = Options.CreateNote(self.panel, width)
-  function note:Place(folded)
+  function note:Place(isFolded)
     self:ClearAllPoints()
-    self:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, folded and 0 or (gap or -6))
+    self:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, isFolded and 0 or (gap or -6))
   end
 
   note:Set(text, state)
@@ -385,20 +385,20 @@ function Page:AddEditRow(anchor, label, getter, setter, check, tip, choices, sav
   row.box = box -- a page anchors what's under the row to the box, which is taller than the label
   row.button = button
   --- Show or hide the whole row
-  function row.SetShown(shown)
-    text:SetShown(shown)
-    box:SetShown(shown)
-    status:SetShown(shown)
+  function row.SetShown(isShown)
+    text:SetShown(isShown)
+    box:SetShown(isShown)
+    status:SetShown(isShown)
     if button then
-      button.Refresh(shown)
+      button.Refresh(isShown)
     end
 
     if box.hint then
-      box.hint:SetShown(shown and (box:GetText() or "") == "")
+      box.hint:SetShown(isShown and (box:GetText() or "") == "")
     end
 
     if pickArrow then
-      if shown and refreshPickArrow then
+      if isShown and refreshPickArrow then
         refreshPickArrow()
       else
         pickArrow:SetShown(false)
@@ -600,11 +600,11 @@ function Page:AddSliderRow(anchor, label, minValue, maxValue, step, getter, sett
     percentText:SetText(("%d%%"):format(math.floor(value * 100 + 0.5)))
   end
 
-  local loading, page = false, self -- loading: Load is setting the slider, so don't save it
+  local isLoading, page = false, self -- isLoading: Load is setting the slider, so don't save it
   slider:SetScript("OnValueChanged", function(_, value)
     value = math.floor(value / step + 0.5) * step -- a drag can land between two steps
     ShowPercent(value)
-    if loading then
+    if isLoading then
       return
     end
 
@@ -615,10 +615,10 @@ function Page:AddSliderRow(anchor, label, minValue, maxValue, step, getter, sett
   end)
 
   function row.Load()
-    loading = true
+    isLoading = true
     slider:SetValue(getter())
     ShowPercent(getter())
-    loading = false
+    isLoading = false
   end
 
   text.row = row -- callers get the label back, and its row goes along on it

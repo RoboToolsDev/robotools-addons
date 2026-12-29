@@ -64,22 +64,22 @@ local FORMAT_KINDS = { gold = true, number = true, pct = true }
 
 --- Get the default logic's formulas that TSM doesn't keep, { [name] = text }, and TSM's own sources
 local function GetSuiteOnlySources()
-  local tsmSources, only = TSM.GetCustomSourceStrings(), {}
+  local tsmSources, suiteOnlySources = TSM.GetCustomSourceStrings(), {}
   for name, text in pairs(Core.Prices.GetFormulaTexts()) do
     if not tsmSources[name] then
-      only[name] = text
+      suiteOnlySources[name] = text
     end
   end
 
-  return only, tsmSources
+  return suiteOnlySources, tsmSources
 end
 
 --- Get every custom source, { [name] = text }, TSM's and the default logic's
 function M.GetSources()
-  local only, tsmSources = GetSuiteOnlySources()
+  local suiteOnlySources, tsmSources = GetSuiteOnlySources()
   local sources = {}
   for name, text in pairs(tsmSources) do sources[name] = text end
-  for name, text in pairs(only) do sources[name] = text end
+  for name, text in pairs(suiteOnlySources) do sources[name] = text end
   return sources
 end
 
@@ -107,10 +107,10 @@ end
 --- List the sources that read this one directly
 function M.GetUsersOf(name)
   local users = {}
-  for other, text in pairs(M.GetSources()) do
+  for otherName, text in pairs(M.GetSources()) do
     local entry = M.ParseTree(text)
-    if other ~= name and entry.tree and Lang.FindNames(entry.tree)[name] then
-      users[#users + 1] = other
+    if otherName ~= name and entry.tree and Lang.FindNames(entry.tree)[name] then
+      users[#users + 1] = otherName
     end
   end
 
@@ -167,18 +167,18 @@ end
 --- List the window's sources: { defaults, yours }
 function M.GetListing()
   local kinds, sources = M.GetDefaults(), M.GetSources()
-  local flags, helpers, yours = {}, {}, {}
+  local flags, helpers, yourSources = {}, {}, {}
   for name in pairs(sources) do
     if kinds[name] == "helper" then
       helpers[#helpers + 1] = name
     elseif not kinds[name] then
-      yours[#yours + 1] = name
+      yourSources[#yourSources + 1] = name
     end
   end
 
   for name in pairs(M.drafts) do
     if not sources[name] then
-      yours[#yours + 1] = name
+      yourSources[#yourSources + 1] = name
     end
   end
 
@@ -191,19 +191,19 @@ function M.GetListing()
   end
 
   table.sort(helpers)
-  table.sort(yours)
+  table.sort(yourSources)
 
   for _, name in ipairs(helpers) do flags[#flags + 1] = name end
-  return { defaults = flags, yours = yours }
+  return { defaults = flags, yours = yourSources }
 end
 
 --- Values
 
 --- Get callback(name), the TSM text to put in for a source TSM lacks, has older text of, or that reads one of those
-function M.CreateSubstitute(extra)
-  local pending = GetSuiteOnlySources()
-  for name, text in pairs(extra or {}) do pending[name] = text end
-  if not next(pending) then
+function M.CreateSubstitute(extraSources)
+  local pendingSources = GetSuiteOnlySources()
+  for name, text in pairs(extraSources or {}) do pendingSources[name] = text end
+  if not next(pendingSources) then
     return nil
   end
 
@@ -218,7 +218,7 @@ function M.CreateSubstitute(extra)
       return nil
     end
 
-    local sourceText = pending[name] or sources[name]
+    local sourceText = pendingSources[name] or sources[name]
     if not sourceText then
       return nil
     end
@@ -226,11 +226,11 @@ function M.CreateSubstitute(extra)
     visiting[name] = true
     local result = false
     local entry = M.ParseTree(sourceText)
-    if pending[name] then
+    if pendingSources[name] then
       result = entry.tree and Lang.WriteTSM(entry.tree, GetSourceText) or sourceText
     elseif entry.tree then
       for dependency in pairs(Lang.FindNames(entry.tree)) do
-        if (pending[dependency] or sources[dependency]) and GetSourceText(dependency) then
+        if (pendingSources[dependency] or sources[dependency]) and GetSourceText(dependency) then
           result = Lang.WriteTSM(entry.tree, GetSourceText)
           break
         end
@@ -322,15 +322,15 @@ local function WriteNumber(number)
   return (("%.2f"):format(number):gsub("0+$", ""):gsub("%.$", ""))
 end
 
---- Get every source's TSM format, with extra on top
-function M.GetFormats(extra)
+--- Get every source's TSM format, with extraFormats on top
+function M.GetFormats(extraFormats)
   local formats = TSM.GetCustomSources()
   local suiteFormats = Core.Prices.GetFormats()
   for name in pairs(GetSuiteOnlySources()) do
     formats[name] = suiteFormats[name] or "gold"
   end
 
-  for name, format in pairs(extra or {}) do formats[name] = format end
+  for name, format in pairs(extraFormats or {}) do formats[name] = format end
   return formats
 end
 
@@ -378,7 +378,7 @@ local COMPARE = {
 }
 
 --- Build a source's lines for the window, each with its value for the test item
-function M.BuildView(text, itemString, extra, rename, extraFormats)
+function M.BuildView(text, itemString, extraSources, rename, extraFormats)
   local tree
   if type(text) == "table" then
     tree = text
@@ -399,7 +399,7 @@ function M.BuildView(text, itemString, extra, rename, extraFormats)
     return lines
   end
 
-  local substitute = M.CreateSubstitute(extra)
+  local substitute = M.CreateSubstitute(extraSources)
   local formats = M.GetFormats(extraFormats)
   local values = {}
 
@@ -410,10 +410,10 @@ function M.BuildView(text, itemString, extra, rename, extraFormats)
     return values[node] or nil
   end
 
-  local taken = {}
+  local takenKeys = {}
   local function GetTakenValue(owner)
-    if taken[owner] ~= nil then
-      return taken[owner]
+    if takenKeys[owner] ~= nil then
+      return takenKeys[owner]
     end
 
     -- 0 means nothing taken, so TSM gives no value
@@ -442,7 +442,7 @@ function M.BuildView(text, itemString, extra, rename, extraFormats)
       end
     end
 
-    taken[owner] = result
+    takenKeys[owner] = result
     return result
   end
 
@@ -505,8 +505,8 @@ end
 
 --- Start up
 
-local function OpenFlagEditor(rest)
-  M.Open(Lang.Trim(rest or ""):lower())
+local function OpenFlagEditor(typedName)
+  M.Open(Lang.Trim(typedName or ""):lower())
 end
 
 ns.Suite.AddCommand(

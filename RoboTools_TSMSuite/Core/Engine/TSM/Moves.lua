@@ -110,8 +110,8 @@ local function TellWaitingChanged()
   TSM.SetWaitingProfile(store.profile)
   -- A path made before a group move goes through the moves after it, which its rev counts. A deleted one drops out
   local newPaths = {}
-  for path, rev in pairs(store.newGroups) do
-    newPaths[#newPaths + 1] = TSM.GetMovedGroupPath(path, store.groupMoves, tonumber(rev) or 0)
+  for path, moveCount in pairs(store.newGroups) do
+    newPaths[#newPaths + 1] = TSM.GetMovedGroupPath(path, store.groupMoves, tonumber(moveCount) or 0)
   end
 
   table.sort(newPaths)
@@ -143,8 +143,8 @@ TSM.WHY_NOTHING_TO_GIVE = "no group above it has a TSM operation to give it. Giv
 ---@return boolean
 function TSM.IsGivenOperations(path, profile)
   local store = GetStore()
-  local given = store and store.dnsGiven[profile or TSM.GetProfile()]
-  return type(given) == "table" and given[path] == true
+  local givenPaths = store and store.dnsGiven[profile or TSM.GetProfile()]
+  return type(givenPaths) == "table" and givenPaths[path] == true
 end
 
 --- Counts and reads
@@ -227,8 +227,8 @@ end
 ---@return boolean
 function TSM.IsGroupWaiting(path)
   local store = GetShownStore()
-  for newPath, rev in pairs(store and store.newGroups or {}) do
-    if TSM.GetMovedGroupPath(newPath, store.groupMoves, tonumber(rev) or 0) == path then
+  for newPath, moveCount in pairs(store and store.newGroups or {}) do
+    if TSM.GetMovedGroupPath(newPath, store.groupMoves, tonumber(moveCount) or 0) == path then
       return true
     end
   end
@@ -241,8 +241,8 @@ end
 ---@return integer|nil place
 function TSM.GetWaitingGroupPlace(path)
   local store = GetShownStore()
-  for newPath, rev in pairs(store and store.newGroups or {}) do
-    if TSM.GetMovedGroupPath(newPath, store.groupMoves, tonumber(rev) or 0) == path then
+  for newPath, moveCount in pairs(store and store.newGroups or {}) do
+    if TSM.GetMovedGroupPath(newPath, store.groupMoves, tonumber(moveCount) or 0) == path then
       return madeOrder[newPath] or 0
     end
   end
@@ -299,9 +299,9 @@ function TSM.HasGroupWaiting(path)
   end
 
   for _, move in pairs(store.pending) do
-    local rev = move.rev or 0
+    local moveCount = move.rev or 0
     if
-      (move.to and TSM.GetMovedPath(move.to, store.groupMoves, rev) == path)
+      (move.to and TSM.GetMovedPath(move.to, store.groupMoves, moveCount) == path)
       or (move.from and TSM.GetMovedPath(move.from, store.groupMoves, 0) == path)
     then
       return true
@@ -399,7 +399,7 @@ local function OpenBatch()
 
   -- One of these is kept: a new one takes the older one's place
   local Backups = Core.Backups
-  local made, reason = Core.RunSafely(
+  local isMade, reason = Core.RunSafely(
     "TSM groups",
     "backing up your TSM setup before the group moves",
     Backups.Make,
@@ -407,7 +407,7 @@ local function OpenBatch()
     Backups.MOVES_KIND,
     { auto = true }
   )
-  if not made then
+  if not isMade then
     return nil,
       ("Couldn't back up your TSM setup first%s. Nothing was changed."):format(
         reason and (" (" .. tostring(reason) .. ")") or ""
@@ -458,8 +458,8 @@ function TSM.AssignGroup(itemString, path, link)
 
   items[key] = path
   -- Remember the group from before the batch, so moving the item back cancels the move
-  local pending = store.pending
-  local originalGroup = pending[key] and pending[key].from
+  local pendingMoves = store.pending
+  local originalGroup = pendingMoves[key] and pendingMoves[key].from
   if originalGroup == nil then
     originalGroup = groupBefore or false
   end
@@ -468,10 +468,10 @@ function TSM.AssignGroup(itemString, path, link)
   if originalNow == (path or false) then
     -- The path TSM has, not the shown one, since a waiting group move still renames it
     items[key] = originalGroup or nil
-    pending[key] = nil
+    pendingMoves[key] = nil
   else
     -- `path` has the names the group moves gave by now. rev says how many there were
-    pending[key] = { to = path or false, from = originalGroup, link = link, rev = #store.groupMoves }
+    pendingMoves[key] = { to = path or false, from = originalGroup, link = link, rev = #store.groupMoves }
   end
 
   TellWaitingChanged()
@@ -586,9 +586,9 @@ end
 --- Rename a group, waiting for the reload like a move. Gives its new path, or nil + why
 ---@param from string the group's path as shown now
 ---@param name string its new name
----@param exact boolean|nil name is the whole level as TSM should have it, number included (the sync numbering groups)
+---@param isExact boolean|nil name is the whole level as TSM should have it, number included (the sync numbering groups)
 ---@return string|nil path, string|nil reason
-function TSM.RenameWaitingGroup(from, name, exact)
+function TSM.RenameWaitingGroup(from, name, isExact)
   if not TSM.DoesGroupExist(from) then
     return nil, GONE
   end
@@ -606,7 +606,7 @@ function TSM.RenameWaitingGroup(from, name, exact)
   -- The player renames the plain name, so a numbered group keeps its number
   local levels = TSM.SplitGroupPath(from)
   local number = Core.Order.GetNumber(levels[#levels])
-  if number and not exact then
+  if number and not isExact then
     name = Core.Order.AddNumber(name, number)
   end
 
@@ -661,11 +661,11 @@ function TSM.SetDNSEdit(path, on)
   end
 
   on = on == true
-  local shown = GetShownStore()
-  local waiting = GetDNSChangePath(shown, path)
-  if waiting then
-    if shown.dnsChanges[waiting].on ~= on then
-      shown.dnsChanges[waiting].on = on
+  local shownStore = GetShownStore()
+  local waitingPath = GetDNSChangePath(shownStore, path)
+  if waitingPath then
+    if shownStore.dnsChanges[waitingPath].on ~= on then
+      shownStore.dnsChanges[waitingPath].on = on
       TellWaitingChanged()
     end
 
@@ -687,13 +687,13 @@ end
 ---@param path string the group's path as shown now
 ---@return boolean dropped
 function TSM.DropDNSEdit(path)
-  local shown = GetShownStore()
-  local waiting = GetDNSChangePath(shown, path)
-  if not waiting then
+  local shownStore = GetShownStore()
+  local waitingPath = GetDNSChangePath(shownStore, path)
+  if not waitingPath then
     return false
   end
 
-  shown.dnsChanges[waiting] = nil
+  shownStore.dnsChanges[waitingPath] = nil
   TellWaitingChanged()
   return true
 end

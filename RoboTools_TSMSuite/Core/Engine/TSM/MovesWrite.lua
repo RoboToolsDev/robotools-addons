@@ -12,7 +12,7 @@ local GetDNSEdits = TSM.parts.Moves.GetDNSEdits
 
 local cancelListeners = Core.Listeners.NewList("TSM groups", "taking your groups back with the cancelled moves")
 local toVerify -- the last session's item moves, { moves, profile }, until VerifyMoves checks them
-local started = false -- whether StartMoves ran
+local isStarted = false -- whether StartMoves ran
 local cancelledLast = 0 -- how many changes the last session's reload or logout cancelled
 
 --[[
@@ -35,7 +35,7 @@ end
 ---@return boolean
 function TSM.PutBackDropped()
   local store = GetStore()
-  if not started or not store or CountWaitingTotal(store) == 0 then
+  if not isStarted or not store or CountWaitingTotal(store) == 0 then
     return false
   end
 
@@ -54,15 +54,15 @@ function TSM.PutBackDropped()
 end
 
 --- Put waiting items back in their old group when TSM renamed or deleted the new one: it drops an item without a group
----@param written table[] the group moves that went in
-local function PutBackUnplaced(store, profile, written)
+---@param writtenMoves table[] the group moves that went in
+local function PutBackUnplaced(store, profile, writtenMoves)
   local items, groups = TSM.GetProfileTable("groupItems", profile), TSM.GetProfileTable("groups", profile)
   for key, move in pairs(items and groups and store.pending or {}) do
     if items[key] and not groups[items[key]] then
       -- Renamed the same way in both, it's there. Deleted in both, the item is out, as our windows showed
-      local new = move.to and TSM.GetMovedPath(move.to, store.groupMoves, move.rev or 0)
-      local old = new and move.from and TSM.GetMovedPath(move.from, written)
-      items[key] = new and groups[new] and new or old and groups[old] and old or nil
+      local newPath = move.to and TSM.GetMovedPath(move.to, store.groupMoves, move.rev or 0)
+      local oldPath = newPath and move.from and TSM.GetMovedPath(move.from, writtenMoves)
+      items[key] = newPath and groups[newPath] and newPath or oldPath and groups[oldPath] and oldPath or nil
     end
   end
 end
@@ -83,13 +83,13 @@ function TSM.WriteGroupChanges()
   TSM.PutBackDropped()
   local profile = store.profile or TSM.GetProfile()
   store.dnsStash[profile] = type(store.dnsStash[profile]) == "table" and store.dnsStash[profile] or {}
-  local stash = store.dnsStash[profile]
+  local stashedOperations = store.dnsStash[profile]
   store.dnsGiven[profile] = type(store.dnsGiven[profile]) == "table" and store.dnsGiven[profile] or {}
-  local moves, items, written = store.groupMoves, TSM.GetProfileTable("groupItems", profile) or {}, {}
-  local function WriteNewGroupsMadeAt(rev)
+  local moves, items, writtenMoves = store.groupMoves, TSM.GetProfileTable("groupItems", profile) or {}, {}
+  local function WriteNewGroupsMadeAt(moveCount)
     local paths = {}
     for path, madeAt in pairs(store.newGroups) do
-      if (tonumber(madeAt) or 0) == rev then
+      if (tonumber(madeAt) or 0) == moveCount then
         paths[#paths + 1] = path
       end
     end
@@ -117,7 +117,7 @@ function TSM.WriteGroupChanges()
       local ok, reason = TSM.DeleteGroup(move.from, newerThanMove, profile)
       -- A deleted group's kept operations are dropped below, in SyncGroupOperations
       if ok then
-        written[#written + 1] = move
+        writtenMoves[#writtenMoves + 1] = move
       else
         problems[#problems + 1] = ("Couldn't delete the group %s: %s"):format(
           TSM.FormatGroup(move.from),
@@ -127,14 +127,14 @@ function TSM.WriteGroupChanges()
     else
       local ok, reason = TSM.MoveGroup(move.from, move.to, newerThanMove, profile)
       if ok then
-        written[#written + 1] = move
+        writtenMoves[#writtenMoves + 1] = move
         -- Kept operations follow their group
-        local moved = {}
-        for path, operations in pairs(stash) do
-          moved[TSM.GetPathAfterMove(path, move.from, move.to)] = operations
+        local movedOperations = {}
+        for path, operations in pairs(stashedOperations) do
+          movedOperations[TSM.GetPathAfterMove(path, move.from, move.to)] = operations
         end
 
-        store.dnsStash[profile], stash = moved, moved
+        store.dnsStash[profile], stashedOperations = movedOperations, movedOperations
         local givenMoved = {}
         for path in pairs(store.dnsGiven[profile]) do
           givenMoved[TSM.GetPathAfterMove(path, move.from, move.to)] = true
@@ -152,22 +152,22 @@ function TSM.WriteGroupChanges()
     WriteNewGroupsMadeAt(index)
   end
 
-  PutBackUnplaced(store, profile, written)
+  PutBackUnplaced(store, profile, writtenMoves)
 
   -- Last, the Do Not Sell edits, under the paths the moves gave their groups
   local edits, groups = {}, TSM.GetProfileTable("groups", profile)
   for path, edit in pairs(GetDNSEdits(store)) do
-    local final = TSM.GetMovedGroupPath(path, moves, tonumber(edit.rev) or 0)
-    if final and groups and type(groups[final]) == "table" then
-      edits[final] = edit.on == true
-    elseif final then
+    local finalPath = TSM.GetMovedGroupPath(path, moves, tonumber(edit.rev) or 0)
+    if finalPath and groups and type(groups[finalPath]) == "table" then
+      edits[finalPath] = edit.on == true
+    elseif finalPath then
       problems[#problems + 1] = ("Couldn't change Do Not Sell on %s: the group isn't in TSM anymore."):format(
-        TSM.FormatGroup(final)
+        TSM.FormatGroup(finalPath)
       )
     end
   end
 
-  local ok, reason, notGiven = TSM.SyncGroupOperations(profile, edits, stash, store.dnsGiven[profile])
+  local ok, reason, notGiven = TSM.SyncGroupOperations(profile, edits, stashedOperations, store.dnsGiven[profile])
   if not ok then
     problems[#problems + 1] = ("Couldn't write the Do Not Sell changes: %s"):format(tostring(reason))
   end
@@ -196,8 +196,8 @@ end
 --- Drop the group moves, and all but the new groups the kept item moves go into. What stays gets the paths TSM has
 local function DropGroupChanges(store, groups)
   local moves, madeAs, keptGroups, keptDNS = store.groupMoves, {}, {}, {}
-  for path, rev in pairs(store.newGroups) do
-    madeAs[TSM.GetUnmovedPath(path, moves, tonumber(rev) or 0)] = true
+  for path, moveCount in pairs(store.newGroups) do
+    madeAs[TSM.GetUnmovedPath(path, moves, tonumber(moveCount) or 0)] = true
   end
 
   -- Without its new group, TSM would get an item in a group that doesn't exist
@@ -247,7 +247,7 @@ function TSM.CancelWaiting(keep)
   local profile = store.profile or TSM.GetProfile()
   local items = TSM.GetProfileTable("groupItems", store.profile)
   local groups = TSM.GetProfileTable("groups", store.profile)
-  local moves, undone, kept = store.groupMoves, 0, {}
+  local moves, undoneCount, keptMoves = store.groupMoves, 0, {}
   for key, move in pairs(items and store.pending or {}) do
     if keep and keep(key, move) then
       -- The group moves are dropped below, so the item goes under the path TSM has
@@ -257,22 +257,22 @@ function TSM.CancelWaiting(keep)
       end
 
       move.to, move.rev = tsmPath, 0
-      kept[key] = move
+      keptMoves[key] = move
     else
-      undone = undone + TakeBack(items, groups, key, move)
+      undoneCount = undoneCount + TakeBack(items, groups, key, move)
     end
   end
 
-  store.pending = kept
+  store.pending = keptMoves
   DropGroupChanges(store, keep and groups)
   TellWaitingChanged()
 
   -- Ask again without the group moves: a group that was only Do Not Sell where it was moved to sells again
   local isLess = false
-  for key, move in pairs(kept) do
+  for key, move in pairs(keptMoves) do
     if not keep(key, move) then
-      undone, isLess = undone + TakeBack(items, groups, key, move), true
-      kept[key] = nil
+      undoneCount, isLess = undoneCount + TakeBack(items, groups, key, move), true
+      keptMoves[key] = nil
     end
   end
 
@@ -288,7 +288,7 @@ function TSM.CancelWaiting(keep)
     cancelListeners.Tell(GetUnmovedPath, profile)
   end
 
-  return undone
+  return undoneCount
 end
 
 --- A TSM profile the player renamed (Core/Engine/ProfileMatch.lua)
@@ -310,13 +310,13 @@ end
 ---@return string|nil
 function TSM.GetPathBeforeWaiting(path, profile)
   local store = GetStore()
-  if not started or not store or store.profile ~= profile then
+  if not isStarted or not store or store.profile ~= profile then
     return path
   end
 
   local before = TSM.GetUnmovedPath(path, store.groupMoves)
-  for newPath, rev in pairs(store.newGroups) do
-    if TSM.GetUnmovedPath(newPath, store.groupMoves, tonumber(rev) or 0) == before then
+  for newPath, moveCount in pairs(store.newGroups) do
+    if TSM.GetUnmovedPath(newPath, store.groupMoves, tonumber(moveCount) or 0) == before then
       return nil
     end
   end
@@ -328,15 +328,15 @@ end
 ---@return fun() undo
 function TSM.KeepWaiting()
   local store, verifying = GetStore(), toVerify
-  local undo, verified = Core.KeepTable(store), verifying and verifying.profile
+  local undo, verifiedProfile = Core.KeepTable(store), verifying and verifying.profile
   return function()
     toVerify = verifying
     if verifying then
-      verifying.profile = verified
+      verifying.profile = verifiedProfile
     end
 
     undo()
-    if started then
+    if isStarted then
       TellWaitingChanged()
     end
   end
@@ -356,7 +356,7 @@ function TSM.MoveWaiting(from, to)
   end
 
   store.profile = to
-  if started then
+  if isStarted then
     TellWaitingChanged()
   end
 end
@@ -375,7 +375,7 @@ function TSM.DropWaiting(profile)
 
   for path in pairs(GetDNSEdits(store)) do store.dnsChanges[path] = nil end
   store.pending, store.newGroups, store.groupMoves, store.profile = {}, {}, {}, nil
-  if started then
+  if isStarted then
     TellWaitingChanged()
   end
 end
@@ -389,18 +389,18 @@ end
 ]]
 ---@return boolean
 function TSM.StartMoves()
-  if started then
+  if isStarted then
     return toVerify ~= nil
   end
 
-  started = true
+  isStarted = true
   local store = GetStore()
   if not store then
     return false
   end
 
   local groupMoves = store.groupMoves
-  local pending, profile = store.pending, store.profile
+  local pendingMoves, profile = store.pending, store.profile
   store.pending, store.newGroups, store.groupMoves, store.profile = {}, {}, {}, nil
   -- dnsStash and dnsGiven stay, since they outlive the batch. So does an older build's bare number, for the upgrade
   local oldEdits = {}
@@ -412,13 +412,13 @@ function TSM.StartMoves()
 
   store.dnsChanges = oldEdits
   cancelledLast, store.cancelledOnExit = tonumber(store.cancelledOnExit) or 0, nil
-  if next(pending) then
+  if next(pendingMoves) then
     -- An item in a group that moved is under the group's new path now
-    for _, move in pairs(pending) do
+    for _, move in pairs(pendingMoves) do
       move.to = TSM.GetMovedPath(move.to, groupMoves, move.rev or 0)
     end
 
-    toVerify = { moves = pending, profile = profile }
+    toVerify = { moves = pendingMoves, profile = profile }
   end
 
   TellWaitingChanged()
@@ -439,12 +439,12 @@ function TSM.CancelWaitingOnExit(keep)
 
   local before = CountWaitingTotal(store)
   TSM.CancelWaiting(keep)
-  local cancelled = before - CountWaitingTotal(store)
-  if cancelled > 0 then
-    store.cancelledOnExit = cancelled
+  local cancelledCount = before - CountWaitingTotal(store)
+  if cancelledCount > 0 then
+    store.cancelledOnExit = cancelledCount
   end
 
-  return cancelled
+  return cancelledCount
 end
 
 --- Get how many changes the last reload or logout cancelled. It's said once, so this forgets it
@@ -468,16 +468,16 @@ function TSM.VerifyMoves()
     return nil
   end
 
-  local kept, dropped = 0, {}
+  local keptCount, droppedMoves = 0, {}
   for key, move in pairs(check.moves) do
     local groupNow = TSM.GetGroupPath(key)
     if (groupNow or false) == move.to then
-      kept = kept + 1
+      keptCount = keptCount + 1
     else
-      dropped[#dropped + 1] = move.link or key
+      droppedMoves[#droppedMoves + 1] = move.link or key
     end
   end
 
-  table.sort(dropped)
-  return kept, dropped
+  table.sort(droppedMoves)
+  return keptCount, droppedMoves
 end

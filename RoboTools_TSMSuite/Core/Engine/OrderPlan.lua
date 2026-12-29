@@ -41,14 +41,14 @@ end
 --[[
   Pick the numbers for one level's groups, given in the order they should have. One whose number fits keeps it, the rest
   get one between their neighbours. With no room the whole level is numbered again, in gaps of 10 or less
-  fixed: { [index] = true } for the player's own groups, which are never renamed. With one of those on the level nothing
-    is numbered again, so a group with no room stays without a number (nil)
+  fixedNumbers: { [index] = true } for the player's own groups, which are never renamed. With one of those on the level
+    nothing is numbered again, so a group with no room stays without a number (nil)
 ]]
 ---@param levels string[]
----@param fixed table<integer, boolean>|nil
+---@param fixedNumbers table<integer, boolean>|nil
 ---@return (integer|nil)[]
-local function AssignNumbers(levels, fixed)
-  fixed = fixed or {}
+local function AssignNumbers(levels, fixedNumbers)
+  fixedNumbers = fixedNumbers or {}
   local count = #levels
   local function NumberAll()
     local step = math.min(Order.GAP, math.floor(Order.MAX / math.max(count, 1)))
@@ -61,31 +61,31 @@ local function AssignNumbers(levels, fixed)
     return numbers
   end
 
-  local assigned, kept, lastKept = {}, {}, 0
+  local assignedNumbers, isKept, lastKept = {}, {}, 0
   for index, level in ipairs(levels) do
     local number = Order.GetNumber(level)
-    if number and (fixed[index] or number > lastKept) then
-      kept[index], assigned[index], lastKept = true, number, math.max(lastKept, number)
+    if number and (fixedNumbers[index] or number > lastKept) then
+      isKept[index], assignedNumbers[index], lastKept = true, number, math.max(lastKept, number)
     end
   end
 
   local index, low = 1, 0
   while index <= count do
-    if kept[index] then
-      low = math.max(low, assigned[index])
+    if isKept[index] then
+      low = math.max(low, assignedNumbers[index])
       index = index + 1
     else
       local after = index
-      while after <= count and not kept[after] do after = after + 1 end
-      local high = after <= count and assigned[after] or (Order.MAX + 1)
+      while after <= count and not isKept[after] do after = after + 1 end
+      local high = after <= count and assignedNumbers[after] or (Order.MAX + 1)
       local gaps = after - index
       local step = math.min(Order.GAP, math.floor((high - low) / (gaps + 1)))
       if step >= 1 then
         for offset = 0, gaps - 1 do
-          assigned[index + offset] = low + step * (offset + 1)
+          assignedNumbers[index + offset] = low + step * (offset + 1)
         end
       -- No room: number the whole level again. With one of the player's own groups on it, these get no new number
-      elseif next(fixed) == nil then
+      elseif next(fixedNumbers) == nil then
         return NumberAll()
       end
 
@@ -93,7 +93,7 @@ local function AssignNumbers(levels, fixed)
     end
   end
 
-  return assigned
+  return assignedNumbers
 end
 
 --[[
@@ -104,22 +104,22 @@ end
 ---@param entries table[] { path, level, rank, skipped, place }
 ---@return table[]
 local function OrderLevel(entries)
-  local numbered, loose = {}, {}
+  local numberedEntries, looseEntries = {}, {}
   for _, entry in ipairs(entries) do
     if not entry.skipped then
       if Order.GetNumber(entry.level) then
-        numbered[#numbered + 1] = entry
+        numberedEntries[#numberedEntries + 1] = entry
       else
-        loose[#loose + 1] = entry
+        looseEntries[#looseEntries + 1] = entry
       end
     end
   end
 
-  table.sort(numbered, function(a, b)
+  table.sort(numberedEntries, function(a, b)
     return Order.Compare(a.level, b.level)
   end)
 
-  table.sort(loose, function(a, b)
+  table.sort(looseEntries, function(a, b)
     if a.rank ~= b.rank then
       return a.rank < b.rank
     end
@@ -131,11 +131,11 @@ local function OrderLevel(entries)
     return Order.Compare(a.level, b.level)
   end)
 
-  local result = numbered
-  for _, entry in ipairs(loose) do
+  local result = numberedEntries
+  for _, entry in ipairs(looseEntries) do
     local place = 0
-    for index, placed in ipairs(result) do
-      if placed.rank <= entry.rank then
+    for index, placedEntry in ipairs(result) do
+      if placedEntry.rank <= entry.rank then
         place = index
       end
     end
@@ -188,14 +188,14 @@ function Order.PlanOrder()
       }
     end
 
-    local planned = OrderLevel(entries)
-    local levels, fixed = {}, {}
-    for index, entry in ipairs(planned) do
-      levels[index], fixed[index] = entry.level, entry.fixed
+    local plannedOrder = OrderLevel(entries)
+    local levels, fixedNumbers = {}, {}
+    for index, entry in ipairs(plannedOrder) do
+      levels[index], fixedNumbers[index] = entry.level, entry.fixed
     end
 
-    local numbers = AssignNumbers(levels, fixed)
-    for index, entry in ipairs(planned) do
+    local numbers = AssignNumbers(levels, fixedNumbers)
+    for index, entry in ipairs(plannedOrder) do
       entry.finalLevel = (numbers[index] and not entry.fixed) and Order.AddNumber(entry.level, numbers[index])
         or entry.level
       if entry.finalLevel ~= entry.level then
@@ -207,7 +207,7 @@ function Order.PlanOrder()
       end
     end
 
-    for _, entry in ipairs(planned) do
+    for _, entry in ipairs(plannedOrder) do
       if not entry.fixed then
         PlanLevel(entry.path, Join(parentNow, entry.finalLevel))
       end
@@ -225,31 +225,31 @@ end
   last anyway
 ]]
 ---@param isTop boolean the top level (below it a group of the player's keeps its place: ours go after theirs)
----@param existing { level: string, role: string|nil }[] the level's groups now, each one's last level and job
----@param added { name: string, role: string }[] the groups to make, by plain name and job
+---@param existingGroups { level: string, role: string|nil }[] the level's groups now, each one's last level and job
+---@param addedGroups { name: string, role: string }[] the groups to make, by plain name and job
 ---@return string[] levels the level name for each added group, in the same order
-function Order.GetFreeLevels(isTop, existing, added)
+function Order.GetFreeLevels(isTop, existingGroups, addedGroups)
   local function GetRoleRank(role) return RANK_OF_ROLE[role or ""] end
-  local entries, fixed = {}, {}
-  for _, group in ipairs(existing) do
+  local entries, fixedNumbers = {}, {}
+  for _, group in ipairs(existingGroups) do
     if Order.GetNumber(group.level) then
       entries[#entries + 1] =
         { level = group.level, rank = GetRoleRank(group.role) or (isTop and OWN_RANK or 0), fixed = true }
     end
   end
 
-  for index, group in ipairs(added) do
+  for index, group in ipairs(addedGroups) do
     entries[#entries + 1] = { level = group.name, rank = GetRoleRank(group.role) or MADE_RANK, added = index }
   end
 
-  local planned = OrderLevel(entries)
+  local plannedOrder = OrderLevel(entries)
   local levels = {}
-  for index, entry in ipairs(planned) do
-    levels[index], fixed[index] = entry.level, entry.fixed
+  for index, entry in ipairs(plannedOrder) do
+    levels[index], fixedNumbers[index] = entry.level, entry.fixed
   end
 
-  local numbers, result = AssignNumbers(levels, fixed), {}
-  for index, entry in ipairs(planned) do
+  local numbers, result = AssignNumbers(levels, fixedNumbers), {}
+  for index, entry in ipairs(plannedOrder) do
     if entry.added then
       result[entry.added] = numbers[index] and Order.AddNumber(entry.level, numbers[index]) or entry.level
     end
@@ -269,9 +269,9 @@ end
 local function GetSiblings(path)
   local parent = FileSystem.GetParent(path)
   local siblings = {}
-  for _, other in ipairs(FileSystem.GetFolderPaths()) do
-    if type(other) == "string" and FileSystem.GetParent(other) == parent then
-      siblings[#siblings + 1] = other
+  for _, otherPath in ipairs(FileSystem.GetFolderPaths()) do
+    if type(otherPath) == "string" and FileSystem.GetParent(otherPath) == parent then
+      siblings[#siblings + 1] = otherPath
     end
   end
 
@@ -280,8 +280,8 @@ local function GetSiblings(path)
   end)
 
   local place
-  for index, other in ipairs(siblings) do
-    if other == path then
+  for index, otherPath in ipairs(siblings) do
+    if otherPath == path then
       place = index
     end
   end
@@ -289,9 +289,9 @@ local function GetSiblings(path)
   return siblings, place, parent
 end
 
---- Get the siblings' order with `path` moved next to `beside`, or nil and why not. No why = it's already there
-local function GetReordered(path, beside, below)
-  if type(path) ~= "string" or type(beside) ~= "string" then
+--- Get the siblings' order with `path` moved next to `besidePath`, or nil and why not. No why = it's already there
+local function GetReordered(path, besidePath, isBelow)
+  if type(path) ~= "string" or type(besidePath) ~= "string" then
     return nil, "Nothing to move."
   end
 
@@ -300,25 +300,25 @@ local function GetReordered(path, beside, below)
     return nil, Core.Config.WHY_GROUP_GONE
   end
 
-  if beside == path then
+  if besidePath == path then
     return nil
   end
 
-  if FileSystem.GetParent(beside) ~= parent then
+  if FileSystem.GetParent(besidePath) ~= parent then
     return nil, "A group only moves among the groups beside it."
   end
 
   local order = {}
-  for _, other in ipairs(siblings) do
-    if other ~= path then
-      order[#order + 1] = other
+  for _, otherPath in ipairs(siblings) do
+    if otherPath ~= path then
+      order[#order + 1] = otherPath
     end
   end
 
   local target
-  for index, other in ipairs(order) do
-    if other == beside then
-      target = below and index + 1 or index
+  for index, otherPath in ipairs(order) do
+    if otherPath == besidePath then
+      target = isBelow and index + 1 or index
     end
   end
 
@@ -334,26 +334,27 @@ local function GetReordered(path, beside, below)
   return order, target
 end
 
---- Check whether `path` can move right before `beside`, or right after it with `below`. No why = it's already there
+--- Check whether `path` can move right before `besidePath`, or right after with `isBelow`. No why = it's already there
 ---@param path string
----@param beside string a group with the same parent
----@param below boolean|nil
+---@param besidePath string a group with the same parent
+---@param isBelow boolean|nil
 ---@return boolean can, string|nil why (nil when it's already there)
-function Order.CanMove(path, beside, below)
-  local order, reason = GetReordered(path, beside, below)
+function Order.CanMove(path, besidePath, isBelow)
+  local order, reason = GetReordered(path, besidePath, isBelow)
   return order ~= nil, reason
 end
 
 --[[
-  Move `path` right before `beside`, or right after it with `below`, as waiting renames. Gets how many were queued, why
-  it stopped, and the renames { { from, to } }, so the caller can carry what it keeps by path to the new names
+  Move `path` right before `besidePath`, or right after it with `isBelow`, as waiting renames. Gets how many were
+  queued, why it stopped, and the renames { { from, to } }, so the caller can carry what it keeps by path to the new
+  names
 ]]
 ---@param path string
----@param beside string
----@param below boolean|nil
+---@param besidePath string
+---@param isBelow boolean|nil
 ---@return integer queued, string|nil reason, table renames
-function Order.Move(path, beside, below)
-  local order, target = GetReordered(path, beside, below)
+function Order.Move(path, besidePath, isBelow)
+  local order, target = GetReordered(path, besidePath, isBelow)
   if not order then
     return 0, target, {}
   end
@@ -378,32 +379,32 @@ function Order.Move(path, beside, below)
   local separator, parent = TSM.GROUP_SEPARATOR, FileSystem.GetParent(path)
   for index = 1, count do
     local level = GetLastLevel(order[index])
-    local wanted = numbers[index] and Order.AddNumber(level, numbers[index]) or level
-    if wanted ~= level then
+    local wantedLevel = numbers[index] and Order.AddNumber(level, numbers[index]) or level
+    if wantedLevel ~= level then
       plan.renames[#plan.renames + 1] =
-        { from = order[index], to = parent == "" and wanted or (parent .. separator .. wanted) }
+        { from = order[index], to = parent == "" and wantedLevel or (parent .. separator .. wantedLevel) }
     end
   end
 
-  local queued, reason = Order.Apply(plan)
-  local done = {}
-  for index = 1, queued do done[index] = plan.renames[index] end
-  return queued, reason, done
+  local queuedCount, reason = Order.Apply(plan)
+  local doneRenames = {}
+  for index = 1, queuedCount do doneRenames[index] = plan.renames[index] end
+  return queuedCount, reason, doneRenames
 end
 
 --- Queue a plan's renames, in order. The first one that can't be stops it, and the ones before it wait like any change
 ---@param plan table from Order.PlanOrder
 ---@return integer queued, string|nil reason
 function Order.Apply(plan)
-  local queued = 0
+  local queuedCount = 0
   for _, rename in ipairs(plan.renames) do
-    local done, reason = FileSystem.RenameFolder(rename.from, GetLastLevel(rename.to), true)
-    if not done then
-      return queued, reason
+    local isRenamed, reason = FileSystem.RenameFolder(rename.from, GetLastLevel(rename.to), true)
+    if not isRenamed then
+      return queuedCount, reason
     end
 
-    queued = queued + 1
+    queuedCount = queuedCount + 1
   end
 
-  return queued
+  return queuedCount
 end

@@ -39,12 +39,12 @@ local function CreateGlowPart(button, index)
   return part
 end
 
---- Turn the glow around a button on or off. While the tour runs, only its own (guided) can go on
+--- Turn the glow around a button on or off. While the tour runs, only its own (isFromGuide) can go on
 ---@param button Button
 ---@param on boolean
----@param guided boolean|nil
-function Options.SetGlow(button, on, guided)
-  if on and not guided and Options.GetGuide() then
+---@param isFromGuide boolean|nil
+function Options.SetGlow(button, on, isFromGuide)
+  if on and not isFromGuide and Options.GetGuide() then
     on = false
   end
 
@@ -228,15 +228,15 @@ function Options.PlaceGuideContinue(page)
 end
 
 --- Get the next unit down whose header shows, or nil under the page's last one
-local function GetNextUnit(page, current)
-  local found
+local function GetNextUnit(page, currentUnit)
+  local isFound
   for _, unit in ipairs(page.units) do
-    if found and unit.header:IsShown() then
+    if isFound and unit.header:IsShown() then
       return unit
     end
 
-    if unit == current then
-      found = true
+    if unit == currentUnit then
+      isFound = true
     end
   end
 end
@@ -249,26 +249,26 @@ local function PlaceHeader(unit, drop)
 end
 
 --- Make room for Continue: start the unit below lower, or grow the page's last one. True when anything changed
-local function SetFootRoom(page, current)
-  local under = current and GetNextUnit(page, current)
+local function SetFootRoom(page, currentUnit)
+  local unitUnder = currentUnit and GetNextUnit(page, currentUnit)
   -- A header its page placed itself stays put, and Continue lies over the current unit's last row
-  local lowered = under and under.place and under or nil
-  local footRoom = (current and not under) and CONTINUE_ROOM or 0
-  local changed = page.guideLowered ~= lowered or (page.guideFootRoom or 0) ~= footRoom
-  if page.guideLowered ~= lowered then
+  local loweredUnit = unitUnder and unitUnder.place and unitUnder or nil
+  local footRoom = (currentUnit and not unitUnder) and CONTINUE_ROOM or 0
+  local isChanged = page.guideLowered ~= loweredUnit or (page.guideFootRoom or 0) ~= footRoom
+  if page.guideLowered ~= loweredUnit then
     if page.guideLowered then
       PlaceHeader(page.guideLowered, 0)
     end
 
-    if lowered then
-      PlaceHeader(lowered, CONTINUE_ROOM)
+    if loweredUnit then
+      PlaceHeader(loweredUnit, CONTINUE_ROOM)
     end
 
-    page.guideLowered = lowered
+    page.guideLowered = loweredUnit
   end
 
   page.guideFootRoom = footRoom
-  return changed
+  return isChanged
 end
 
 --- Get how much taller the page's last unit is, for Continue
@@ -282,12 +282,12 @@ end
 ---@param page RoboTools.Page
 ---@param panelTop number
 function Options.ShowGuideUnit(page, panelTop)
-  local current = page.guideCurrent
-  if page.guideShown == current then
+  local currentUnit = page.guideCurrent
+  if page.guideShown == currentUnit then
     return
   end
 
-  if not current then
+  if not currentUnit then
     page.guideShown = nil
     return
   end
@@ -295,40 +295,40 @@ function Options.ShowGuideUnit(page, panelTop)
   local scroll = page.scroll
   local viewHeight = scroll and scroll:GetHeight()
   -- Not laid out yet: this is asked again once it is
-  if not current.laidOut or type(viewHeight) ~= "number" or viewHeight <= 0 then
+  if not currentUnit.laidOut or type(viewHeight) ~= "number" or viewHeight <= 0 then
     return
   end
 
-  page.guideShown = current
-  page:ScrollToShow(panelTop - (current.top + SECTION.pad), panelTop - current.bottom)
+  page.guideShown = currentUnit
+  page:ScrollToShow(panelTop - (currentUnit.top + SECTION.pad), panelTop - currentUnit.bottom)
 end
 
 --- Show each unit by its state, with Continue in the current one. True when the page needs fitting again
 ---@param page RoboTools.Page
 ---@return boolean
 function Options.RefreshGuide(page)
-  local current
+  local currentUnit
   for _, unit in ipairs(page.units or {}) do
     local state = GetUnitState(page, unit)
     unit.guideState = state
-    local washed = (state == "ahead" or state == "off") and unit.header:IsShown()
-    if washed or unit.wash then
-      GetWash(page, unit):SetShown(washed)
+    local isWashed = (state == "ahead" or state == "off") and unit.header:IsShown()
+    if isWashed or unit.wash then
+      GetWash(page, unit):SetShown(isWashed)
     end
 
     if state == "current" and unit.header:IsShown() then
-      current = unit
+      currentUnit = unit
     end
   end
 
-  page.guideCurrent = current
-  local changed = false
-  if current or page.guideEdge then
-    changed = SetFootRoom(page, current)
+  page.guideCurrent = currentUnit
+  local isChanged = false
+  if currentUnit or page.guideEdge then
+    isChanged = SetFootRoom(page, currentUnit)
     local edge = GetEdge(page)
-    edge:SetShown(current ~= nil)
+    edge:SetShown(currentUnit ~= nil)
     if edge.pulse then
-      if current then
+      if currentUnit then
         edge.pulse:Play()
       else
         edge.pulse:Stop()
@@ -336,18 +336,18 @@ function Options.RefreshGuide(page)
     end
 
     local button = GetContinueButton(page)
-    button:SetShown(current ~= nil)
-    Options.SetGlow(button, current ~= nil, true)
+    button:SetShown(currentUnit ~= nil)
+    Options.SetGlow(button, currentUnit ~= nil, true)
     button.rise = nil
     Options.PlaceGuideContinue(page)
-    if current then
+    if currentUnit then
       button:SetText(
         Core.RunSafely(nil, "checking the tour's last step", guide.IsLast) and FINISH_TEXT or CONTINUE_TEXT
       )
     end
   end
 
-  return changed
+  return isChanged
 end
 
 --- Place the wash, the edge and the bubble by where the units are now. panelTop is a screen height
@@ -370,10 +370,10 @@ function Options.PlaceGuide(page, panelTop)
     end
   end
 
-  local current = page.guideCurrent
-  if current and current.laidOut then
+  local currentUnit = page.guideCurrent
+  if currentUnit and currentUnit.laidOut then
     local edge = GetEdge(page)
-    PlaceOver(edge, current)
+    PlaceOver(edge, currentUnit)
     edge:PaintEdge()
     if page.guideContinue then
       page.guideContinue.rise = nil

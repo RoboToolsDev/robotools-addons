@@ -15,23 +15,24 @@ end
 local IsSame = Core.IsSame
 M.IsSame = IsSame
 
---- Merge a setup's group (theirs) into the player's (mine). mine stays for a module the setup has no operations for
-local function MergeGroup(theirs, mine, shippedOperations)
-  if type(theirs) ~= "table" then
-    return theirs
+--- Merge a setup's group into the player's own, which stays for a module the setup has no operations for
+local function MergeGroup(theirGroup, ownGroup, shippedOperations)
+  if type(theirGroup) ~= "table" then
+    return theirGroup
   end
 
-  local merged = Core.Copy(theirs)
-  if type(mine) == "table" then
-    for module, assigned in pairs(mine) do
+  local mergedGroup = Core.Copy(theirGroup)
+  if type(ownGroup) == "table" then
+    for module, assignedOperations in pairs(ownGroup) do
       -- TSM fills in the lists a group leaves out, so those are no difference to fix
-      if shippedOperations[module] == nil or theirs[module] == nil then
-        merged[module] = type(assigned) == "table" and Core.Copy(assigned) or assigned
+      if shippedOperations[module] == nil or theirGroup[module] == nil then
+        mergedGroup[module] = type(assignedOperations) == "table" and Core.Copy(assignedOperations)
+          or assignedOperations
       end
     end
   end
 
-  return merged
+  return mergedGroup
 end
 
 --- Check whether a custom source is one of our flags. Those always go in, since the Suggest and posting read them
@@ -62,8 +63,8 @@ local function IsSameText(shipped, text)
     shippedTrees[shipped] = tree
   end
 
-  local other = tree and Lang.Parse(text:lower())
-  return other and Lang.IsSameTree(tree, other) or false
+  local otherTree = tree and Lang.Parse(text:lower())
+  return otherTree and Lang.IsSameTree(tree, otherTree) or false
 end
 
 local oldKnobs = {} -- [an old TSM knob's name] = true
@@ -90,8 +91,8 @@ local function IsOurs(name, text)
   local shipped = type(ns.RTSetupData) == "table"
     and type(ns.RTSetupData.shipped) == "table"
     and ns.RTSetupData.shipped[name]
-  for _, old in ipairs(type(shipped) == "table" and shipped or {}) do
-    if IsSameText(old, text) then
+  for _, oldText in ipairs(type(shipped) == "table" and shipped or {}) do
+    if IsSameText(oldText, text) then
       return true
     end
   end
@@ -115,64 +116,64 @@ local function FindNames(text)
 end
 
 --- Get what TSM will hold at the keys a write replaces, so what to take out is known before the write
-local function GetAfterWrite(theirs, profile)
-  local instead = {}
-  for setting, value in pairs(theirs.settings or {}) do
+local function GetAfterWrite(theirFields, profile)
+  local replacements = {}
+  for setting, value in pairs(theirFields.settings or {}) do
     local key = M.SETTING_NAMES[setting] and GetSetupKey(setting)
     if key then
-      instead[key] = value
+      replacements[key] = value
     end
   end
 
-  local key = type(theirs.operations) == "table" and GetSetupKey("operations", profile)
+  local key = type(theirFields.operations) == "table" and GetSetupKey("operations", profile)
   if key then
-    local merged = {}
+    local mergedOperations = {}
     for module, operations in pairs(GetTablePart("operations", profile)) do
-      merged[module] = {}
+      mergedOperations[module] = {}
       for name, operation in pairs(type(operations) == "table" and operations or {}) do
-        merged[module][name] = operation
+        mergedOperations[module][name] = operation
       end
     end
 
-    for module, operations in pairs(theirs.operations) do
-      merged[module] = merged[module] or {}
+    for module, operations in pairs(theirFields.operations) do
+      mergedOperations[module] = mergedOperations[module] or {}
       for name, operation in pairs(operations) do
-        merged[module][name] = operation
+        mergedOperations[module][name] = operation
       end
     end
 
-    instead[key] = merged
+    replacements[key] = mergedOperations
   end
 
-  return instead
+  return replacements
 end
 
 --- List our old custom sources to take out: ours by their text, and named by nothing TSM holds after the write
----@param theirs table
+---@param theirFields table
 ---@param profile string|nil
 ---@return string[]
-local function GetSourcesToRemove(theirs, profile)
-  local writing = theirs.sources or {}
-  local texts, short = Core.TSM.GetCustomSourceStrings(), {}
+local function GetSourcesToRemove(theirFields, profile)
+  local writing = theirFields.sources or {}
+  local texts, shortNames = Core.TSM.GetCustomSourceStrings(), {}
   for _, name in ipairs(Core.Logic.Formulas.SHORT_LIST) do
-    short[name] = true
+    shortNames[name] = true
   end
 
-  local candidates, any = {}, false
+  local candidates, hasAny = {}, false
   for name, text in pairs(texts) do
-    if writing[name] == nil and not short[name] and IsOurs(name, text) then
-      candidates[name], any = true, true
+    if writing[name] == nil and not shortNames[name] and IsOurs(name, text) then
+      candidates[name], hasAny = true, true
     end
   end
 
-  if not any then
+  if not hasAny then
     return {}
   end
 
-  local read, seen = {}, {} -- the names used by texts that stay, and the texts already looked at
-  for _, text in ipairs(Core.TSM.GetPriceStrings(GetAfterWrite(theirs, profile))) do
-    if not seen[text] then
-      seen[text] = true
+  local read, seenTexts = {}, {} -- the names used by texts that stay, and the texts already looked at
+  for _, text in ipairs(Core.TSM.GetPriceStrings(GetAfterWrite(theirFields, profile))) do
+    if not seenTexts[text] then
+      seenTexts[text] = true
       for name in pairs(FindNames(text)) do read[name] = true end
     end
   end
@@ -181,19 +182,19 @@ local function GetSourcesToRemove(theirs, profile)
   local after = {}
   for name, text in pairs(texts) do after[name] = text end
   for name, text in pairs(writing) do after[name] = text end
-  local counted, changed = {}, true
-  while changed do
-    changed = false
+  local countedNames, isChanged = {}, true
+  while isChanged do
+    isChanged = false
     for name, text in pairs(after) do
-      if not candidates[name] and not counted[name] then
-        counted[name] = true
-        for named in pairs(FindNames(text)) do read[named] = true end
+      if not candidates[name] and not countedNames[name] then
+        countedNames[name] = true
+        for usedName in pairs(FindNames(text)) do read[usedName] = true end
       end
     end
 
     for name in pairs(candidates) do
       if read[name] then
-        candidates[name], changed = nil, true
+        candidates[name], isChanged = nil, true
       end
     end
   end
@@ -205,58 +206,65 @@ local function GetSourcesToRemove(theirs, profile)
 end
 
 --- Get the parts of a setup to write by the player-wins rules: ours only where nothing of the player's is in the way
-local function GetAddedFields(theirs, profile)
+local function GetAddedFields(theirFields, profile)
   local function GetOwnPart(field) return GetTablePart(field, profile) end
-  local added = {}
-  if type(theirs.sources) == "table" then
-    local mine, part, kept = GetOwnPart("sources"), {}, {}
-    for name, value in pairs(theirs.sources) do
-      if mine[name] == nil or IsFlagSource(name) or mine[name] == value or IsOurs(name, mine[name]) then
+  local addedFields = {}
+  if type(theirFields.sources) == "table" then
+    local ownSources, part, keptNames = GetOwnPart("sources"), {}, {}
+    for name, value in pairs(theirFields.sources) do
+      if
+        ownSources[name] == nil
+        or IsFlagSource(name)
+        or ownSources[name] == value
+        or IsOurs(name, ownSources[name])
+      then
         part[name] = value
       else
-        kept[#kept + 1] = name
+        keptNames[#keptNames + 1] = name
       end
     end
 
-    table.sort(kept)
-    added.sources, added.keptSources = part, kept
+    table.sort(keptNames)
+    addedFields.sources, addedFields.keptSources = part, keptNames
   end
 
   -- A format goes with its source, so a source the player keeps doesn't get our format
-  if type(theirs.sourceFormats) == "table" then
+  if type(theirFields.sourceFormats) == "table" then
     local part = {}
-    for name, format in pairs(theirs.sourceFormats) do
-      if added.sources and added.sources[name] ~= nil then
+    for name, format in pairs(theirFields.sourceFormats) do
+      if addedFields.sources and addedFields.sources[name] ~= nil then
         part[name] = format
       end
     end
 
-    added.sourceFormats = part
+    addedFields.sourceFormats = part
   end
 
-  if type(theirs.groups) == "table" then
-    local mine, part = GetOwnPart("groups"), {}
-    for path, group in pairs(theirs.groups) do
+  if type(theirFields.groups) == "table" then
+    local ownGroups, part = GetOwnPart("groups"), {}
+    for path, group in pairs(theirFields.groups) do
       -- Base Group takes only our Auctioning, and only over TSM's stock one: every group that sets none follows it
-      if mine[path] == nil then
+      if ownGroups[path] == nil then
         part[path] = group
       elseif
         path == TSM.BASE_GROUP
         and type(group) == "table"
-        and type(mine[path]) == "table"
+        and type(ownGroups[path]) == "table"
         and type(group.Auctioning) == "table"
-        and TSM.IsStockOperations(mine[path].Auctioning)
+        and TSM.IsStockOperations(ownGroups[path].Auctioning)
       then
         part[path] = { Auctioning = group.Auctioning }
       end
     end
 
-    added.groups = part
+    addedFields.groups = part
     if part[TSM.BASE_GROUP] then
       -- The player's groups with no operations are held, or Base Group's new one would sell what they keep
-      local plan, ours, held = Core.DNSGroup.PlanBuild(profile), {}, {}
+      local plan, ourPaths, heldPaths = Core.DNSGroup.PlanBuild(profile), {}, {}
       -- Not our own groups: a blank one follows Base Group
-      for _, path in pairs(plan and plan.pathOf or {}) do ours[path] = true end
+      for _, path in pairs(plan and plan.pathOf or {}) do
+        ourPaths[path] = true
+      end
       --- Check whether a group sets every kind itself already, so there's nothing to hold
       local function DoesSetEveryKind(group)
         for _, kind in ipairs(TSM.OPERATION_KINDS) do
@@ -268,39 +276,39 @@ local function GetAddedFields(theirs, profile)
         return true
       end
 
-      for path, group in pairs(mine) do
+      for path, group in pairs(ownGroups) do
         if
           type(path) == "string"
           and path ~= TSM.BASE_GROUP
-          and not ours[path]
+          and not ourPaths[path]
           and type(group) == "table"
           and not DoesSetEveryKind(group)
           and TSM.HasOperations(path, profile) == false
         then
-          held[path] = true
+          heldPaths[path] = true
         end
       end
 
       -- Kept apart from the groups: a merge keeps the player's lists for kinds the setup ships no operations for
-      added.doNotSell = held
+      addedFields.doNotSell = heldPaths
     end
   end
 
-  if type(theirs.items) == "table" then
-    local mine, part = GetOwnPart("items"), {}
-    for item, path in pairs(theirs.items) do
-      if TSM.GetStoredItemKey(item, mine) == nil then
+  if type(theirFields.items) == "table" then
+    local ownItems, part = GetOwnPart("items"), {}
+    for item, path in pairs(theirFields.items) do
+      if TSM.GetStoredItemKey(item, ownItems) == nil then
         part[item] = path
       end
     end
 
-    added.items = part
+    addedFields.items = part
   end
 
-  if type(theirs.operations) == "table" then
-    local mine, part = GetOwnPart("operations"), {}
-    for module, operations in pairs(theirs.operations) do
-      local myModule = type(mine[module]) == "table" and mine[module] or {}
+  if type(theirFields.operations) == "table" then
+    local ownOperations, part = GetOwnPart("operations"), {}
+    for module, operations in pairs(theirFields.operations) do
+      local myModule = type(ownOperations[module]) == "table" and ownOperations[module] or {}
       local moduleOperations = {}
       for name, operation in pairs(operations) do
         if myModule[name] == nil then
@@ -313,24 +321,26 @@ local function GetAddedFields(theirs, profile)
       end
     end
 
-    added.operations = part
+    addedFields.operations = part
   end
 
-  if type(theirs.settings) == "table" then
+  if type(theirFields.settings) == "table" then
     -- Only the tooltip blocks ours replace go off. A Destroying filter still TSM's own takes ours if its source is ours
-    added.settings = TSM.GetSettingsWithBlocksOff()
-    local filter = theirs.settings[TSM.KEYS.destroyFilter]
-    if filter and added.sources and added.sources[filter] and TSM.IsStockDestroyFilter() then
-      added.settings[TSM.KEYS.destroyFilter] = filter
+    addedFields.settings = TSM.GetSettingsWithBlocksOff()
+    local filter = theirFields.settings[TSM.KEYS.destroyFilter]
+    if filter and addedFields.sources and addedFields.sources[filter] and TSM.IsStockDestroyFilter() then
+      addedFields.settings[TSM.KEYS.destroyFilter] = filter
     end
   end
 
   -- Only while it's still TSM's own order
-  if type(theirs.gatheringSources) == "table" and TSM.IsStockGathering(GetSetupPart("gatheringSources", profile)) then
-    added.gatheringSources = theirs.gatheringSources
+  if
+    type(theirFields.gatheringSources) == "table" and TSM.IsStockGathering(GetSetupPart("gatheringSources", profile))
+  then
+    addedFields.gatheringSources = theirFields.gatheringSources
   end
 
-  return added
+  return addedFields
 end
 
 --- List the settings an Apply changes for every profile. The gathering order isn't one: TSM keeps it per profile
@@ -373,8 +383,8 @@ function M.GetApplyPlan(mode)
   end
 
   if mode == M.MODE_ADD then
-    local current = M.GetProfile()
-    return { profile = profile, basis = current, rules = M.MODE_ADD, copyFrom = current }
+    local currentProfile = M.GetProfile()
+    return { profile = profile, basis = currentProfile, rules = M.MODE_ADD, copyFrom = currentProfile }
   end
 
   return { profile = profile, basis = profile, rules = M.MODE_FRESH }
@@ -418,9 +428,9 @@ function M.DoOnlyOwnSettingsChange(mode)
     return false
   end
 
-  local off = changes.blocksOff
+  local blocksOff = changes.blocksOff
   local filter = changes.destroyFilter and not M.IsNewerThanApplied()
-  return changes.total == (off.crafting and 1 or 0) + (off.disenchant and 1 or 0) + (filter and 1 or 0)
+  return changes.total == (blocksOff.crafting and 1 or 0) + (blocksOff.disenchant and 1 or 0) + (filter and 1 or 0)
 end
 
 --- Get the TSM profile the Preferred settings go into, by the name it has now, or nil for an imported setup
@@ -431,8 +441,8 @@ function M.GetTargetProfile(snapshot)
     return nil
   end
 
-  local applied = M.db.global.applied
-  local name = type(applied) == "table" and applied.isOurs and applied.profile
+  local lastApply = M.db.global.applied
+  local name = type(lastApply) == "table" and lastApply.isOurs and lastApply.profile
   -- One that only took over our profile's name is the player's
   if name and TSM.HasProfile(name) and not Core.ProfileMatch.IsReplaced(name) then
     return name
@@ -443,18 +453,18 @@ end
 
 --- Fill in isOurs on an older record, by the profile's name. Runs at login, before any rename is followed
 function M.NoteOurs()
-  local applied = M.db.global.applied
-  if type(applied) == "table" and applied.isOurs == nil then
-    applied.isOurs = applied.profile == M.PREFERRED_PROFILE
+  local lastApply = M.db.global.applied
+  if type(lastApply) == "table" and lastApply.isOurs == nil then
+    lastApply.isOurs = lastApply.profile == M.PREFERRED_PROFILE
   end
 end
 
 --- Forget our profile once it's deleted in TSM, so one the player names the same later is never taken for ours
 ---@param name string
 function M.ForgetOurs(name)
-  local applied = M.db.global.applied
-  if type(applied) == "table" and applied.isOurs and applied.profile == name then
-    applied.profile, applied.isOurs = M.PREFERRED_PROFILE, false
+  local lastApply = M.db.global.applied
+  if type(lastApply) == "table" and lastApply.isOurs and lastApply.profile == name then
+    lastApply.profile, lastApply.isOurs = M.PREFERRED_PROFILE, false
   end
 end
 

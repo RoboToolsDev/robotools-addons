@@ -60,8 +60,8 @@ function UI.CreateTextBox(parent, width, height, module)
   box.rtRepaint = Paint
   box:SetTextInsets(6, 6, 0, 0)
   UI.AddDevInfo(box, "text box", module, function()
-    local typed = tostring(box:GetText() or "")
-    return { { "Typed", typed:sub(1, DEV_TEXT_MAX) }, { "Has focus", tostring(box:HasFocus() and true or false) } }
+    local typedText = tostring(box:GetText() or "")
+    return { { "Typed", typedText:sub(1, DEV_TEXT_MAX) }, { "Has focus", tostring(box:HasFocus() and true or false) } }
   end)
 
   return box
@@ -103,8 +103,8 @@ function UI.CreateCheckbox(parent, size, module)
   UI.SetIcon(mark, "check", "accent")
   checkbox:SetCheckedTexture(mark) -- the game shows it only while the box is checked
   checkbox.mark = mark
-  local function Paint(hovered)
-    UI.AddBox(checkbox, 1, hovered and checkbox:IsEnabled() and "boxHigh" or "box", "border")
+  local function Paint(isHovered)
+    UI.AddBox(checkbox, 1, isHovered and checkbox:IsEnabled() and "boxHigh" or "box", "border")
   end
 
   checkbox:SetScript("OnEnter", function() Paint(true) end)
@@ -145,9 +145,9 @@ function UI.CreateSlider(parent, width, minValue, maxValue, step, module)
   thumb:SetSize(SLIDER_THUMB_WIDTH, SLIDER_THUMB_HEIGHT)
   slider:SetThumbTexture(thumb)
 
-  local function Paint(hovered)
+  local function Paint(isHovered)
     track:SetColorTexture(Theme.GetColor("border"))
-    thumb:SetColorTexture(Theme.GetColor(hovered and "accent" or "outline"))
+    thumb:SetColorTexture(Theme.GetColor(isHovered and "accent" or "outline"))
   end
 
   slider:SetScript("OnEnter", function() Paint(true) end)
@@ -254,10 +254,12 @@ local SCROLLBAR_GRAB_MARGIN = 6 -- px either side of the thumb that still take t
 ---@param bar Slider
 ---@param grabOffset number
 local function FollowCursor(bar, grabOffset)
-  local below = UI.GetCursorBelowTop(bar)
+  local distanceDown = UI.GetCursorBelowTop(bar)
   local _, range = bar:GetMinMaxValues()
   local thumbHeight, barHeight = bar.thumb:GetHeight(), bar:GetHeight()
-  if not (below and type(range) == "number" and type(thumbHeight) == "number" and type(barHeight) == "number") then
+  if
+    not (distanceDown and type(range) == "number" and type(thumbHeight) == "number" and type(barHeight) == "number")
+  then
     return
   end
 
@@ -266,7 +268,7 @@ local function FollowCursor(bar, grabOffset)
     return
   end
 
-  local share = math.min(math.max((below - grabOffset) / track, 0), 1)
+  local share = math.min(math.max((distanceDown - grabOffset) / track, 0), 1)
   bar:SetValue(share * range)
 end
 
@@ -274,13 +276,13 @@ end
 ---@param grab Frame the frame over the bar that takes the mouse
 ---@param bar Slider
 function UI.StartScrollDrag(grab, bar)
-  local below = UI.GetCursorBelowTop(bar)
+  local distanceDown = UI.GetCursorBelowTop(bar)
   local _, range = bar:GetMinMaxValues()
   local thumbHeight, barHeight, value = bar.thumb:GetHeight(), bar:GetHeight(), bar:GetValue()
 
   if
     not (
-      below
+      distanceDown
       and type(range) == "number"
       and range > 0
       and type(thumbHeight) == "number"
@@ -292,7 +294,7 @@ function UI.StartScrollDrag(grab, bar)
   end
 
   local thumbTop = (barHeight - thumbHeight) * value / range
-  local grabOffset = below - thumbTop
+  local grabOffset = distanceDown - thumbTop
   if grabOffset < 0 or grabOffset > thumbHeight then
     grabOffset = thumbHeight / 2
   end
@@ -339,8 +341,8 @@ function UI.FitScrollBar(scroll)
     bar.thumb:SetHeight(math.max(MIN_THUMB_HEIGHT, viewHeight * viewHeight / contentHeight))
   end
 
-  local scrolled = bar:GetValue()
-  if type(scrolled) == "number" and scrolled > scrollRange then
+  local scrollOffset = bar:GetValue()
+  if type(scrollOffset) == "number" and scrollOffset > scrollRange then
     bar:SetValue(scrollRange)
   end
 end
@@ -368,12 +370,12 @@ function UI.CreateScrollList(parent, width, module)
   bar:SetThumbTexture(thumb)
   bar.thumb = thumb
 
-  local function Paint(hovered)
-    thumb:SetColorTexture(Theme.GetColor(hovered and "textDim" or "outline"))
+  local function Paint(isHovered)
+    thumb:SetColorTexture(Theme.GetColor(isHovered and "textDim" or "outline"))
   end
 
-  bar:SetScript("OnValueChanged", function(_, scrolled)
-    scroll:SetVerticalScroll(scrolled)
+  bar:SetScript("OnValueChanged", function(_, scrollOffset)
+    scroll:SetVerticalScroll(scrollOffset)
   end)
 
   -- A list scrolled in code, like a page that jumps to a section, moves the thumb too

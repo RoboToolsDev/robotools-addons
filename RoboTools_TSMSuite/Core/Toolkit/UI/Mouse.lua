@@ -22,9 +22,9 @@ end
 if not Core.otherCopy then
   Core.RegisterEvent(waitingForCombatEnd, "PLAYER_REGEN_ENABLED", function()
     for index = #waitingForCombatEnd, 1, -1 do
-      local waiting = waitingForCombatEnd[index]
+      local waitingSetup = waitingForCombatEnd[index]
       waitingForCombatEnd[index] = nil
-      waiting.setUp(waiting.frame)
+      waitingSetup.setUp(waitingSetup.frame)
     end
   end, "setting up the mouse on what was made in combat")
 end
@@ -162,7 +162,7 @@ local waitingForMouseUp = 0 -- how many UI.RunAfterMouseUp calls still have to r
 ---@param module RoboTools.Module|nil whose code it is, for error messages
 ---@param context string what it does, for error messages
 function UI.RunAfterMouseUp(run, module, context)
-  local guarded = Core.Guard(module, context, run)
+  local guardedRun = Core.Guard(module, context, run)
   local function RunWhenUp()
     if IsMouseButtonDown and IsMouseButtonDown() then
       C_Timer.After(0, RunWhenUp)
@@ -170,7 +170,7 @@ function UI.RunAfterMouseUp(run, module, context)
       -- One frame more: nothing says the release's click comes before that frame's timers
       C_Timer.After(0, function()
         waitingForMouseUp = waitingForMouseUp - 1
-        guarded()
+        guardedRun()
       end)
     end
   end
@@ -179,7 +179,7 @@ function UI.RunAfterMouseUp(run, module, context)
     waitingForMouseUp = waitingForMouseUp + 1
     C_Timer.After(0, RunWhenUp)
   else
-    guarded()
+    guardedRun()
   end
 end
 

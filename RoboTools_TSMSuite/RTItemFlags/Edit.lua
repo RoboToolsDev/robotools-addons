@@ -46,22 +46,22 @@ function M.Rename(name)
     return nil
   end
 
-  local short = name:sub(#UVAR_PREFIX + 1)
-  if M.GetSources()[short] or M.GetBuiltIns()[short] or Lang.FUNCTIONS[short] then
+  local shortName = name:sub(#UVAR_PREFIX + 1)
+  if M.GetSources()[shortName] or M.GetBuiltIns()[shortName] or Lang.FUNCTIONS[shortName] then
     return nil
   end
 
-  return short
+  return shortName
 end
 
 --- Check a new source's name: returns the TSM name, or nil and why not
 function M.CheckNewName(name)
-  local typed = Lang.Trim(name or "")
-  if typed == "" then
+  local typedName = Lang.Trim(name or "")
+  if typedName == "" then
     return nil, "type a name"
   end
 
-  local tsmName, reason = Lang.ConvertToTSMName(typed)
+  local tsmName, reason = Lang.ConvertToTSMName(typedName)
   if not tsmName then
     return nil, reason
   end
@@ -81,14 +81,14 @@ end
 
 --- List the uvars a source reads, each before what uses it
 function M.GetUvars(name)
-  local sources, order, seen = M.GetSources(), {}, {}
-  local function VisitSource(current)
-    if seen[current] then
+  local sources, order, seenNames = M.GetSources(), {}, {}
+  local function VisitSource(currentName)
+    if seenNames[currentName] then
       return
     end
 
-    seen[current] = true
-    local text = sources[current]
+    seenNames[currentName] = true
+    local text = sources[currentName]
     local entry = text and M.ParseTree(text)
     if not (entry and entry.tree) then
       return
@@ -100,8 +100,8 @@ function M.GetUvars(name)
       end
     end
 
-    if current ~= name then
-      order[#order + 1] = { name = current, tree = entry.tree }
+    if currentName ~= name then
+      order[#order + 1] = { name = currentName, tree = entry.tree }
     end
   end
 
@@ -153,22 +153,22 @@ function M.Run(name, cell, itemString)
     { result = compiled.result, text = Lang.WriteTSM(compiled.result), uvars = {}, pending = {}, formats = {} }
   for _, uvar in ipairs(compiled.uvars) do
     local text = Lang.WriteTSM(uvar.tree)
-    local old = sources[uvar.name]
+    local oldText = sources[uvar.name]
     local users = {}
-    for _, other in ipairs(M.GetUsersOf(uvar.name)) do
-      if other ~= name then
-        users[#users + 1] = other
+    for _, otherName in ipairs(M.GetUsersOf(uvar.name)) do
+      if otherName ~= name then
+        users[#users + 1] = otherName
       end
     end
 
-    local status = not old and "new" or (old ~= text and "changed" or "same")
+    local status = not oldText and "new" or (oldText ~= text and "changed" or "same")
     local format = M.GetFormat(uvar.name, uvar.tree)
     run.uvars[#run.uvars + 1] = {
       name = uvar.name,
       written = uvar.written,
       tree = uvar.tree,
       text = text,
-      old = old,
+      old = oldText,
       usedBy = users,
       status = status,
       line = uvar.line,
@@ -188,18 +188,18 @@ function M.Run(name, cell, itemString)
 
   -- With every unsaved value in place, since a new uvar isn't in TSM yet
   local substitute = M.CreateSubstitute(run.pending)
-  local expanded = Lang.WriteTSM(compiled.result, function(other)
-    if other ~= name then
-      return substitute and substitute(other)
+  local expanded = Lang.WriteTSM(compiled.result, function(otherName)
+    if otherName ~= name then
+      return substitute and substitute(otherName)
     end
   end)
 
   local valid, reason = Prices.IsValid(expanded, true)
   run.valid, run.reason = valid and true or false, reason
   for _, uvar in ipairs(run.uvars) do
-    local uvarValid, uvarWhy = Prices.IsValid(Lang.WriteTSM(uvar.tree, substitute), true)
+    local uvarValid, uvarReason = Prices.IsValid(Lang.WriteTSM(uvar.tree, substitute), true)
     if not uvarValid then
-      run.valid, run.reason = false, ("%s: %s"):format(uvar.name, tostring(uvarWhy))
+      run.valid, run.reason = false, ("%s: %s"):format(uvar.name, tostring(uvarReason))
       break
     end
   end
@@ -270,12 +270,12 @@ end
 --- Make a backup of what these sources hold now
 local function CaptureSources(_, options)
   local sources, formats = M.GetSources(), TSM.GetCustomSources()
-  local kept = {}
+  local keptSources = {}
   for _, name in ipairs(options.names or {}) do
-    kept[name] = sources[name] and { text = sources[name], format = formats[name] or "gold" } or { gone = true }
+    keptSources[name] = sources[name] and { text = sources[name], format = formats[name] or "gold" } or { gone = true }
   end
 
-  return { label = options.label, date = date and date("!%Y-%m-%d %H:%M:%S UTC") or "?", sources = kept }
+  return { label = options.label, date = date and date("!%Y-%m-%d %H:%M:%S UTC") or "?", sources = keptSources }
 end
 
 -- Undo last save's backups. Not ready while this module runs on defaults, or its older list still waits to move in
@@ -390,8 +390,8 @@ function M.Save(name, run)
     { label = "save " .. name, names = names, context = "saving a source to TSM" },
     function()
       for index, write in ipairs(writes) do
-        local written, refusal = TSM.SetCustomSource(write.name, write.text, write.format)
-        if not written then
+        local isWritten, refusal = TSM.SetCustomSource(write.name, write.text, write.format)
+        if not isWritten then
           if index == 1 then
             return false, refusal
           end
@@ -464,13 +464,13 @@ function M.Delete(name)
   end
 
   if M.IsSaved(name) then
-    local removed, refusal = Backups.RunWithBackup(
+    local isRemoved, refusal = Backups.RunWithBackup(
       SOURCES,
       nil,
       { label = "delete " .. name, names = { name }, context = "deleting a source from TSM" },
       function() return TSM.RemoveCustomSource(name) end
     )
-    if not removed then
+    if not isRemoved then
       return false, refusal
     end
 
@@ -513,9 +513,9 @@ function M.GetUndoText()
 
   local lines = {}
   for _, name in ipairs(GetBackupNames(backup)) do
-    local kept = backup.sources[name]
-    lines[#lines + 1] = kept.gone and (name .. ": removed (it didn't exist before)")
-      or (name .. ": back to " .. kept.text)
+    local keptSource = backup.sources[name]
+    lines[#lines + 1] = keptSource.gone and (name .. ": removed (it didn't exist before)")
+      or (name .. ": back to " .. keptSource.text)
   end
 
   return ('Undo "%s" (%s):\n%s'):format(backup.label, backup.date, table.concat(lines, "\n"))
@@ -530,15 +530,15 @@ function M.Undo()
 
   local backup = M.GetLastBackup()
   for _, name in ipairs(GetBackupNames(backup)) do
-    local kept, written, refusal = backup.sources[name], nil, nil
-    if kept.gone then
-      written, refusal = TSM.RemoveCustomSource(name)
+    local keptSource, isWritten, refusal = backup.sources[name], nil, nil
+    if keptSource.gone then
+      isWritten, refusal = TSM.RemoveCustomSource(name)
     else
-      written, refusal = TSM.SetCustomSource(name, kept.text, kept.format)
+      isWritten, refusal = TSM.SetCustomSource(name, keptSource.text, keptSource.format)
     end
 
     -- The backup stays, so another undo finishes it
-    if not written then
+    if not isWritten then
       return false, refusal
     end
   end

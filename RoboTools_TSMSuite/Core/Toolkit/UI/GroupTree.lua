@@ -19,20 +19,20 @@ local TREE_ROWS_BEYOND = 2 -- past the last one in view, so a scroll never shows
 
 --- Get the tree's own views, else the ones offered through the core
 local function GetViewOffer(tree)
-  local own = tree.options.viewRows
-  if type(own) == "table" then
-    return own
+  local ownViewRows = tree.options.viewRows
+  if type(ownViewRows) == "table" then
+    return ownViewRows
   end
   return UI.viewRows
 end
 
 --- Get the tree's own folds, else the ones offered through the core
 local function GetFoldOffer(tree)
-  local own = tree.options.folds
-  if type(own) == "table" then
-    return own
+  local ownFolds = tree.options.folds
+  if type(ownFolds) == "table" then
+    return ownFolds
   end
-  return own and UI.folds or nil
+  return ownFolds and UI.folds or nil
 end
 
 --- Fold or open every group the module has an answer for. The rest stay as they are
@@ -42,11 +42,11 @@ local function ApplyFolds(tree)
     return
   end
 
-  local collapsed = tree.collapsed
+  local collapsedPaths = tree.collapsed
   local function Take(path)
-    local folded = Core.RunSafely(offer.module, "reading a group's fold", offer.isFolded, path)
-    if folded ~= nil then
-      collapsed[path] = folded and true or nil
+    local isFolded = Core.RunSafely(offer.module, "reading a group's fold", offer.isFolded, path)
+    if isFolded ~= nil then
+      collapsedPaths[path] = isFolded and true or nil
     end
   end
 
@@ -94,9 +94,9 @@ local TreeMethods = {}
 function TreeMethods:Refresh()
   local options = self.options
   local rows = self.model.GetRows(self.nodes, self.collapsed, self.filter)
-  local searching = strtrim(self.filter or "") ~= ""
+  local isSearching = strtrim(self.filter or "") ~= ""
   -- A search leaves the views out
-  if options.viewRows and not searching then
+  if options.viewRows and not isSearching then
     UI.AddViewRows(rows, GetViewOffer(self), self.collapsed)
   end
 
@@ -105,7 +105,7 @@ function TreeMethods:Refresh()
     table.insert(rows, 1, { node = TREE_TOP_LEVEL_ROW, depth = 0, label = TREE_TOP_LEVEL_ROW.name })
   end
 
-  self.rows, self.searching = rows, searching
+  self.rows, self.searching = rows, isSearching
   if self.header then
     self.header.name:ClearAllPoints()
     self.header.name:SetPoint("LEFT", self.header, "LEFT", self.GetNameLeft(), 0)
@@ -156,16 +156,16 @@ function TreeMethods:PaintShown()
   -- Made in order, so the pool has no holes
   for slot = 1, math.min(poolSize, #rows) do self.GetRowButton(slot) end
 
-  local used = {}
+  local usedSlots = {}
   for index = first, first + count - 1 do
     local slot = (index - 1) % poolSize + 1
     local row = self.rowPool[slot]
-    used[slot] = true
+    usedSlots[slot] = true
 
     if repaint or row.rowIndex ~= index or not row:IsShown() then
-      local shown = rows[index] -- { node, depth, label }
-      row.node, row.rowIndex = shown.node, index
-      self.PaintRow(row, shown, self.searching)
+      local shownRow = rows[index] -- { node, depth, label }
+      row.node, row.rowIndex = shownRow.node, index
+      self.PaintRow(row, shownRow, self.searching)
       row:ClearAllPoints()
       row:SetPoint("TOPLEFT", self.child, "TOPLEFT", 0, -(index - 1) * ROW_HEIGHT)
       row:Show()
@@ -173,7 +173,7 @@ function TreeMethods:PaintShown()
   end
 
   for slot, row in ipairs(self.rowPool) do
-    if not used[slot] then
+    if not usedSlots[slot] then
       row.node, row.rowIndex = nil, nil
       row:Hide()
     end
@@ -219,13 +219,13 @@ function TreeMethods:ScrollToRow(index)
   self:PaintShown()
 end
 
---- Read the groups again and show them with current's branch open and no search
----@param current string|nil the group to mark as current (nil = none)
-function TreeMethods:Open(current)
+--- Read the groups again and show them with currentPath's branch open and no search
+---@param currentPath string|nil the group to mark as current (nil = none)
+function TreeMethods:Open(currentPath)
   local options = self.options
-  self.current = current
+  self.current = currentPath
   ReadNodes(self)
-  self.collapsed = self.model.GetCollapsed(self.nodes, current, options.openLevels)
+  self.collapsed = self.model.GetCollapsed(self.nodes, currentPath, options.openLevels)
   -- When every group starts shut, a view with parts does too
   if options.viewRows and (options.openLevels or 0) < 1 then
     UI.ShutViewRows(self.collapsed, GetViewOffer(self))
@@ -248,23 +248,23 @@ end
 
 --- Fold or open a row, and with options.folds in every other place too. The caller redraws
 ---@param path string a group's path, or a view row's
----@param folded boolean
-function TreeMethods:SetFolded(path, folded)
-  self.collapsed[path] = folded and true or nil
+---@param isFolded boolean
+function TreeMethods:SetFolded(path, isFolded)
+  self.collapsed[path] = isFolded and true or nil
   local offer = GetFoldOffer(self)
   if not (offer and offer.setFolded) then
     return
   end
 
   self.foldingNow = true -- the change comes back to this tree as news
-  Core.RunSafely(offer.module, "folding a group everywhere", offer.setFolded, path, folded and true or false)
+  Core.RunSafely(offer.module, "folding a group everywhere", offer.setFolded, path, isFolded and true or false)
   self.foldingNow = nil
 end
 
 --- Mark another group as the current one
----@param current string|nil the group to mark as current (nil = none)
-function TreeMethods:SetCurrent(current)
-  self.current = current
+---@param currentPath string|nil the group to mark as current (nil = none)
+function TreeMethods:SetCurrent(currentPath)
+  self.current = currentPath
   self:Refresh()
 end
 
@@ -307,9 +307,9 @@ local function OnSearchEnter(tree, box)
     return
   end
 
-  for _, shown in ipairs(tree.rows) do
-    if not shown.node.isFile then
-      tree.Pick(shown.node.path)
+  for _, shownRow in ipairs(tree.rows) do
+    if not shownRow.node.isFile then
+      tree.Pick(shownRow.node.path)
       return
     end
   end

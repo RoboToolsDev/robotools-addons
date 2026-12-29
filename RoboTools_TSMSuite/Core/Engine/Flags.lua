@@ -45,7 +45,7 @@ local order = {} -- the row keys by priority, then by key so a tie always goes t
 local bySource = {} -- a flag's formula name, new or old, in lowercase -> its key
 
 -- Told after a row is added, changed or removed
-local changed = Core.Listeners.NewList(Flags, "asking again after the flag rows changed")
+local changedListeners = Core.Listeners.NewList(Flags, "asking again after the flag rows changed")
 
 local function Rebuild()
   order, bySource = {}, {}
@@ -99,14 +99,14 @@ end
   Move what the flags say to what the game allows. Disenchant on something that can't be means post it, or vendor it
   when it's soulbound. A soulbound item to disenchant is vendored without Enchanting, and none is ever posted
 ]]
----@param flagged { ah: boolean, de: boolean, vendor: boolean } what the nets rule (or the flags' formulas) said
+---@param flaggedKeys { ah: boolean, de: boolean, vendor: boolean } what the nets rule (or the flags' formulas) said
 ---@param item string|number
 ---@param isBound boolean
 ---@return { ah: boolean, de: boolean, vendor: boolean }
-function Flags.ApplyBlizzardLimits(flagged, item, isBound)
+function Flags.ApplyBlizzardLimits(flaggedKeys, item, isBound)
   local Item = Core.Item
-  local post, disenchant = flagged.ah and true or false, flagged.de and true or false
-  local sell = flagged.vendor and true or false
+  local post, disenchant = flaggedKeys.ah and true or false, flaggedKeys.de and true or false
+  local sell = flaggedKeys.vendor and true or false
   if disenchant and not Item.CanBeDisenchanted(item) then
     disenchant = false
     if isBound then
@@ -148,19 +148,19 @@ end
 
 --- Read what the three flags' own formulas say, for an item where a net has no value
 local function ReadFormulaAnswers(read)
-  local flagged = {}
+  local flaggedKeys = {}
   for _, key in ipairs(DEFAULT_ANSWERS) do
-    flagged[key] = read(rows[key].source) ~= nil
+    flaggedKeys[key] = read(rows[key].source) ~= nil
   end
-  return flagged
+  return flaggedKeys
 end
 
 local function DecideByDefault(ask)
   local Item = Core.Item
   local inputs = ReadNetInputs(ask.read)
-  local flagged = inputs and Flags.DecideByNets(inputs, Item.CanBeDisenchanted(ask.item), ask.isBound)
+  local flaggedKeys = inputs and Flags.DecideByNets(inputs, Item.CanBeDisenchanted(ask.item), ask.isBound)
     or ReadFormulaAnswers(ask.read)
-  return flagged, Flags.ApplyBlizzardLimits(flagged, ask.item, ask.isBound)
+  return flaggedKeys, Flags.ApplyBlizzardLimits(flaggedKeys, ask.item, ask.isBound)
 end
 
 local function GetDefaultInputs()
@@ -263,7 +263,7 @@ end
 local function PutRow(row)
   rows[row.key] = row
   Rebuild()
-  changed.Tell()
+  changedListeners.Tell()
 end
 
 --- Check whether a formula name is already another row's, new or old
@@ -288,9 +288,9 @@ function Flags.Add(row)
     return false, Flags.WHY_SOURCE_TAKEN
   end
 
-  local added = Core.Copy(row)
-  added.readOnly, added.takesJunk, added.shape, added.groupName = false, nil, nil, nil
-  PutRow(added)
+  local newRow = Core.Copy(row)
+  newRow.readOnly, newRow.takesJunk, newRow.shape, newRow.groupName = false, nil, nil, nil
+  PutRow(newRow)
   return true
 end
 
@@ -340,7 +340,7 @@ function Flags.Remove(key)
 
   rows[key] = nil
   Rebuild()
-  changed.Tell()
+  changedListeners.Tell()
   return true
 end
 
@@ -497,7 +497,7 @@ end
 --- Run callback() after a row is added, changed or removed
 ---@param callback fun()
 function Flags.OnChanged(callback)
-  changed.Add(callback)
+  changedListeners.Add(callback)
 end
 
 -- RoboTools' own rows. Priority only breaks a tie between custom formulas: the default ones flag one action by gold

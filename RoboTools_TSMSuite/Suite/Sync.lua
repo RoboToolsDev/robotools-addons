@@ -82,8 +82,8 @@ end
 --- Get the footer as one text, for the tests
 ---@return string|nil
 function S.GetSyncLine()
-  local said = GetSyncFooter()
-  return said and (said.title .. "\n" .. table.concat(said.lines, "\n")) or nil
+  local footerWords = GetSyncFooter()
+  return footerWords and (footerWords.title .. "\n" .. table.concat(footerWords.lines, "\n")) or nil
 end
 
 --[[
@@ -203,12 +203,12 @@ function S.CheckSync(reason)
   end
 
   -- After the renames, so a renamed group keeps its own job
-  local taken = Core.DNSGroup.TakeBack()
+  local takenCount = Core.DNSGroup.TakeBack()
   TSM.PruneKept(profile)
   Core.FileSystem.PruneJobs(profile)
   Core.Sync.Save(profile)
   S.lastSyncChanges = changes
-  if #changes > 0 or taken > 0 or switched then
+  if #changes > 0 or takenCount > 0 or switched then
     Core.FileSystem.Refresh()
   end
 

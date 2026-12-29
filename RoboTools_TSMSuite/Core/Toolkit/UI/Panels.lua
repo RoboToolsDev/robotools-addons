@@ -68,18 +68,18 @@ end
 ---@param window Frame
 ---@param body Frame everything in it but the toggle
 ---@param toggle Button from UI.CreateCollapseToggle
----@param collapsed boolean
+---@param isCollapsed boolean
 ---@param width number
 ---@param stripWidth number
 ---@param onLeft boolean|nil the window sits on the left of what it's docked to
-function UI.ApplyCollapsed(window, body, toggle, collapsed, width, stripWidth, onLeft)
-  window:SetWidth(collapsed and stripWidth or width)
-  body:SetShown(not collapsed)
-  toggle.glyph:SetText(collapsed == (onLeft and true or false) and "<" or ">")
+function UI.ApplyCollapsed(window, body, toggle, isCollapsed, width, stripWidth, onLeft)
+  window:SetWidth(isCollapsed and stripWidth or width)
+  body:SetShown(not isCollapsed)
+  toggle.glyph:SetText(isCollapsed == (onLeft and true or false) and "<" or ">")
   toggle:SetSize(TOGGLE_WIDTH, TOGGLE_HEIGHT + (toggle.gear and GEAR_ROOM or 0))
 
   toggle:ClearAllPoints()
-  if collapsed then
+  if isCollapsed then
     toggle:SetPoint("TOP", window, "TOP", 0, 0)
   elseif onLeft then
     toggle:SetPoint("TOPRIGHT", window, "TOPLEFT", 0, 0)
@@ -216,14 +216,14 @@ end
 ---@param module RoboTools.Module|nil
 ---@param context string|nil
 function UI.Throttle(frame, seconds, callback, module, context)
-  local waited = 0
+  local waitedSeconds = 0
   frame:SetScript("OnUpdate", function(_, sinceLastFrame)
-    waited = waited + sinceLastFrame
-    if waited < seconds then
+    waitedSeconds = waitedSeconds + sinceLastFrame
+    if waitedSeconds < seconds then
       return
     end
 
-    waited = 0
+    waitedSeconds = 0
     Core.RunSafely(module, context or "updating its window", callback)
   end)
 end
@@ -294,9 +294,9 @@ local function FindButtonWithText(frame, text, depth)
       return child
     end
 
-    local found = FindButtonWithText(child, text, depth - 1)
-    if found then
-      return found
+    local foundButton = FindButtonWithText(child, text, depth - 1)
+    if foundButton then
+      return foundButton
     end
   end
 end
@@ -399,14 +399,14 @@ local function OnAnyMouseDown(panel)
     return
   end
 
-  local clicked = GetMouseTopFrame()
-  if not clicked then
+  local clickedFrame = GetMouseTopFrame()
+  if not clickedFrame then
     return
   end
 
-  if IsInside(clicked, window) then
+  if IsInside(clickedFrame, window) then
     target:Raise() -- BringToFront puts the panel back above it
-  elseif not IsInside(clicked, target) then
+  elseif not IsInside(clickedFrame, target) then
     return
   end
 
@@ -481,12 +481,12 @@ local SidePanelMethods = {}
 --- Apply the collapsed state and the opacity
 function SidePanelMethods:LayoutPanel()
   local options, window = self.options, self.window
-  local collapsed, onLeft = options.collapsed(), self.onLeft
+  local isCollapsed, onLeft = options.collapsed(), self.onLeft
   UI.ApplyCollapsed(
     window,
     self.body,
     self.toggle,
-    collapsed,
+    isCollapsed,
     options.width,
     options.stripWidth or DEFAULT_STRIP_WIDTH,
     onLeft
@@ -494,7 +494,7 @@ function SidePanelMethods:LayoutPanel()
   -- Square corners where the tab joins it, and with options.flush along the whole edge that touches the target
   self.toggle:SetShown(not options.hideToggle)
   local square = nil
-  if not collapsed then
+  if not isCollapsed then
     square = options.hideToggle and {} or Core.Copy(onLeft and JOIN_WINDOW_LEFT or JOIN_WINDOW)
     if options.flush then
       -- Hung past a shorter target, its bottom corner stays round
@@ -508,18 +508,18 @@ function SidePanelMethods:LayoutPanel()
   UI.AddWindowBox(window, square)
   -- The target squares its corners on that edge too, while the panel is open
   if options.flush and self.target then
-    local joined = nil
-    if not collapsed and window:IsShown() then
+    local joinedCorners = nil
+    if not isCollapsed and window:IsShown() then
       local side = onLeft and "LEFT" or "RIGHT"
-      joined = { ["TOP" .. side] = true, ["BOTTOM" .. side] = true }
+      joinedCorners = { ["TOP" .. side] = true, ["BOTTOM" .. side] = true }
     end
 
-    UI.JoinCorners(self.target, joined)
+    UI.JoinCorners(self.target, joinedCorners)
   end
 
   UI.AddBox(
     self.toggle,
-    collapsed and 0 or UI.GetOpacity(),
+    isCollapsed and 0 or UI.GetOpacity(),
     "background",
     false,
     SIZE.windowRadius,

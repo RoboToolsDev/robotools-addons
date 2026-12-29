@@ -28,15 +28,15 @@ end
 ---@param slot integer
 ---@return table[]
 function M.CopyWithoutLine(rows, slot)
-  local kept = {}
+  local keptRows = {}
 
   for index, row in ipairs(rows) do
     if index ~= slot then
-      kept[#kept + 1] = row
+      keptRows[#keptRows + 1] = row
     end
   end
 
-  return M.CopyTargets(kept)
+  return M.CopyTargets(keptRows)
 end
 
 --- How a line reads on the page
@@ -47,11 +47,11 @@ end
 ---@param pick table the pick ({ group = path } or { role = job }; Core.MailTargets.BuildGroupPick)
 ---@return boolean
 function M.IsPickOnOtherLine(lines, slot, pick)
-  local wanted = Core.MailTargets.GetPickID(pick)
+  local wantedID = Core.MailTargets.GetPickID(pick)
   for index, line in ipairs(lines or {}) do
     if index ~= slot then
-      for _, other in ipairs(line.picks or {}) do
-        if Core.MailTargets.GetPickID(other) == wanted then
+      for _, otherPick in ipairs(line.picks or {}) do
+        if Core.MailTargets.GetPickID(otherPick) == wantedID then
           return true
         end
       end
@@ -71,9 +71,9 @@ function M.GetLineState(line)
   local paths = M.GetGroupChoices()
   if #paths > 0 then
     -- By GetGroupKey, since a group TSM numbered after it was picked still mails
-    local known = {}
+    local knownGroups = {}
     for _, choice in ipairs(paths) do
-      known[Core.MailTargets.GetGroupKey(choice.path)] = true
+      knownGroups[Core.MailTargets.GetGroupKey(choice.path)] = true
     end
 
     for _, pick in ipairs(picks) do
@@ -81,7 +81,7 @@ function M.GetLineState(line)
       if
         pick.group
         and not Core.MailTargets.GetPickRole(pick)
-        and not known[Core.MailTargets.GetGroupKey(pick.group)]
+        and not knownGroups[Core.MailTargets.GetGroupKey(pick.group)]
       then
         state.badGroups[#state.badGroups + 1] = Core.MailTargets.GetPickLabel(pick)
       end
@@ -89,12 +89,12 @@ function M.GetLineState(line)
   end
 
   local name = strtrim(line and line.name or "")
-  local own = nil -- nil when there's no name or TSM can't say
+  local isOwn = nil -- nil when there's no name or TSM can't say
   if name ~= "" then
-    own = M.IsOwnCharacter(name)
+    isOwn = M.IsOwnCharacter(name)
   end
 
-  if own == false then
+  if isOwn == false then
     state.characterWhy = "notSeen"
   end
 
@@ -106,7 +106,7 @@ function M.GetLineState(line)
     state.character = "bad"
   end
 
-  if #picks > 0 and not state.picks and own == true and not state.characterWhy then
+  if #picks > 0 and not state.picks and isOwn == true and not state.characterWhy then
     state.picks, state.character = "good", "good"
   end
 

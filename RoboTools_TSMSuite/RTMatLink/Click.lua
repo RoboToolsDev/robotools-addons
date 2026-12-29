@@ -11,11 +11,11 @@ local catcher
 local tsmCraftingShown = false
 
 -- /rts debug matlink says in chat what a Shift-click sees
-local probing = false
+local isProbing = false
 local lastSeen
 
 local function PrintProbe(text)
-  if probing then
+  if isProbing then
     M:Print("[probe] " .. text:gsub("|", "||"))
   end
 end
@@ -59,9 +59,9 @@ local function PlaceCatcher(button)
 
   -- Out of the way first, so the frame under the mouse is TSM's again
   button:Hide()
-  local row, craft, seen = M.FindQueueRow(probing)
-  if probing then
-    local report = craft and ("queue line: " .. craft.recipe) or table.concat(seen or {}, " || ")
+  local row, craft, seenRows = M.FindQueueRow(isProbing)
+  if isProbing then
+    local report = craft and ("queue line: " .. craft.recipe) or table.concat(seenRows or {}, " || ")
     if report ~= lastSeen and report ~= "" then
       PrintProbe("under the mouse: " .. report)
     end
@@ -82,10 +82,10 @@ local function OnCatcherClick(button, mouseButton)
   end
 end
 
-local function OnCraftingWindow(shown)
-  tsmCraftingShown = shown and true or false
+local function OnCraftingWindow(isShown)
+  tsmCraftingShown = isShown and true or false
   catcher:Watch(tsmCraftingShown)
-  if not shown then
+  if not isShown then
     M.ResetPending()
   end
 end
@@ -105,10 +105,10 @@ function M.EnableClicks()
 end
 
 S.AddDebugCommand("matlink", M, "RT Mat Link: say what a Shift-click on a craft line sees (again: stop)", function()
-  probing = not probing
+  isProbing = not isProbing
   lastSeen = nil
   M:Print(
-    probing and "Probe on: Shift-click a queue line or a recipe line. /rts debug matlink again stops it."
+    isProbing and "Probe on: Shift-click a queue line or a recipe line. /rts debug matlink again stops it."
       or "Probe off."
   )
 end)

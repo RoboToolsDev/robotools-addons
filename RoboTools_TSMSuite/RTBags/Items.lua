@@ -135,17 +135,20 @@ function M.GetItemDevFields(scan, button)
   Add("Section", M.GetItemSection(item) or "none")
   local suggest = GetItemSuggest(item)
   Add("Suggest", ("%s (%s)"):format(tostring(suggest.kind or "nothing to suggest"), tostring(suggest.reason or "-")))
-  local says = {}
+  local flagKeys = {}
   for _, flagKey in ipairs(Core.Flags.GetKeys()) do
     if suggest.says[flagKey] then
-      says[#says + 1] = flagKey
+      flagKeys[#flagKeys + 1] = flagKey
     end
   end
 
-  Add("Flags say", #says > 0 and table.concat(says, ", ") or "none")
+  Add("Flags say", #flagKeys > 0 and table.concat(flagKeys, ", ") or "none")
   Add("DNS", suggest.isDNS)
-  local waiting = item.itemString and TSM.GetWaitingGroup(item.itemString)
-  Add("Waiting move", waiting ~= nil and (waiting and TSM.FormatGroup(waiting) or "out of its group") or "none")
+  local waitingGroup = item.itemString and TSM.GetWaitingGroup(item.itemString)
+  Add(
+    "Waiting move",
+    waitingGroup ~= nil and (waitingGroup and TSM.FormatGroup(waitingGroup) or "out of its group") or "none"
+  )
   return fields
 end
 
@@ -386,16 +389,16 @@ local function ArrangeAll(state, scan, sort)
   end
 
   -- Slots that are gone drop out, new ones go at the end
-  local kept, allOrder = {}, {}
+  local keptSlots, allOrder = {}, {}
   for _, slotKey in ipairs(state.allOrder) do
     if slotExists[slotKey] then
       allOrder[#allOrder + 1] = slotKey
-      kept[slotKey] = true
+      keptSlots[slotKey] = true
     end
   end
 
   for _, slotKey in ipairs(scan.all) do
-    if not kept[slotKey] then
+    if not keptSlots[slotKey] then
       allOrder[#allOrder + 1] = slotKey
     end
   end
@@ -432,7 +435,7 @@ function M.ArrangeSections(state, scan, sort)
     end
   else
     -- A gone item's empty slot keeps its square. If another section's item lands in it, a placeholder holds the spot
-    local slotExists, placed = {}, {} -- placed[slot key] = true once it has a square
+    local slotExists, placedSlots = {}, {} -- placedSlots[slot key] = true once it has a square
     for _, slotKey in ipairs(scan.all) do slotExists[slotKey] = true end
     state.holeCount = state.holeCount or 0
     local function NewHole()
@@ -447,12 +450,12 @@ function M.ArrangeSections(state, scan, sort)
           local item = scan.byKey[key]
           if M.IsHole(key) then
             squares[#squares + 1] = key
-          elseif item and item.section == sectionKey and not placed[key] then
+          elseif item and item.section == sectionKey and not placedSlots[key] then
             squares[#squares + 1] = key
-            placed[key] = true
-          elseif not item and slotExists[key] and not placed[key] then
+            placedSlots[key] = true
+          elseif not item and slotExists[key] and not placedSlots[key] then
             squares[#squares + 1] = key -- emptied, but its square stays
-            placed[key] = true
+            placedSlots[key] = true
           else
             squares[#squares + 1] = NewHole()
           end
@@ -462,7 +465,7 @@ function M.ArrangeSections(state, scan, sort)
 
     -- New items take the first open square in their section, else go at the end
     for _, item in ipairs(scan.items) do
-      if item.section and not placed[item.key] then
+      if item.section and not placedSlots[item.key] then
         local squares, tookOpenSquare = order[item.section], false
         for index, key in ipairs(squares) do
           if M.IsHole(key) or not scan.byKey[key] then
@@ -476,7 +479,7 @@ function M.ArrangeSections(state, scan, sort)
           squares[#squares + 1] = item.key
         end
 
-        placed[item.key] = true
+        placedSlots[item.key] = true
       end
     end
   end

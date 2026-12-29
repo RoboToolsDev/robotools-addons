@@ -55,8 +55,8 @@ local function GetSetupNote()
     return ("%s goes off when the tour finishes so RT Bags can take your bags. Untick RT Bags to keep it."):format(name)
   end
 
-  local other = M.otherAddon or M.GetOtherBagAddon()
-  if other and not M.CanTurnOff(other) then
+  local otherAddon = M.otherAddon or M.GetOtherBagAddon()
+  if otherAddon and not M.CanTurnOff(otherAddon) then
     return M.GetOtherBagAddonNote()
   end
 end
@@ -100,9 +100,9 @@ local function AddOtherAddonNote(page)
   turnOff:SetScript(
     "OnClick",
     Core.Guard(M, "asking to turn off another bag addon", function()
-      local other = M.otherAddon or M.GetOtherBagAddon()
-      if M.CanTurnOff(other) then
-        Core.UI.ShowConfirm(TURN_OFF_POPUP, other, nil, other)
+      local otherAddon = M.otherAddon or M.GetOtherBagAddon()
+      if M.CanTurnOff(otherAddon) then
+        Core.UI.ShowConfirm(TURN_OFF_POPUP, otherAddon, nil, otherAddon)
       end
     end)
   )
@@ -115,12 +115,12 @@ local function AddOtherAddonNote(page)
   )
   page.turnOff = turnOff
   page:AddLoader(function()
-    local other = M.otherAddon or M.GetOtherBagAddon()
+    local otherAddon = M.otherAddon or M.GetOtherBagAddon()
     local note = M.GetOtherBagAddonNote()
     status:Set(note, "bad")
     -- Not while the tour runs: its Finish turns the addon off
-    local canTurnOff = M.CanTurnOff(other) and not S.IsGuided()
-    turnOff:SetText(canTurnOff and ("Turn off %s for all characters and reload"):format(other) or "")
+    local canTurnOff = M.CanTurnOff(otherAddon) and not S.IsGuided()
+    turnOff:SetText(canTurnOff and ("Turn off %s for all characters and reload"):format(otherAddon) or "")
     -- As wide as its text needs, with the addon's name in it
     Options.FitButton(turnOff, TURN_OFF_WIDTH)
     turnOff:SetShown(canTurnOff)
@@ -247,8 +247,8 @@ local function AddSectionsTree(page, anchor)
       .. "too (a number in front of its name there) and waits for Sync, like any group move. A gray row has no "
       .. "TSM group yet: Sync makes it."
   )
-  local reading = false -- the page itself is reading the groups, so it needs no reload for them
-  local opened = false -- the first load opens the tree shut, later ones keep what's open
+  local isReading = false -- the page itself is reading the groups, so it needs no reload for them
+  local isOpened = false -- the first load opens the tree shut, later ones keep what's open
   local tree
   tree = Core.UI.CreateGroupTree(page.panel, {
     width = SECTIONS_WIDTH,
@@ -263,14 +263,14 @@ local function AddSectionsTree(page, anchor)
     openLevels = SECTIONS_OPEN_LEVELS,
     folds = M.FOLDS, -- a group folds here and in the bags at once
     context = "showing the bags' sections",
-    onPlaceGroup = function(path, beside, below)
-      if M.PlaceGroup(path, beside, below) then
+    onPlaceGroup = function(path, besidePlace, isBelow)
+      if M.PlaceGroup(path, besidePlace, isBelow) then
         M.OnSectionsChanged()
         tree:Reload()
       end
     end,
-    canPlaceGroup = function(path, beside, below)
-      return M.CanPlaceGroup(path, beside, below)
+    canPlaceGroup = function(path, besidePlace, isBelow)
+      return M.CanPlaceGroup(path, besidePlace, isBelow)
     end,
     --- The page is as tall as the tree needs, so it follows a group opening or shutting
     onLayout = function() page:LayoutAgain() end,
@@ -278,20 +278,20 @@ local function AddSectionsTree(page, anchor)
   tree:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -6)
   page.sectionsTree = tree
   page:AddLoader(function()
-    reading = true
-    if opened then
+    isReading = true
+    if isOpened then
       tree:Reload()
     else
       tree:Open(nil)
     end
 
-    opened = true
-    reading = false
+    isOpened = true
+    isReading = false
   end)
 
   --- Reload the page when a group moves, so its rows follow the order waiting for Sync
   function M.OnGroupsMoved()
-    if reading or not (page.panel and page.panel:IsVisible()) then
+    if isReading or not (page.panel and page.panel:IsVisible()) then
       return
     end
     page:Reload()

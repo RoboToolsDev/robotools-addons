@@ -180,14 +180,14 @@ ns.SuiteSaved = {
         return
       end
 
-      local old = {}
+      local oldKeys = {}
       for key in pairs(sync) do
         if type(key) == "string" and key:sub(1, 10) == "numbering:" then
-          old[#old + 1] = key
+          oldKeys[#oldKeys + 1] = key
         end
       end
 
-      for _, key in ipairs(old) do sync[key] = nil end
+      for _, key in ipairs(oldKeys) do sync[key] = nil end
     end,
     --[[
       The opacity goes through a curve now, ^ 0.5 (Config.OPACITY_CURVE back then, written out so it never changes). So
@@ -199,8 +199,8 @@ ns.SuiteSaved = {
         return
       end
 
-      local same = math.floor(global.opacity ^ 2 / 0.05 + 0.5) * 0.05
-      global.opacity = math.max(0.2, math.min(1, same))
+      local sameLook = math.floor(global.opacity ^ 2 / 0.05 + 0.5) * 0.05
+      global.opacity = math.max(0.2, math.min(1, sameLook))
     end,
     -- Keys nothing read: the last Sync's group moves, and an older build's "Not now" to RoboTools' groups
     [10] = function(saved)

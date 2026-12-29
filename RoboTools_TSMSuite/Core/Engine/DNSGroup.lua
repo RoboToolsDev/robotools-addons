@@ -151,12 +151,12 @@ function DNSGroup.GetCandidates(isFree)
     result.roles[index], result.names[role], result.counts.byRole[role] = role, GetRoleName(role), 0
   end
 
-  local setSlots, seen = Item.FindEquipmentSetSlots(), {}
+  local setSlots, seenKeys = Item.FindEquipmentSetSlots(), {}
   for _, entry in ipairs(Bags.Read("bags").entries) do -- the keyring too
     local itemString = TSM.GetItemString(entry.link)
     local key = itemString and Item.GetKey(itemString)
-    if key and not seen[key] then
-      seen[key] = true
+    if key and not seenKeys[key] then
+      seenKeys[key] = true
       if isFree(itemString) then
         local answer, facts = Bags.GetSuggest(entry, itemString, setSlots)
         local role = answer.isKept and GetKeptItemRole(answer.sub, facts.classID)
@@ -247,34 +247,34 @@ end
 ---@param numberedOnly boolean|nil
 ---@return table spot
 function DNSGroup.FindSpot(role, siblings, canTake, numberedOnly)
-  local ordered = {}
-  for index, path in ipairs(siblings) do ordered[index] = path end
+  local orderedPaths = {}
+  for index, path in ipairs(siblings) do orderedPaths[index] = path end
   -- Numbered first
-  table.sort(ordered, function(a, b)
+  table.sort(orderedPaths, function(a, b)
     return Core.Order.Compare(GetLastLevel(a), GetLastLevel(b))
   end)
 
-  local clash
+  local clashPath
   for _, name in ipairs({ GetRoleName(role), GetRoleName(role) .. " " .. Config.RT_TAG }) do
-    local found
-    for _, path in ipairs(ordered) do
+    local foundPath
+    for _, path in ipairs(orderedPaths) do
       local level = GetLastLevel(path)
       if Core.Order.GetPlainName(level) == name then
-        found = found or path
+        foundPath = foundPath or path
         if (Core.Order.GetNumber(level) or not numberedOnly) and canTake(path) then
-          return { take = path, clash = clash }
+          return { take = path, clash = clashPath }
         end
       end
     end
 
-    if not found then
-      return { name = name, clash = clash }
+    if not foundPath then
+      return { name = name, clash = clashPath }
     end
 
-    clash = clash or found
+    clashPath = clashPath or foundPath
   end
 
-  return { clash = clash }
+  return { clash = clashPath }
 end
 
 --- List one level's groups as shown now. "" is the top level
@@ -290,36 +290,36 @@ local function GetShownGroups(parent)
 end
 
 --- Make or adopt the group with a job. Nil alone: the player's groups have both names. Nil + why: it couldn't be queued
-local function EnsureGroup(role, parent, kept)
+local function EnsureGroup(role, parent, keptOperations)
   local path = DNSGroup.GetRolePath(role)
   if not path then
-    local spot = DNSGroup.FindSpot(role, GetShownGroups(parent), function(there)
-      return DNSGroup.CanTakeJob(there, role, true)
+    local spot = DNSGroup.FindSpot(role, GetShownGroups(parent), function(groupPath)
+      return DNSGroup.CanTakeJob(groupPath, role, true)
     end)
 
     if spot.take then
       path = spot.take
     elseif spot.name then
-      local made, reason = FileSystem.NewFolder(spot.name, parent)
-      if not made then
+      local newPath, reason = FileSystem.NewFolder(spot.name, parent)
+      if not newPath then
         return nil, reason
       end
 
-      path = made
+      path = newPath
     else
       return nil
     end
   end
 
-  local done, reason = FileSystem.SetFolderAttr(path, FileSystem.ROLE_ATTR, role)
-  if not done then
+  local isSaved, reason = FileSystem.SetFolderAttr(path, FileSystem.ROLE_ATTR, role)
+  if not isSaved then
     return nil, reason
   end
 
-  if kept then
+  if keptOperations then
     -- Waits for Sync, unless TSM lists no operation for it already
-    done, reason = FileSystem.SetDNS(path, true)
-    if not done then
+    isSaved, reason = FileSystem.SetDNS(path, true)
+    if not isSaved then
       return nil, reason
     end
   end
@@ -340,7 +340,7 @@ end
 --- List the jobs no group has in this profile, but for the ones Build left out
 ---@return string[] roles
 function DNSGroup.GetMissingRoles()
-  local section, missing = GetSection(), {}
+  local section, missingRoles = GetSection(), {}
   local skipped = section and type(section.skipped) == "table" and section.skipped[GetProfileName()] or {}
   -- GetRolePath would list every group again for each job
   local hasJob = {}
@@ -353,11 +353,11 @@ function DNSGroup.GetMissingRoles()
 
   ForEachShapeGroup(function(role)
     if not hasJob[role] and not skipped[role] then
-      missing[#missing + 1] = role
+      missingRoles[#missingRoles + 1] = role
     end
   end)
 
-  return missing
+  return missingRoles
 end
 
 --[[
@@ -380,7 +380,7 @@ function DNSGroup.TakeBack()
     end
   end
 
-  local taken = 0
+  local takenCount = 0
   ForEachShapeGroup(function(role, parentRole)
     if pathOf[role] or skipped[role] then
       return
@@ -394,17 +394,17 @@ function DNSGroup.TakeBack()
       end
     end
 
-    local path = DNSGroup.FindSpot(role, GetShownGroups(parent), function(there)
-      return DNSGroup.CanTakeJob(there, role)
+    local path = DNSGroup.FindSpot(role, GetShownGroups(parent), function(groupPath)
+      return DNSGroup.CanTakeJob(groupPath, role)
     end, true).take
 
     if path then
       FileSystem.SaveFolderAttr(path, FileSystem.ROLE_ATTR, role)
-      pathOf[role], taken = path, taken + 1
+      pathOf[role], takenCount = path, takenCount + 1
     end
   end)
 
-  return taken
+  return takenCount
 end
 
 --- Check whether a group is a blank shape group
@@ -580,11 +580,11 @@ function DNSGroup.Build()
 
   local profile = GetProfileName()
   local candidates = DNSGroup.GetCandidates()
-  local made, failed, added = {}, nil, 0
+  local madeRoles, failReason, addedCount = {}, nil, 0
   section.skipped = type(section.skipped) == "table" and section.skipped or {}
   section.skipped[profile] = nil
-  ForEachShapeGroup(function(role, parentRole, _, kept)
-    if failed or DNSGroup.GetRolePath(role) then
+  ForEachShapeGroup(function(role, parentRole, _, keptOperations)
+    if failReason or DNSGroup.GetRolePath(role) then
       return
     end
 
@@ -594,19 +594,19 @@ function DNSGroup.Build()
       return
     end
 
-    local path, reason = EnsureGroup(role, parent or "", kept)
+    local path, reason = EnsureGroup(role, parent or "", keptOperations)
     if path then
-      made[#made + 1], added = role, added + 1
+      madeRoles[#madeRoles + 1], addedCount = role, addedCount + 1
     elseif reason then
-      failed = reason
+      failReason = reason
     else
       section.skipped[profile] = section.skipped[profile] or {}
       section.skipped[profile][role] = true
     end
   end)
 
-  if failed then
-    return nil, failed
+  if failReason then
+    return nil, failReason
   end
 
   local _, whyNumbers = Core.Order.Apply(Core.Order.PlanOrder())
@@ -625,20 +625,20 @@ function DNSGroup.Build()
   end
 
   local strays = DNSGroup.GetStrays()
-  for _, stray in ipairs(strays) do
-    local _, reason = FileSystem.Move(stray.itemString, nil)
+  for _, strayItem in ipairs(strays) do
+    local _, reason = FileSystem.Move(strayItem.itemString, nil)
     if reason then
       return nil, reason
     end
   end
 
-  if #made > 0 then
+  if #madeRoles > 0 then
     section.profiles[profile] = "waiting"
     section.made = type(section.made) == "table" and section.made or {}
-    section.made[profile] = made
+    section.made[profile] = madeRoles
   end
 
-  candidates.counts.added, candidates.counts.strays = added, #strays
+  candidates.counts.added, candidates.counts.strays = addedCount, #strays
   return candidates.counts
 end
 
@@ -660,20 +660,20 @@ function DNSGroup.ReconcileBuild()
   end
 
   local profile = GetProfileName()
-  local made = type(section.made) == "table" and section.made[profile] or nil
-  local complete, synced = true, true
-  for _, role in ipairs(type(made) == "table" and made or DNSGroup.ROLES) do
+  local madeRoles = type(section.made) == "table" and section.made[profile] or nil
+  local complete, isSynced = true, true
+  for _, role in ipairs(type(madeRoles) == "table" and madeRoles or DNSGroup.ROLES) do
     local path = DNSGroup.GetRolePath(role)
     if not path then
       complete = false
     elseif not FileSystem.IsSynced(path) then
-      synced = false
+      isSynced = false
     end
   end
 
   if not complete then
     section.profiles[profile] = nil
-  elseif synced then
+  elseif isSynced then
     section.profiles[profile] = "built"
   end
 end

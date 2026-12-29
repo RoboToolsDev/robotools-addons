@@ -54,11 +54,11 @@ end
 ---@param anchor RoboTools.Anchor
 ---@param label string
 ---@param getList fun(): (string|{ text: string, value: any })[]
----@param get fun(): any
----@param set fun(value: any)
+---@param getter fun(): any
+---@param setter fun(value: any)
 ---@param tip string|nil
 ---@return RoboTools.Anchor
-function Page:AddDropdownRow(anchor, label, getList, get, set, tip)
+function Page:AddDropdownRow(anchor, label, getList, getter, setter, tip)
   local panel, page = self.panel, self
   local text = Core.Theme.StyleText(panel:CreateFontString(nil, "ARTWORK"), "text")
   text:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -12)
@@ -68,9 +68,9 @@ function Page:AddDropdownRow(anchor, label, getList, get, set, tip)
 
   local dropdown, refresh
   dropdown, refresh = Options.CreateDropdown(panel, Options.CONTROL_WIDTH, "", getList, function(value)
-    return value == get()
+    return value == getter()
   end, function(value)
-    RunSafely(page, "saving " .. label, set, value)
+    RunSafely(page, "saving " .. label, setter, value)
     refresh()
   end)
 

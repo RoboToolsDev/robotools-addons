@@ -66,39 +66,39 @@ local DecideNextStep
 
 --- Tell the other account how we stand
 local function Tell()
-  local this, link = linking, AccountSync.GetSavedLink()
+  local attempt, link = linking, AccountSync.GetSavedLink()
   if link and link.leaving then
     link = nil
   end
 
-  this.isTold, this.tellNumber = false, this.tellNumber + 1
-  local number = this.tellNumber
-  Messages.Send(this.character, LINK, {
-    at = this.at,
+  attempt.isTold, attempt.tellNumber = false, attempt.tellNumber + 1
+  local number = attempt.tellNumber
+  Messages.Send(attempt.character, LINK, {
+    at = attempt.at,
     id = link and link.id,
     isLinked = AccountSync.IsLinked(),
-    knowsYou = link ~= nil and Members.HasCharacter(link.members[link.id], this.character),
+    knowsYou = link ~= nil and Members.HasCharacter(link.members[link.id], attempt.character),
   }, function(ok, reason)
     -- What we said before may still be on its way: only the answer to the last one counts
-    if linking ~= this or this.isDone or this.tellNumber ~= number then
+    if linking ~= attempt or attempt.isDone or attempt.tellNumber ~= number then
       return
     end
 
     if ok then
-      this.isTold = true
+      attempt.isTold = true
       DecideNextStep()
-    elseif not this.theirs then
-      this.state = reason == Messages.OFFLINE and LINKING.OFFLINE or LINKING.WAITING
+    elseif not attempt.theirs then
+      attempt.state = reason == Messages.OFFLINE and LINKING.OFFLINE or LINKING.WAITING
     else
-      this.state = LINKING.FAILED
+      attempt.state = LINKING.FAILED
     end
   end)
 end
 
 --- Send our list to the account that joins, starting a link when there is none yet
 local function SendHostList()
-  local this, link = linking, AccountSync.GetSavedLink()
-  if this.isHosting then
+  local attempt, link = linking, AccountSync.GetSavedLink()
+  if attempt.isHosting then
     return
   end
 
@@ -112,25 +112,25 @@ local function SendHostList()
 
   local welcome = Members.GetList(link)
   welcome.from, welcome.isNew = link.id, link.isNew
-  this.isHosting, this.state = true, LINKING.JOINING
-  Messages.Send(this.character, WELCOME, welcome, function(ok)
-    if linking ~= this or this.isDone then
+  attempt.isHosting, attempt.state = true, LINKING.JOINING
+  Messages.Send(attempt.character, WELCOME, welcome, function(ok)
+    if linking ~= attempt or attempt.isDone then
       return
     end
 
-    this.isHosting = false
+    attempt.isHosting = false
     if ok then
       Finish(LINKING.LINKED)
     else
-      this.state = LINKING.FAILED
+      attempt.state = LINKING.FAILED
     end
   end)
 end
 
 --- Settle two accounts with the same ID: one runs on a copy of the other's file
-local function SettleCopy(link, theirs)
+local function SettleCopy(link, theirState)
   -- The copy has the other's character among its own. When both have, or neither, it can't be told, and both links end
-  if theirs.knowsYou and not Members.HasCharacter(link.members[link.id], linking.character) then
+  if theirState.knowsYou and not Members.HasCharacter(link.members[link.id], linking.character) then
     return
   end
   Meeting.End(ENDED.COPIED)
@@ -139,9 +139,9 @@ end
 
 --- Decide what happens next, once each knows how the other stands
 function DecideNextStep()
-  local this, link = linking, AccountSync.GetSavedLink()
-  local theirs = this.theirs
-  if not theirs or not this.isTold or this.isHosting then
+  local attempt, link = linking, AccountSync.GetSavedLink()
+  local theirState = attempt.theirs
+  if not theirState or not attempt.isTold or attempt.isHosting then
     return
   end
 
@@ -149,28 +149,28 @@ function DecideNextStep()
     link = nil
   end
 
-  if link and theirs.id == link.id then
-    return SettleCopy(link, theirs)
+  if link and theirState.id == link.id then
+    return SettleCopy(link, theirState)
   end
 
   local isLinked = AccountSync.IsLinked()
-  if isLinked and theirs.isLinked then
-    if not link.members[theirs.id] then
+  if isLinked and theirState.isLinked then
+    if not link.members[theirState.id] then
       return Finish(LINKING.TWO_LINKS)
     end
 
     -- Linked to each other already. The player typed both names, so it gets our list whatever its character and key are
     Finish(LINKING.LINKED)
-    Meeting.MeetAccount(link, theirs.id, this.character)
-    Meeting.SendList(link, theirs.id, this.character)
+    Meeting.MeetAccount(link, theirState.id, attempt.character)
+    Meeting.SendList(link, theirState.id, attempt.character)
   elseif isLinked then
     SendHostList()
-  elseif theirs.isLinked then
-    this.state = LINKING.JOINING
+  elseif theirState.isLinked then
+    attempt.state = LINKING.JOINING
   else
-    local mine, other = Messages.GetCharacterKey(Core.GetCharacterKey()), this.key
-    local isLast = this.at > theirs.at or (this.at == theirs.at and mine > other)
-    this.state = isLast and LINKING.CHOOSE or LINKING.CHOOSE_THERE
+    local ownKey, otherKey = Messages.GetCharacterKey(Core.GetCharacterKey()), attempt.key
+    local isLast = attempt.at > theirState.at or (attempt.at == theirState.at and ownKey > otherKey)
+    attempt.state = isLast and LINKING.CHOOSE or LINKING.CHOOSE_THERE
   end
 end
 
@@ -228,7 +228,7 @@ local function OnWelcome(data, character)
     return
   end
 
-  local old = AccountSync.GetSavedLink()
+  local oldLink = AccountSync.GetSavedLink()
   AccountSync.StopWatching()
   Meeting.Forget()
   -- Let in by one that is new itself, our settings count for even less than that one's
@@ -236,12 +236,12 @@ local function OnWelcome(data, character)
   link.id, link.isNew = Members.NewID(), math.max(1, math.min(math.floor(hostNew) + 1, AccountSync.Settings.MOST_NEW))
   Members.Add(link, link.id, Core.GetCharacterKey(), data.from)
   -- Of an older link of ours only the unlinked accounts are kept: they stay out
-  if old then
-    for id, removedAt in pairs(type(old.removed) == "table" and old.removed or {}) do
+  if oldLink then
+    for id, removedAt in pairs(type(oldLink.removed) == "table" and oldLink.removed or {}) do
       link.removed[id] = math.min(link.removed[id] or removedAt, removedAt)
     end
 
-    link.removed[old.id] = GetServerTime() -- ours from before: it may still be in this list
+    link.removed[oldLink.id] = GetServerTime() -- ours from before: it may still be in this list
   end
 
   Members.Settle(link)
@@ -257,8 +257,8 @@ Messages.Read(HOST, OnHost)
 Messages.Read(WELCOME, OnWelcome)
 
 --- Spell a typed name the way the game does: a capital on each part, the realm behind it as typed
-local function SpellName(typed)
-  local name, realm = typed:match("^([^%-]*)(.*)$")
+local function SpellName(typedName)
+  local name, realm = typedName:match("^([^%-]*)(.*)$")
 
   name = name:gsub("%S+", function(part)
     return part:sub(1, 1):upper() .. part:sub(2):lower()
@@ -288,22 +288,22 @@ function AccountSync.LinkTo(character)
   return true
 end
 
---- Pick whose settings every account starts from while the state is CHOOSE: this one's (mine) or the other one's
----@param mine boolean
-function AccountSync.StartFrom(mine)
+--- Pick whose settings every account starts from in the CHOOSE state: this one's (keepOwnSettings) or the other's
+---@param keepOwnSettings boolean
+function AccountSync.StartFrom(keepOwnSettings)
   if not linking or linking.state ~= LINKING.CHOOSE then
     return
   end
 
-  if mine then
+  if keepOwnSettings then
     return SendHostList()
   end
 
-  local this = linking
-  this.state = LINKING.JOINING
-  Messages.Send(this.character, HOST, true, function(ok)
-    if not ok and linking == this and not this.isDone then
-      this.state = LINKING.FAILED
+  local attempt = linking
+  attempt.state = LINKING.JOINING
+  Messages.Send(attempt.character, HOST, true, function(ok)
+    if not ok and linking == attempt and not attempt.isDone then
+      attempt.state = LINKING.FAILED
     end
   end)
 end

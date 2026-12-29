@@ -42,10 +42,10 @@ local getStore -- callback() -> the saved table above, or nil while there is non
 local setStore -- callback(table or nil): puts another one in its place
 
 --- Take where the link and its stamps are saved from the Suite, once as it loads
----@param get fun(): table|nil
----@param set fun(saved: table|nil)
-function AccountSync.UseStore(get, set)
-  getStore, setStore = get, set
+---@param getter fun(): table|nil
+---@param setter fun(saved: table|nil)
+function AccountSync.UseStore(getter, setter)
+  getStore, setStore = getter, setter
 end
 
 --- Get the saved link, also one with no other account in it

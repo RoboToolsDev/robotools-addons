@@ -251,14 +251,14 @@ local UNDER_SHARE = 0.5
 
 --- Copy a row with its price and what it adds on average. The rows can miss TSM's total by a little: they hold ranges
 local function AddMatPrice(mat, method)
-  local priced = Core.Copy(mat)
-  priced.price = not mat.orItemID and Prices.GetProvidedValue(method, Item.GetKey(mat.itemID)) or nil
-  if priced.price then
+  local pricedMat = Core.Copy(mat)
+  pricedMat.price = not mat.orItemID and Prices.GetProvidedValue(method, Item.GetKey(mat.itemID)) or nil
+  if pricedMat.price then
     local chance = mat.isUnder and mat.chance * UNDER_SHARE or mat.chance
-    priced.worth = priced.price * chance / 100 * (mat.least + mat.most) / 2
+    pricedMat.worth = pricedMat.price * chance / 100 * (mat.least + mat.most) / 2
   end
 
-  return priced
+  return pricedMat
 end
 
 --- Check whether every material has a price. If so and TSM still has no value, the item can't be disenchanted

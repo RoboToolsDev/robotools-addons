@@ -58,14 +58,14 @@ function Page:ScrollToShow(top, bottom)
     return
   end
 
-  local scrolled = tonumber(scroll:GetVerticalScroll()) or 0
-  if top >= scrolled and bottom <= scrolled + viewHeight then
+  local scrollOffset = tonumber(scroll:GetVerticalScroll()) or 0
+  if top >= scrollOffset and bottom <= scrollOffset + viewHeight then
     return
   end
 
   local range = math.max(0, (tonumber(scroll.contentHeight) or 0) - viewHeight)
   local target = math.max(0, math.min(top - Options.SECTION.between, range))
-  if target == scrolled then
+  if target == scrollOffset then
     return
   end
 

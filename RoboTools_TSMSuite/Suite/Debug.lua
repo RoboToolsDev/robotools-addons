@@ -27,8 +27,8 @@ local function SayDebugState()
   )
 end
 
-local function RunDevTooltipCommand(rest)
-  local on = ReadSwitchWord(rest)
+local function RunDevTooltipCommand(argument)
+  local on = ReadSwitchWord(argument)
   if on == nil then
     SayDebugState()
     return
@@ -43,8 +43,8 @@ local function RunDevTooltipCommand(rest)
   S:Print(on and "Dev tooltip on." or "Dev tooltip off.")
 end
 
-local function RunDebugCommand(rest)
-  local word, more = strtrim(rest or ""):match("^(%S*)%s*(.-)$")
+local function RunDebugCommand(argument)
+  local word, toolArgument = strtrim(argument or ""):match("^(%S*)%s*(.-)$")
   local on = ReadSwitchWord(word)
   if on ~= nil then
     Core.SetDebug(on)
@@ -56,8 +56,8 @@ local function RunDebugCommand(rest)
   if not tool then
     SayDebugState()
     if Core.IsDebugOn() then
-      for _, listed in ipairs(S.debugOrder) do
-        PrintHelpLine("debug " .. listed, S.debugCommands[listed].help)
+      for _, commandName in ipairs(S.debugOrder) do
+        PrintHelpLine("debug " .. commandName, S.debugCommands[commandName].help)
       end
     else
       S:Print(TURN_DEBUG_ON)
@@ -75,7 +75,7 @@ local function RunDebugCommand(rest)
   if offMessage then
     S:Print(offMessage)
   else
-    Core.RunSafely(tool.module, "running /rts debug " .. word, tool.callback, more)
+    Core.RunSafely(tool.module, "running /rts debug " .. word, tool.callback, toolArgument)
   end
 end
 
@@ -84,8 +84,8 @@ S.AddCommand("dtt", S, "the dev tooltip (needs debug mode)", RunDevTooltipComman
 S.AddDebugCommand("dtt", S, "dev tooltip (on|off)", RunDevTooltipCommand)
 
 --- Start a test run: debug and the dev tooltip on, the error log emptied, then a reload. Off turns both off
-local function RunDevCommand(rest)
-  local word = strtrim(rest or ""):lower()
+local function RunDevCommand(argument)
+  local word = strtrim(argument or ""):lower()
   local on = ReadSwitchWord(word)
   if on == nil then
     SayDebugState()
@@ -175,8 +175,8 @@ local function CreateDebugPage()
   clearButton:SetPoint("LEFT", showButton, "RIGHT", 10, 0)
   status:SetPoint("LEFT", clearButton, "RIGHT", 10, 0)
   local function ShowCounts()
-    local thisSession, earlier = Core.Errors.Split()
-    status:SetText(("%d this session, %d earlier"):format(#thisSession, #earlier))
+    local thisSession, earlierErrors = Core.Errors.Split()
+    status:SetText(("%d this session, %d earlier"):format(#thisSession, #earlierErrors))
   end
 
   clearButton:SetScript(
@@ -189,8 +189,8 @@ local function CreateDebugPage()
 
   anchor = page:AddHeader(showButton, "Troubleshooting tools")
   local tools = { "Run these in chat as /rts debug <tool>:" }
-  for _, listed in ipairs(S.debugOrder) do
-    tools[#tools + 1] = ("  /rts debug %s: %s"):format(listed, S.debugCommands[listed].help)
+  for _, commandName in ipairs(S.debugOrder) do
+    tools[#tools + 1] = ("  /rts debug %s: %s"):format(commandName, S.debugCommands[commandName].help)
   end
 
   anchor = page:AddText(anchor, table.concat(tools, "\n"))

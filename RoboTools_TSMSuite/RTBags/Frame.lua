@@ -87,9 +87,9 @@ end
 --- Make the open window at least as tall as the groups sidebar needs
 function View:GrowForSidebar()
   local window = self.window
-  local least = self:GetLeastHeight()
-  if window and window:IsShown() and (tonumber(window:GetHeight()) or 0) < least then
-    window:SetHeight(least)
+  local leastHeight = self:GetLeastHeight()
+  if window and window:IsShown() and (tonumber(window:GetHeight()) or 0) < leastHeight then
+    window:SetHeight(leastHeight)
   end
 end
 
@@ -111,9 +111,9 @@ end
 --- Set the window's height to what's showing, from the least height up to the tallest it gets
 function View:FitHeight(blocks)
   local maxHeight = GetMaxHeight()
-  local least = self:GetLeastHeight()
+  local leastHeight = self:GetLeastHeight()
   local shownHeight = TOP_BAND + self:PlanLayout(blocks).height + self:GetBagRowRoom() + BOTTOM_BAND
-  self.window:SetHeight(math.min(math.max(shownHeight, least), math.max(maxHeight, least)))
+  self.window:SetHeight(math.min(math.max(shownHeight, leastHeight), math.max(maxHeight, leastHeight)))
 end
 
 --- Redraw from the bags or the bank. sort puts everything in order again, fit sizes the window too
@@ -149,10 +149,10 @@ function View:Refresh(sort, fit)
   if fit and not savedSize then
     local view = self
     --- Planned, not drawn: drawing every width made the bags hitch for about 200 ms as they opened
-    local function CalculateHeight(planned)
+    local function CalculateHeight(plannedBlocks)
       return function(columns)
         view:SetColumns(columns)
-        return TOP_BAND + view:PlanLayout(planned).height + BOTTOM_BAND
+        return TOP_BAND + view:PlanLayout(plannedBlocks).height + BOTTOM_BAND
       end
     end
 
@@ -204,10 +204,10 @@ local SORT_SAID = {
 --- Start the sorts that waited for the other window's. Only one tidy runs at a time
 local function StartWaitingSorts()
   for _, view in pairs(M.views) do
-    local waiting = view.sortWaiting
+    local waitingSort = view.sortWaiting
     view.sortWaiting = nil
-    if waiting and view:IsOpen() and not M.IsTidying() then
-      view:Sort(waiting.opening)
+    if waitingSort and view:IsOpen() and not M.IsTidying() then
+      view:Sort(waitingSort.opening)
     end
   end
 end
@@ -223,7 +223,7 @@ function View:Sort(opening)
     return
   end
 
-  local started, reason = M.StartTidy(self.key, function(result)
+  local isStarted, reason = M.StartTidy(self.key, function(result)
     if view:IsOpen() then
       view:ShowSorting(false)
       -- Opening has just put everything in order, so bags that were tidy already aren't drawn again
@@ -239,7 +239,7 @@ function View:Sort(opening)
     StartWaitingSorts()
   end)
 
-  if started then
+  if isStarted then
     -- A tidy with nothing to move is over before StartTidy returns, and "Sorting" would stay up
     if M.IsTidying(self.key) then
       self:ShowSorting(true)
@@ -266,9 +266,9 @@ function View:ApplySearch()
   end
 end
 
---- Set the search. typed means it came from the search box, which is left as it is
-function View:SetSearch(text, typed)
-  if not typed then
+--- Set the search. isTyped means it came from the search box, which is left as it is
+function View:SetSearch(text, isTyped)
+  if not isTyped then
     self.window.search:SetSearch(text)
   end
   self.window.searchText = strtrim(text or ""):lower()
@@ -368,13 +368,13 @@ function View:CreateGroupsButton()
   button:HookScript("OnShow", Core.Guard(M, "naming the Groups button", PlaceGroupsArrow))
   button:SetScript(
     "OnClick",
-    Core.Guard(M, "opening the groups sidebar", function(clicked)
+    Core.Guard(M, "opening the groups sidebar", function(clickedButton)
       local groupPanel = UI.groupPanel
       if groupPanel then
         Core.RunSafely(groupPanel.module, "opening the groups sidebar", groupPanel.toggle)
       end
 
-      PlaceGroupsArrow(clicked)
+      PlaceGroupsArrow(clickedButton)
       view:GrowForSidebar() -- so their bottom edges line up
     end)
   )

@@ -190,15 +190,18 @@ local function CalculateCall(node, price)
   end
 
   if name == "min" or name == "max" then
-    local best
+    local bestValue
     for _, argument in ipairs(args) do
       local value = CalculateRaw(argument, price)
-      if value ~= nil and (best == nil or (name == "min" and value < best) or (name == "max" and value > best)) then
-        best = value
+      if
+        value ~= nil
+        and (bestValue == nil or (name == "min" and value < bestValue) or (name == "max" and value > bestValue))
+      then
+        bestValue = value
       end
     end
 
-    return best
+    return bestValue
   end
 
   if name == "avg" then
@@ -254,14 +257,14 @@ function Eval.CalculateRaw(tree, price)
 end
 
 --- Round a value the way TSM ends a string: whole copper, and nothing when it's below 0, endless or not a number
----@param raw number|nil
+---@param value number|nil
 ---@return number|nil
-function Eval.RoundResult(raw)
-  if raw == nil or raw ~= raw or raw == math.huge or raw == -math.huge then
+function Eval.RoundResult(value)
+  if value == nil or value ~= value or value == math.huge or value == -math.huge then
     return nil
   end
-  raw = math.floor(raw + 0.5)
-  return raw >= 0 and raw or nil
+  value = math.floor(value + 0.5)
+  return value >= 0 and value or nil
 end
 
 --- Work out what TSM gives for a string, 0 included
@@ -354,22 +357,22 @@ end
   Get a read function for one item's sources, as TSM reads them. A name in `sources` is a custom source: worked out,
   rounded, 0 = nothing. Any other name goes to `builtIn`, TSM's own prices: as it comes, only below 0 = nothing
   levers: the values TSM's strings were written with, so the Suite and TSM agree
-  trees: a table the caller keeps for the same sources and levers, so a new item doesn't parse every formula again
+  sourceTrees: a table the caller keeps for the same sources and levers, so a new item doesn't parse every formula again
 ]]
 ---@param sources table<string, string> custom source name -> TSM string
 ---@param builtIn fun(name: string): number|nil
 ---@param levers table<string, number> lever name -> value
----@param trees table<string, table>|nil
+---@param sourceTrees table<string, table>|nil
 ---@return fun(name: string): number|nil read
-function Eval.CreateReader(sources, builtIn, levers, trees)
+function Eval.CreateReader(sources, builtIn, levers, sourceTrees)
   assert(type(levers) == "table", "Eval.Reader needs the levers")
   local values, depth = {}, 0
-  trees = trees or {}
+  sourceTrees = sourceTrees or {}
   local read
   read = function(name)
-    local known = values[name]
-    if known ~= nil then
-      return known or nil
+    local knownValue = values[name]
+    if knownValue ~= nil then
+      return knownValue or nil
     end
 
     local value
@@ -379,11 +382,11 @@ function Eval.CreateReader(sources, builtIn, levers, trees)
         return nil
       end
 
-      local tree = trees[name]
+      local tree = sourceTrees[name]
       if not tree then
         tree = assert(Lang.Parse(text))
         tree = Eval.BindLevers(tree, levers)
-        trees[name] = tree
+        sourceTrees[name] = tree
       end
 
       depth = depth + 1

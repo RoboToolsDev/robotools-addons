@@ -26,14 +26,14 @@ Suggest.WHY_JUNK = "junk"
 
 --[[
   What the flags say, kept for the session because it's slow to work out: a tree of formulas over TSM's prices, per item
-  cache[decider id][key] = { flagged, says }, before and after Blizzard's limits. The key: GetItemFlags
+  cachedFlags[decider id][key] = { flagged, says }, before and after Blizzard's limits. The key: GetItemFlags
   answers[key] = the rows' answers put together: { flagged, says, first = the first row by priority that says yes }
 ]]
-local cache, answers = {}, {}
+local cachedFlags, answers = {}, {}
 
 --- Forget every kept answer, so prices, levers and TSM's operations are read again. Windows that are open aren't told
 function Suggest.Clear()
-  cache, answers = {}, {}
+  cachedFlags, answers = {}, {}
   Core.Prices.Clear()
   Core.FileSystem.ClearInferred()
 end
@@ -61,21 +61,21 @@ local NO_FACTS = {} -- for an item with no copy to ask about
 
 --- Get a decider's answer for an item, kept or worked out now
 local function GetDeciderAnswer(id, key, ask)
-  local kept = cache[id]
-  if not kept then
-    kept = {}
-    cache[id] = kept
+  local cachedAnswer = cachedFlags[id]
+  if not cachedAnswer then
+    cachedAnswer = {}
+    cachedFlags[id] = cachedAnswer
   end
 
-  local answer = kept[key]
+  local answer = cachedAnswer[key]
   if not answer then
     if not ask.read then
       ask.read = Core.Prices.CreateReader(ask.itemString)
     end
 
-    local flagged, says = Core.Flags.RunDecider(id, ask)
-    answer = { flagged = flagged, says = says }
-    kept[key] = answer
+    local flaggedKeys, says = Core.Flags.RunDecider(id, ask)
+    answer = { flagged = flaggedKeys, says = says }
+    cachedAnswer[key] = answer
   end
 
   return answer
@@ -148,18 +148,18 @@ function Suggest.GetItemSuggest(itemString, facts)
   local role = Core.DNSGroup.GetItemRole(itemString) -- it sits in the Equipment, Quest or Keys group
   local isEquipment = facts.inSet or facts.isWorn or Core.EquipmentList.Has(itemString) or role == "equipment"
   local isKey, isQuest = facts.isKey, facts.isQuest
-  local keepWhy = (isDNS and Suggest.WHY_DNS)
+  local keepReason = (isDNS and Suggest.WHY_DNS)
     or (isEquipment and Suggest.WHY_EQUIPMENT)
     or (isKey and Suggest.WHY_KEY)
     or (isQuest and Suggest.WHY_QUEST)
     or nil
-  local isKept = keepWhy ~= nil
+  local isKept = keepReason ~= nil
   -- A grey item says Vendor without waiting on price data
   local isJunk = not isKept and Item.IsJunk(itemString, facts.quality)
   local says = isJunk and JUNK_SAYS or flags.says
   local kind, reason = nil, nil
   if isKept then
-    kind, reason = Suggest.KEEP, keepWhy
+    kind, reason = Suggest.KEEP, keepReason
   elseif isJunk then
     kind, reason = Core.Flags.GetJunkKey(), Suggest.WHY_JUNK
   else

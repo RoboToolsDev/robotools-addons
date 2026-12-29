@@ -201,15 +201,15 @@ function M.BuildSuggestRow(line, suggest, hasValue)
 end
 
 --- Get a line's value for the copy in a bag slot: with used charges the game pays less than TSM's Vendor Sell says
-local function GetValueForCopy(priced, entry, data)
+local function GetValueForCopy(pricedLine, entry, data)
   -- One item only: the game's price is for the whole stack
-  local isVendorSell = priced.source:lower() == Core.Config.NET_SOURCES.vendorSell
-  if not (isVendorSell and priced.value and entry and entry.count == 1) then
-    return priced.value
+  local isVendorSell = pricedLine.source:lower() == Core.Config.NET_SOURCES.vendorSell
+  if not (isVendorSell and pricedLine.value and entry and entry.count == 1) then
+    return pricedLine.value
   end
 
   local gamePrice = Core.Item.GetTooltipSellPrice(data)
-  return gamePrice and math.min(gamePrice, priced.value) or priced.value
+  return gamePrice and math.min(gamePrice, pricedLine.value) or pricedLine.value
 end
 
 --- Work out the rows for the item on a tooltip, and draw them
@@ -272,18 +272,20 @@ local function AddBlock(tooltip, data)
     not entry and Core.Item.IsTooltipWorn(data)
   )
 
-  for _, priced in ipairs(pricedLines) do
-    local line = priced.line
-    local text = priced.text or M.FormatValue(line, GetValueForCopy(priced, entry, data), quantity, priced.reference)
-    if priced.isSuggest then
+  for _, pricedLine in ipairs(pricedLines) do
+    local line = pricedLine.line
+    local text = pricedLine.text
+      or M.FormatValue(line, GetValueForCopy(pricedLine, entry, data), quantity, pricedLine.reference)
+    if pricedLine.isSuggest then
       suggestLine, suggestAt = line, #rows + 1
-    elseif priced.section then
-      local label = line.label ~= "" and line.label or M.GetSourceSection(priced.source).label
-      rows[#rows + 1] = { section = priced.section, label = label, color = M.GetLineColor(line), format = line.format }
-    elseif priced.block then
-      rows[#rows + 1] = M.BuildTableRow(priced, quantity)
+    elseif pricedLine.section then
+      local label = line.label ~= "" and line.label or M.GetSourceSection(pricedLine.source).label
+      rows[#rows + 1] =
+        { section = pricedLine.section, label = label, color = M.GetLineColor(line), format = line.format }
+    elseif pricedLine.block then
+      rows[#rows + 1] = M.BuildTableRow(pricedLine, quantity)
     elseif text then
-      local label = line.label ~= "" and line.label or priced.source
+      local label = line.label ~= "" and line.label or pricedLine.source
       local isGold = line.format == "gold" or line.format == "trend"
       if quantity > 1 and isGold then
         label = label .. " x" .. quantity
@@ -292,7 +294,7 @@ local function AddBlock(tooltip, data)
       rows[#rows + 1] = { label = label, text = text, flag = line.format == "flag", color = M.GetLineColor(line) }
     end
 
-    hasValue = hasValue or not priced.section and (priced.block or text) ~= nil
+    hasValue = hasValue or not pricedLine.section and (pricedLine.block or text) ~= nil
   end
 
   local suggestRow = suggestLine and M.BuildSuggestRow(suggestLine, suggest, hasValue)

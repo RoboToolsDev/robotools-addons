@@ -17,8 +17,8 @@ function S.GetModuleList()
     end
   end
 
-  table.sort(hosts, function(first, second)
-    return Core.CompareModules(first, second)
+  table.sort(hosts, function(firstModule, secondModule)
+    return Core.CompareModules(firstModule, secondModule)
   end)
 
   local list = {}
@@ -58,10 +58,10 @@ end
 --- Read every row again that wasn't picked on the tour
 ---@param draft table
 function S.RefreshSetupDraft(draft)
-  local touched = draft.touched or { rows = {} }
-  draft.touched = touched
+  local touchedParts = draft.touched or { rows = {} }
+  draft.touched = touchedParts
   for _, row in ipairs(S.setupRows) do
-    if not touched.rows[row.key] then
+    if not touchedParts.rows[row.key] then
       draft.rows[row.key] = Core.RunSafely(row.module, "filling in the setup", row.fill)
     end
   end
@@ -110,9 +110,9 @@ function S.CreateSetupRowFrame(key, parent, onChange)
     parent,
     --- This makes no draft, since a row may ask while its page is built and no setup is open
     function() return S.setupDraft and S.setupDraft.rows[row.key] end,
-    function(value, quiet)
+    function(value, isQuiet)
       S.SetDraftRow(S.GetSetupDraft(), row.key, value)
-      if not quiet then
+      if not isQuiet then
         onChange()
       end
     end
@@ -260,13 +260,14 @@ local SETUP_LINE = "Type /rts setup to take the setup tour."
 
 S.loginLines = {}
 
---- Add a module's login line, from its OnEnable. say() is asked as the lines go out: a line, a list, or nil for none
+--- Add a module's login line, from its OnEnable. getLine() is asked as the lines go out: a line, a list or nil
 ---@param M table the module
 ---@param context string
----@param say function
+---@param getLine function
 ---@param skipWhenQuiet boolean|nil
-function S.AddLoginLine(M, context, say, skipWhenQuiet)
-  S.loginLines[#S.loginLines + 1] = { module = M, context = context, say = say, skipWhenQuiet = skipWhenQuiet == true }
+function S.AddLoginLine(M, context, getLine, skipWhenQuiet)
+  S.loginLines[#S.loginLines + 1] =
+    { module = M, context = context, say = getLine, skipWhenQuiet = skipWhenQuiet == true }
 end
 
 --- Join what the setup's rows said into one line, or nil when they said nothing
@@ -286,15 +287,15 @@ function S.JoinSetupLines(lines)
 end
 
 --- Say the modules' lines. Each is asked on its own, so one that breaks stops nothing else
-local function SayModuleLines(quiet)
+local function SayModuleLines(isQuiet)
   for _, entry in ipairs(S.loginLines) do
-    if not (quiet and entry.skipWhenQuiet) then
-      local said = Core.RunSafely(entry.module, entry.context, entry.say)
-      if type(said) == "string" then
-        said = { said }
+    if not (isQuiet and entry.skipWhenQuiet) then
+      local loginLine = Core.RunSafely(entry.module, entry.context, entry.say)
+      if type(loginLine) == "string" then
+        loginLine = { loginLine }
       end
 
-      for _, line in ipairs(type(said) == "table" and said or {}) do
+      for _, line in ipairs(type(loginLine) == "table" and loginLine or {}) do
         if type(line) == "string" and line ~= "" then
           entry.module:Print(line)
         end
@@ -306,15 +307,15 @@ end
 --- Say what login has to tell, a few seconds in: the setup's line and the tour's closing ones, then the modules'
 function S.StartLoginLines()
   -- Read and cleared now, so it's only said once
-  local ran = S.db.global.setupRan
+  local lastRun = S.db.global.setupRan
   S.db.global.setupRan = nil
 
   C_Timer.After(
     S.LOGIN_LINES_DELAY,
     Core.Guard(S, "saying what RoboTools found at login", function()
-      local quiet = true
-      if type(ran) == "table" then
-        local line = S.JoinSetupLines(ran.lines)
+      local isQuiet = true
+      if type(lastRun) == "table" then
+        local line = S.JoinSetupLines(lastRun.lines)
         if line then
           S:Print(line)
         end
@@ -323,10 +324,10 @@ function S.StartLoginLines()
       elseif S.IsSetupPending() then
         S:Print(SETUP_LINE)
       else
-        quiet = false
+        isQuiet = false
       end
 
-      SayModuleLines(quiet)
+      SayModuleLines(isQuiet)
     end)
   )
 end

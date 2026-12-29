@@ -14,13 +14,13 @@ Core.TSM = TSM
 TSM.BUILT_FOR = "4.15"
 
 -- The TSM_API functions that failed this session, so each one is logged once
-local reported = {}
+local reportedCalls = {}
 
 local function ReportError(name, message)
-  if reported[name] then
+  if reportedCalls[name] then
     return
   end
-  reported[name] = true
+  reportedCalls[name] = true
   Core.Errors.RecordError("TradeSkillMaster", "calling TSM_API." .. name, message, nil, true)
 end
 
@@ -86,9 +86,9 @@ local scaledText = {} -- name -> "name*1000+1"
 function TSM.CreatePriceReader(itemString)
   local values = {}
   return function(name)
-    local known = values[name]
-    if known ~= nil then
-      return known or nil
+    local knownValue = values[name]
+    if knownValue ~= nil then
+      return knownValue or nil
     end
 
     -- From the game: TSM keeps a missing stack size until a reload, which would shut an essence's post gate
@@ -301,8 +301,8 @@ function TSM.HasProfile(name)
     return true
   end
 
-  for _, existing in ipairs(TSM.GetProfiles()) do
-    if existing == name then
+  for _, listedProfile in ipairs(TSM.GetProfiles()) do
+    if listedProfile == name then
       return true
     end
   end
@@ -377,24 +377,24 @@ local NO_PRICE_STRINGS = { "@" .. TSM.KEYS.groups, "@" .. TSM.KEYS.groupItems }
   List every text in TSM's saved data that can name a price source, all profiles included, but not the custom sources'
   own texts. RT Setup reads it before it takes out a source of its own, so nothing is left naming one that's gone.
   Empty when TSM isn't loaded.
-  instead: { [full key] = value }, read in place of what TSM holds there, for a write that's about to happen
+  replacements: { [full key] = value }, read in place of what TSM holds there, for a write that's about to happen
 ]]
----@param instead table<string, any>|nil
+---@param replacements table<string, any>|nil
 ---@return string[]
-function TSM.GetPriceStrings(instead)
+function TSM.GetPriceStrings(replacements)
   local db, texts = TSM.GetDB(), {}
   if type(db) ~= "table" then
     return texts
   end
 
-  instead = instead or {}
+  replacements = replacements or {}
   local skip = { [TSM.GetGlobalKey(TSM.KEYS.customSources)] = true, [TSM.GetGlobalKey(TSM.KEYS.customFormats)] = true }
   local tooltipKey = TSM.GetGlobalKey(TSM.KEYS.customTooltips)
   local function Collect(value, depth)
     if type(value) == "string" then
       texts[#texts + 1] = value
     elseif type(value) == "table" and depth < PRICE_STRING_DEPTH then
-      for _, inner in pairs(value) do Collect(inner, depth + 1) end
+      for _, innerValue in pairs(value) do Collect(innerValue, depth + 1) end
     end
   end
 
@@ -410,8 +410,8 @@ function TSM.GetPriceStrings(instead)
     end
 
     if key == tooltipKey then
-      for name, shown in pairs(type(value) == "table" and value or {}) do
-        if type(name) == "string" and shown == true then
+      for name, isShown in pairs(type(value) == "table" and value or {}) do
+        if type(name) == "string" and isShown == true then
           texts[#texts + 1] = name
         end
       end
@@ -421,12 +421,12 @@ function TSM.GetPriceStrings(instead)
   end
 
   for key, value in pairs(db) do
-    if instead[key] == nil then
+    if replacements[key] == nil then
       Read(key, value)
     end
   end
 
-  for key, value in pairs(instead) do Read(key, value) end
+  for key, value in pairs(replacements) do Read(key, value) end
   return texts
 end
 
@@ -541,11 +541,11 @@ function TSM.GetOwnCharacterNames()
   end
 
   -- Each is "Name - Realm". The same name twice is on two realms
-  local names, seen = {}, {}
+  local names, seenNames = {}, {}
   for _, nameAndRealm in ipairs(scopes.char) do
     local name = type(nameAndRealm) == "string" and nameAndRealm:match("^(.-) %- ")
-    if name and not seen[name] then
-      seen[name] = true
+    if name and not seenNames[name] then
+      seenNames[name] = true
       names[#names + 1] = name
     end
   end
@@ -621,8 +621,8 @@ end
 ---@param tsmWindow string TSM's name for it ("MAILING", "CRAFTING")
 ---@return boolean
 function TSM.IsUIVisible(tsmWindow)
-  local ok, visible = Call("IsUIVisible", tsmWindow)
-  return ok and visible or false
+  local ok, isVisible = Call("IsUIVisible", tsmWindow)
+  return ok and isVisible or false
 end
 
 --- Have TSM call callback(shown, frame) when one of its windows opens or closes. The frame is nil on a close

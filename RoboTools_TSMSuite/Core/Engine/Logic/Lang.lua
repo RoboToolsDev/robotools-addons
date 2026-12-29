@@ -87,17 +87,17 @@ local function Trim(text)
 end
 
 --- Say how many arguments a TSM function takes: "2", "3 to 4" or "1 or more"
-local function GetArgumentCountText(allowed)
-  local least, most = allowed[1], allowed[2]
-  if least == most then
-    return tostring(least)
+local function GetArgumentCountText(allowedCounts)
+  local leastCount, mostCount = allowedCounts[1], allowedCounts[2]
+  if leastCount == mostCount then
+    return tostring(leastCount)
   end
 
-  if most == math.huge then
-    return least .. " or more"
+  if mostCount == math.huge then
+    return leastCount .. " or more"
   end
 
-  return least .. " to " .. most
+  return leastCount .. " to " .. mostCount
 end
 
 --- Tokens
@@ -107,13 +107,13 @@ local MONEY_SHAPES = { { "g", "s", "c" }, { "g", "s" }, { "g", "c" }, { "g" }, {
 
 --- Read money ("1g 50s 20c", "20c") at a place in the text: the text, where it ends and the copper, or nil
 local function ReadMoney(text, position)
-  local best, bestEnd, copper
+  local bestText, bestEnd, copper
   for _, units in ipairs(MONEY_SHAPES) do
-    local cursor, total, matches = position, 0, true
+    local cursor, total, isMatch = position, 0, true
     for unitIndex, unit in ipairs(units) do
       local first, last, digits = text:find((unitIndex == 1 and "^(%d+)" or "^%s*(%d+)") .. unit, cursor)
       if not first then
-        matches = false
+        isMatch = false
         break
       end
 
@@ -122,12 +122,12 @@ local function ReadMoney(text, position)
     end
 
     -- A unit can't run on into a name: "1sold" isn't money
-    if matches and not text:find("^%a", cursor) and (not bestEnd or cursor - 1 > bestEnd) then
-      best, bestEnd, copper = text:sub(position, cursor - 1), cursor - 1, total
+    if isMatch and not text:find("^%a", cursor) and (not bestEnd or cursor - 1 > bestEnd) then
+      bestText, bestEnd, copper = text:sub(position, cursor - 1), cursor - 1, total
     end
   end
 
-  return best, bestEnd, copper
+  return bestText, bestEnd, copper
 end
 
 --[[
@@ -156,12 +156,12 @@ function Lang.SplitTokens(text)
           first, last = text:find("^%d*%.?%d*", position)
         end
 
-        local raw = text:sub(first, last)
-        if not tonumber(raw) then
-          return nil, ('"%s" isn\'t a number'):format(raw), position
+        local rawText = text:sub(first, last)
+        if not tonumber(rawText) then
+          return nil, ('"%s" isn\'t a number'):format(rawText), position
         end
 
-        tokens[#tokens + 1] = { kind = "num", value = tonumber(raw), raw = raw, position = position }
+        tokens[#tokens + 1] = { kind = "num", value = tonumber(rawText), raw = rawText, position = position }
         position = last + 1
       end
     elseif char:match("[%+%-%*/%%%^]") then
@@ -180,8 +180,8 @@ function Lang.SplitTokens(text)
         first, last = text:find("^%a+", position)
       end
 
-      local raw = text:sub(first, last)
-      tokens[#tokens + 1] = { kind = "id", value = raw:lower(), raw = raw:lower(), position = position }
+      local rawText = text:sub(first, last)
+      tokens[#tokens + 1] = { kind = "id", value = rawText:lower(), raw = rawText:lower(), position = position }
       position = last + 1
     else
       return nil, ('TSM doesn\'t allow "%s" here'):format(char), position
@@ -265,11 +265,14 @@ function Lang.Parse(text)
           index = index + 1
         end
 
-        local allowed = Lang.FUNCTIONS[token.value]
+        local allowedCounts = Lang.FUNCTIONS[token.value]
         local argumentCount = #node.args
-        if allowed and (argumentCount < allowed[1] or argumentCount > allowed[2]) then
-          RaiseError(("%s() takes %s, not %d"):format(token.value, GetArgumentCountText(allowed), argumentCount), token)
-        elseif not allowed and argumentCount ~= 1 then
+        if allowedCounts and (argumentCount < allowedCounts[1] or argumentCount > allowedCounts[2]) then
+          RaiseError(
+            ("%s() takes %s, not %d"):format(token.value, GetArgumentCountText(allowedCounts), argumentCount),
+            token
+          )
+        elseif not allowedCounts and argumentCount ~= 1 then
           RaiseError(("%s() takes one item, like %s(i:123)"):format(token.value, token.value), token)
         end
 
@@ -279,13 +282,13 @@ function Lang.Parse(text)
       return { kind = "var", value = token.value, raw = token.value, position = token.position }
     elseif token.kind == "(" then
       index = index + 1
-      local inner = ReadExpression(1)
+      local innerNode = ReadExpression(1)
       if not PeekToken() or PeekToken().kind ~= ")" then
         RaiseError("a ( is missing its )", token)
       end
 
       index = index + 1
-      return inner
+      return innerNode
     end
 
     RaiseError(('didn\'t expect "%s" here'):format(token.raw), token)
@@ -349,12 +352,12 @@ function Lang.WriteTSM(node, substitute)
     end
 
     if kind == "call" then
-      local printed = {}
+      local printedArguments = {}
       for argIndex, argument in ipairs(part.args) do
-        printed[argIndex] = Print(argument, 0)
+        printedArguments[argIndex] = Print(argument, 0)
       end
 
-      return part.value .. "(" .. table.concat(printed, ",") .. ")"
+      return part.value .. "(" .. table.concat(printedArguments, ",") .. ")"
     end
 
     local precedence = PRECEDENCE[part.operator]

@@ -29,8 +29,8 @@ function Order.GetPlainName(level)
   if type(level) ~= "string" then
     return ""
   end
-  local _, plain = level:match(PREFIX)
-  return plain or level
+  local _, plainLevel = level:match(PREFIX)
+  return plainLevel or level
 end
 
 --- Put a number in front of a level's plain name. An old number is replaced, never stacked

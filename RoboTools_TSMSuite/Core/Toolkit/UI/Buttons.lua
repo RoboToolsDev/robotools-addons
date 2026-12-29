@@ -69,13 +69,13 @@ end)
 ---@return Button
 function UI.CreateIconButton(parent, size, icon, tip, tipText, module)
   local button = UI.CreateButton(parent, size, size)
-  local drawn = DRAWN_ICONS[icon]
+  local drawnIcon = DRAWN_ICONS[icon]
   local restRole, hoverRole = "textDim", "text"
 
-  if drawn then
+  if drawnIcon then
     button.icon = CreateDrawnIcon(button, icon)
     button.icon:SetPoint("CENTER")
-    restRole, hoverRole = drawn.rest, drawn.hover
+    restRole, hoverRole = drawnIcon.rest, drawnIcon.hover
   else
     button.icon = button:CreateTexture(nil, "ARTWORK")
     button.icon:SetPoint("CENTER")

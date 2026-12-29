@@ -29,11 +29,11 @@ Options.LOOK_AND_FEEL = "Look and Feel" -- the look section, on the Suite's page
 Options.HOW_TO_USE = "How to use:" -- a module page's how-to title
 
 --- Name a checkbox's tip by what a click would do now
----@param thing string
+---@param whatName string
 ---@param on boolean|nil
 ---@return string
-function Options.ToggleTitle(thing, on)
-  return (on and "Disable " or "Enable ") .. thing
+function Options.ToggleTitle(whatName, on)
+  return (on and "Disable " or "Enable ") .. whatName
 end
 
 --- Get the first line of a module's description, or "" when it has none
@@ -48,17 +48,17 @@ end
 ---@param isActive fun(value: any): boolean
 ---@return { text: string, value: any }[]
 function Options.MarkActive(list, isActive)
-  local marked = {}
+  local markedEntries = {}
   for index, entry in ipairs(list) do
     local text, value = entry, entry
     if type(entry) == "table" then
       text, value = entry.text, entry.value
     end
 
-    marked[index] = { text = isActive(value) and (text .. " " .. Options.ACTIVE) or text, value = value }
+    markedEntries[index] = { text = isActive(value) and (text .. " " .. Options.ACTIVE) or text, value = value }
   end
 
-  return marked
+  return markedEntries
 end
 
 -- Colors by role. Each names a Theme color, so the pages follow the player's TSM theme
@@ -239,17 +239,17 @@ function Options.CreateColorSwatch(parent, M, getColor, setColor)
       local startColor, wasDefault = getColor()
       Options.PickColor(
         startColor,
-        Core.Guard(M, "picking a color", function(picked, cancelled)
+        Core.Guard(M, "picking a color", function(pickedColor, isCancelled)
           if thisPick ~= pickId then
             return
           end
 
           -- Cancelled on the default: it stays the default
-          if cancelled and wasDefault then
-            picked = nil
+          if isCancelled and wasDefault then
+            pickedColor = nil
           end
 
-          setColor(picked)
+          setColor(pickedColor)
           swatch.Refresh()
         end)
       )
@@ -273,14 +273,14 @@ UI.CreateConfirm("ROBOTOOLS_RELOAD_UI", "Reload UI now?", function()
 end, { context = "reloading the UI" })
 
 --- Say if a change waits for a reload, which shows the Reload UI button on every page
----@param needed boolean
-function Options.SetReloadNeeded(needed)
-  Options.reloadNeeded = needed and true or false
+---@param isNeeded boolean
+function Options.SetReloadNeeded(isNeeded)
+  Options.reloadNeeded = isNeeded and true or false
   -- The tour does its own reload, so the button stays off meanwhile
-  local shown = Options.reloadNeeded and not (Options.GetGuide and Options.GetGuide())
+  local isShown = Options.reloadNeeded and not (Options.GetGuide and Options.GetGuide())
   for _, page in ipairs(Options.pages) do
     if page.reloadButton then
-      page.reloadButton:SetShown(shown)
+      page.reloadButton:SetShown(isShown)
     end
   end
 end
@@ -368,24 +368,24 @@ function Options.PickArrow(box, choices, onPick, module, hint)
 
   local function Open()
     local list = Core.RunSafely(module, "listing the choices", choices) or {}
-    local shown = math.min(#list, PICK_MAX_ROWS)
-    if shown == 0 and not menu.hint then
+    local shownCount = math.min(#list, PICK_MAX_ROWS)
+    if shownCount == 0 and not menu.hint then
       return
     end
 
-    for index = 1, shown do
+    for index = 1, shownCount do
       local pickRow = GetMenuRow(index)
       pickRow.choice = list[index]
       pickRow.text:SetText(list[index])
       pickRow:Show()
     end
 
-    for index = shown + 1, #menu.rows do menu.rows[index]:Hide() end
+    for index = shownCount + 1, #menu.rows do menu.rows[index]:Hide() end
     UI.PlaceFloatList(menu, box)
-    local height = shown * PICK_ROW_HEIGHT + 2 * PICK_EDGE
+    local height = shownCount * PICK_ROW_HEIGHT + 2 * PICK_EDGE
     if menu.hint then
       -- Its width is set by hand: a hint measured before the list was laid out got cut off with dots
-      local top = -PICK_EDGE - shown * PICK_ROW_HEIGHT - PICK_HINT_GAP
+      local top = -PICK_EDGE - shownCount * PICK_ROW_HEIGHT - PICK_HINT_GAP
       local hintWidth = (tonumber(box:GetWidth()) or 0) + PICK_EDGE - 2 * (PICK_EDGE + PICK_HINT_INSET)
       menu.hint:ClearAllPoints()
       menu.hint:SetPoint("TOPLEFT", menu, "TOPLEFT", PICK_EDGE + PICK_HINT_INSET, top)
@@ -442,28 +442,28 @@ end
 ---@return RoboTools.Page
 function Options.NewPage(M, options)
   options = options or {}
-  local outer = CreateFrame("Frame")
-  outer.name = options.title or M.title
-  local scroll, panel = UI.CreateScrollList(outer, PAGE_WIDTH)
+  local outerFrame = CreateFrame("Frame")
+  outerFrame.name = options.title or M.title
+  local scroll, panel = UI.CreateScrollList(outerFrame, PAGE_WIDTH)
   -- Centered together with its scrollbar, so a wider window leaves equal room on both sides
   local centerShift = -Core.Theme.SIZE.gutter / 2
-  scroll:SetPoint("TOP", outer, "TOP", centerShift, -4)
-  scroll:SetPoint("BOTTOM", outer, "BOTTOM", centerShift, PAGE_BOTTOM_ROOM)
+  scroll:SetPoint("TOP", outerFrame, "TOP", centerShift, -4)
+  scroll:SetPoint("BOTTOM", outerFrame, "BOTTOM", centerShift, PAGE_BOTTOM_ROOM)
   scroll:SetWidth(PAGE_WIDTH)
   UI.SetListHeight(scroll, panel, PAGE_START_HEIGHT)
 
   local page =
-    setmetatable({ M = M, outer = outer, scroll = scroll, panel = panel, rows = {}, options = options }, Page)
+    setmetatable({ M = M, outer = outerFrame, scroll = scroll, panel = panel, rows = {}, options = options }, Page)
   page.onChange = options.onChange or function() end
 
   local title = Core.Theme.StyleText(panel:CreateFontString(nil, "ARTWORK"), "headline")
   title:SetPoint("TOPLEFT", 16, -16)
-  title:SetText(outer.name .. "  " .. Options.GetCode("dim") .. "v" .. Core.GetVersion() .. "|r")
+  title:SetText(outerFrame.name .. "  " .. Options.GetCode("dim") .. "v" .. Core.GetVersion() .. "|r")
   page.title = title
 
   if not options.noReload then
-    local reloadButton = Options.CreateSmallButton(outer, "Reload UI", 120)
-    reloadButton:SetPoint("BOTTOMRIGHT", outer, "BOTTOMRIGHT", -16, 10)
+    local reloadButton = Options.CreateSmallButton(outerFrame, "Reload UI", 120)
+    reloadButton:SetPoint("BOTTOMRIGHT", outerFrame, "BOTTOMRIGHT", -16, 10)
     reloadButton:SetScript("OnClick", function()
       UI.ShowConfirm("ROBOTOOLS_RELOAD_UI")
     end)
@@ -480,9 +480,9 @@ function Options.NewPage(M, options)
   end
 
   -- Frames start shown. Hidden now, the first open is a real show, so OnShow runs and fills in the saved values
-  outer:SetScript("OnShow", function() page:Reload() end)
+  outerFrame:SetScript("OnShow", function() page:Reload() end)
 
-  outer:Hide()
+  outerFrame:Hide()
   return page
 end
 
@@ -580,8 +580,8 @@ function Options.CreateSectionBox(panel, edgeAlpha)
     end
   end
 
-  function box:SetShown(shown)
-    for _, part in ipairs(self.parts) do part:SetShown(shown) end
+  function box:SetShown(isShown)
+    for _, part in ipairs(self.parts) do part:SetShown(isShown) end
   end
 
   -- In a group, a thin line above the section replaces its box
@@ -611,14 +611,14 @@ end)
 ---@param lowest number
 function Page:LayoutSections(panelTop, lowest)
   -- Every section and group whose header shows, top to bottom, a group just before its first section
-  local shown = {}
+  local shownSections = {}
   local function Collect(list)
     for _, section in ipairs(list or {}) do
       local top = section.header:IsShown() and section.header:GetTop()
       section.laidOut = type(top) == "number" -- Options/Guided.lua reads it, with top and bottom
       if type(top) == "number" then
         section.top = top
-        shown[#shown + 1] = section
+        shownSections[#shownSections + 1] = section
       else
         section.box:SetShown(false)
         section.box.divider:Hide()
@@ -628,7 +628,7 @@ function Page:LayoutSections(panelTop, lowest)
 
   Collect(self.groups)
   Collect(self.sections)
-  table.sort(shown, function(a, b)
+  table.sort(shownSections, function(a, b)
     if a.top ~= b.top then
       return a.top > b.top
     end
@@ -640,21 +640,21 @@ function Page:LayoutSections(panelTop, lowest)
     return section.top + SECTION.pad + SECTION.between
   end
 
-  for index, section in ipairs(shown) do
+  for index, section in ipairs(shownSections) do
     local bottom -- a screen height, like top
     if section.isGroup then
       -- A group runs down to the first thing that isn't its own
       local firstAfterGroup
-      for laterIndex = index + 1, #shown do
-        if shown[laterIndex].group ~= section then
-          firstAfterGroup = shown[laterIndex]
+      for laterIndex = index + 1, #shownSections do
+        if shownSections[laterIndex].group ~= section then
+          firstAfterGroup = shownSections[laterIndex]
           break
         end
       end
 
       bottom = firstAfterGroup and GetSectionBottom(firstAfterGroup) or (lowest - SECTION.pad - GROUP.pad)
     else
-      local nextSection = shown[index + 1]
+      local nextSection = shownSections[index + 1]
       bottom = nextSection and GetSectionBottom(nextSection) or (lowest - SECTION.pad)
       -- A group's last section stops short of the group's bottom edge
       if section.group and nextSection and nextSection.group ~= section.group then
@@ -669,7 +669,7 @@ function Page:LayoutSections(panelTop, lowest)
     if section.group then
       -- In a group: a divider line above it, but not above the group's first section
       box:SetShown(false)
-      local previous = shown[index - 1]
+      local previous = shownSections[index - 1]
       local isFirstInGroup = previous == nil or previous.group ~= section.group
 
       box.divider:ClearAllPoints()

@@ -64,11 +64,13 @@ local function RefreshInfo(holder)
     holder.keyLine:SetText(Keybinds.GetKeyText(options.action) or "No key bound yet")
   end
 
-  local other = not isCustom and Keybinds.FindSameKey(choice, options.usedAs) or nil
-  holder.sameKeyNote:SetShown(other ~= nil)
+  local sameKeyChoice = not isCustom and Keybinds.FindSameKey(choice, options.usedAs) or nil
+  holder.sameKeyNote:SetShown(sameKeyChoice ~= nil)
   -- Red, since two settings on one key was easy to miss in grey
-  holder.sameKeyNote:SetText(other and (Options.GetCode("bad") .. "Same key as " .. other .. "|r") or "")
-  holder:SetHeight(GetRowHeight(options.label ~= nil, isCustom or other ~= nil))
+  holder.sameKeyNote:SetText(
+    sameKeyChoice and (Options.GetCode("bad") .. "Same key as " .. sameKeyChoice .. "|r") or ""
+  )
+  holder:SetHeight(GetRowHeight(options.label ~= nil, isCustom or sameKeyChoice ~= nil))
 end
 
 --- Redraw every key row on a page, since a pick in one changes the others' notes
@@ -107,8 +109,8 @@ end
 ---@return Frame holder
 function Options.CreateKeyChoiceRow(page, anchor, options)
   local M, panel = page.M, page.panel
-  local offered = {}
-  for _, choice in ipairs(options.offers) do offered[choice] = true end
+  local offeredChoices = {}
+  for _, choice in ipairs(options.offers) do offeredChoices[choice] = true end
 
   local holder = CreateFrame("Frame", nil, panel)
   holder.options = options
@@ -132,7 +134,7 @@ function Options.CreateKeyChoiceRow(page, anchor, options)
   page.keyRows = page.keyRows or {}
   local function Pick(choice)
     Core.RunSafely(M, options.context or "picking a key", function()
-      if offered[choice] then
+      if offeredChoices[choice] then
         options.set(choice)
       end
       RefreshAll(page)

@@ -23,8 +23,8 @@ local FOOT_LABEL_LINE = 14 -- every line past the first makes the footer this mu
 
 --- Write "2 TSM group moves" for chat, or "changes" when some aren't item moves
 local function GetCountText(count, itemMoves)
-  local what = itemMoves < count and "change" or "move"
-  return ("%d TSM group %s%s"):format(count, what, count == 1 and "" or "s")
+  local changeWord = itemMoves < count and "change" or "move"
+  return ("%d TSM group %s%s"):format(count, changeWord, count == 1 and "" or "s")
 end
 
 --- Put the Sync footer in the sidebar's foot

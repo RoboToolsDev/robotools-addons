@@ -116,10 +116,10 @@ local function ScrollToCursor(scroll, cursorY, cursorHeight)
   end
 
   local cursorTop, cursorBottom = -cursorY, -cursorY + (cursorHeight or 0)
-  local scrolled = scroll:GetVerticalScroll()
-  if cursorTop < scrolled then
+  local scrollOffset = scroll:GetVerticalScroll()
+  if cursorTop < scrollOffset then
     bar:SetValue(cursorTop)
-  elseif cursorBottom > scrolled + viewHeight then
+  elseif cursorBottom > scrollOffset + viewHeight then
     bar:SetValue(cursorBottom - viewHeight)
   end
 end

@@ -132,9 +132,7 @@ function Python.WriteLines(root)
 
   local function AddGuard(guards, guard)
     local extended = {}
-    for guardIndex, existing in ipairs(guards) do
-      extended[guardIndex] = existing
-    end
+    for guardIndex, guard in ipairs(guards) do extended[guardIndex] = guard end
 
     extended[#extended + 1] = guard
     return extended
@@ -151,15 +149,15 @@ function Python.WriteLines(root)
 
     if IsIf(node) then
       Add(prefix .. "(", depth, node, guards)
-      local current, branch = node, 0
-      local function DoesFit(part, extra)
-        return #Python.WriteInline(part) + #extra + (depth + 1) * 2 <= Python.width
+      local currentNode, branch = node, 0
+      local function DoesFit(part, extraText)
+        return #Python.WriteInline(part) + #extraText + (depth + 1) * 2 <= Python.width
       end
 
       local allSegments = {}
       chains[node] = allSegments
       while true do
-        local segments, elseNode = Lang.GetChain(current)
+        local segments, elseNode = Lang.GetChain(currentNode)
         for segmentIndex, segment in ipairs(segments) do
           allSegments[#allSegments + 1] = segment
           branch = branch + 1
@@ -184,7 +182,7 @@ function Python.WriteLines(root)
         if elseNode and IsIf(elseNode) and not DoesFit(elseNode, "else ") then
           Add("else", depth + 1, nil, guards)
           -- An "else x if ..." goes on in the same parentheses
-          current = elseNode
+          currentNode = elseNode
         else
           branch = branch + 1
           local elseGuards = AddGuard(guards, { node = node, branch = branch, isElse = true })

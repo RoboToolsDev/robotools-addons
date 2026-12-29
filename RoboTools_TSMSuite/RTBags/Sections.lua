@@ -82,8 +82,8 @@ Flags.ReserveKeys(OWN_KEYS)
 local flagKeys, suggestSections, sectionRows, CHILD_OF = {}, {}, {}, {}
 
 --- Add one list's entries to another, and return it
-local function Append(list, more)
-  for _, entry in ipairs(more) do list[#list + 1] = entry end
+local function Append(list, moreEntries)
+  for _, entry in ipairs(moreEntries) do list[#list + 1] = entry end
   return list
 end
 
@@ -171,13 +171,13 @@ local function NoteNewGroups(paths)
     saved.knownGroups = {}
   end
 
-  local known, shown = saved.knownGroups, GetShownGroups()
+  local knownGroups, shownGroups = saved.knownGroups, GetShownGroups()
   for _, path in ipairs(paths) do
     local key = GetShownKey(path)
-    if not known[key] then
-      known[key] = true
-      if not firstLook and shown[key] == nil and not GetPathRoleSection(path) then
-        shown[key] = true
+    if not knownGroups[key] then
+      knownGroups[key] = true
+      if not firstLook and shownGroups[key] == nil and not GetPathRoleSection(path) then
+        shownGroups[key] = true
       end
     end
   end
@@ -229,10 +229,10 @@ local function RebuildSections()
     checkOrder[section.index] = section
   end
 
-  local hidden = GetHiddenSections()
+  local hiddenSections = GetHiddenSections()
   for _, section in ipairs(M.SECTIONS) do
     -- One that's off still claims its items, so they land in no other section. It just isn't drawn
-    section.off = hidden[section.key] == true
+    section.off = hiddenSections[section.key] == true
     Add(section)
   end
 
@@ -368,11 +368,11 @@ local function RebuildUnits()
 
       Add({ key = key, label = SUGGEST.label, parts = parts, container = true })
     elseif section then
-      local own = standalone[key] or (not ROLE_OF_SECTION[key] and On(key))
+      local hasOwnSection = standalone[key] or (not ROLE_OF_SECTION[key] and On(key))
       Add({
         key = key,
         label = section.label,
-        parts = Append(own and { key } or {}, inside),
+        parts = Append(hasOwnSection and { key } or {}, inside),
         container = #inside > 0 or nil,
       })
     end
@@ -434,11 +434,11 @@ M.Rebuild() -- the built-in layout, until the saved settings are there
 
 -- A flag row added while Suggest is off starts off too
 Flags.OnChanged(function()
-  local suggestOff, had = not M.IsRowShown("suggest"), {}
-  for _, key in ipairs(flagKeys) do had[key] = true end
+  local suggestOff, hadKeys = not M.IsRowShown("suggest"), {}
+  for _, key in ipairs(flagKeys) do hadKeys[key] = true end
   ReadFlagRows()
   for _, key in ipairs(flagKeys) do
-    if suggestOff and not had[key] then
+    if suggestOff and not hadKeys[key] then
       GetHiddenSections()[key] = true
     end
   end
@@ -533,9 +533,9 @@ function M.SetGroupBranchShown(path, on)
 
   on = on and true or false
   SaveGroupShown(path, on)
-  for _, other in ipairs(Core.FileSystem.GetFolderPaths()) do
-    if other ~= path and Core.FileSystem.IsUnder(other, path) then
-      SaveGroupShown(other, on)
+  for _, otherPath in ipairs(Core.FileSystem.GetFolderPaths()) do
+    if otherPath ~= path and Core.FileSystem.IsUnder(otherPath, path) then
+      SaveGroupShown(otherPath, on)
     end
   end
 

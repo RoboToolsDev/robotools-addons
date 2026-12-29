@@ -58,9 +58,9 @@ local function GetPlainKey(binding)
   while stripped do
     stripped = false
     for _, modifier in ipairs(MODIFIERS) do
-      local rest = key:match("^" .. modifier .. "%-(.+)$")
-      if rest then
-        key, stripped = rest, true
+      local baseKey = key:match("^" .. modifier .. "%-(.+)$")
+      if baseKey then
+        key, stripped = baseKey, true
       end
     end
   end
@@ -195,8 +195,8 @@ function Keybinds.FindSameKey(choice, ownLabel)
   for _, label in ipairs(useOrder) do
     local use = uses[label]
     if label ~= ownLabel and use.module.enabled ~= false then
-      local ok, other = pcall(use.read)
-      if ok and other == choice then
+      local ok, otherChoice = pcall(use.read)
+      if ok and otherChoice == choice then
         return label
       end
     end

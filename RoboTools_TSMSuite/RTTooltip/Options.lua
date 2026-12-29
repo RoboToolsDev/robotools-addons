@@ -89,8 +89,8 @@ end
 --- Edits to the working copy
 
 local function RemoveFromDraft(line)
-  for index, existing in ipairs(draft.lines) do
-    if existing == line then
+  for index, draftLine in ipairs(draft.lines) do
+    if draftLine == line then
       table.remove(draft.lines, index)
       return
     end
@@ -99,39 +99,39 @@ end
 
 --- Put a line before the slot-th of your lines, or at the bottom. A header brings its lines
 local function PlaceAt(line, slot)
-  local shown = M.GetShownLines(draft.lines)
-  local moving, lineAtSlot = M.GetLinesToMove(shown, line), shown[slot]
+  local shownLines = M.GetShownLines(draft.lines)
+  local movingLines, lineAtSlot = M.GetLinesToMove(shownLines, line), shownLines[slot]
 
   -- One that isn't on yet
-  if #moving == 0 then
-    moving = { line }
+  if #movingLines == 0 then
+    movingLines = { line }
   end
 
-  for _, moved in ipairs(moving) do
+  for _, movedLine in ipairs(movingLines) do
     -- Dropped on itself
-    if moved == lineAtSlot then
+    if movedLine == lineAtSlot then
       return
     end
   end
 
-  for _, moved in ipairs(moving) do RemoveFromDraft(moved) end
+  for _, movedLine in ipairs(movingLines) do RemoveFromDraft(movedLine) end
   line.on = true
 
   -- Past the end means right after the last line that's on, before the off ones
   local index = 1
-  for position, existing in ipairs(draft.lines) do
-    if existing == lineAtSlot then
+  for position, draftLine in ipairs(draft.lines) do
+    if draftLine == lineAtSlot then
       index = position
       break
     end
 
-    if not lineAtSlot and existing.on then
+    if not lineAtSlot and draftLine.on then
       index = position + 1
     end
   end
 
-  for offset, moved in ipairs(moving) do
-    table.insert(draft.lines, index + offset - 1, moved)
+  for offset, movedLine in ipairs(movingLines) do
+    table.insert(draft.lines, index + offset - 1, movedLine)
   end
 end
 
@@ -142,14 +142,14 @@ local function AddSource(source, slot)
     return
   end
 
-  local remembered
+  local rememberedLine
   for _, line in ipairs(draft.lines) do
     if (line.source or ""):lower() == source.key then
-      remembered = line
+      rememberedLine = line
     end
   end
 
-  PlaceAt(remembered or M.NewLine(source), slot or (#M.GetShownLines(draft.lines) + 1))
+  PlaceAt(rememberedLine or M.NewLine(source), slot or (#M.GetShownLines(draft.lines) + 1))
 end
 
 --- Take a line off. One from before the page opened is remembered. A newer one, a header or a divider is dropped
@@ -232,24 +232,24 @@ end
 
 --- List the formats a line's dropdown offers. Gold + trend is only for price lines and TSM's own trend sources
 local function GetFormatEntries(line)
-  local only = line
+  local onlyLine = line
     and (
       M.INFO_SOURCES[(line.source or ""):lower()] and "text"
       or M.IsSuggest(line.source) and M.SUGGEST_FORMAT
       or M.GetSourceBlock(line.source) and M.BLOCK_FORMAT
     )
-  if only then
-    return { { text = FORMAT_NAMES[only], value = only } }
+  if onlyLine then
+    return { { text = FORMAT_NAMES[onlyLine], value = onlyLine } }
   end
 
   local section = line and M.GetSourceSection(line.source)
   if section then
-    local looks = {}
+    local formatEntries = {}
     for index, format in ipairs(section.formats) do
-      looks[index] = { text = FORMAT_NAMES[format], value = format }
+      formatEntries[index] = { text = FORMAT_NAMES[format], value = format }
     end
 
-    return looks
+    return formatEntries
   end
 
   local canTrend = line and (line.format == "gold" or line.format == "trend" or M.HasTSMTrend(line.source))

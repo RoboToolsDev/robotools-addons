@@ -38,15 +38,15 @@ function TSM.WriteSaved(key, value, merge)
     return false, TSM.WHY_NO_TSM
   end
 
-  local current = db[key]
-  local reason = TSM.GetWriteRefusal(current, value, merge)
+  local currentValue = db[key]
+  local reason = TSM.GetWriteRefusal(currentValue, value, merge)
   if reason then
     return false, reason
   end
 
   if merge then
     for entryKey, entry in pairs(value) do
-      current[entryKey] = type(entry) == "table" and Core.Copy(entry) or entry
+      currentValue[entryKey] = type(entry) == "table" and Core.Copy(entry) or entry
     end
 
     return true
@@ -57,20 +57,20 @@ function TSM.WriteSaved(key, value, merge)
 end
 
 --- Get why TSM.WriteSaved would refuse a write, or nil. RT Setup's plan asks too, so both follow one rule
----@param current any
+---@param currentValue any
 ---@param value any
 ---@param merge boolean|nil
 ---@return string|nil reason
-function TSM.GetWriteRefusal(current, value, merge)
+function TSM.GetWriteRefusal(currentValue, value, merge)
   if merge then
-    return type(current) ~= "table" and WHY_OTHER_KIND or nil
+    return type(currentValue) ~= "table" and WHY_OTHER_KIND or nil
   end
 
-  if current == nil then
+  if currentValue == nil then
     return WHY_MISSING
   end
 
-  if type(current) ~= type(value) then
+  if type(currentValue) ~= type(value) then
     return WHY_OTHER_KIND
   end
 end
@@ -145,8 +145,8 @@ function TSM.CreateProfile(name)
     ):format(TSM.BUILT_FOR)
   end
 
-  for _, existing in ipairs(profiles) do
-    if existing == name then
+  for _, listedProfile in ipairs(profiles) do
+    if listedProfile == name then
       return true
     end
   end

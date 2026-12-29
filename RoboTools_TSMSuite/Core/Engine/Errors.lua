@@ -14,8 +14,8 @@ local MAX_SAVED = 20 -- errors in the saved log
 local KEEP_DAYS = 7 -- older ones drop off at login
 local SECONDS_PER_DAY = 86400
 local MAX_FORWARD = 3 -- times per session each error goes to the game's error handler
-local seen = {} -- this session: key -> times seen
-local pending = {} -- errors from before the saved settings were ready
+local seenCounts = {} -- this session: key -> times seen
+local pendingErrors = {} -- errors from before the saved settings were ready
 local Time = time or (os and os.time)
 Errors.KEEP_DAYS = KEEP_DAYS
 
@@ -64,18 +64,18 @@ end
 local function SaveCaught(entry)
   local log = GetLog()
   if not log then
-    pending[#pending + 1] = entry
+    pendingErrors[#pendingErrors + 1] = entry
     return
   end
 
   -- The same error again: count it and move it to the top, with its newest stack
-  for index, existing in ipairs(log) do
-    if existing.key == entry.key then
-      existing.count = (existing.count or 1) + 1
-      existing.time, existing.t, existing.version = entry.time, entry.t, entry.version
-      existing.stack = entry.stack or existing.stack
+  for index, loggedEntry in ipairs(log) do
+    if loggedEntry.key == entry.key then
+      loggedEntry.count = (loggedEntry.count or 1) + 1
+      loggedEntry.time, loggedEntry.t, loggedEntry.version = entry.time, entry.t, entry.version
+      loggedEntry.stack = entry.stack or loggedEntry.stack
       table.remove(log, index)
-      table.insert(log, 1, existing)
+      table.insert(log, 1, loggedEntry)
       return
     end
   end
@@ -106,24 +106,24 @@ function Errors.FlushErrors()
     PruneLog(log)
   end
 
-  local early = pending
-  pending = {}
-  for _, entry in ipairs(early) do SaveCaught(entry) end
+  local earlyErrors = pendingErrors
+  pendingErrors = {}
+  for _, entry in ipairs(earlyErrors) do SaveCaught(entry) end
 end
 
---- Record an error. context = what it was doing, in plain words ("sending a mail"), quiet = no chat line
+--- Record an error. context = what it was doing, in plain words ("sending a mail"), isQuiet = no chat line
 ---@param owner table|string|nil
 ---@param context string|nil
 ---@param message any
 ---@param stack string|nil
----@param quiet boolean|nil
+---@param isQuiet boolean|nil
 ---@return number count times this error has happened this session
-function Errors.RecordError(owner, context, message, stack, quiet)
+function Errors.RecordError(owner, context, message, stack, isQuiet)
   message = tostring(message or "?")
   local name = GetOwnerName(owner)
   local key = name .. "|" .. tostring(context) .. "|" .. message
-  local count = (seen[key] or 0) + 1
-  seen[key] = count
+  local count = (seenCounts[key] or 0) + 1
+  seenCounts[key] = count
   local version = Errors.GetVersions()
   SaveCaught({
     key = key,
@@ -136,7 +136,7 @@ function Errors.RecordError(owner, context, message, stack, quiet)
     stack = stack,
     count = 1,
   })
-  if count == 1 and not quiet then
+  if count == 1 and not isQuiet then
     local chat = Core.Config.CHAT
     print(
       ("%s%s hit an error while %s.|r It's saved: type %s/rts errors|r to see or copy it."):format(
@@ -314,16 +314,16 @@ local CLICK_PATH_FUNCTIONS = {
 
 --- Get the game's table at a dotted name ("BankFrame.BankPanel"), or nil when this client doesn't have it
 local function GetGameTable(path)
-  local found = _G
+  local foundValue = _G
   for name in path:gmatch("[^.]+") do
-    if type(found) ~= "table" then
+    if type(foundValue) ~= "table" then
       return nil
     end
 
-    found = found[name]
+    foundValue = foundValue[name]
   end
 
-  return type(found) == "table" and found or nil
+  return type(foundValue) == "table" and foundValue or nil
 end
 
 --- Add "label.field (addon)" to names for every field of a table that an addon wrote last
@@ -399,12 +399,12 @@ local function OnBlocked(event, addon, blockedFunction)
   blockedFunction = tostring(blockedFunction or "?")
   local stack = debugstack and debugstack(2, BLOCKED_STACK_DEPTH, 4) or ""
   -- The list only helps the report: the blocked action is logged even if making it fails
-  local listed, written = pcall(FindWrittenByAddons)
+  local isListed, writtenList = pcall(FindWrittenByAddons)
   Errors.RecordError(
     nil,
     ("calling %s, which the game blocked"):format(blockedFunction),
     event .. ": " .. blockedFunction,
-    stack .. (listed and written or "")
+    stack .. (isListed and writtenList or "")
   )
 end
 
@@ -475,22 +475,22 @@ end
 --- Get every saved error, newest first
 ---@return table[] entries { key, time, t, version, module, context, message, stack, count }
 function Errors.GetSavedErrors()
-  return GetLog() or pending
+  return GetLog() or pendingErrors
 end
 
 --- Split the saved errors into this session's and earlier ones, both newest first
 ---@return table[] thisSession, table[] earlier
 function Errors.Split()
-  local thisSession, earlier = {}, {}
+  local thisSession, earlierErrors = {}, {}
   for _, entry in ipairs(Errors.GetSavedErrors()) do
-    if seen[entry.key] then
+    if seenCounts[entry.key] then
       thisSession[#thisSession + 1] = entry
     else
-      earlier[#earlier + 1] = entry
+      earlierErrors[#earlierErrors + 1] = entry
     end
   end
 
-  return thisSession, earlier
+  return thisSession, earlierErrors
 end
 
 --- Drop every error from before this session, for a dev build's start-up. Load-time errors of this session stay
@@ -501,7 +501,7 @@ function Errors.ClearEarlier()
   end
 
   for index = #log, 1, -1 do
-    if not seen[log[index].key] then
+    if not seenCounts[log[index].key] then
       table.remove(log, index)
     end
   end
@@ -512,19 +512,19 @@ function Errors.Clear()
   if log then
     for index = #log, 1, -1 do log[index] = nil end
   end
-  pending, seen, outside = {}, {}, {}
+  pendingErrors, seenCounts, outside = {}, {}, {}
 end
 
 ---@return string report plain text, one error after another
 function Errors.BuildReport()
-  local thisSession, earlier = Errors.Split()
+  local thisSession, earlierErrors = Errors.Split()
   local suiteVersion, wowVersion, tsmVersion = Errors.GetVersions()
   local lines = {
     ("%s %s error log: %d this session, %d earlier (last %d days)"):format(
       Core.Config.TITLE,
       suiteVersion,
       #thisSession,
-      #earlier,
+      #earlierErrors,
       KEEP_DAYS
     ),
     ("WoW %s, TradeSkillMaster %s"):format(wowVersion, tsmVersion),
@@ -560,13 +560,13 @@ function Errors.BuildReport()
     end
   end
 
-  if #thisSession + #earlier == 0 then
+  if #thisSession + #earlierErrors == 0 then
     lines[#lines + 1] = ""
     lines[#lines + 1] = "No errors saved."
   end
 
   AddSection("This session", thisSession)
-  AddSection("Earlier", earlier)
+  AddSection("Earlier", earlierErrors)
   -- Listed too, so a popup that closed can still be read
   if #outside > 0 then
     lines[#lines + 1] = ""

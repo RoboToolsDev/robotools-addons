@@ -24,7 +24,7 @@ local panel, window, body
 local tabs, sendButton, sendList, heldList
 local sendBox, heldBox, sendHeader, heldHeader
 local splitHandle -- dragged to give one box more room
-local folded = { send = false, held = false } -- which boxes are folded, kept until a reload
+local foldedBoxes = { send = false, held = false } -- which boxes are folded, kept until a reload
 local mailOpen = false
 
 -- TSM's own mail window takes over a frame or two after the mailbox opens. Past this, it isn't coming
@@ -48,7 +48,7 @@ local NOBODY_TIP = "Pick who gets which groups of items on RT Mail's page."
 local EMPTY_TAB = { grouped = {}, additional = {}, all = {} } -- for a tab with no row. Never change it
 
 -- What each list last drew, so a refresh that changes nothing doesn't redraw it
-local drawn = {}
+local drawnSignatures = {}
 
 --[[
   Check whether TSM's mail window looks stuck, a bug of TSM's (seen in 4.15.11): one Esc that closes the game's Options
@@ -280,11 +280,11 @@ end
 --- Draw a list only when what it shows changed
 local function DrawList(list, name, sections, emptyText)
   local signature = BuildListSignature(sections, emptyText)
-  if drawn[name] == signature then
+  if drawnSignatures[name] == signature then
     return
   end
 
-  drawn[name] = signature
+  drawnSignatures[name] = signature
   list:Set(sections, emptyText)
 end
 
@@ -312,11 +312,11 @@ local function PlaceBoxes()
 
   local space, foldedHeight = GetBoxRoom()
   local sendHeight, heldHeight
-  if folded.send and folded.held then
+  if foldedBoxes.send and foldedBoxes.held then
     sendHeight, heldHeight = foldedHeight, foldedHeight
-  elseif folded.send then
+  elseif foldedBoxes.send then
     sendHeight, heldHeight = foldedHeight, space - foldedHeight
-  elseif folded.held then
+  elseif foldedBoxes.held then
     sendHeight, heldHeight = space - foldedHeight, foldedHeight
   else
     sendHeight = UI.CalculateSplitTop(M.GetPanel().split, space, GetBoxLeast(), GetBoxLeast())
@@ -333,15 +333,15 @@ local function PlaceBoxes()
   heldBox:SetWidth(BOX_WIDTH)
   heldBox:SetHeight(math.max(heldHeight, foldedHeight))
 
-  sendList.scroll:SetShown(not folded.send)
-  heldList.scroll:SetShown(not folded.held)
+  sendList.scroll:SetShown(not foldedBoxes.send)
+  heldList.scroll:SetShown(not foldedBoxes.held)
 
   -- The strip to drag sits in the gap between them, only while both are open
   splitHandle:ClearAllPoints()
   splitHandle:SetPoint("TOPLEFT", sendBox, "BOTTOMLEFT", 0, 0)
   splitHandle:SetWidth(BOX_WIDTH)
   splitHandle:SetHeight(BOX_GAP)
-  splitHandle:SetShown(not folded.send and not folded.held)
+  splitHandle:SetShown(not foldedBoxes.send and not foldedBoxes.held)
 end
 
 --- Make one of the two boxes: its header, which folds it, and its list
@@ -351,11 +351,11 @@ local function CreateBox(title, key)
 
   local header = UI.CreateFoldHeader(box, {
     title = title,
-    folded = folded[key],
+    folded = foldedBoxes[key],
     module = M,
     context = "folding the " .. title .. " box",
     onToggle = function(isFolded)
-      folded[key] = isFolded
+      foldedBoxes[key] = isFolded
       PlaceBoxes()
     end,
   })
@@ -443,15 +443,16 @@ function M.RefreshFromLastScan()
     return boeOnly
   end
 
-  local held = {}
+  local heldSections = {}
   for _, key in ipairs(HELD_SECTIONS) do
-    held[#held + 1] = BuildSection("held", key, SECTION_NAMES[key], GetShownHeld(view.ignored[key]), "held")
+    heldSections[#heldSections + 1] =
+      BuildSection("held", key, SECTION_NAMES[key], GetShownHeld(view.ignored[key]), "held")
   end
 
   DrawList(
     heldList,
     "held",
-    held,
+    heldSections,
     kind.heldBoEOnly and "No BoE items are being held back." or "Nothing is being held back."
   )
   panel:LayoutPanel()
@@ -483,7 +484,9 @@ local function CreateWindow()
     module = M,
     width = PANEL_WIDTH,
     collapsed = function() return M.GetPanel().collapsed end,
-    setCollapsed = function(collapsed) M.GetPanel().collapsed = collapsed end,
+    setCollapsed = function(isCollapsed)
+      M.GetPanel().collapsed = isCollapsed
+    end,
     openOptions = function() M.OpenOptions() end,
   })
   window, body = panel.window, panel.body
@@ -632,17 +635,17 @@ local function OnMailAsked()
 end
 
 --- Wait a moment after the game's question closed. No word of the mail by then means Cancel, which has no event
-local function WaitForMail(answered)
+local function WaitForMail(askedQuestion)
   C_Timer.After(
     ANSWER_SECONDS,
     Core.Guard(M, ANSWER_CONTEXT, function()
-      if question ~= answered then
+      if question ~= askedQuestion then
         return
       end
 
       -- The game is still busy with a mail, maybe ours
       if C_Mail.IsCommandPending() then
-        WaitForMail(answered)
+        WaitForMail(askedQuestion)
         return
       end
 
@@ -682,7 +685,7 @@ function M.EnablePanel()
     mailOpen, M.pending, mailShownAt, stuckSince, stuckSaid = false, false, nil, nil, nil
     question = nil
     M.DropScan()
-    drawn = {} -- the next mailbox draws both lists
+    drawnSignatures = {} -- the next mailbox draws both lists
     UI.StopWatchingDockWindow(DOCK_NAME) -- this hides the panel too
   end, "closing the mailbox window")
 

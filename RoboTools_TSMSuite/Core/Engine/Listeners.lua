@@ -122,10 +122,10 @@ function Listeners.TellEvent(event, ...)
   end
 
   -- The round is fixed when it starts: one taken off before its turn doesn't run, one registered meanwhile waits
-  local round = {}
-  for index = 1, count do round[index] = order[index] end
+  local currentRound = {}
+  for index = 1, count do currentRound[index] = order[index] end
   for index = 1, count do
-    local entry = round[index]
+    local entry = currentRound[index]
     if byOwner[entry.owner] == entry then
       Core.RunSafely(entry.owner, entry.context, entry.callback, event, ...)
     end

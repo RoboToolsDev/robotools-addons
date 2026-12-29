@@ -238,13 +238,13 @@ local function AddRowsUnder(page, M, anchor)
       if frame then
         frame:SetPoint("TOPLEFT", holder, "TOPLEFT", UNDER_MODULE_INDENT, -2)
         page:AddLoader(function()
-          local shown = S.IsGuided() and IsOn(M) and S.IsSetupRowShown(frame)
-          if shown and frame.Refresh then
+          local isShown = S.IsGuided() and IsOn(M) and S.IsSetupRowShown(frame)
+          if isShown and frame.Refresh then
             frame.Refresh()
           end
 
-          frame:SetShown(shown and true or false)
-          holder:SetHeight(shown and (tonumber(frame:GetHeight()) or 0) + 4 or 1)
+          frame:SetShown(isShown and true or false)
+          holder:SetHeight(isShown and (tonumber(frame:GetHeight()) or 0) + 4 or 1)
         end)
 
         page.rowsUnderModules = page.rowsUnderModules or {}
@@ -360,11 +360,12 @@ local function AddHelp(page, anchor)
   page.resetButton = resetButton
 
   page:AddLoader(function()
-    local thisSession, earlier = Core.Errors.Split()
+    local thisSession, earlierErrors = Core.Errors.Split()
     local text = #thisSession == 0 and "No errors this session."
       or (#thisSession == 1 and "1 error this session." or (#thisSession .. " errors this session."))
-    if #earlier > 0 then
-      text = text .. (" %s(%d from the last %d days)|r"):format(Options.GetCode("dim"), #earlier, Core.Errors.KEEP_DAYS)
+    if #earlierErrors > 0 then
+      text = text
+        .. (" %s(%d from the last %d days)|r"):format(Options.GetCode("dim"), #earlierErrors, Core.Errors.KEEP_DAYS)
     end
 
     errorsText:SetText(text)
@@ -373,8 +374,8 @@ end
 
 --- Check whether TSM Sync has a pick to make on the tour. A row under a module's box doesn't count
 local function HasSetupPick()
-  for _, drawn in ipairs(S.setupRowFrames) do
-    if not drawn.row.underModule and S.IsSetupRowShown(drawn.frame) then
+  for _, drawnRow in ipairs(S.setupRowFrames) do
+    if not drawnRow.row.underModule and S.IsSetupRowShown(drawnRow.frame) then
       return true
     end
   end

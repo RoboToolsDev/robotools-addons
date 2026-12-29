@@ -38,7 +38,7 @@ local BOTH_SECONDS = 10 -- two characters that answer this soon after each other
 local HELLO, LIST, OUT = "hello", "list", "out"
 
 -- This session's, by account ID
-local met = {} -- the character we know that account to be on
+local metCharacters = {} -- the character we know that account to be on
 local greeted = {} -- its entry's time (record.at) when we last looked for it: a later one can name a new character
 local greeting = {} -- the search under way
 local tries = {} -- how often we looked for it in vain
@@ -53,37 +53,37 @@ local isNewCharacter = false -- this account's entry didn't have the character w
 ]]
 local NEW_KEY = "new key"
 
-local ended = Core.Listeners.NewList(OWNER, "saying that a link ended")
+local endedListeners = Core.Listeners.NewList(OWNER, "saying that a link ended")
 
 --- Run callback(why) when the link ends by itself. why is one of AccountSync.ENDED
 ---@param callback fun(reason: string)
 function AccountSync.OnEnded(callback)
-  ended.Add(callback)
+  endedListeners.Add(callback)
 end
 
 ---@param character string
----@param other string
+---@param otherCharacter string
 ---@return boolean
-function Meeting.IsSame(character, other)
-  return Messages.GetCharacterKey(character) == Messages.GetCharacterKey(other)
+function Meeting.IsSame(character, otherCharacter)
+  return Messages.GetCharacterKey(character) == Messages.GetCharacterKey(otherCharacter)
 end
 
 --- Forget everything about who is in the game
 function Meeting.Forget()
-  met, greeted, greeting, tries, guests, barred, looking = {}, {}, {}, {}, {}, {}, {}
+  metCharacters, greeted, greeting, tries, guests, barred, looking = {}, {}, {}, {}, {}, {}, {}
   AccountSync.Sharing.Forget()
 end
 
 --- Get the character each account we met is on, by its ID, as a copy
 ---@return table<string, string>
 function Meeting.GetMet()
-  return Core.Copy(met)
+  return Core.Copy(metCharacters)
 end
 
 ---@param id string
 ---@return string|nil character the one we met it on, nil when we haven't
 function Meeting.GetMetCharacter(id)
-  return met[id]
+  return metCharacters[id]
 end
 
 --- End the link. With a why it ended by itself and the player hears so, without one it's their own doing
@@ -93,7 +93,7 @@ function Meeting.End(reason)
   Meeting.Forget()
   AccountSync.Save(reason and { ended = reason } or nil)
   if reason then
-    ended.Tell(reason)
+    endedListeners.Tell(reason)
   end
 end
 
@@ -146,14 +146,14 @@ end
 
 --- Make a hello. isLeaving = this is the goodbye
 local function BuildHello(link, isLeaving)
-  local own = link.members[link.id]
+  local ownRecord = link.members[link.id]
   return {
     id = link.id,
     key = link.key,
     list = Members.GetDigest(link),
     leaving = isLeaving,
     isNew = isNewCharacter or nil,
-    host = own and own.host,
+    host = ownRecord and ownRecord.host,
   }
 end
 
@@ -163,11 +163,11 @@ end
 ---@param character string
 ---@param reason string|nil Messages' reason
 function Meeting.LoseAccount(link, id, character, reason)
-  if not met[id] or not Meeting.IsSame(met[id], character) then
+  if not metCharacters[id] or not Meeting.IsSame(metCharacters[id], character) then
     return
   end
 
-  met[id] = nil
+  metCharacters[id] = nil
   if link.members[id] then
     GreetLater(link, id, reason ~= Messages.OFFLINE)
   end
@@ -198,8 +198,8 @@ end
 ---@param id string
 ---@param character string
 function Meeting.MeetAccount(link, id, character)
-  local isNew = not met[id] or not Meeting.IsSame(met[id], character)
-  met[id], tries[id], barred[id] = character, nil, nil
+  local isNew = not metCharacters[id] or not Meeting.IsSame(metCharacters[id], character)
+  metCharacters[id], tries[id], barred[id] = character, nil, nil
   guests[Messages.GetCharacterKey(character)] = Members.FindHolder(link, character) ~= id and id or nil
   if link.members[id] then
     link.lastCharacter = link.lastCharacter or {}
@@ -243,7 +243,7 @@ end
 ---@param link table
 ---@param id string
 function GreetAccount(link, id)
-  if greeting[id] or met[id] then
+  if greeting[id] or metCharacters[id] then
     return
   end
 
@@ -267,9 +267,9 @@ function GreetAccount(link, id)
     end
 
     local name = names[index]
-    if met[id] or not link.members[id] or not name then
+    if metCharacters[id] or not link.members[id] or not name then
       greeting[id] = nil
-      if met[id] or not link.members[id] then
+      if metCharacters[id] or not link.members[id] then
         return
       end
 
@@ -302,7 +302,7 @@ function GreetAccount(link, id)
         end
 
         greeting[id] = nil
-        if met[id] or not link.members[id] then
+        if metCharacters[id] or not link.members[id] then
           return
         end
 
@@ -344,10 +344,10 @@ function Meeting.OnListChanged(link, fromID)
     AccountSync.Sharing.PassOn()
   end
 
-  local reached = Core.Copy(met) -- a message that fails at once changes met
-  for id, character in pairs(reached) do
+  local charactersToReach = Core.Copy(metCharacters) -- a message that fails at once changes met
+  for id, character in pairs(charactersToReach) do
     if link.removed[id] then
-      met[id] = nil
+      metCharacters[id] = nil
       SendOut(character, id, ENDED.UNLINKED)
     elseif not fromID then
       Meeting.SendList(link, id, character)
@@ -407,7 +407,7 @@ local function CheckCopy(link, id, before, character, onFine)
       end
 
       SendOut(before, id, ENDED.COPIED)
-      met[id] = nil
+      metCharacters[id] = nil
       Members.Remove(link, id)
       Meeting.OnListChanged(link)
     end)
@@ -481,7 +481,7 @@ local function OnHello(data, character)
   end
 
   if data.leaving then
-    met[id] = nil
+    metCharacters[id] = nil
     Members.Remove(link, id)
     Meeting.OnListChanged(link)
     return true
@@ -494,8 +494,8 @@ local function OnHello(data, character)
     end
   end
 
-  if met[id] and not Meeting.IsSame(met[id], character) then
-    CheckCopy(link, id, met[id], character, WelcomeAccount)
+  if metCharacters[id] and not Meeting.IsSame(metCharacters[id], character) then
+    CheckCopy(link, id, metCharacters[id], character, WelcomeAccount)
   else
     WelcomeAccount()
   end
@@ -602,15 +602,15 @@ function AccountSync.LookNow()
   end
 
   for id in pairs(link.members) do
-    local character = met[id]
+    local character = metCharacters[id]
     if id ~= link.id and not character then
       GreetAccount(link, id)
     elseif id ~= link.id and not looking[id] then
       -- It may have left without a word. One question at a time: the game can hold them back for a whole fight
-      local these = looking
-      these[id] = true
+      local lookups = looking
+      lookups[id] = true
       Messages.Send(character, HELLO, BuildHello(link), function(ok, reason)
-        these[id] = nil
+        lookups[id] = nil
         if not ok and AccountSync.GetSavedLink() == link then
           Meeting.LoseAccount(link, id, character, reason)
         end
@@ -633,7 +633,7 @@ function AccountSync.GetAccounts()
       isThis = id == link.id,
       characters = record.characters,
       joined = record.joined,
-      character = id == link.id and Core.GetCharacterKey() or met[id], -- nil when it isn't in the game
+      character = id == link.id and Core.GetCharacterKey() or metCharacters[id], -- nil when it isn't in the game
       isBarred = barred[id] == true, -- there, but it doesn't know this character: use one it knows, or link them again
       isUpToDate = id == link.id or AccountSync.Sharing.IsUpToDate(id), -- its settings are this account's
       needsUpdate = AccountSync.Sharing.NeedsUpdate(id), -- "here" or "there": that side needs a newer RoboTools
@@ -700,19 +700,19 @@ function AccountSync.Start()
   end
 
   local character = Core.GetCharacterKey()
-  local own = link.members[link.id]
-  isNewCharacter = not Members.HasCharacter(own, character)
+  local ownRecord = link.members[link.id]
+  isNewCharacter = not Members.HasCharacter(ownRecord, character)
   if isNewCharacter then
     -- An entry with it from before ours is what is left of an older link of this account. One from after can't be
     local holder = link.members[Members.FindHolder(link, character)]
-    if holder and holder.joined > own.joined then
+    if holder and holder.joined > ownRecord.joined then
       return Meeting.End(ENDED.COPIED)
     end
 
-    local others = Core.Copy(own.characters)
+    local otherCharacters = Core.Copy(ownRecord.characters)
     Members.AddCharacter(link, character)
     -- New to this account, or the file is a copy: then one of its other characters may be in the game
-    for _, name in ipairs(others) do
+    for _, name in ipairs(otherCharacters) do
       Messages.Send(name, HELLO, BuildHello(link))
     end
   end

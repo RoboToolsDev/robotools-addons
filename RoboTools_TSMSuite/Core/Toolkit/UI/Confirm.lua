@@ -18,27 +18,27 @@ end
 ---@return Frame[]
 local function GetShownWindows(window)
   local list = IsWindowList(window) and window or { window }
-  local shown = {}
+  local shownWindows = {}
   for _, entry in ipairs(list) do
     if type(entry) == "function" then
       entry = entry()
     end
 
     if type(entry) == "table" and entry.IsShown and entry:IsShown() then
-      shown[#shown + 1] = entry
+      shownWindows[#shownWindows + 1] = entry
     end
   end
 
-  return shown
+  return shownWindows
 end
 
 --- Get the window a popup belongs to: the first shown one, else our settings window, or nil for the screen
 ---@param window any
 ---@return Frame|nil
 function UI.GetPopupOwner(window)
-  local shown = GetShownWindows(window)
-  if shown[1] then
-    return shown[1]
+  local shownWindows = GetShownWindows(window)
+  if shownWindows[1] then
+    return shownWindows[1]
   end
 
   local settings = UI.settingsWindow
@@ -203,9 +203,9 @@ end
 
 --- Get the windows a popup darkens: every shown one of a list, else the one it belongs to
 local function GetWindowsToDim(window)
-  local shown = IsWindowList(window) and GetShownWindows(window) or {}
-  if shown[1] then
-    return shown
+  local shownWindows = IsWindowList(window) and GetShownWindows(window) or {}
+  if shownWindows[1] then
+    return shownWindows
   end
 
   local owner = UI.GetPopupOwner(window)
@@ -272,13 +272,13 @@ function UI.CreateConfirm(name, text, onAccept, options)
 end
 
 --- Answer a popup. Its action runs before anything hides, or the game would block a reload
-local function Answer(popup, accepted)
+local function Answer(popup, isAccepted)
   local definition, data = popup.definition, popup.data
-  if accepted and definition and definition.OnAccept then
+  if isAccepted and definition and definition.OnAccept then
     definition.OnAccept(popup, data)
   end
 
-  if not accepted and definition and definition.OnCancel then
+  if not isAccepted and definition and definition.OnCancel then
     definition.OnCancel(popup, data)
   end
 
@@ -287,7 +287,7 @@ local function Answer(popup, accepted)
 end
 
 --- Add a copy popup's parts: a read-only box and an X. No buttons, since an addon can't copy to the clipboard
-local function AddCopyParts(popup, definition, inner)
+local function AddCopyParts(popup, definition, innerWidth)
   popup.editBox:ClearAllPoints()
   popup.editBox:SetPoint("BOTTOMLEFT", popup, "BOTTOMLEFT", CONFIRM_EDGE, CONFIRM_EDGE)
   -- Typing puts the text back, selected
@@ -316,7 +316,7 @@ local function AddCopyParts(popup, definition, inner)
     Answer(popup, false)
   end, definition.module, "closing a popup")
 
-  popup.title:SetWidth(inner - SIZE.button - SIZE.pad)
+  popup.title:SetWidth(innerWidth - SIZE.button - SIZE.pad)
 end
 
 local function CreatePopup(name, definition)
@@ -329,7 +329,7 @@ local function CreatePopup(name, definition)
   UI.AddPopupBox(popup)
 
   UI.AddDevInfo(popup, "confirm popup", definition.module, function(self)
-    local shown = self.definition or definition
+    local shownDefinition = self.definition or definition
     local dimmed = {}
     for _, window in ipairs(self.dimmedWindows or {}) do
       dimmed[#dimmed + 1] = UI.GetFrameName(window) or "an unnamed window"
@@ -339,16 +339,18 @@ local function CreatePopup(name, definition)
       { "Question", self.body and self.body:GetText() or "" },
       {
         "Buttons",
-        shown.copy and "none (the X closes it)" or ("%s / %s"):format(tostring(shown.button1), tostring(shown.button2)),
+        shownDefinition.copy and "none (the X closes it)"
+          or ("%s / %s"):format(tostring(shownDefinition.button1), tostring(shownDefinition.button2)),
       },
       { "Dimming", #dimmed > 0 and table.concat(dimmed, ", ") or "nothing" },
-      { "Has a text box", tostring(shown.hasEditBox and true or false) },
+      { "Has a text box", tostring(shownDefinition.hasEditBox and true or false) },
     }
 
-    if type(shown.devFields) == "function" then
-      local more = Core.RunSafely(shown.module, "listing a popup's detail", shown.devFields, self)
-      if type(more) == "table" then
-        for _, field in ipairs(more) do fields[#fields + 1] = field end
+    if type(shownDefinition.devFields) == "function" then
+      local moreFields =
+        Core.RunSafely(shownDefinition.module, "listing a popup's detail", shownDefinition.devFields, self)
+      if type(moreFields) == "table" then
+        for _, field in ipairs(moreFields) do fields[#fields + 1] = field end
       end
     end
 
@@ -357,21 +359,21 @@ local function CreatePopup(name, definition)
     return self.title and self.title:GetText()
   end)
 
-  local inner = width - 2 * CONFIRM_EDGE
+  local innerWidth = width - 2 * CONFIRM_EDGE
   popup.title = Theme.StyleText(popup:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "popupTitle")
   popup.title:SetPoint("TOPLEFT", popup, "TOPLEFT", CONFIRM_EDGE, -CONFIRM_EDGE)
-  popup.title:SetWidth(inner)
+  popup.title:SetWidth(innerWidth)
   popup.title:SetJustifyH("LEFT")
   popup.title:SetText(definition.title)
   popup.body = Theme.StyleText(popup:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "text")
   popup.body:SetPoint("TOPLEFT", popup.title, "BOTTOMLEFT", 0, -CONFIRM_GAP)
-  popup.body:SetWidth(inner)
+  popup.body:SetWidth(innerWidth)
   popup.body:SetJustifyH("LEFT")
   popup.body:SetJustifyV("TOP")
   -- Wrap inside a word too: a TSM formula with no spaces got cut off with "...", and hid the lines under it
   popup.body:SetNonSpaceWrap(true)
   if definition.hasEditBox then
-    popup.editBox = UI.CreateTextBox(popup, inner)
+    popup.editBox = UI.CreateTextBox(popup, innerWidth)
     popup.editBox:SetPoint("BOTTOMLEFT", popup, "BOTTOMLEFT", CONFIRM_EDGE, CONFIRM_EDGE + SIZE.button + CONFIRM_GAP)
     popup.editBox:SetScript("OnEnterPressed", function()
       Answer(popup, true)
@@ -387,7 +389,7 @@ local function CreatePopup(name, definition)
   popup.accept:SetText(definition.button1)
   popup.accept:SetScript("OnClick", function() Answer(popup, true) end)
   if definition.copy then
-    AddCopyParts(popup, definition, inner)
+    AddCopyParts(popup, definition, innerWidth)
   end
 
   popup.cancel = UI.CreateButton(popup, buttonWidth)

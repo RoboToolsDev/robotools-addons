@@ -17,8 +17,8 @@ local function FindRow(tree, spot)
   end
 
   local bestIndex, bestRank
-  for index, shown in ipairs(tree.rows) do
-    local node, rank = shown.node, nil
+  for index, shownRow in ipairs(tree.rows) do
+    local node, rank = shownRow.node, nil
     if not node.isFile then
       rank = ranks[node.path]
     elseif node.itemString == spot.itemString then
@@ -107,12 +107,12 @@ end
 
 --[[
   Make an item's row glow, and scroll to it. Returns whether it has a row
-  where(): gives { itemString, paths }, its groups or view rows nearest first. It's asked again on every redraw
+  getPlace(): gives { itemString, paths }, its groups or view rows nearest first. It's asked again on every redraw
 ]]
----@param where fun(): table|nil
+---@param getPlace fun(): table|nil
 ---@return boolean
-function LocateMethods:Locate(where)
-  self.locating = { where = where }
+function LocateMethods:Locate(getPlace)
+  self.locating = { where = getPlace }
   self:PlaceGlow()
   if self.glowIndex then
     self:ScrollToRow(self.glowIndex)
@@ -136,12 +136,12 @@ function LocateMethods:LetGoSoon(restart)
     return
   end
 
-  local leaving = {}
-  locating.leaving = leaving
+  local leaveToken = {}
+  locating.leaving = leaveToken
   C_Timer.After(
     LINGER_SECONDS,
     Core.Guard(self.options.module, "letting go of an item's glow", function()
-      if self.locating == locating and locating.leaving == leaving then
+      if self.locating == locating and locating.leaving == leaveToken then
         self:StopLocating()
       end
     end)

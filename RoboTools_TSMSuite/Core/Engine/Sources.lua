@@ -15,12 +15,12 @@ local FAILS_BEFORE_OFF = 3 -- a provider with this many errors is off until the 
 
 local providers = {} -- in sign-up order: { id, spec, fails, off }
 local byID = {}
-local picked = {} -- column -> the provider that answers it, until one signs up or goes off
+local pickedProviders = {} -- column -> the provider that answers it, until one signs up or goes off
 local expressionProvider -- the one that works out whole price strings. false = none can
 
 --- Forget which provider answers what, after one signed up or went off
 local function RepickProviders()
-  picked, expressionProvider = {}, nil
+  pickedProviders, expressionProvider = {}, nil
 end
 
 --[[
@@ -102,9 +102,9 @@ end
 
 --- Get the provider that answers a column. Only a yes is kept: TSM can still be loading, or get a new custom source
 local function FindAnswerer(column)
-  local known = picked[column]
-  if known then
-    return known
+  local knownProvider = pickedProviders[column]
+  if knownProvider then
+    return knownProvider
   end
 
   local candidates = {}
@@ -116,7 +116,7 @@ local function FindAnswerer(column)
   end
 
   local provider = PickWinner(candidates)
-  picked[column] = provider
+  pickedProviders[column] = provider
   return provider
 end
 
@@ -252,13 +252,13 @@ end
 ---@param stringsOnly boolean|nil
 ---@return { key: string, label: string|nil, provider: string }[]
 function Sources.GetColumns(stringsOnly)
-  local list, seen = {}, {}
+  local list, seenKeys = {}, {}
   local stringWorker = stringsOnly and FindExpressionProvider()
   for _, provider in ipairs(stringsOnly and { stringWorker } or OnProviders()) do
-    local own = provider.spec.list and Ask(provider, "listing its prices", provider.spec.list)
-    for _, entry in ipairs(type(own) == "table" and own or {}) do
-      if type(entry.key) == "string" and not seen[entry.key] then
-        seen[entry.key] = true
+    local ownSources = provider.spec.list and Ask(provider, "listing its prices", provider.spec.list)
+    for _, entry in ipairs(type(ownSources) == "table" and ownSources or {}) do
+      if type(entry.key) == "string" and not seenKeys[entry.key] then
+        seenKeys[entry.key] = true
         list[#list + 1] = { key = entry.key, label = entry.label, provider = provider.id }
       end
     end

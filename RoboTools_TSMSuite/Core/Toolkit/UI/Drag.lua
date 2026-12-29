@@ -71,11 +71,11 @@ local function ScrollNearEdge(scroll, y)
   end
 
   local cursorY = y * UIParent:GetEffectiveScale() / scrollScale -- the cursor in the scroll frame's units
-  local scrolled, scrollRange = scroll:GetVerticalScroll(), scroll:GetVerticalScrollRange()
+  local scrollOffset, scrollRange = scroll:GetVerticalScroll(), scroll:GetVerticalScrollRange()
   if cursorY > scrollTop - EDGE_SCROLL_ZONE then
-    scroll:SetVerticalScroll(math.max(0, scrolled - EDGE_SCROLL_STEP))
+    scroll:SetVerticalScroll(math.max(0, scrollOffset - EDGE_SCROLL_STEP))
   elseif cursorY < scrollBottom + EDGE_SCROLL_ZONE then
-    scroll:SetVerticalScroll(math.min(scrollRange, scrolled + EDGE_SCROLL_STEP))
+    scroll:SetVerticalScroll(math.min(scrollRange, scrollOffset + EDGE_SCROLL_STEP))
   end
 end
 

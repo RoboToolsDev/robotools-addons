@@ -89,10 +89,10 @@ local function GetEntries(link, M, setting)
     return entriesOf[setting]
   end
 
-  local seen, stamps, entries = AccountSync.GetSeen(M, setting) or {}, GetStamps(link, M.name, setting.path), {}
+  local seenValues, stamps, entries = AccountSync.GetSeen(M, setting) or {}, GetStamps(link, M.name, setting.path), {}
   local function Add(key)
     local stamp = ReadStamp(stamps, key)
-    local value = seen[key]
+    local value = seenValues[key]
     -- Deleted for the link, also when this account made it again by itself
     if stamp and stamp.gone then
       value = nil
@@ -106,7 +106,7 @@ local function GetEntries(link, M, setting)
     }
   end
 
-  for key in pairs(seen) do Add(key) end
+  for key in pairs(seenValues) do Add(key) end
   for key in pairs(stamps or {}) do
     if ReadStamp(stamps, key) and not entries[key] then
       Add(key)
@@ -117,16 +117,16 @@ local function GetEntries(link, M, setting)
   return entries
 end
 
-local function IsLater(entry, other)
-  if entry.at ~= other.at then
-    return entry.at > other.at
+local function IsLater(entry, otherEntry)
+  if entry.at ~= otherEntry.at then
+    return entry.at > otherEntry.at
   end
 
-  if entry.account ~= other.account then
-    return entry.account > other.account
+  if entry.account ~= otherEntry.account then
+    return entry.account > otherEntry.account
   end
 
-  return entry.sum > other.sum
+  return entry.sum > otherEntry.sum
 end
 
 --- Run callback(M, setting) on every line of crosses that is watched
@@ -162,11 +162,11 @@ end
 function Settings.GetLines(link)
   local modules = {}
   ForEachLine(function(M, setting)
-    local stamped = {}
+    local stampedKeys = {}
     for key, entry in pairs(GetEntries(link, M, setting)) do
-      stamped[key] = STAMP_FORMAT:format(entry.at, entry.account, entry.sum)
+      stampedKeys[key] = STAMP_FORMAT:format(entry.at, entry.account, entry.sum)
     end
-    GetModulePart(modules, M).lines[setting.path] = DataText.CalculateHash(DataText.Serialize(stamped))
+    GetModulePart(modules, M).lines[setting.path] = DataText.CalculateHash(DataText.Serialize(stampedKeys))
   end)
 
   return modules
@@ -206,23 +206,23 @@ end
 
 --- List our entries, without values, where another account's Settings.GetLines differ from ours. nil: it can't be read
 ---@param link table
----@param theirs any the other account's Settings.GetLines
+---@param theirStamps any the other account's Settings.GetLines
 ---@return table|nil modules
-function Settings.GetStamps(link, theirs)
-  local mine, modules = Settings.GetLines(link), {}
+function Settings.GetStamps(link, theirStamps)
+  local ownLines, modules = Settings.GetLines(link), {}
   -- Every module is in it, also with nothing to say: its schema tells the other side who is behind
   ForEachLine(function(M) GetModulePart(modules, M) end)
-  local isRead = ForEachShared(theirs, function(M, setting, line)
-    if line == mine[M.name].lines[setting.path] then
+  local isRead = ForEachShared(theirStamps, function(M, setting, line)
+    if line == ownLines[M.name].lines[setting.path] then
       return
     end
 
-    local stamped = {}
+    local stampedKeys = {}
     for key, entry in pairs(GetEntries(link, M, setting)) do
-      stamped[key] = STAMP_FORMAT:format(entry.at, entry.account, entry.sum)
+      stampedKeys[key] = STAMP_FORMAT:format(entry.at, entry.account, entry.sum)
     end
 
-    modules[M.name].lines[setting.path] = stamped
+    modules[M.name].lines[setting.path] = stampedKeys
   end)
 
   return isRead and modules or nil
@@ -230,25 +230,25 @@ end
 
 --- Compare another account's Settings.GetStamps with ours: what we have later, and what they have. nil: unreadable
 ---@param link table
----@param theirs any
+---@param theirStamps any
 ---@param theirNew number|nil how new that account says it is (its link's isNew)
 ---@return table|nil later
 ---@return table|nil wanted
-function Settings.Compare(link, theirs, theirNew)
-  local later, wanted, isGood = {}, {}, true
+function Settings.Compare(link, theirStamps, theirNew)
+  local ourLater, wanted, isGood = {}, {}, true
   local notHere, notThere = CreateMissingEntry(link.isNew), CreateMissingEntry(theirNew)
   local function NoteSetting(list, M, setting, key)
     EnsureTable(EnsureTable(list, M.name), setting.path)[key] = true
   end
 
-  local isRead = ForEachShared(theirs, function(M, setting, stamped)
-    if type(stamped) ~= "table" then
+  local isRead = ForEachShared(theirStamps, function(M, setting, stampedKeys)
+    if type(stampedKeys) ~= "table" then
       isGood = false
       return
     end
 
-    local mine = GetEntries(link, M, setting)
-    for key, text in pairs(stamped) do
+    local ownEntries = GetEntries(link, M, setting)
+    for key, text in pairs(stampedKeys) do
       local changedAt, account, sum = tostring(text):match(STAMP_PATTERN)
       if not changedAt or type(key) ~= "string" then
         isGood = false
@@ -256,19 +256,19 @@ function Settings.Compare(link, theirs, theirNew)
       end
 
       local entry = { at = tonumber(changedAt), account = account, sum = sum }
-      if IsLater(entry, mine[key] or notHere) then
+      if IsLater(entry, ownEntries[key] or notHere) then
         NoteSetting(wanted, M, setting, key)
       end
 
-      if IsLater(mine[key] or notHere, entry) then
-        NoteSetting(later, M, setting, key)
+      if IsLater(ownEntries[key] or notHere, entry) then
+        NoteSetting(ourLater, M, setting, key)
       end
     end
 
-    for key, entry in pairs(mine) do
-      if stamped[key] == nil then
+    for key, entry in pairs(ownEntries) do
+      if stampedKeys[key] == nil then
         if IsLater(entry, notThere) then
-          NoteSetting(later, M, setting, key)
+          NoteSetting(ourLater, M, setting, key)
         end
 
         if IsLater(notThere, entry) then
@@ -282,7 +282,7 @@ function Settings.Compare(link, theirs, theirNew)
     return nil
   end
 
-  return later, wanted
+  return ourLater, wanted
 end
 
 --- Put one entry, value and all, into a message. Returns about how long it is as text, 0 when we don't watch that line
@@ -300,13 +300,13 @@ function Settings.AddEntry(link, modules, moduleName, path, key)
     end
 
     local entry = GetEntries(link, M, setting)[key] or CreateMissingEntry(link.isNew)
-    local said = { value = entry.value }
+    local sentEntry = { value = entry.value }
     if entry.at ~= UNCHANGED then
-      said.at, said.account = entry.at, entry.account
+      sentEntry.at, sentEntry.account = entry.at, entry.account
     end
 
-    EnsureTable(GetModulePart(modules, M).lines, path)[key] = said
-    length = #DataText.Serialize(said) + #key
+    EnsureTable(GetModulePart(modules, M).lines, path)[key] = sentEntry
+    length = #DataText.Serialize(sentEntry) + #key
   end)
 
   return length
@@ -323,12 +323,12 @@ function AccountSync.IsText(value, maxLength)
 end
 
 --- Read an entry from a message, or nil when any of it isn't right
-local function ReadEntry(link, setting, key, said)
-  if type(said) ~= "table" then
+local function ReadEntry(link, setting, key, theirEntry)
+  if type(theirEntry) ~= "table" then
     return nil
   end
 
-  local changedAt, account, value = said.at or UNCHANGED, said.account or NOBODY, said.value
+  local changedAt, account, value = theirEntry.at or UNCHANGED, theirEntry.account or NOBODY, theirEntry.value
   if
     type(changedAt) ~= "number"
     or changedAt ~= math.floor(changedAt)
@@ -411,14 +411,20 @@ end
 ---@param isLeaving boolean|nil the game is logging out: saved, shown nowhere
 ---@return boolean|nil
 function Settings.Take(link, messages, isLeaving)
-  local latest, isRead = {}, false -- [setting][key] = { M, entry }: one setting can be in several messages
+  local latestEntries, isRead = {}, false -- [setting][key] = { M, entry }: one setting can be in several messages
   for _, modules in ipairs(messages) do
     isRead = ForEachShared(modules, function(M, setting, entries)
-      local mine = GetEntries(link, M, setting)
-      for key, said in pairs(type(entries) == "table" and entries or {}) do
-        local entry, taken = ReadEntry(link, setting, key, said), EnsureTable(latest, setting)
-        if entry and IsLater(entry, taken[key] and taken[key].entry or mine[key] or CreateMissingEntry(link.isNew)) then
-          taken[key] = { M = M, entry = entry }
+      local ownEntries = GetEntries(link, M, setting)
+      for key, theirEntry in pairs(type(entries) == "table" and entries or {}) do
+        local entry, takenEntries = ReadEntry(link, setting, key, theirEntry), EnsureTable(latestEntries, setting)
+        if
+          entry
+          and IsLater(
+            entry,
+            takenEntries[key] and takenEntries[key].entry or ownEntries[key] or CreateMissingEntry(link.isNew)
+          )
+        then
+          takenEntries[key] = { M = M, entry = entry }
         end
       end
     end) or isRead
@@ -429,7 +435,9 @@ function Settings.Take(link, messages, isLeaving)
   end
 
   local isAny = false
-  for _, taken in pairs(latest) do isAny = isAny or next(taken) ~= nil end
+  for _, takenEntries in pairs(latestEntries) do
+    isAny = isAny or next(takenEntries) ~= nil
+  end
   if not isAny then
     return false
   end
@@ -445,9 +453,9 @@ function Settings.Take(link, messages, isLeaving)
         end)
     end
 
-    for setting, taken in pairs(latest) do
+    for setting, takenEntries in pairs(latestEntries) do
       local values
-      for key, change in pairs(taken) do
+      for key, change in pairs(takenEntries) do
         values = values or AccountSync.GetValues(change.M, setting)
         -- One that couldn't be saved gets no stamp
         if WriteEntry(change.M, setting, values, key, change.entry.value) then

@@ -181,15 +181,15 @@ end
   entries: disabled grays one out and why is its tip then. tip is for one that works
   module, context: for error messages
   onClose(): runs once it shuts, however it does
-  under: true to open it under its owner, like a dropdown's list
+  isUnderOwner: true to open it under its owner, like a dropdown's list
 ]]
 ---@param owner Frame
 ---@param entries table[] { label = string, onPick = fun(), disabled = boolean?, reason = string?, tip = string? }
 ---@param module RoboTools.Module|nil
 ---@param context string|nil
 ---@param onClose fun()|nil
----@param under boolean|nil
-function UI.OpenMenu(owner, entries, module, context, onClose, under)
+---@param isUnderOwner boolean|nil
+function UI.OpenMenu(owner, entries, module, context, onClose, isUnderOwner)
   -- One already open shuts first, so its onClose runs
   if menu then
     ShutMenu()
@@ -248,7 +248,7 @@ function UI.OpenMenu(owner, entries, module, context, onClose, under)
 
   for index = #entries + 1, #menu.rows do menu.rows[index]:Hide() end
   menu:ClearAllPoints()
-  if under then
+  if isUnderOwner then
     menu:SetPoint("TOPLEFT", owner, "BOTTOMLEFT", 0, -UNDER_GAP)
     menu:Show()
     return

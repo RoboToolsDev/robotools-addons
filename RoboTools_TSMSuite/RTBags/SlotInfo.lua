@@ -193,18 +193,18 @@ local function GetBagName(bag, index, isBank)
 end
 
 --- Count every bag's free and total slots: a row for each bag in order, then both totals
-function M.CountSlots(where)
-  local read = Core.Bags.Read(where)
-  local filled = {} -- [bag] = its slots with an item in them
+function M.CountSlots(place)
+  local read = Core.Bags.Read(place)
+  local filledSlots = {} -- [bag] = its slots with an item in them
   for _, entry in ipairs(read.entries) do
-    filled[entry.bag] = (filled[entry.bag] or 0) + 1
+    filledSlots[entry.bag] = (filledSlots[entry.bag] or 0) + 1
   end
 
   local rows, totalFree, totalSize = {}, 0, 0
   for index, bagInfo in ipairs(read.bags) do
     if bagInfo.size > 0 and not bagInfo.isKeyring then
-      local free = bagInfo.size - (filled[bagInfo.id] or 0)
-      rows[#rows + 1] = { name = GetBagName(bagInfo.id, index, where == "bank"), free = free, size = bagInfo.size }
+      local free = bagInfo.size - (filledSlots[bagInfo.id] or 0)
+      rows[#rows + 1] = { name = GetBagName(bagInfo.id, index, place == "bank"), free = free, size = bagInfo.size }
       totalFree, totalSize = totalFree + free, totalSize + bagInfo.size
     end
   end

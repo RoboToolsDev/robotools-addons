@@ -25,9 +25,9 @@ end
 
 local NO_KINDS = {} -- the kinds of an entry no line takes
 
---- List every stack in the bags that can be mailed. fresh walks the bags now, for Send
-function M.Scan(fresh)
-  local entries, seen = {}, {}
+--- List every stack in the bags that can be mailed. isFresh walks the bags now, for Send
+function M.Scan(isFresh)
+  local entries, seenItems = {}, {}
   local showJunk = M.db.global.showJunk == true
 
   -- By slot, since a spare of the same ring that's in no set isn't equipment
@@ -42,14 +42,14 @@ function M.Scan(fresh)
   end
 
   -- The core's walk has the keyring too, which is left out
-  for _, slotEntry in ipairs(Core.Bags.Read("bags", fresh).entries) do
+  for _, slotEntry in ipairs(Core.Bags.Read("bags", isFresh).entries) do
     if not slotEntry.isKeyring then
       local bag, slot, link, locked, count =
         slotEntry.bag, slotEntry.slot, slotEntry.link, slotEntry.isLocked, slotEntry.count
       if not slotEntry.isBound then
         local itemString = TSM.GetItemString(link)
         if itemString then
-          seen[itemString] = true
+          seenItems[itemString] = true
           if not locked then
             -- Asked the one way a bag copy is (Core.Bags.GetFacts), so the mail says what the bags say
             local facts = Core.Bags.GetFacts(slotEntry, setSlots)
@@ -62,11 +62,11 @@ function M.Scan(fresh)
               -- A line with no character mails nothing, but no other line gets its items
               local rowIndex = Core.MailTargets.FindRowForRecord(record)
               local row = rowIndex and rows[rowIndex]
-              local flagged, kinds, reason, group = {}, NO_KINDS, nil, nil
+              local flaggedKeys, kinds, reason, group = {}, NO_KINDS, nil, nil
               local isNamed = row ~= nil and (row.name or "") ~= ""
 
               if isNamed and row.key then
-                flagged[row.key] = true
+                flaggedKeys[row.key] = true
                 kinds = labelsOf[row.key] or NO_KINDS
               elseif record.folder then
                 reason, group = "unpicked", TSM.FormatGroup(record.folder)
@@ -80,7 +80,7 @@ function M.Scan(fresh)
                 link = link,
                 count = count or 1,
                 item = itemString,
-                flagged = flagged,
+                flagged = flaggedKeys,
                 kinds = kinds,
                 reason = reason,
                 group = group,
@@ -94,7 +94,7 @@ function M.Scan(fresh)
     end
   end
 
-  return entries, seen
+  return entries, seenItems
 end
 
 --- Sort the entries into what the panel shows, with the player's + and - moves applied
@@ -153,12 +153,12 @@ end
 --- Sort the kept scan for the panel, or a new one when there's none
 function M.GetView()
   if not cached then
-    local entries, seen = M.Scan()
+    local entries, seenItems = M.Scan()
 
     -- Items in a mail that's on its way come back if it fails, so their moves are kept
     if not M.pending then
       for item in pairs(moves) do
-        if not seen[item] then
+        if not seenItems[item] then
           moves[item] = nil
         end
       end

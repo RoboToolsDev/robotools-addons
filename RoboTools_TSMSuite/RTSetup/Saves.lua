@@ -116,8 +116,8 @@ function M.GetSaves()
 end
 
 --- Back up now. Returns the backup, or nil and why
-function M.Save(auto, kind, profile)
-  return Backups.Make(SETUP, kind, { auto = auto, profile = profile })
+function M.Save(isAutomatic, kind, profile)
+  return Backups.Make(SETUP, kind, { auto = isAutomatic, profile = profile })
 end
 
 --- Get where a backup sits in the list right now. The list shifts, so a popup holds the backup, not its spot
@@ -135,9 +135,9 @@ end
 
 --- Get the newest backup's TSM version when TSM was updated since, else nil
 function M.GetTSMVersionBefore()
-  local newest = M.GetSaves()[1]
-  if newest and newest.tsmVersion and newest.tsmVersion ~= M.GetTSMVersion() then
-    return newest.tsmVersion
+  local newestSave = M.GetSaves()[1]
+  if newestSave and newestSave.tsmVersion and newestSave.tsmVersion ~= M.GetTSMVersion() then
+    return newestSave.tsmVersion
   end
 end
 
@@ -166,11 +166,11 @@ end
 
 --- Write a backup's name as the list shows it: its number, or the name it was given, and when it was made
 function M.GetBackupName(save, index)
-  local when = M.GetBackupWhen(save)
+  local madeWhen = M.GetBackupWhen(save)
   if save.label ~= nil and save.label ~= save.date then
-    return ("%s - %s"):format(tostring(save.label), when)
+    return ("%s - %s"):format(tostring(save.label), madeWhen)
   end
-  return ("Backup %02d - %s"):format(tonumber(save.number) or index or M.FindSaveIndex(save) or 0, when)
+  return ("Backup %02d - %s"):format(tonumber(save.number) or index or M.FindSaveIndex(save) or 0, madeWhen)
 end
 
 --- Find the newest backup that matches TSM right now. It reads all of TSM's setup, so call it once a redraw
@@ -198,31 +198,31 @@ local function Write(snapshot, merge, report, profile, mode)
 end
 
 --- Take out our old sources, only the ones the preview named, and record what TSM holds now with its levers
-local function WriteShortListAfter(snapshot, report, listed)
+local function WriteShortListAfter(snapshot, report, listedNames)
   local sources = snapshot.fields.sources or {}
-  local removed, stillFree = {}, {}
+  local removedNames, stillFree = {}, {}
   for _, name in ipairs(GetSourcesToRemove({})) do stillFree[name] = true end
-  for _, name in ipairs(listed) do
+  for _, name in ipairs(listedNames) do
     -- Only if nothing in TSM names it, now that the write is in
     if stillFree[name] then
       local ok, reason = TSM.RemoveCustomSource(name)
       if ok then
-        removed[#removed + 1] = name
+        removedNames[#removedNames + 1] = name
       else
         Skip(report, name, reason)
       end
     end
   end
 
-  local now, kept = TSM.GetCustomSourceStrings(), {}
+  local currentSources, keptNames = TSM.GetCustomSourceStrings(), {}
   for name, text in pairs(sources) do
-    if now[name] ~= nil and now[name] ~= text then
-      kept[#kept + 1] = name
+    if currentSources[name] ~= nil and currentSources[name] ~= text then
+      keptNames[#keptNames + 1] = name
     end
   end
 
-  table.sort(kept)
-  report.removed, report.keptSources = removed, kept
+  table.sort(keptNames)
+  report.removed, report.keptSources = removedNames, keptNames
   Core.Prices.NoteWritten(sources, snapshot.levers or Core.Levers.GetValues())
 end
 
@@ -334,19 +334,19 @@ function M.CanWriteLevers()
 end
 
 --- Run a write inside its reload. When it's refused or hits an error, the report says so after the reload
----@param did string
+---@param action string
 ---@param label string|nil
 ---@param write fun(): boolean, string|nil
 ---@return boolean
-function M.WriteInReload(did, label, write)
+function M.WriteInReload(action, label, write)
   -- Looks replaced on every path, but it stays when write() stops on an error
-  M.db.global.report = { what = "refused", did = did, label = label, why = STOPPED }
+  M.db.global.report = { what = "refused", did = action, label = label, why = STOPPED }
   local ok, reason = write()
   if ok then
     return true
   end
 
-  M.db.global.report = { what = "refused", did = did, label = label, why = tostring(reason) }
+  M.db.global.report = { what = "refused", did = action, label = label, why = tostring(reason) }
   return false
 end
 
@@ -379,21 +379,21 @@ function M.Apply(snapshot, mode)
   local label = isPreferred and M.PREFERRED or ('"' .. tostring(snapshot.label or "?") .. '"')
   CancelWaitingMoves()
   -- Back up the profile that's about to change, which may not be the one this character is on
-  local existing = isPreferred and not plan.copyFrom and TSM.HasProfile(profile)
+  local doesExist = isPreferred and not plan.copyFrom and TSM.HasProfile(profile)
   return Backups.RunWithBackup(
     SETUP,
     nil,
-    { auto = true, profile = existing and profile or nil, context = "applying a setup to TSM" },
+    { auto = true, profile = doesExist and profile or nil, context = "applying a setup to TSM" },
     function()
       if isPreferred and (plan.copyFrom or rules == M.MODE_FRESH) then
-        local prepared, refusal
+        local isPrepared, refusal
         if plan.copyFrom then
-          prepared, refusal = Core.DNSGroup.CopyProfile(plan.copyFrom, profile)
+          isPrepared, refusal = Core.DNSGroup.CopyProfile(plan.copyFrom, profile)
         else
-          prepared, refusal = PreparePreferredProfile()
+          isPrepared, refusal = PreparePreferredProfile()
         end
 
-        if not prepared then
+        if not isPrepared then
           return false, refusal
         end
       end
@@ -401,13 +401,13 @@ function M.Apply(snapshot, mode)
       local report =
         { what = "applied", label = label, skipped = {}, mode = rules, profile = profile, copied = plan.copyFrom }
       -- What to take out is worked out here, before anything is written
-      local written = Write(snapshot, true, report, profile, rules)
+      local writeResult = Write(snapshot, true, report, profile, rules)
       if isPreferred then
-        WriteShortListAfter(snapshot, report, written.removed)
+        WriteShortListAfter(snapshot, report, writeResult.removed)
         -- Our own groups go in with the same reload
-        local shaped, refusal = Core.DNSGroup.BuildInto(profile)
-        if shaped then
-          report.renamed = shaped.renamed
+        local isBuilt, refusal = Core.DNSGroup.BuildInto(profile)
+        if isBuilt then
+          report.renamed = isBuilt.renamed
         else
           Skip(report, "RoboTools' groups", refusal)
         end
@@ -508,8 +508,8 @@ end
 ---@return string|nil profile
 ---@return boolean|nil isThere whether TSM still has it
 function M.GetBackupFromOtherProfile(save)
-  local profile, current = type(save) == "table" and save.profile, M.GetProfile()
-  if type(profile) == "string" and current and profile ~= current then
+  local profile, currentProfile = type(save) == "table" and save.profile, M.GetProfile()
+  if type(profile) == "string" and currentProfile and profile ~= currentProfile then
     return profile, TSM.HasProfile(profile)
   end
 end

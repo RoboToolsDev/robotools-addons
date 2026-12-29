@@ -90,13 +90,13 @@ local function SnapWidth(width, options, minimum, maximum)
     return width
   end
 
-  local base, step = options.widthBase or 0, options.widthStep
-  local steps = math.floor((width - base) / step + 0.5)
-  if base + steps * step > maximum then
-    steps = math.floor((maximum - base) / step)
+  local baseWidth, step = options.widthBase or 0, options.widthStep
+  local steps = math.floor((width - baseWidth) / step + 0.5)
+  if baseWidth + steps * step > maximum then
+    steps = math.floor((maximum - baseWidth) / step)
   end
 
-  return math.max(base + steps * step, minimum)
+  return math.max(baseWidth + steps * step, minimum)
 end
 
 --[[
@@ -216,8 +216,8 @@ function UI.CalculateSplitTop(share, space, minTop, minBottom)
   if minTop + minBottom >= space then
     return math.floor(space / 2)
   end
-  local wanted = math.floor(space * (tonumber(share) or 0.5) + 0.5)
-  return math.max(minTop, math.min(wanted, space - minBottom))
+  local wantedHeight = math.floor(space * (tonumber(share) or 0.5) + 0.5)
+  return math.max(minTop, math.min(wantedHeight, space - minBottom))
 end
 
 --[[

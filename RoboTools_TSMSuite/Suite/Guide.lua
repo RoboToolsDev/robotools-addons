@@ -45,14 +45,14 @@ end
 
 --- List a step's sections that its page shows now
 local function GetShownSections(step)
-  local page, shown = GetStepPage(step.module), {}
+  local page, shownSections = GetStepPage(step.module), {}
   for _, section in ipairs(step.sections) do
     if page and Options.HasGuideUnit(page, section) then
-      shown[#shown + 1] = section
+      shownSections[#shownSections + 1] = section
     end
   end
 
-  return shown
+  return shownSections
 end
 
 --- List the tour's steps as they are now. A module just ticked has none, since it only runs after the reload

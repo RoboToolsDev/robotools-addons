@@ -162,8 +162,8 @@ local function AddBackupList(page, anchor)
         return
       end
 
-      local made, refusal = M.Save()
-      if not made then
+      local isMade, refusal = M.Save()
+      if not isMade then
         return M:Print(("Couldn't back up your TSM setup: %s."):format(tostring(refusal)))
       end
 
@@ -203,27 +203,27 @@ local function RefreshPickedBackup(page)
   page.backupLineTip:SetShown(versionLine ~= "")
   page.backupLine:Set(versionLine, "warn")
   page.refreshBackupPick()
-  local above = versionLine ~= "" and page.backupLine or (hasBackup and page.backupPick or page.savesNote)
+  local anchorAbove = versionLine ~= "" and page.backupLine or (hasBackup and page.backupPick or page.savesNote)
   page.backupButton:ClearAllPoints()
-  page.backupButton:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -10)
+  page.backupButton:SetPoint("TOPLEFT", anchorAbove, "BOTTOMLEFT", 0, -10)
 end
 
 --- Hide the section while the tour runs, since Restore writes TSM at once. Runs after RefreshPickedBackup shows it
-local function HideWhileGuided(page, above)
-  local shown = not S.IsGuided()
+local function HideWhileGuided(page, anchorAbove)
+  local isShown = not S.IsGuided()
   for _, region in ipairs({ page.backupLabel, page.savesNote, page.backupButton }) do
-    region:SetShown(shown)
+    region:SetShown(isShown)
   end
 
-  page.moreButton:SetShown(shown and M.SHARING_SHOWN)
-  if not shown then
+  page.moreButton:SetShown(isShown and M.SHARING_SHOWN)
+  if not isShown then
     for _, region in ipairs(GetPickedParts(page)) do region:Hide() end
     page.backupLine:Hide()
     page.backupLineTip:Hide()
   end
 
   page.backupsEnd:ClearAllPoints()
-  page.backupsEnd:SetPoint("TOPLEFT", shown and page.backupButton or above, "BOTTOMLEFT", 0, 0)
+  page.backupsEnd:SetPoint("TOPLEFT", isShown and page.backupButton or anchorAbove, "BOTTOMLEFT", 0, 0)
 end
 
 --- Add TSM Backups to the Suite's page, and return where it ends
@@ -240,15 +240,15 @@ local function AddBackupSection(page, anchor)
   page:AddLoader(function()
     -- A warning while TSM changed since the last backup, else a plain line when there's none yet
     local versionAtLastBackup = M.GetTSMVersionBefore()
-    local none = #GetSaves() == 0 and NO_BACKUPS or nil
+    local noBackupsText = #GetSaves() == 0 and NO_BACKUPS or nil
     if versionAtLastBackup then
       local text = ("TSM updated to %s since your last backup (%s)."):format(
         tostring(M.GetTSMVersion()),
         versionAtLastBackup
       )
-      page.savesNote:Set(none and (text .. "\n" .. none) or text, "warn")
+      page.savesNote:Set(noBackupsText and (text .. "\n" .. noBackupsText) or text, "warn")
     else
-      page.savesNote:Set(none or "")
+      page.savesNote:Set(noBackupsText or "")
     end
 
     page.activeBackup = M.FindActiveSaveIndex()

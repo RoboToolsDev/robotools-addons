@@ -154,13 +154,13 @@ local function WriteAmount(copper)
 end
 
 --- Make a block's line one row to draw: { table, label, color }. quantity never multiplies the price of one or a chance
----@param priced table a block's entry in M.BuildLines' list
+---@param pricedLine table a block's entry in M.BuildLines' list
 ---@param quantity number
 ---@return table
-function M.BuildTableRow(priced, quantity)
-  local line, block, lines = priced.line, priced.block, {}
+function M.BuildTableRow(pricedLine, quantity)
+  local line, block, lines = pricedLine.line, pricedLine.block, {}
   local textColor, dimColor = M.GetDefaultTextColor(), { Theme.GetColor("textDim") }
-  local label = line.label ~= "" and line.label or M.BLOCK_LABELS[priced.source:lower()]
+  local label = line.label ~= "" and line.label or M.BLOCK_LABELS[pricedLine.source:lower()]
   if quantity > 1 then
     label = label .. " x" .. quantity
   end
@@ -180,15 +180,15 @@ function M.BuildTableRow(priced, quantity)
 
   for _, mat in ipairs(block.mats) do
     local count = block.isCrafting and mat.quantity * quantity
-    local worth = mat.worth and mat.worth * quantity
+    local worthPrice = mat.worth and mat.worth * quantity
     if count then
-      worth = mat.price and mat.price * count
+      worthPrice = mat.price and mat.price * count
     end
 
     local row = {
       left = mat.name,
       perItem = mat.price and "(" .. WriteAmount(mat.price) .. ")",
-      right = WriteAmount(worth),
+      right = WriteAmount(worthPrice),
       color = textColor,
     }
 

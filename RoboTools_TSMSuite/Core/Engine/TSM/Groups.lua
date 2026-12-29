@@ -148,9 +148,9 @@ end
 function TSM.GetGroupPath(itemString)
   local overlay = IsOverlayOn()
   if overlay then
-    local waiting = waitingGroups[itemString]
-    if waiting ~= nil then
-      return waiting or nil
+    local waitingGroup = waitingGroups[itemString]
+    if waitingGroup ~= nil then
+      return waitingGroup or nil
     end
   end
 
@@ -161,11 +161,11 @@ function TSM.GetGroupPath(itemString)
   end
 
   -- TSM groups a variant with its base item unless it has a group of its own, so it follows the base item's move
-  local base = next(waitingGroups) and Core.Item.GetKey(itemString)
-  if base and base ~= itemString and waitingGroups[base] ~= nil then
-    local okBase, basePath = Call("GetGroupPathByItem", base)
+  local baseItem = next(waitingGroups) and Core.Item.GetKey(itemString)
+  if baseItem and baseItem ~= itemString and waitingGroups[baseItem] ~= nil then
+    local okBase, basePath = Call("GetGroupPathByItem", baseItem)
     if (okBase and basePath or nil) == path then
-      return waitingGroups[base] or nil
+      return waitingGroups[baseItem] or nil
     end
   end
 
@@ -188,10 +188,10 @@ function TSM.ForEachGroupedItem(callback)
 
   local overlay = IsOverlayOn()
   local anyWaiting = overlay and next(waitingGroups) ~= nil
-  local pending = anyWaiting and TSM.GetWaitingMoves() or NO_PENDING
+  local pendingMoves = anyWaiting and TSM.GetWaitingMoves() or NO_PENDING
   local function GetTSMPath(key)
     -- A waiting move already wrote its new group to this table. TSM itself still has the one it came from
-    local move = pending[key]
+    local move = pendingMoves[key]
     if move then
       return move.from or nil
     end
@@ -202,12 +202,12 @@ function TSM.ForEachGroupedItem(callback)
   for key, saved in pairs(items) do
     local path = saved
     if overlay then
-      local waiting = waitingGroups[key]
-      local base = anyWaiting and waiting == nil and Core.Item.GetKey(key)
-      if waiting ~= nil then
-        path = waiting or nil
-      elseif base and base ~= key and waitingGroups[base] ~= nil and GetTSMPath(base) == path then
-        path = waitingGroups[base] or nil
+      local waitingGroup = waitingGroups[key]
+      local baseItem = anyWaiting and waitingGroup == nil and Core.Item.GetKey(key)
+      if waitingGroup ~= nil then
+        path = waitingGroup or nil
+      elseif baseItem and baseItem ~= key and waitingGroups[baseItem] ~= nil and GetTSMPath(baseItem) == path then
+        path = waitingGroups[baseItem] or nil
       else
         path = TSM.GetMovedPath(path, waitingMoves)
       end
@@ -240,31 +240,31 @@ function TSM.GetGroupPaths()
   end
 
   if #waitingMoves > 0 then
-    local moved = {}
+    local movedPaths = {}
     for _, path in ipairs(paths) do
-      moved[#moved + 1] = TSM.GetMovedGroupPath(path, waitingMoves)
+      movedPaths[#movedPaths + 1] = TSM.GetMovedGroupPath(path, waitingMoves)
     end
 
-    paths = moved
+    paths = movedPaths
   end
 
   if #waitingPaths == 0 then
     return paths
   end
 
-  local all, known = {}, {}
+  local allPaths, knownPaths = {}, {}
   for _, path in ipairs(paths) do
-    all[#all + 1] = path
-    known[path] = true
+    allPaths[#allPaths + 1] = path
+    knownPaths[path] = true
   end
 
   for _, path in ipairs(waitingPaths) do
-    if not known[path] then
-      all[#all + 1] = path
+    if not knownPaths[path] then
+      allPaths[#allPaths + 1] = path
     end
   end
 
-  return all
+  return allPaths
 end
 
 --- Get the path a saved group shows under now, or nil when a waiting delete took it. Ask before looking up its settings
@@ -312,12 +312,12 @@ function TSM.DoesGroupExist(path, anyCase)
     return false
   end
 
-  for _, existing in ipairs(TSM.GetGroupPaths()) do
-    if existing == path then
+  for _, existingPath in ipairs(TSM.GetGroupPaths()) do
+    if existingPath == path then
       return true
     end
 
-    if anyCase and type(existing) == "string" and existing:lower() == path:lower() then
+    if anyCase and type(existingPath) == "string" and existingPath:lower() == path:lower() then
       return true
     end
   end
@@ -335,8 +335,8 @@ function TSM.GetSavedGroupPath(path)
 
   local saved = path
   if IsOverlayOn() then
-    for _, waiting in ipairs(waitingPaths) do
-      if waiting == path then
+    for _, waitingPath in ipairs(waitingPaths) do
+      if waitingPath == path then
         return nil
       end
     end
@@ -372,16 +372,20 @@ end
 
 --- Check for a group with the same plain name in the same place, whatever its number and letter case, except one path
 ---@param path string
----@param except string|nil
+---@param exceptPath string|nil
 ---@return boolean
-function TSM.DoesPlainPathExist(path, except)
+function TSM.DoesPlainPathExist(path, exceptPath)
   if type(path) ~= "string" then
     return false
   end
 
-  local plain = Core.Order.GetPlainPath(path):lower()
-  for _, existing in ipairs(TSM.GetGroupPaths()) do
-    if type(existing) == "string" and existing ~= except and Core.Order.GetPlainPath(existing):lower() == plain then
+  local plainPath = Core.Order.GetPlainPath(path):lower()
+  for _, existingPath in ipairs(TSM.GetGroupPaths()) do
+    if
+      type(existingPath) == "string"
+      and existingPath ~= exceptPath
+      and Core.Order.GetPlainPath(existingPath):lower() == plainPath
+    then
       return true
     end
   end
@@ -487,9 +491,9 @@ function TSM.GetStoredItemKey(itemString, items)
     return itemString
   end
 
-  local base = Core.Item.GetKey(itemString)
-  if base and items[base] then
-    return base
+  local baseItem = Core.Item.GetKey(itemString)
+  if baseItem and items[baseItem] then
+    return baseItem
   end
 end
 

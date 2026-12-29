@@ -87,28 +87,28 @@ M.GetPathAfterMove = TSM.GetPathAfterMove
 ---@param path string
 ---@return string[]
 function M.GetGroupsAbove(path)
-  local above = {}
+  local parentPaths = {}
   local parent = TSM.GetParentGroup(path)
   while parent ~= "" do
-    above[#above + 1] = parent
+    parentPaths[#parentPaths + 1] = parent
     parent = TSM.GetParentGroup(parent)
   end
 
-  return above
+  return parentPaths
 end
 
 --- List the group at path and every group under it
 ---@param path string
 ---@return string[]
 function M.GetGroupsUnder(path)
-  local found = {}
+  local foundPaths = {}
   for _, groupPath in ipairs(Core.FileSystem.GetFolderPaths()) do
     if Core.FileSystem.IsUnder(groupPath, path) then
-      found[#found + 1] = groupPath
+      foundPaths[#foundPaths + 1] = groupPath
     end
   end
 
-  return found
+  return foundPaths
 end
 
 --- Write what's waiting into TSM's saved groups, which TSM loads next
@@ -194,19 +194,19 @@ end
 --- Move an item into the group at path, or out of every group when path is nil
 function M.AssignItem(itemString, path, link)
   -- Equipment takes only gear and Keys only keys. Not in FileSystem.Move: RoboTools' own moves must skip this
-  local refused = Core.DNSGroup.GetItemRefusal(itemString, path, link)
-  if refused then
-    M:Print(refused)
+  local refusal = Core.DNSGroup.GetItemRefusal(itemString, path, link)
+  if refusal then
+    M:Print(refusal)
     return false, true
   end
 
-  local changed, reason = Core.FileSystem.Move(itemString, path, link)
+  local isChanged, reason = Core.FileSystem.Move(itemString, path, link)
   if reason then
     M.Warn(reason)
     return false, true
   end
 
-  return changed
+  return isChanged
 end
 
 --- Take an item out of its group, into none
@@ -232,10 +232,10 @@ end
 
 --- List the items in the bags as one text, whatever slots they sit in
 local function GetCarriedText()
-  local items, seen = {}, {}
+  local items, seenLinks = {}, {}
   for _, entry in ipairs(Core.Bags.Read("bags").entries) do
-    if entry.link and not seen[entry.link] then
-      seen[entry.link] = true
+    if entry.link and not seenLinks[entry.link] then
+      seenLinks[entry.link] = true
       items[#items + 1] = entry.link
     end
   end
@@ -284,11 +284,11 @@ end
 
 --- Write a group's item count, split into its own and its subgroups'
 local function GetItemCountWords(node)
-  local own, all = node.ownItemCount or 0, node.itemCount or 0
+  local ownCount, totalCount = node.ownItemCount or 0, node.itemCount or 0
   if #(node.children or {}) == 0 then
-    return tostring(all)
+    return tostring(totalCount)
   end
-  return ("%d (%d here, %d in subgroups)"):format(all, own, all - own)
+  return ("%d (%d here, %d in subgroups)"):format(totalCount, ownCount, totalCount - ownCount)
 end
 
 --- Write whether TSM has a group as it's shown
@@ -401,15 +401,15 @@ end
 ---@param parent string|nil
 ---@return string
 function M.NewGroupName(parent)
-  local taken = {}
+  local takenNames = {}
   for _, path in ipairs(Core.FileSystem.GetFolderPaths()) do
     if Core.FileSystem.GetParent(path) == (parent or "") then
-      taken[Core.Order.GetPlainName(Core.FileSystem.GetName(path)):lower()] = true
+      takenNames[Core.Order.GetPlainName(Core.FileSystem.GetName(path)):lower()] = true
     end
   end
 
   local name, count = NEW_GROUP_NAME, 1
-  while taken[name:lower()] do
+  while takenNames[name:lower()] do
     count = count + 1
     name = ("%s %d"):format(NEW_GROUP_NAME, count)
   end
@@ -449,26 +449,26 @@ function M.CheckMoveFolder(path, toParent)
 end
 
 --- Move a group right above or below one beside it. A group's place is the number its name starts with, so this renames
-function M.PlaceFolder(path, beside, below)
-  local queued, reason, renames = Core.Order.Move(path, beside, below)
+function M.PlaceFolder(path, besidePath, isBelow)
+  local queuedCount, reason, renames = Core.Order.Move(path, besidePath, isBelow)
   if reason then
     M:Print(reason)
   end
-  return queued > 0 and renames or {}
+  return queuedCount > 0 and renames or {}
 end
 
---- Check whether a group could go next to beside
-function M.CanPlaceFolder(path, beside, below)
-  return (Core.Order.CanMove(path, beside, below))
+--- Check whether a group could go next to besidePath
+function M.CanPlaceFolder(path, besidePath, isBelow)
+  return (Core.Order.CanMove(path, besidePath, isBelow))
 end
 
 --- Delete a group and the groups in it. Their items go up a level
 function M.DeleteFolder(path)
-  local deleted, reason = Core.FileSystem.DeleteFolder(path)
-  if not deleted then
+  local isDeleted, reason = Core.FileSystem.DeleteFolder(path)
+  if not isDeleted then
     M:Print(reason)
   end
-  return deleted
+  return isDeleted
 end
 
 --- Check whether a group is Do Not Sell once the waiting edits are written
@@ -483,8 +483,8 @@ end
 
 --- Turn a group's Do Not Sell on or off, for its whole branch. TSM's operations come off or back at Sync
 function M.SetFolderDNS(path, on)
-  local done, reason = Core.FileSystem.SetDNS(path, on and true or false)
-  if not done then
+  local isSet, reason = Core.FileSystem.SetDNS(path, on and true or false)
+  if not isSet then
     M:Print(reason)
     return false
   end
@@ -505,28 +505,28 @@ end
 ---@return table lines
 function M.GetLoginLines()
   local lines = {}
-  local cancelled = TSM.TakeCancelledOnExit()
-  if cancelled > 0 then
+  local cancelledCount = TSM.TakeCancelledOnExit()
+  if cancelledCount > 0 then
     lines[#lines + 1] = ("Your reload came without Sync, so %d waiting group %s %s cancelled."):format(
-      cancelled,
-      cancelled == 1 and "change" or "changes",
-      cancelled == 1 and "was" or "were"
+      cancelledCount,
+      cancelledCount == 1 and "change" or "changes",
+      cancelledCount == 1 and "was" or "were"
     )
   end
 
-  local kept, dropped = TSM.VerifyMoves()
-  if not kept then
+  local keptCount, droppedMoves = TSM.VerifyMoves()
+  if not keptCount then
     return lines
   end
 
-  if kept > 0 then
-    lines[#lines + 1] = ("TSM picked up %d group %s."):format(kept, kept == 1 and "move" or "moves")
+  if keptCount > 0 then
+    lines[#lines + 1] = ("TSM picked up %d group %s."):format(keptCount, keptCount == 1 and "move" or "moves")
   end
 
-  if #dropped > 0 then
+  if #droppedMoves > 0 then
     lines[#lines + 1] = ("TSM didn't keep %d (its group was renamed or deleted before the reload): %s"):format(
-      #dropped,
-      table.concat(dropped, ", ")
+      #droppedMoves,
+      table.concat(droppedMoves, ", ")
     )
   end
 
@@ -562,13 +562,13 @@ function M:OnEnable()
   Core.DNSGroup.ReconcileBuild()
 
   -- An earlier build's RoboTools-only folders become waiting new groups
-  local upgraded = Core.FileSystem.Upgrade()
-  if upgraded > 0 then
+  local upgradedCount = Core.FileSystem.Upgrade()
+  if upgradedCount > 0 then
     S.AddLoginLine(M, "saying your RoboTools folders are TSM groups now", function()
       return (
         "Your RoboTools folders are TSM groups now: %d %s waiting. Open Groups on your bags, then "
         .. "Sync, to write them into TSM."
-      ):format(upgraded, upgraded == 1 and "change is" or "changes are")
+      ):format(upgradedCount, upgradedCount == 1 and "change is" or "changes are")
     end)
   end
 
