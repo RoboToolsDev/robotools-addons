@@ -31,7 +31,7 @@ local function Saved()
   return type(saved) == "table" and saved or nil
 end
 
--- TSM's custom sources (name -> text), or nil when TSM's saved data can't be read
+--- TSM's custom sources (name -> text), or nil when TSM's saved data can't be read
 local function TSMTexts()
   local texts = TSM.Global("customSources")
   return type(texts) == "table" and texts or nil
@@ -64,6 +64,7 @@ function Prices.OldLevers(texts)
       end
     end
   end
+
   table.sort(found.notRead)
   return found
 end
@@ -74,13 +75,18 @@ local function WrittenStillThere(written, texts)
   if type(written) ~= "table" or type(written.sources) ~= "table" or type(written.levers) ~= "table" then
     return false
   end
+
   local any = false
   for name, text in pairs(written.sources) do
     if texts[name] ~= nil then
-      if texts[name] ~= text then return false end
+      if texts[name] ~= text then
+        return false
+      end
+
       any = true
     end
   end
+
   return any
 end
 
@@ -96,11 +102,15 @@ end
 -- Also says which: "written", "old", "unmatched" or "wanted" (TSM can't be read counts as "wanted"), and for
 -- "written" the write TSM still holds.
 local function WorkOutLevers(texts, saved)
-  if not texts then return Levers.Values(), "wanted" end
+  if not texts then
+    return Levers.Values(), "wanted"
+  end
+
   local writes = { saved and saved.tsmWritten }
   for _, earlier in ipairs(saved and type(saved.tsmWrittenBefore) == "table" and saved.tsmWrittenBefore or {}) do
     writes[#writes + 1] = earlier
   end
+
   for _, written in ipairs(writes) do
     if WrittenStillThere(written, texts) then
       local values = {}
@@ -108,18 +118,24 @@ local function WorkOutLevers(texts, saved)
         local value = written.levers[lever.name]
         values[lever.name] = Levers.Check(lever.name, value) and value or lever.default
       end
+
       return values, "written", written
     end
   end
+
   local old = Prices.OldLevers(texts)
   if old.any then
     local values = Levers.Shipped()
     for name, value in pairs(old.values) do values[name] = value end
     return values, "old"
   end
+
   for _, name in ipairs(Formulas.SHORT_LIST) do
-    if texts[name] ~= nil then return Levers.Values(), "unmatched" end
+    if texts[name] ~= nil then
+      return Levers.Values(), "unmatched"
+    end
   end
+
   return Levers.Values(), "wanted"
 end
 
@@ -128,19 +144,27 @@ end
 local LEVERS_REUSE_SECONDS = 1
 -- (`write` = the write TSM still holds, for "written"; `changed` = Prices.FormulasChanged's answer for it, worked
 -- out only when asked)
-local leversMemo = { values = nil, from = nil, write = nil, changed = nil, time = 0, texts = nil, wanted = nil,
-  written = nil }
+local leversMemo =
+  { values = nil, from = nil, write = nil, changed = nil, time = 0, texts = nil, wanted = nil, written = nil }
 
 local function Memo()
   local texts, saved, now = TSMTexts(), Saved(), Core.Now()
   local wanted, written = saved and saved.levers, saved and saved.tsmWritten
   local memo = leversMemo
-  if not (memo.values and memo.texts == texts and memo.wanted == wanted and memo.written == written
-    and now - memo.time < LEVERS_REUSE_SECONDS) then
+  if
+    not (
+      memo.values
+      and memo.texts == texts
+      and memo.wanted == wanted
+      and memo.written == written
+      and now - memo.time < LEVERS_REUSE_SECONDS
+    )
+  then
     memo.values, memo.from, memo.write = WorkOutLevers(texts, saved)
     memo.changed = nil
     memo.time, memo.texts, memo.wanted, memo.written = now, texts, wanted, written
   end
+
   return memo
 end
 
@@ -178,6 +202,7 @@ function Prices.FormulasChanged()
       end
     end
   end
+
   return memo.changed
 end
 
@@ -200,6 +225,7 @@ function Prices.Waiting()
       waiting[#waiting + 1] = { name = lever.name, wanted = wanted, inTSM = inTSM[lever.name] }
     end
   end
+
   return waiting
 end
 
@@ -209,17 +235,24 @@ end
 ---@param levers table<string, number> every lever's value the texts were made from
 function Prices.NoteWritten(sources, levers)
   local saved = Saved()
-  if not saved then return end
+  if not saved then
+    return
+  end
+
   local texts, written = TSMTexts() or {}, {}
   for name, text in pairs(sources) do
-    if texts[name] == text then written[name] = text end
+    if texts[name] == text then
+      written[name] = text
+    end
   end
+
   if type(saved.tsmWritten) == "table" then
     local before = type(saved.tsmWrittenBefore) == "table" and saved.tsmWrittenBefore or {}
     table.insert(before, 1, saved.tsmWritten)
     while #before > WRITES_KEPT do table.remove(before) end
     saved.tsmWrittenBefore = before
   end
+
   saved.tsmWritten = { at = time and time() or 0, levers = Core.Copy(levers), sources = written }
   Prices.Clear()
 end
@@ -231,16 +264,21 @@ end
 ---@return boolean
 function Prices.WroteText(name, text)
   local saved = Saved()
-  if not saved then return false end
+  if not saved then
+    return false
+  end
+
   local writes = { saved.tsmWritten }
   for _, earlier in ipairs(type(saved.tsmWrittenBefore) == "table" and saved.tsmWrittenBefore or {}) do
     writes[#writes + 1] = earlier
   end
+
   for _, written in ipairs(writes) do
     if type(written) == "table" and type(written.sources) == "table" and written.sources[name] == text then
       return true
     end
   end
+
   return false
 end
 
@@ -252,7 +290,10 @@ end
 ---@return table|nil
 function Prices.ImportOldLevers()
   local saved, texts = Saved(), TSMTexts()
-  if not saved or not texts or saved.leverImport ~= nil then return nil end
+  if not saved or not texts or saved.leverImport ~= nil then
+    return nil
+  end
+
   local old, record = Prices.OldLevers(texts), { at = time and time() or 0, imported = {} }
   local wanted = type(saved.levers) == "table" and saved.levers or {}
   -- (nobody changed a setting here: a linked account's own change stays the later one, and a lever that was changed or
@@ -260,12 +301,17 @@ function Prices.ImportOldLevers()
   local AccountSync = Core.AccountSync
   AccountSync.ByItself(function()
     for name, value in pairs(old.values) do
-      if wanted[name] == nil and value ~= Levers.Info(name).default
-        and not AccountSync.Settings.WasChanged("global.levers.*", name) and Levers.Set(name, value) then
+      if
+        wanted[name] == nil
+        and value ~= Levers.Info(name).default
+        and not AccountSync.Settings.WasChanged("global.levers.*", name)
+        and Levers.Set(name, value)
+      then
         record.imported[name] = value
       end
     end
   end)
+
   record.notRead = old.notRead
   saved.leverImport = record
   Prices.Clear()
@@ -277,24 +323,36 @@ end
 function Prices.TakeImportLine()
   local saved = Saved()
   local record = saved and saved.leverImport
-  if type(record) ~= "table" or record.said then return nil end
+  if type(record) ~= "table" or record.said then
+    return nil
+  end
+
   record.said = true
   local read = {}
   for _, lever in ipairs(Levers.LIST) do
     local value = type(record.imported) == "table" and record.imported[lever.name]
-    if value then read[#read + 1] = ("%s %s"):format(lever.old, Eval.NumberText(value, lever.kind == "money")) end
+    if value then
+      read[#read + 1] = ("%s %s"):format(lever.old, Eval.NumberText(value, lever.kind == "money"))
+    end
   end
+
   local parts = {}
   if #read > 0 then
-    parts[#parts + 1] = ("Your TSM numbers are RoboTools levers now: %s.")
-      :format(table.concat(read, ", "))
+    parts[#parts + 1] = ("Your TSM numbers are RoboTools levers now: %s."):format(table.concat(read, ", "))
   end
+
   local notRead = type(record.notRead) == "table" and record.notRead or {}
   if #notRead > 0 then
-    parts[#parts + 1] = ("%s in TSM %s a plain number, so the default is used.")
-      :format(table.concat(notRead, ", "), #notRead == 1 and "isn't" or "aren't")
+    parts[#parts + 1] = ("%s in TSM %s a plain number, so the default is used."):format(
+      table.concat(notRead, ", "),
+      #notRead == 1 and "isn't" or "aren't"
+    )
   end
-  if #parts == 0 then return nil end
+
+  if #parts == 0 then
+    return nil
+  end
+
   return table.concat(parts, " ")
 end
 
@@ -304,9 +362,15 @@ local bound = { key = nil, trees = nil }
 
 local function TreesFor(levers)
   local parts = {}
-  for index, lever in ipairs(Levers.LIST) do parts[index] = tostring(levers[lever.name]) end
+  for index, lever in ipairs(Levers.LIST) do
+    parts[index] = tostring(levers[lever.name])
+  end
+
   local key = table.concat(parts, ",")
-  if bound.key ~= key then bound.key, bound.trees = key, {} end
+  if bound.key ~= key then
+    bound.key, bound.trees = key, {}
+  end
+
   return bound.trees
 end
 
@@ -328,18 +392,19 @@ function Prices.Reader(itemString, fresh)
   if not fresh and last.itemString == itemString and last.trees == trees and now - last.time < REUSE_SECONDS then
     return last.read
   end
+
   local read = Eval.Reader(Formulas.SOURCES, Sources.Reader(itemString), levers, trees)
   last.itemString, last.trees, last.time, last.read = itemString, trees, now, read
   return read
 end
 
--- Forgets the moment-old read, so the next one asks TSM again (Core.Suggest.Clear: prices or settings changed)
+--- Forgets the moment-old read, so the next one asks TSM again (Core.Suggest.Clear: prices or settings changed)
 function Prices.Clear()
   last.itemString, last.read = nil, nil
   leversMemo.values = nil
 end
 
--- A source name as TSM matches it: trimmed, lowercase
+--- A source name as TSM matches it: trimmed, lowercase
 local function Plain(source)
   return type(source) == "string" and strtrim(source):lower() or ""
 end
@@ -357,11 +422,20 @@ end
 ---@param itemString string|nil
 ---@return number|nil
 function Prices.Formula(source, itemString)
-  if not itemString then return nil end
+  if not itemString then
+    return nil
+  end
+
   local name = Plain(source)
   local flagKey = Core.Flags.KeyOf(name)
-  if flagKey then name = Core.Flags.Source(flagKey) end
-  if not Formulas.SOURCES[name] then return nil end
+  if flagKey then
+    name = Core.Flags.Source(flagKey)
+  end
+
+  if not Formulas.SOURCES[name] then
+    return nil
+  end
+
   return Prices.Reader(itemString)(name)
 end
 
@@ -377,12 +451,19 @@ end
 ---@param tsmHas (fun(source: string): boolean)|nil
 ---@return number|nil
 function Prices.Value(source, itemString, tsmHas)
-  if not itemString then return nil end
+  if not itemString then
+    return nil
+  end
+
   local name = Plain(source)
-  if Core.Flags.KeyOf(name) then return Prices.Formula(name, itemString) end
+  if Core.Flags.KeyOf(name) then
+    return Prices.Formula(name, itemString)
+  end
+
   if Formulas.SOURCES[name] and not (tsmHas or Sources.IsValid)(name) then
     return Prices.Formula(name, itemString)
   end
+
   return Sources.Value(source, itemString)
 end
 
@@ -426,8 +507,10 @@ function Prices.FormulaTexts()
     for name, text in pairs(Formulas.SOURCES) do
       byName[name] = Lang.ToTSM(Eval.Bind(assert(Lang.Parse(text)), levers))
     end
+
     texts.trees, texts.byName = trees, byName
   end
+
   return texts.byName
 end
 

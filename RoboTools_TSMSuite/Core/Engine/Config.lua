@@ -47,8 +47,11 @@ Config.DNS_SUBTYPES = { equipment = Config.EQUIPMENT_NAME, key = "Keys", quest =
 -- group of the player's already has its plain name there ("Other (RT)": Core.DNSGroup)
 Config.RT_TAG = "(RT)"
 -- Each kept kind's icon: RT Bags' mark on an equipment set item
-Config.KIND_ICONS = { equipment = "Interface\\Icons\\INV_Shield_04", quest = "Interface\\Icons\\INV_Misc_Note_01",
-  key = "Interface\\Icons\\INV_Misc_Key_03" }
+Config.KIND_ICONS = {
+  equipment = "Interface\\Icons\\INV_Shield_04",
+  quest = "Interface\\Icons\\INV_Misc_Note_01",
+  key = "Interface\\Icons\\INV_Misc_Key_03",
+}
 -- Every group's type: its name and icon (the RT Group Picker's Type column shows only Sell or Do Not Sell since
 -- kitchen T62, N37: the coin and the X below, UI.SetSellMark). Gold coin = Suggest and its parts (moved to make
 -- gold); a ? = RoboTools has no job for it (Other, the player's own groups, and No Suggestion: a part of Suggest
@@ -102,7 +105,7 @@ Config.CHAT = {
 -- not part of a TSM theme: the player can change any line's color on its page. (Each flag's own "Suggest: ..." line
 -- color is its row's, Core.Flags.)
 Config.LINE_COLORS = {
-  vendorBuy = { 0.957, 0.871, 0 },     -- yellow
+  vendorBuy = { 0.957, 0.871, 0 }, -- yellow
   vendorSell = { 0.31, 0.969, 0.129 }, -- green
 }
 

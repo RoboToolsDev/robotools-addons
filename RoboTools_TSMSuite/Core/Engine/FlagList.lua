@@ -19,19 +19,13 @@ function FlagList.New(description)
 
   -- The Suite offers where the list is saved (called once when the Suite loads)
   ---@param get fun(): table|nil
-  function list.UseStore(get)
-    getStore = get
-  end
+  function list.UseStore(get) getStore = get end
 
   -- Whoever shows these items asks to hear when the list changes (RT Bags redraws)
   ---@param fn fun()
-  function list.OnChanged(fn)
-    listeners.Add(fn)
-  end
+  function list.OnChanged(fn) listeners.Add(fn) end
 
-  local function Changed()
-    listeners.Tell()
-  end
+  local function Changed() listeners.Tell() end
 
   local function Store()
     local saved = getStore and getStore()
@@ -42,7 +36,9 @@ function FlagList.New(description)
   ---@param itemString string|nil
   ---@return string|nil
   function list.Key(itemString)
-    if type(itemString) ~= "string" then return nil end
+    if type(itemString) ~= "string" then
+      return nil
+    end
     return Core.Item.Key(itemString) or itemString
   end
 
@@ -60,9 +56,15 @@ function FlagList.New(description)
   ---@return boolean
   function list.Add(itemString, quiet)
     local saved, key = Store(), list.Key(itemString)
-    if not saved or not key or saved[key] ~= nil then return false end
+    if not saved or not key or saved[key] ~= nil then
+      return false
+    end
+
     saved[key] = true
-    if not quiet then Changed() end
+    if not quiet then
+      Changed()
+    end
+
     return true
   end
 
@@ -71,16 +73,17 @@ function FlagList.New(description)
   ---@return boolean
   function list.Remove(itemString)
     local saved, key = Store(), list.Key(itemString)
-    if not (saved and key and saved[key] ~= nil) then return false end
+    if not (saved and key and saved[key] ~= nil) then
+      return false
+    end
+
     saved[key] = nil
     Changed()
     return true
   end
 
-  -- The windows redraw (after a batch of quiet Adds)
-  function list.Refresh()
-    Changed()
-  end
+  --- The windows redraw (after a batch of quiet Adds)
+  function list.Refresh() Changed() end
 
   -- Every item on the list (its key), sorted
   ---@return string[]

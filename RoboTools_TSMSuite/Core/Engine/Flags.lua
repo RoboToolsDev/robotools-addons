@@ -35,9 +35,9 @@ local CHANGEABLE = { label = true, suggestion = true, priority = true, color = t
 -- What doing a flag is (a row's move): the words a reader compares with, never a flag's key
 Flags.MOVE = { vendor = "vendor", disenchant = "disenchant", auction = "auction" }
 
-local rows = {}     -- key -> row (never handed out: Flags.Row copies)
+local rows = {} -- key -> row (never handed out: Flags.Row copies)
 local deciders = {} -- id -> { id, answers, inputs, decide }
-local order = {}    -- the row keys by priority (then key, so a tie always walks the same way)
+local order = {} -- the row keys by priority (then key, so a tie always walks the same way)
 local bySource = {} -- a flag's formula name, new or old, lowercase -> its key
 
 -- told after a row is added, changed or removed (Core.Suggest asks again)
@@ -47,11 +47,19 @@ local function Rebuild()
   order, bySource = {}, {}
   for key, row in pairs(rows) do
     order[#order + 1] = key
-    if row.source then bySource[row.source:lower()] = key end
-    if row.oldSource then bySource[row.oldSource:lower()] = key end
+    if row.source then
+      bySource[row.source:lower()] = key
+    end
+
+    if row.oldSource then
+      bySource[row.oldSource:lower()] = key
+    end
   end
+
   table.sort(order, function(a, b)
-    if rows[a].priority ~= rows[b].priority then return rows[a].priority < rows[b].priority end
+    if rows[a].priority ~= rows[b].priority then
+      return rows[a].priority < rows[b].priority
+    end
     return a < b
   end)
 end
@@ -74,11 +82,15 @@ function Flags.NetsRule(inputs, canBeDisenchanted, isBound)
   local bar = math.max(inputs.vendorFloor, deNet) -- (what the AH has to beat: the vendor bar or the disenchant net)
   local postToAH = inputs.ahNet > 1 and inputs.ahNet >= bar
   local disenchant = deNet > inputs.vendorNet and bar > inputs.ahNet
-  local sellToVendor = inputs.vendorSell >= 1 and inputs.vendorNet >= deNet
+  local sellToVendor = inputs.vendorSell >= 1
+    and inputs.vendorNet >= deNet
     and (inputs.vendorFloor > inputs.ahNet or inputs.ahNet <= 1)
   -- (a soulbound item that can't be disenchanted and would have gone to the AH can't be posted: it's vendored, if it
   -- has a vendor price)
-  if isBound and not canBeDisenchanted and postToAH and inputs.vendorSell >= 1 then sellToVendor = true end
+  if isBound and not canBeDisenchanted and postToAH and inputs.vendorSell >= 1 then
+    sellToVendor = true
+  end
+
   return { ah = postToAH, de = disenchant, vendor = sellToVendor }
 end
 
@@ -97,11 +109,19 @@ function Flags.BlizzardLimits(flagged, item, isBound)
   local sell = flagged.vendor and true or false
   if disenchant and not Item.CanBeDisenchanted(item) then
     disenchant = false
-    if isBound then sell = true else post = true end
+    if isBound then
+      sell = true
+    else
+      post = true
+    end
   elseif disenchant and Item.VendorInsteadOfDisenchant(isBound) then
     disenchant, sell = false, true
   end
-  if isBound then post = false end -- (soulbound: can't be posted, so no AH whatever the flag says)
+
+  if isBound then
+    post = false
+  end -- (soulbound: can't be posted, so no AH whatever the flag says)
+
   return { ah = post, de = disenchant, vendor = sell }
 end
 
@@ -113,16 +133,26 @@ local function NetInputs(read)
   local nets = Config.NET_SOURCES
   local ahNet, deNet = read(nets.ahNet), read(nets.deNet)
   local vendorNet, vendorFloor = read(nets.vendorNet), read(nets.vendorFloor)
-  if not (ahNet and deNet and vendorNet and vendorFloor) then return nil end
-  return { ahNet = ahNet, deNet = deNet, vendorNet = vendorNet, vendorFloor = vendorFloor,
-    vendorSell = read(nets.vendorSell) or 0 }
+  if not (ahNet and deNet and vendorNet and vendorFloor) then
+    return nil
+  end
+
+  return {
+    ahNet = ahNet,
+    deNet = deNet,
+    vendorNet = vendorNet,
+    vendorFloor = vendorFloor,
+    vendorSell = read(nets.vendorSell) or 0,
+  }
 end
 
 -- What the three flags' own formulas say (each 1 or nothing): the answer for an item a net has no value for, as
 -- the flag sources in TSM gave it before the Suite worked the flags out
 local function FormulaAnswers(read)
   local flagged = {}
-  for _, key in ipairs(DEFAULT_ANSWERS) do flagged[key] = read(rows[key].source) ~= nil end
+  for _, key in ipairs(DEFAULT_ANSWERS) do
+    flagged[key] = read(rows[key].source) ~= nil
+  end
   return flagged
 end
 
@@ -141,9 +171,7 @@ local function DefaultInputs()
   return inputs
 end
 
--- ============================================================================
--- The deciders
--- ============================================================================
+--- The deciders
 
 -- Adds a decider: { id, answers = { the keys it answers under }, inputs = { the names it reads }, decide =
 -- fn(ask) -> flagged, says }. ask = { itemString, item (the item ID, else the item string), isBound, read (the
@@ -153,11 +181,25 @@ end
 ---@return boolean ok
 ---@return string|nil why
 function Flags.AddDecider(decider)
-  if type(decider) ~= "table" or type(decider.id) ~= "string" or type(decider.answers) ~= "table"
-    or type(decider.decide) ~= "function" then return false, Flags.WHY_BAD_DECIDER end
-  if deciders[decider.id] then return false, Flags.WHY_DECIDER_TAKEN end
-  deciders[decider.id] = { id = decider.id, answers = Core.Copy(decider.answers),
-    inputs = Core.Copy(decider.inputs or {}), decide = decider.decide }
+  if
+    type(decider) ~= "table"
+    or type(decider.id) ~= "string"
+    or type(decider.answers) ~= "table"
+    or type(decider.decide) ~= "function"
+  then
+    return false, Flags.WHY_BAD_DECIDER
+  end
+
+  if deciders[decider.id] then
+    return false, Flags.WHY_DECIDER_TAKEN
+  end
+
+  deciders[decider.id] = {
+    id = decider.id,
+    answers = Core.Copy(decider.answers),
+    inputs = Core.Copy(decider.inputs or {}),
+    decide = decider.decide,
+  }
   return true
 end
 
@@ -176,7 +218,9 @@ end
 ---@return string|nil answerKey
 function Flags.AnsweredBy(key)
   local row = rows[key]
-  if not row then return nil end
+  if not row then
+    return nil
+  end
   return row.decider, row.answersAs or row.key
 end
 
@@ -190,9 +234,7 @@ function Flags.Inputs(key)
   return decider and Core.Copy(decider.inputs) or {}
 end
 
--- ============================================================================
--- The rows
--- ============================================================================
+--- The rows
 
 -- A key a built-in box already has can't be a new flag's: a group type, Keep, or a name a module reserved
 -- (Flags.Reserve: RT Bags' own boxes and sections, which share one list of keys with the flag rows)
@@ -209,9 +251,13 @@ end
 
 -- (a key is a plain name, letters, digits and _, so it never reads like a group section's "group:<path>")
 local function CheckRow(row)
-  return type(row) == "table" and type(row.key) == "string" and row.key:find("^[%w_]+$") ~= nil
+  return type(row) == "table"
+    and type(row.key) == "string"
+    and row.key:find("^[%w_]+$") ~= nil
     and type(row.label) == "string"
-    and type(row.suggestion) == "string" and type(row.priority) == "number" and deciders[row.decider] ~= nil
+    and type(row.suggestion) == "string"
+    and type(row.priority) == "number"
+    and deciders[row.decider] ~= nil
 end
 
 local function Put(row)
@@ -220,7 +266,7 @@ local function Put(row)
   changed.Tell()
 end
 
--- Whether a formula name (any case) is already another row's, new or old
+--- Whether a formula name (any case) is already another row's, new or old
 local function SourceTaken(name)
   return type(name) == "string" and bySource[name:lower()] ~= nil
 end
@@ -232,9 +278,18 @@ end
 ---@return boolean ok
 ---@return string|nil why
 function Flags.Add(row)
-  if not CheckRow(row) then return false, Flags.WHY_BAD_ROW end
-  if rows[row.key] or Reserved(row.key) then return false, Flags.WHY_KEY_TAKEN end
-  if SourceTaken(row.source) or SourceTaken(row.oldSource) then return false, Flags.WHY_SOURCE_TAKEN end
+  if not CheckRow(row) then
+    return false, Flags.WHY_BAD_ROW
+  end
+
+  if rows[row.key] or Reserved(row.key) then
+    return false, Flags.WHY_KEY_TAKEN
+  end
+
+  if SourceTaken(row.source) or SourceTaken(row.oldSource) then
+    return false, Flags.WHY_SOURCE_TAKEN
+  end
+
   local added = Core.Copy(row)
   added.readOnly, added.takesJunk, added.shape, added.groupName = false, nil, nil, nil
   Put(added)
@@ -248,13 +303,25 @@ end
 ---@return string|nil why
 function Flags.Change(key, fields)
   local row = rows[key]
-  if not row then return false, Flags.WHY_NO_ROW end
-  if row.readOnly then return false, Flags.WHY_READ_ONLY end
+  if not row then
+    return false, Flags.WHY_NO_ROW
+  end
+
+  if row.readOnly then
+    return false, Flags.WHY_READ_ONLY
+  end
+
   local changedRow = Core.Copy(row)
   for field, value in pairs(fields or {}) do
-    if CHANGEABLE[field] then changedRow[field] = value end
+    if CHANGEABLE[field] then
+      changedRow[field] = value
+    end
   end
-  if not CheckRow(changedRow) then return false, Flags.WHY_BAD_ROW end
+
+  if not CheckRow(changedRow) then
+    return false, Flags.WHY_BAD_ROW
+  end
+
   Put(changedRow)
   return true
 end
@@ -265,8 +332,14 @@ end
 ---@return string|nil why
 function Flags.Remove(key)
   local row = rows[key]
-  if not row then return false, Flags.WHY_NO_ROW end
-  if row.readOnly then return false, Flags.WHY_READ_ONLY end
+  if not row then
+    return false, Flags.WHY_NO_ROW
+  end
+
+  if row.readOnly then
+    return false, Flags.WHY_READ_ONLY
+  end
+
   rows[key] = nil
   Rebuild()
   changed.Tell()
@@ -283,14 +356,20 @@ end
 ---@return string|nil why
 function Flags.Copy(key, newKey, fields)
   local row = rows[key]
-  if not row then return false, Flags.WHY_NO_ROW end
+  if not row then
+    return false, Flags.WHY_NO_ROW
+  end
+
   local copy = Core.Copy(row)
   copy.key, copy.answersAs = newKey, row.answersAs or row.key
   copy.source, copy.oldSource, copy.takesJunk, copy.shape, copy.groupName = nil, nil, nil, nil, nil
   copy.holds = nil -- (its words name the original: a copy's RT Bags tip reads from its own label)
   for field, value in pairs(fields or {}) do
-    if CHANGEABLE[field] then copy[field] = value end
+    if CHANGEABLE[field] then
+      copy[field] = value
+    end
   end
+
   return Flags.Add(copy)
 end
 
@@ -315,8 +394,11 @@ end
 function Flags.ShapeKeys()
   local keys = {}
   for _, key in ipairs(order) do
-    if rows[key].shape then keys[#keys + 1] = key end
+    if rows[key].shape then
+      keys[#keys + 1] = key
+    end
   end
+
   return keys
 end
 
@@ -366,7 +448,9 @@ end
 ---@param source string|nil
 ---@return string|nil
 function Flags.KeyOf(source)
-  if type(source) ~= "string" then return nil end
+  if type(source) ~= "string" then
+    return nil
+  end
   return bySource[strtrim(source):lower()]
 end
 
@@ -383,8 +467,14 @@ end
 ---@return string[]
 function Flags.Names(key)
   local row, names = rows[key], {}
-  if row and row.source then names[#names + 1] = row.source end
-  if row and row.oldSource then names[#names + 1] = row.oldSource end
+  if row and row.source then
+    names[#names + 1] = row.source
+  end
+
+  if row and row.oldSource then
+    names[#names + 1] = row.oldSource
+  end
+
   return names
 end
 
@@ -407,7 +497,9 @@ end
 ---@return string
 function Flags.JunkKey()
   for _, key in ipairs(order) do
-    if rows[key].takesJunk then return key end
+    if rows[key].takesJunk then
+      return key
+    end
   end
 end
 
@@ -426,21 +518,49 @@ end
 
 Flags.AddDecider({ id = "default", answers = DEFAULT_ANSWERS, inputs = DefaultInputs(), decide = DefaultDecide })
 for _, row in ipairs({
-  { key = "vendor", label = "Vendor", suggestion = "Vendor Item", source = "rtvendor", oldSource = "zvendornow",
-    groupName = "Vendor", priority = 10, takesJunk = true, move = Flags.MOVE.vendor,
+  {
+    key = "vendor",
+    label = "Vendor",
+    suggestion = "Vendor Item",
+    source = "rtvendor",
+    oldSource = "zvendornow",
+    groupName = "Vendor",
+    priority = 10,
+    takesJunk = true,
+    move = Flags.MOVE.vendor,
     color = Config.LINE_COLORS.vendorSell, -- (green, like Vendor Sell)
     meaning = "Flag: selling to a vendor pays the most.",
-    holds = "Items your vendor flag says to sell to a vendor." },
-  { key = "de", label = "Disenchant", suggestion = "Disenchant", source = "rtdisenchant", oldSource = "zdenow",
-    groupName = "Disenchant", priority = 20, move = Flags.MOVE.disenchant, color = { 0.459, 0.016, 0.494 }, -- (purple)
+    holds = "Items your vendor flag says to sell to a vendor.",
+  },
+  {
+    key = "de",
+    label = "Disenchant",
+    suggestion = "Disenchant",
+    source = "rtdisenchant",
+    oldSource = "zdenow",
+    groupName = "Disenchant",
+    priority = 20,
+    move = Flags.MOVE.disenchant,
+    color = { 0.459, 0.016, 0.494 }, -- (purple)
     meaning = "Flag: disenchanting pays more than the AH or vendor.",
-    holds = "Items your disenchant flag says to disenchant." },
-  { key = "ah", label = "AH", suggestion = "Post Auction", source = "rtauction", oldSource = "zpostaucnow",
-    groupName = "AH", priority = 30, move = Flags.MOVE.auction, color = { 0.969, 0.388, 0 }, -- (orange)
+    holds = "Items your disenchant flag says to disenchant.",
+  },
+  {
+    key = "ah",
+    label = "AH",
+    suggestion = "Post Auction",
+    source = "rtauction",
+    oldSource = "zpostaucnow",
+    groupName = "AH",
+    priority = 30,
+    move = Flags.MOVE.auction,
+    color = { 0.969, 0.388, 0 }, -- (orange)
     meaning = "Flag: posting on the AH pays the most.",
-    holds = "Items your auction flag says to post on the auction house." },
+    holds = "Items your auction flag says to post on the auction house.",
+  },
 }) do
   row.decider, row.readOnly, row.shape, row.icon = "default", true, true, Config.SUGGEST_ICON
   rows[row.key] = row
 end
+
 Rebuild()

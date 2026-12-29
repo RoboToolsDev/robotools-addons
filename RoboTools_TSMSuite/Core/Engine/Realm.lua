@@ -22,17 +22,28 @@ function Core.RealmName()
     if Core.IsForever() then
       local isRP = C_GameRules.IsGameRuleActive(Enum.GameRule.RPRuleset)
       local isPvP = C_GameRules.IsGameRuleActive(Enum.GameRule.PvPRuleset)
-      if C_GameRules.IsGameRuleActive(Enum.GameRule.HardcoreRuleset) then name = "Hardcore"
-      elseif isRP and isPvP then name = "Roleplay PvP"
-      elseif isRP then name = "Roleplay"
-      elseif isPvP then name = "PvP"
-      else name = "Normal" end
+      if C_GameRules.IsGameRuleActive(Enum.GameRule.HardcoreRuleset) then
+        name = "Hardcore"
+      elseif isRP and isPvP then
+        name = "Roleplay PvP"
+      elseif isRP then
+        name = "Roleplay"
+      elseif isPvP then
+        name = "PvP"
+      else
+        name = "Normal"
+      end
     else
       name = GetRealmName()
     end
-    if not name or name == "" then return "?" end -- not ready yet, don't cache
+
+    if not name or name == "" then
+      return "?"
+    end -- not ready yet, don't cache
+
     cachedRealm = name
   end
+
   return cachedRealm
 end
 
@@ -48,16 +59,21 @@ end
 function Core.PlayerFullName()
   local name, surname = UnitName("player")
   if surname and surname ~= "" then
-    local separator = Constants and Constants.CharacterNameSeparatorConsts
-      and Constants.CharacterNameSeparatorConsts.CHARACTERNAME_SURNAME_SEPARATOR or " "
+    local separator = Constants
+        and Constants.CharacterNameSeparatorConsts
+        and Constants.CharacterNameSeparatorConsts.CHARACTERNAME_SURNAME_SEPARATOR
+      or " "
     return name .. separator .. surname
   end
+
   return name or "?"
 end
 
 -- Matches TSM's disambiguated name: just the full name on Forever (names are unique), Name-Realm elsewhere.
 ---@return string
 function Core.CharacterKey()
-  if Core.IsForever() then return Core.PlayerFullName() end
+  if Core.IsForever() then
+    return Core.PlayerFullName()
+  end
   return (gsub(Core.PlayerFullName() .. "-" .. (GetRealmName() or ""), "%s+", ""))
 end

@@ -25,7 +25,7 @@ local pending = {} -- errors from before the saved settings were ready (saved on
 local Time = time or (os and os.time)
 Errors.KEEP_DAYS = KEEP_DAYS
 
--- The date and time as text, for the report ("2026-12-02 18:30:05")
+--- The date and time as text, for the report ("2026-12-02 18:30:05")
 local function Timestamp()
   local formatDate = date or (os and os.date)
   return formatDate and formatDate("%Y-%m-%d %H:%M:%S") or "?"
@@ -39,20 +39,30 @@ function Errors.Versions()
     local version, build = GetBuildInfo()
     wowVersion = tostring(version) .. " (" .. tostring(build) .. ")"
   end
+
   return Core.Version(), wowVersion, Core.TSM.Version()
 end
 
 -- "RT Mail" for a module, the label itself for a string, the addon's title otherwise
 local function OwnerName(owner)
-  if type(owner) == "table" and owner.title then return owner.title end
-  if type(owner) == "string" then return owner end
+  if type(owner) == "table" and owner.title then
+    return owner.title
+  end
+
+  if type(owner) == "string" then
+    return owner
+  end
+
   return Core.Config.TITLE
 end
 
--- The saved log (a list, newest first); nil until the saved settings are loaded
+--- The saved log (a list, newest first); nil until the saved settings are loaded
 local function Log()
   local root = Core.root
-  if not root then return nil end
+  if not root then
+    return nil
+  end
+
   root.errors = root.errors or {}
   return root.errors
 end
@@ -63,6 +73,7 @@ local function Save(entry)
     pending[#pending + 1] = entry
     return
   end
+
   for index, existing in ipairs(log) do
     if existing.key == entry.key then -- same error again: count it, move it to the top (its newest stack kept)
       existing.count = (existing.count or 1) + 1
@@ -73,17 +84,23 @@ local function Save(entry)
       return
     end
   end
+
   table.insert(log, 1, entry)
   while #log > MAX_SAVED do table.remove(log) end
 end
 
--- Drops saved errors older than KEEP_DAYS (and ones from before errors had a timestamp)
+--- Drops saved errors older than KEEP_DAYS (and ones from before errors had a timestamp)
 local function Prune(log)
   local now = Time and Time()
-  if not now then return end
+  if not now then
+    return
+  end
+
   for index = #log, 1, -1 do
     local caughtAt = log[index].t
-    if type(caughtAt) ~= "number" or now - caughtAt > KEEP_DAYS * SECONDS_PER_DAY then table.remove(log, index) end
+    if type(caughtAt) ~= "number" or now - caughtAt > KEEP_DAYS * SECONDS_PER_DAY then
+      table.remove(log, index)
+    end
   end
 end
 
@@ -91,7 +108,10 @@ end
 -- before then goes into the log
 function Errors.Flush()
   local log = Log()
-  if log then Prune(log) end
+  if log then
+    Prune(log)
+  end
+
   local early = pending
   pending = {}
   for _, entry in ipairs(early) do Save(entry) end
@@ -114,13 +134,29 @@ function Errors.Record(owner, context, message, stack, quiet)
   local count = (seen[key] or 0) + 1
   seen[key] = count
   local version = Errors.Versions()
-  Save({ key = key, time = Timestamp(), t = Time and Time() or nil, version = version, module = name,
-    context = context, message = message, stack = stack, count = 1 })
+  Save({
+    key = key,
+    time = Timestamp(),
+    t = Time and Time() or nil,
+    version = version,
+    module = name,
+    context = context,
+    message = message,
+    stack = stack,
+    count = 1,
+  })
   if count == 1 and not quiet then
     local chat = Core.Config.CHAT
-    print(("%s%s hit an error while %s.|r It's saved: type %s/rts errors|r to see or copy it.")
-      :format(chat.error, name, context or "running", chat.command))
+    print(
+      ("%s%s hit an error while %s.|r It's saved: type %s/rts errors|r to see or copy it."):format(
+        chat.error,
+        name,
+        context or "running",
+        chat.command
+      )
+    )
   end
+
   return count
 end
 
@@ -137,23 +173,30 @@ end
 ---@return any ... fn's results (nothing if it failed)
 function Core.SafeCall(owner, context, fn, ...)
   local argCount, args = select("#", ...), { ... } -- (counted, so a nil argument isn't dropped)
-  local results = { xpcall(function()
-    -- (a caller that passed nothing gets a plain message, not "attempt to call a nil value")
-    if fn == nil then error("no function to call (got nil)", 0) end
-    return fn(unpack(args, 1, argCount))
-  end, function(err)
-    local count = Errors.Record(owner, context, err, Stack())
-    if count <= MAX_FORWARD and geterrorhandler then
-      local handler = geterrorhandler()
-      if handler then
-        Errors.forwarding = true -- (so the game's error window, heard below, doesn't count it a second time)
-        pcall(handler, err) -- BugSack / BugGrabber / Blizzard's popup
-        Errors.forwarding = false
+  local results = {
+    xpcall(function()
+      -- (a caller that passed nothing gets a plain message, not "attempt to call a nil value")
+      if fn == nil then
+        error("no function to call (got nil)", 0)
       end
-    end
-    return err
-  end) }
-  if results[1] then return unpack(results, 2, table.maxn(results)) end
+      return fn(unpack(args, 1, argCount))
+    end, function(err)
+      local count = Errors.Record(owner, context, err, Stack())
+      if count <= MAX_FORWARD and geterrorhandler then
+        local handler = geterrorhandler()
+        if handler then
+          Errors.forwarding = true -- (so the game's error window, heard below, doesn't count it a second time)
+          pcall(handler, err) -- BugSack / BugGrabber / Blizzard's popup
+          Errors.forwarding = false
+        end
+      end
+
+      return err
+    end),
+  }
+  if results[1] then
+    return unpack(results, 2, table.maxn(results))
+  end
 end
 
 -- fn wrapped in Core.SafeCall, for SetScript and callbacks
@@ -201,10 +244,19 @@ end
 ---@return boolean changed
 function Core.SetDebugSetting(key, on)
   local saved = debugStore and debugStore()
-  if type(saved) ~= "table" then return false end
-  if key == "devTooltip" and on and not Core.IsDebugOn() then return false end
+  if type(saved) ~= "table" then
+    return false
+  end
+
+  if key == "devTooltip" and on and not Core.IsDebugOn() then
+    return false
+  end
+
   saved[key] = on and true or false
-  if key == "debug" and not on then saved.devTooltip = false end
+  if key == "debug" and not on then
+    saved.devTooltip = false
+  end
+
   debugListeners.Tell(key, on)
   return true
 end
@@ -239,33 +291,61 @@ local MAX_WRITTEN_NAMES = 80 -- the most "written by an addon" names one log ent
 -- field of the frame under the mouse (the button that was clicked). Whatever is on that list in a blocked
 -- entry and not after a fresh login is the cause.
 local CLICK_PATH_TABLES = {
-  "BankFrame", "BankFrame.BankPanel", "MerchantFrame", "StackSplitFrame", "AuctionHouseFrame",
-  "StaticPopup1", "StaticPopup2", "StaticPopup3", "StaticPopup4", "StaticPopup_DisplayedFrames",
-  "ContainerFrameItemButtonMixin", "ItemButtonMixin", "ItemLocation", "ItemLocationMixin", "ItemButtonUtil",
-  "EventRegistry", "C_Container", "C_Item", "C_Bank",
+  "BankFrame",
+  "BankFrame.BankPanel",
+  "MerchantFrame",
+  "StackSplitFrame",
+  "AuctionHouseFrame",
+  "StaticPopup1",
+  "StaticPopup2",
+  "StaticPopup3",
+  "StaticPopup4",
+  "StaticPopup_DisplayedFrames",
+  "ContainerFrameItemButtonMixin",
+  "ItemButtonMixin",
+  "ItemLocation",
+  "ItemLocationMixin",
+  "ItemButtonUtil",
+  "EventRegistry",
+  "C_Container",
+  "C_Item",
+  "C_Bank",
 }
 local CLICK_PATH_FUNCTIONS = {
-  "ContainerFrameItemButton_OnClick", "ContainerFrame_GetExtendedPriceString", "MerchantFrame_ResetRefundItem",
-  "BankUtil_IsAccountBankDepositRefundable", "HandleModifiedItemClick", "IsModifiedClick", "SpellIsTargeting",
-  "StaticPopup_Show", "StaticPopup_Visible", "StaticPopup_FindVisible",
+  "ContainerFrameItemButton_OnClick",
+  "ContainerFrame_GetExtendedPriceString",
+  "MerchantFrame_ResetRefundItem",
+  "BankUtil_IsAccountBankDepositRefundable",
+  "HandleModifiedItemClick",
+  "IsModifiedClick",
+  "SpellIsTargeting",
+  "StaticPopup_Show",
+  "StaticPopup_Visible",
+  "StaticPopup_FindVisible",
 }
 
--- The game's table at a dotted name ("BankFrame.BankPanel"), or nil when this client doesn't have it
+--- The game's table at a dotted name ("BankFrame.BankPanel"), or nil when this client doesn't have it
 local function GameTable(path)
   local found = _G
   for name in path:gmatch("[^.]+") do
-    if type(found) ~= "table" then return nil end
+    if type(found) ~= "table" then
+      return nil
+    end
+
     found = found[name]
   end
+
   return type(found) == "table" and found or nil
 end
 
--- Adds "label.field (addon)" to names for every field of a table that an addon wrote last
+--- Adds "label.field (addon)" to names for every field of a table that an addon wrote last
 local function AddWrittenFields(names, label, fields)
   for field in pairs(fields) do
     if type(field) == "string" then
       local isSecure, addon = issecurevariable(fields, field)
-      if not isSecure then names[#names + 1] = ("%s.%s (%s)"):format(label, field, tostring(addon)) end
+      if not isSecure then
+        names[#names + 1] = ("%s.%s (%s)"):format(label, field, tostring(addon))
+      end
     end
   end
 end
@@ -273,41 +353,72 @@ end
 -- The lines a blocked action's log entry gets under its stack: everything on the click path that an addon
 -- wrote, a-z ("" when the client can't say, or nothing was)
 local function WrittenByAddons()
-  if not issecurevariable then return "" end
+  if not issecurevariable then
+    return ""
+  end
+
   local names = {}
   for _, name in ipairs(CLICK_PATH_FUNCTIONS) do
     local isSecure, addon = issecurevariable(name)
-    if not isSecure then names[#names + 1] = ("%s (%s)"):format(name, tostring(addon)) end
+    if not isSecure then
+      names[#names + 1] = ("%s (%s)"):format(name, tostring(addon))
+    end
   end
+
   for _, path in ipairs(CLICK_PATH_TABLES) do
     local rootName = path:match("^[^.]+")
     local isSecure, addon = issecurevariable(rootName)
-    if not isSecure and rootName == path then names[#names + 1] = ("%s (%s)"):format(path, tostring(addon)) end
+    if not isSecure and rootName == path then
+      names[#names + 1] = ("%s (%s)"):format(path, tostring(addon))
+    end
+
     local fields = GameTable(path)
-    if fields then AddWrittenFields(names, path, fields) end
+    if fields then
+      AddWrittenFields(names, path, fields)
+    end
   end
+
   local underMouse = (GetMouseFoci and GetMouseFoci()[1]) or (GetMouseFocus and GetMouseFocus())
   if type(underMouse) == "table" then
     AddWrittenFields(names, "clicked", underMouse)
     local parent = underMouse.GetParent and underMouse:GetParent()
-    if type(parent) == "table" then AddWrittenFields(names, "clicked's parent", parent) end
+    if type(parent) == "table" then
+      AddWrittenFields(names, "clicked's parent", parent)
+    end
   end
-  if #names == 0 then return "" end
+
+  if #names == 0 then
+    return ""
+  end
+
   table.sort(names)
   local lines = { "Written by an addon (what the game's click code may read):" }
-  for index = 1, math.min(#names, MAX_WRITTEN_NAMES) do lines[#lines + 1] = names[index] end
-  if #names > MAX_WRITTEN_NAMES then lines[#lines + 1] = ("... and %d more"):format(#names - MAX_WRITTEN_NAMES) end
+  for index = 1, math.min(#names, MAX_WRITTEN_NAMES) do
+    lines[#lines + 1] = names[index]
+  end
+
+  if #names > MAX_WRITTEN_NAMES then
+    lines[#lines + 1] = ("... and %d more"):format(#names - MAX_WRITTEN_NAMES)
+  end
+
   return "\n" .. table.concat(lines, "\n")
 end
 
 local function OnBlocked(event, addon, blockedFunction)
-  if addon ~= Core.ADDON_NAME then return end
+  if addon ~= Core.ADDON_NAME then
+    return
+  end
+
   blockedFunction = tostring(blockedFunction or "?")
   local stack = debugstack and debugstack(2, BLOCKED_STACK_DEPTH, 4) or ""
   -- (pcall: the list is a help for the report; the blocked action is logged even if making it fails)
   local listed, written = pcall(WrittenByAddons)
-  Errors.Record(nil, ("calling %s, which the game blocked"):format(blockedFunction),
-    event .. ": " .. blockedFunction, stack .. (listed and written or ""))
+  Errors.Record(
+    nil,
+    ("calling %s, which the game blocked"):format(blockedFunction),
+    event .. ": " .. blockedFunction,
+    stack .. (listed and written or "")
+  )
 end
 
 for _, event in ipairs({ "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN" }) do
@@ -328,19 +439,24 @@ local OUR_FILES = "RoboTools_TSMSuite" -- our folder's name, in every path of ou
 local outside = {} -- newest first: { time, message, stack, count }
 
 local function OnGameError(_, message)
-  if Errors.forwarding then return end -- (one of ours, already logged, on its way to the game's window)
+  if Errors.forwarding then
+    return
+  end -- (one of ours, already logged, on its way to the game's window)
+
   message = tostring(message or "?")
   local stack = debugstack and debugstack(3, 12, 4) or ""
   if message:find(OUR_FILES, 1, true) or stack:find(OUR_FILES, 1, true) then
     Errors.Record(nil, "running code its own error capture doesn't cover", message, stack)
     return
   end
+
   for _, entry in ipairs(outside) do
     if entry.message == message then
       entry.count, entry.time = entry.count + 1, Timestamp()
       return
     end
   end
+
   table.insert(outside, 1, { time = Timestamp(), message = message, stack = stack, count = 1 })
   while #outside > MAX_OUTSIDE do table.remove(outside) end
 end
@@ -348,11 +464,19 @@ end
 -- Starts listening to the game's error window. Called once at login (the window is the game's own; nothing of
 -- it is changed: the listener only runs after it).
 function Errors.WatchGameErrors()
-  if Errors.watching or not hooksecurefunc then return end
-  if type(ScriptErrorsFrame) ~= "table" or type(ScriptErrorsFrame.OnError) ~= "function" then return end
+  if Errors.watching or not hooksecurefunc then
+    return
+  end
+
+  if type(ScriptErrorsFrame) ~= "table" or type(ScriptErrorsFrame.OnError) ~= "function" then
+    return
+  end
+
   Errors.watching = true
   -- (pcall: nothing may throw inside the game's own error handling)
-  hooksecurefunc(ScriptErrorsFrame, "OnError", function(...) pcall(OnGameError, ...) end)
+  hooksecurefunc(ScriptErrorsFrame, "OnError", function(...)
+    pcall(OnGameError, ...)
+  end)
 end
 
 -- This session's errors from outside the Suite, newest first
@@ -361,9 +485,7 @@ function Errors.Outside()
   return outside
 end
 
--- ============================================================================
--- The report (/robotools errors): plain text to copy into a bug report
--- ============================================================================
+--- The report (/robotools errors): plain text to copy into a bug report
 
 -- Every saved error, newest first
 ---@return table[] entries { key, time, t, version, module, context, message, stack, count }
@@ -376,8 +498,13 @@ end
 function Errors.Split()
   local thisSession, earlier = {}, {}
   for _, entry in ipairs(Errors.List()) do
-    if seen[entry.key] then thisSession[#thisSession + 1] = entry else earlier[#earlier + 1] = entry end
+    if seen[entry.key] then
+      thisSession[#thisSession + 1] = entry
+    else
+      earlier[#earlier + 1] = entry
+    end
   end
+
   return thisSession, earlier
 end
 
@@ -385,15 +512,22 @@ end
 -- fresh launch shows only what it hit, load-time errors included)
 function Errors.ClearEarlier()
   local log = Log()
-  if not log then return end
+  if not log then
+    return
+  end
+
   for index = #log, 1, -1 do
-    if not seen[log[index].key] then table.remove(log, index) end
+    if not seen[log[index].key] then
+      table.remove(log, index)
+    end
   end
 end
 
 function Errors.Clear()
   local log = Log()
-  if log then for index = #log, 1, -1 do log[index] = nil end end
+  if log then
+    for index = #log, 1, -1 do log[index] = nil end
+  end
   pending, seen, outside = {}, {}, {}
 end
 
@@ -402,49 +536,72 @@ function Errors.Report()
   local thisSession, earlier = Errors.Split()
   local suiteVersion, wowVersion, tsmVersion = Errors.Versions()
   local lines = {
-    ("%s %s error log: %d this session, %d earlier (last %d days)"):format(Core.Config.TITLE, suiteVersion,
-      #thisSession, #earlier, KEEP_DAYS),
+    ("%s %s error log: %d this session, %d earlier (last %d days)"):format(
+      Core.Config.TITLE,
+      suiteVersion,
+      #thisSession,
+      #earlier,
+      KEEP_DAYS
+    ),
     ("WoW %s, TradeSkillMaster %s"):format(wowVersion, tsmVersion),
     "Copy all of this (Ctrl+A, then Ctrl+C) into a bug report: " .. Core.Config.BUG_URL,
   }
   local errorNumber = 0 -- numbered across both sections
   local function Section(title, entries)
-    if #entries == 0 then return end
+    if #entries == 0 then
+      return
+    end
+
     lines[#lines + 1] = ""
     lines[#lines + 1] = "== " .. title .. " =="
     for _, entry in ipairs(entries) do
       errorNumber = errorNumber + 1
       local repeats = (entry.count or 1) > 1 and ("  x" .. entry.count) or ""
       lines[#lines + 1] = ""
-      lines[#lines + 1] = ("#%d  %s  %s, while %s%s  (version %s)"):format(errorNumber, entry.time or "?",
-        entry.module or "?", entry.context or "running", repeats, entry.version or "?")
+      lines[#lines + 1] = ("#%d  %s  %s, while %s%s  (version %s)"):format(
+        errorNumber,
+        entry.time or "?",
+        entry.module or "?",
+        entry.context or "running",
+        repeats,
+        entry.version or "?"
+      )
       lines[#lines + 1] = "Error: " .. tostring(entry.message)
       if entry.stack and entry.stack ~= "" then
         lines[#lines + 1] = "Stack:"
-        for line in tostring(entry.stack):gmatch("[^\n]+") do lines[#lines + 1] = "  " .. line end
+        for line in tostring(entry.stack):gmatch("[^\n]+") do
+          lines[#lines + 1] = "  " .. line
+        end
       end
     end
   end
+
   if #thisSession + #earlier == 0 then
     lines[#lines + 1] = ""
     lines[#lines + 1] = "No errors saved."
   end
+
   Section("This session", thisSession)
   Section("Earlier", earlier)
   -- Errors the game showed that don't name the Suite's files: listed so a popup that closed can still be read
   if #outside > 0 then
     lines[#lines + 1] = ""
     lines[#lines + 1] = ("== Other errors this session (%d, not from %s: another addon or the game) =="):format(
-      #outside, Core.Config.TITLE)
+      #outside,
+      Core.Config.TITLE
+    )
     for _, entry in ipairs(outside) do
       lines[#lines + 1] = ""
       lines[#lines + 1] = ("%s%s"):format(entry.time, entry.count > 1 and ("  x" .. entry.count) or "")
       lines[#lines + 1] = "Error: " .. entry.message
       if entry.stack ~= "" then
         lines[#lines + 1] = "Stack:"
-        for line in entry.stack:gmatch("[^\n]+") do lines[#lines + 1] = "  " .. line end
+        for line in entry.stack:gmatch("[^\n]+") do
+          lines[#lines + 1] = "  " .. line
+        end
       end
     end
   end
+
   return table.concat(lines, "\n")
 end

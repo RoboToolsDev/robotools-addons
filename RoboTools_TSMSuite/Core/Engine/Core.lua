@@ -23,12 +23,13 @@ Core.ADDON_NAME = ADDON_NAME
 -- say its folder, but every version registers /robotools as it loads); nil when this is the only one.
 Core.SLASH_KEY = "ROBOTOOLS" -- the Suite's SlashCmdList key (/robotools, /rts)
 Core.otherCopy = type(RoboTools_TSMSuiteLoadedFrom) == "string" and RoboTools_TSMSuiteLoadedFrom
-  or (type(SlashCmdList) == "table" and SlashCmdList[Core.SLASH_KEY] ~= nil) or nil
-if not Core.otherCopy then RoboTools_TSMSuiteLoadedFrom = ADDON_NAME end
+  or (type(SlashCmdList) == "table" and SlashCmdList[Core.SLASH_KEY] ~= nil)
+  or nil
+if not Core.otherCopy then
+  RoboTools_TSMSuiteLoadedFrom = ADDON_NAME
+end
 
--- ============================================================================
--- Tables
--- ============================================================================
+--- Tables
 
 -- A deep copy (nil gives an empty table)
 ---@param source table|nil
@@ -47,7 +48,9 @@ end
 function Core.KeepTable(target)
   local kept = Core.Copy(target)
   return function()
-    if not target then return end
+    if not target then
+      return
+    end
     for key in pairs(target) do target[key] = nil end
     for key, value in pairs(kept) do target[key] = value end
   end
@@ -66,6 +69,7 @@ function Core.Fill(target, defaults)
       Core.Fill(target[key], default)
     end
   end
+
   return target
 end
 
@@ -74,14 +78,26 @@ end
 ---@param b any
 ---@return boolean
 function Core.Same(a, b)
-  if type(a) ~= type(b) then return false end
-  if type(a) ~= "table" then return a == b end
+  if type(a) ~= type(b) then
+    return false
+  end
+
+  if type(a) ~= "table" then
+    return a == b
+  end
+
   for key, value in pairs(a) do
-    if not Core.Same(value, b[key]) then return false end
+    if not Core.Same(value, b[key]) then
+      return false
+    end
   end
+
   for key in pairs(b) do
-    if a[key] == nil then return false end
+    if a[key] == nil then
+      return false
+    end
   end
+
   return true
 end
 
@@ -105,13 +121,13 @@ end
 ---@param value any
 ---@return any
 function Core.Readable(value)
-  if issecretvalue and issecretvalue(value) then return nil end
+  if issecretvalue and issecretvalue(value) then
+    return nil
+  end
   return value
 end
 
--- ============================================================================
--- Addon info (the TOC's fields)
--- ============================================================================
+--- Addon info (the TOC's fields)
 
 -- A TOC field ("Version") of an addon (default: this one), or nil
 ---@param field string
@@ -147,9 +163,7 @@ end
 local frame = CreateFrame("Frame")
 Core.frame = frame
 
--- ============================================================================
--- Modules
--- ============================================================================
+--- Modules
 
 ---@class RoboTools.Module
 ---@field name string its key in the saved settings ("RTMail")
@@ -184,8 +198,11 @@ function Core:NewModule(name, spec)
   -- Opens the module's settings page (M.optionsPage, which its Options file sets): its windows' gear buttons call
   -- this. Nothing happens before the page exists.
   function M.OpenOptions()
-    if M.optionsPage then M.optionsPage:Open() end
+    if M.optionsPage then
+      M.optionsPage:Open()
+    end
   end
+
   self.modules[name] = M
   self.moduleOrder[#self.moduleOrder + 1] = M
   return M
@@ -201,7 +218,10 @@ end
 function Core.CompareModules(first, second, firstName, secondName)
   local firstOrder = first and first.spec.order or math.huge
   local secondOrder = second and second.spec.order or math.huge
-  if firstOrder ~= secondOrder then return firstOrder < secondOrder end
+  if firstOrder ~= secondOrder then
+    return firstOrder < secondOrder
+  end
+
   firstName, secondName = firstName or (first and first.title) or "", secondName or (second and second.title) or ""
   return tostring(firstName):lower() < tostring(secondName):lower()
 end
@@ -225,9 +245,14 @@ end
 ---@param event string
 ---@param fn fun(event: string, ...: any)
 ---@param context string|nil
-function Module:RegisterEvent(event, fn, context) Core.RegisterEvent(self, event, fn, context) end
+function Module:RegisterEvent(event, fn, context)
+  Core.RegisterEvent(self, event, fn, context)
+end
+
 ---@param event string
-function Module:UnregisterEvent(event) Core.UnregisterEvent(self, event) end
+function Module:UnregisterEvent(event)
+  Core.UnregisterEvent(self, event)
+end
 
 -- One chat line, "<name>: message", with the name in the Suite's chat color (Config.CHAT)
 ---@param name string
@@ -247,8 +272,14 @@ end
 ---@param commands string[]
 ---@param fn fun(message: string)
 function Module:RegisterSlash(key, commands, fn)
-  if Core.otherCopy then return end -- (the commands stay the first copy's)
-  for index, command in ipairs(commands) do _G["SLASH_" .. key .. index] = command end
+  if Core.otherCopy then
+    return
+  end -- (the commands stay the first copy's)
+
+  for index, command in ipairs(commands) do
+    _G["SLASH_" .. key .. index] = command
+  end
+
   SlashCmdList[key] = fn
 end
 
@@ -269,14 +300,22 @@ end
 ---@param migrations table<number, fun(saved: table, startedAt: number)>|nil
 ---@return boolean
 function Core.Migrate(saved, latest, migrations)
-  if (saved.schema or 0) > latest then return false end
+  if (saved.schema or 0) > latest then
+    return false
+  end
+
   local startedAt = saved.schema or 0 -- (0 = nothing saved yet: a new install)
   for schema = startedAt + 1, latest do
-    if migrations and migrations[schema] then migrations[schema](saved, startedAt) end
+    if migrations and migrations[schema] then
+      migrations[schema](saved, startedAt)
+    end
+
     saved.schema = schema
   end
+
   return true
 end
+
 local Migrate = Core.Migrate
 
 -- Decides at login whether a module runs this session: fn(M) -> true/false (default: all on)
@@ -301,15 +340,21 @@ end
 local DB = {}
 DB.__index = DB
 
--- The db for a module's saved settings (migrated and filled), or nil when they're from a newer version
+--- The db for a module's saved settings (migrated and filled), or nil when they're from a newer version
 local function NewDB(M, saved)
   local spec = M.spec
   saved.profiles = saved.profiles or {}
-  if not Migrate(saved, spec.schema or 0, spec.migrations) then return end
+  if not Migrate(saved, spec.schema or 0, spec.migrations) then
+    return
+  end
+
   saved.global = Core.Fill(saved.global or {}, spec.defaults and spec.defaults.global)
-  local db = setmetatable({ saved = saved, global = saved.global,
-    defaults = spec.defaults and spec.defaults.profile or {} }, DB)
-  if spec.profiles ~= false then db:Refresh() end
+  local db =
+    setmetatable({ saved = saved, global = saved.global, defaults = spec.defaults and spec.defaults.profile or {} }, DB)
+  if spec.profiles ~= false then
+    db:Refresh()
+  end
+
   return db
 end
 
@@ -329,14 +374,12 @@ function DB:Refresh()
   return self.profile
 end
 
--- ============================================================================
--- Lifecycle
--- ============================================================================
+--- Lifecycle
 
 frame:RegisterEvent("ADDON_LOADED")
 frame:RegisterEvent("PLAYER_LOGIN")
 
--- Defaults-only settings for this session, not saved: already at the latest schema, so no migration runs
+--- Defaults-only settings for this session, not saved: already at the latest schema, so no migration runs
 local function DefaultsDB(M)
   return NewDB(M, { schema = M.spec.schema or 0 })
 end
@@ -353,17 +396,22 @@ local function LoadModuleSettings(M, saved)
     migrated = true
     return result
   end)
+
   if not migrated then
     M.brokenSettings = true
     return DefaultsDB(M)
   end
+
   if not db then
     -- Settings from a newer version (an older copy was installed over it): leave them alone
     M.newerSettings = true
-    M:Print("these settings are from a newer version. Update the addon; until then this module runs on "
-      .. "defaults and leaves your saved settings alone.")
+    M:Print(
+      "these settings are from a newer version. Update the addon; until then this module runs on "
+        .. "defaults and leaves your saved settings alone."
+    )
     return DefaultsDB(M)
   end
+
   return db
 end
 
@@ -372,14 +420,22 @@ frame:SetScript("OnEvent", function(_, event, ...)
     -- A second copy: no settings, modules, pages or events, just one line at login naming the copy that runs
     if event == "PLAYER_LOGIN" then
       local which = Core.otherCopy == true and "an older version" or ("the %s folder"):format(Core.otherCopy)
-      Core.Print(Core.Meta("Title") or ADDON_NAME, ("another copy is already on (%s), so this one stays off. "
-        .. "Turn one of them off in the AddOns list."):format(which))
+      -- stylua: ignore
+      Core.Print(
+        Core.Meta("Title") or ADDON_NAME,
+        ("another copy is already on (%s), so this one stays off. "
+          .. "Turn one of them off in the AddOns list."):format(which)
+      )
     end
+
     return
   end
+
   if event == "ADDON_LOADED" and ... == ADDON_NAME then
     for _, M in ipairs(Core.moduleOrder) do
-      if M.OnInitialize then Core.SafeCall(M, "loading", M.OnInitialize, M) end
+      if M.OnInitialize then
+        Core.SafeCall(M, "loading", M.OnInitialize, M)
+      end
     end
   elseif event == "PLAYER_LOGIN" then
     local root = _G[Core.rootName] or {}
@@ -389,9 +445,13 @@ frame:SetScript("OnEvent", function(_, event, ...)
       -- Saved by a newer version (an older copy was installed over it): leave it alone, run on defaults
       root = { modules = {} }
       Core.newerSettings = true
-      Core.Print(Core.ADDON_NAME, "your settings are from a newer version. Update the addon; "
-        .. "until then it runs on defaults and leaves your saved settings alone.")
+      Core.Print(
+        Core.ADDON_NAME,
+        "your settings are from a newer version. Update the addon; "
+          .. "until then it runs on defaults and leaves your saved settings alone."
+      )
     end
+
     root.modules = root.modules or {}
     Core.root = root
     -- (the backups' own saved table, before any module's settings load: a module's upgrade moves its old list in)
@@ -403,14 +463,20 @@ frame:SetScript("OnEvent", function(_, event, ...)
     for _, M in ipairs(Core.moduleOrder) do
       root.modules[M.name] = root.modules[M.name] or {}
       M.db = LoadModuleSettings(M, root.modules[M.name])
-      if M.OnSettingsLoaded then Core.SafeCall(M, "loading its settings", M.OnSettingsLoaded, M) end
+      if M.OnSettingsLoaded then
+        Core.SafeCall(M, "loading its settings", M.OnSettingsLoaded, M)
+      end
     end
+
     -- 2. Start the modules that are on
     for _, M in ipairs(Core.moduleOrder) do
       M.enabled = not Core.enabledCheck or Core.enabledCheck(M)
-      if M.enabled and M.OnEnable then Core.SafeCall(M, "starting up", M.OnEnable, M) end
+      if M.enabled and M.OnEnable then
+        Core.SafeCall(M, "starting up", M.OnEnable, M)
+      end
     end
   end
+
   -- (after the start-up above: a handler a module registered in its OnEnable runs in this same login)
   Core.Listeners.TellEvent(event, ...)
 end)

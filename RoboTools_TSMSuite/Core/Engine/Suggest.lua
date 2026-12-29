@@ -68,20 +68,25 @@ Core.Flags.OnChanged(function() Suggest.Refresh() end)
 local NO_FLAGS = { flagged = {}, says = {} } -- (an item TSM has no item string for: nothing to price)
 local NO_FACTS = {} -- (an item nobody holds a copy of: not bound, in no set, no slot to ask about)
 
--- One decider's answer for an item, from the cache or worked out now
+--- One decider's answer for an item, from the cache or worked out now
 local function DeciderAnswer(id, key, ask)
   local kept = cache[id]
   if not kept then
     kept = {}
     cache[id] = kept
   end
+
   local answer = kept[key]
   if not answer then
-    if not ask.read then ask.read = Core.Prices.Reader(ask.itemString) end
+    if not ask.read then
+      ask.read = Core.Prices.Reader(ask.itemString)
+    end
+
     local flagged, says = Core.Flags.Decide(id, ask)
     answer = { flagged = flagged, says = says }
     kept[key] = answer
   end
+
   return answer
 end
 
@@ -89,11 +94,17 @@ end
 -- Every caller gets the session's kept flags, so every window gives one answer: to see new prices, a caller clears
 -- them first (Suggest.Refresh, Suggest.Clear).
 local function FlagsFor(itemString, itemID, isBound)
-  if not itemString then return NO_FLAGS end
+  if not itemString then
+    return NO_FLAGS
+  end
+
   -- (the item ID is in the key: whether the item can be disenchanted is asked by it, and a caged pet's slot says Pet
   -- Cage where its item string names the species, so a copy asked by the item alone must not answer for the slot's)
-  local key = itemString .. "|" .. tostring(itemID or Item.ItemID(itemString) or "")
-    .. (isBound and "|bound" or "|free") .. (Item.CanDisenchant() and "|enchanter" or "|none")
+  local key = itemString
+    .. "|"
+    .. tostring(itemID or Item.ItemID(itemString) or "")
+    .. (isBound and "|bound" or "|free")
+    .. (Item.CanDisenchant() and "|enchanter" or "|none")
   local flags = answers[key]
   if not flags then
     local ask = { itemString = itemString, item = itemID or itemString, isBound = isBound }
@@ -103,10 +114,14 @@ local function FlagsFor(itemString, itemID, isBound)
       local answer = DeciderAnswer(id, key, ask)
       flags.flagged[row] = answer.flagged[answerKey] and true or false
       flags.says[row] = answer.says[answerKey] and true or false
-      if flags.says[row] and not flags.first then flags.first = row end
+      if flags.says[row] and not flags.first then
+        flags.first = row
+      end
     end
+
     answers[key] = flags
   end
+
   return flags
 end
 
@@ -119,7 +134,9 @@ local JUNK_SAYS = { [Core.Flags.JunkKey()] = true }
 ---@param answer table Suggest.For's
 ---@return string
 function Suggest.Text(answer)
-  if answer.isKept then return Core.Config.DNS_NAME end
+  if answer.isKept then
+    return Core.Config.DNS_NAME
+  end
   return Core.Flags.Suggestion(answer.kind) or Core.Config.NO_SUGGESTION
 end
 
@@ -148,8 +165,11 @@ function Suggest.For(itemString, facts)
   local role = Core.DNSGroup.ItemRole(itemString) -- (an item sitting in the Equipment, Quest or Keys group)
   local isEquipment = facts.inSet or facts.isWorn or Core.EquipmentList.Has(itemString) or role == "equipment"
   local isKey, isQuest = facts.isKey, facts.isQuest
-  local keepWhy = (isDNS and Suggest.WHY_DNS) or (isEquipment and Suggest.WHY_EQUIPMENT)
-    or (isKey and Suggest.WHY_KEY) or (isQuest and Suggest.WHY_QUEST) or nil
+  local keepWhy = (isDNS and Suggest.WHY_DNS)
+    or (isEquipment and Suggest.WHY_EQUIPMENT)
+    or (isKey and Suggest.WHY_KEY)
+    or (isQuest and Suggest.WHY_QUEST)
+    or nil
   local isKept = keepWhy ~= nil
   -- Then junk: a grey item says Vendor, as if its vendor flag were on, without waiting on price data
   local isJunk = not isKept and Item.IsJunk(itemString, facts.quality)
@@ -162,9 +182,21 @@ function Suggest.For(itemString, facts)
   else
     kind, why = flags.first, flags.first -- (the first flag row by priority that says yes: the walk, FlagsFor)
   end
+
   -- A kept item names its subtype, in the order Equipment, Keys, Quest; none = plain DNS
-  local sub = isKept and ((isEquipment and "equipment") or (isKey and "key") or (isQuest and "quest")
-    or (role == "key" and "key") or (role == "quest" and "quest")) or nil
-  return { kind = kind, why = why, isKept = isKept, isDNS = isDNS, isJunk = isJunk, sub = sub, says = says,
-    flagged = flags.flagged }
+  -- stylua: ignore
+  local sub = isKept
+      and ((isEquipment and "equipment") or (isKey and "key") or (isQuest and "quest")
+        or (role == "key" and "key") or (role == "quest" and "quest"))
+    or nil
+  return {
+    kind = kind,
+    why = why,
+    isKept = isKept,
+    isDNS = isDNS,
+    isJunk = isJunk,
+    sub = sub,
+    says = says,
+    flagged = flags.flagged,
+  }
 end

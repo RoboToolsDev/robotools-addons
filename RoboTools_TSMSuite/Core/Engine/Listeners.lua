@@ -18,9 +18,7 @@ local Core = ns.Core
 local Listeners = {}
 Core.Listeners = Listeners
 
--- ============================================================================
--- Listener lists
--- ============================================================================
+--- Listener lists
 
 -- A new list. owner = the module or a label the error log names ("TSM groups"; nil = the Suite's own name);
 -- context = what telling them does, in plain words, for the error line ("redrawing after your groups changed").
@@ -33,9 +31,7 @@ function Listeners.New(owner, context)
   local list, listeners = {}, {}
 
   ---@param fn function
-  function list.Add(fn)
-    listeners[#listeners + 1] = fn
-  end
+  function list.Add(fn) listeners[#listeners + 1] = fn end
 
   -- (Core.SafeCall is looked up each time: Errors.lua, which defines it, loads after this file)
   function list.Tell(...)
@@ -45,9 +41,7 @@ function Listeners.New(owner, context)
   return list
 end
 
--- ============================================================================
--- Game events
--- ============================================================================
+--- Game events
 
 local LIFECYCLE = { ADDON_LOADED = true, PLAYER_LOGIN = true } -- (the frame always has these: Core.lua's start-up)
 -- handlers[event] = { order = { entry, ... } in the order registered, byOwner = { [owner] = entry } };
@@ -67,13 +61,18 @@ function Core.RegisterEvent(owner, event, fn, context)
     registry = { order = {}, byOwner = {} }
     handlers[event] = registry
   end
+
   context = context or ("reacting to " .. event)
   local entry = registry.byOwner[owner]
   if entry then
     entry.fn, entry.context = fn, context
     return
   end
-  if #registry.order == 0 and not LIFECYCLE[event] then Core.frame:RegisterEvent(event) end
+
+  if #registry.order == 0 and not LIFECYCLE[event] then
+    Core.frame:RegisterEvent(event)
+  end
+
   entry = { owner = owner, fn = fn, context = context }
   registry.order[#registry.order + 1] = entry
   registry.byOwner[owner] = entry
@@ -84,7 +83,10 @@ end
 function Core.UnregisterEvent(owner, event)
   local registry = handlers[event]
   local entry = registry and registry.byOwner[owner]
-  if not entry then return end
+  if not entry then
+    return
+  end
+
   registry.byOwner[owner] = nil
   local order = registry.order
   for index = #order, 1, -1 do
@@ -93,7 +95,10 @@ function Core.UnregisterEvent(owner, event)
       break
     end
   end
-  if #order == 0 and not LIFECYCLE[event] then Core.frame:UnregisterEvent(event) end
+
+  if #order == 0 and not LIFECYCLE[event] then
+    Core.frame:UnregisterEvent(event)
+  end
 end
 
 ---@param owner table
@@ -112,17 +117,23 @@ function Listeners.TellEvent(event, ...)
   local registry = handlers[event]
   local order = registry and registry.order
   local count = order and #order or 0
-  if count == 0 then return end
+  if count == 0 then
+    return
+  end
+
   local byOwner = registry.byOwner
   if count == 1 then -- (most events: no copy needed)
     local entry = order[1]
     Core.SafeCall(entry.owner, entry.context, entry.fn, event, ...)
     return
   end
+
   local round = {}
   for index = 1, count do round[index] = order[index] end
   for index = 1, count do
     local entry = round[index]
-    if byOwner[entry.owner] == entry then Core.SafeCall(entry.owner, entry.context, entry.fn, event, ...) end
+    if byOwner[entry.owner] == entry then
+      Core.SafeCall(entry.owner, entry.context, entry.fn, event, ...)
+    end
   end
 end

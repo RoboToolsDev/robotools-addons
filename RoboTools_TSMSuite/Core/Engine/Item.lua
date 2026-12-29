@@ -16,9 +16,25 @@ local COPPER_PER_SILVER, COPPER_PER_GOLD = 100, 10000
 local DEFAULT_BAG_SLOTS = 4 -- bags 1-4 next to the backpack (bag 0), where the client doesn't say
 
 -- The game's item classes (Enum.ItemClass), as Item.ClassID returns them. Typed here only.
-Item.CLASS = { consumable = 0, container = 1, weapon = 2, gem = 3, armor = 4, reagent = 5, projectile = 6,
-  tradeGoods = 7, itemEnhancement = 8, recipe = 9, quiver = 11, quest = 12, key = 13, miscellaneous = 15, glyph = 16,
-  battlePet = 17, profession = 19 }
+Item.CLASS = {
+  consumable = 0,
+  container = 1,
+  weapon = 2,
+  gem = 3,
+  armor = 4,
+  reagent = 5,
+  projectile = 6,
+  tradeGoods = 7,
+  itemEnhancement = 8,
+  recipe = 9,
+  quiver = 11,
+  quest = 12,
+  key = 13,
+  miscellaneous = 15,
+  glyph = 16,
+  battlePet = 17,
+  profession = 19,
+}
 local CLASS = Item.CLASS
 
 -- How many reagent bags this client has (WoW Forever: 1; older clients: 0)
@@ -34,7 +50,7 @@ function Item.LastBag()
   return (NUM_BAG_SLOTS or DEFAULT_BAG_SLOTS) + Item.ReagentBagCount()
 end
 
--- The digits of the item ID in an item link ("|Hitem:9292:...", or a bare "item:9292:..."), or nil
+--- The digits of the item ID in an item link ("|Hitem:9292:...", or a bare "item:9292:..."), or nil
 local function LinkDigits(link)
   return link:match("|Hitem:(%d+)") or link:match("^item:(%d+)")
 end
@@ -46,12 +62,24 @@ end
 ---@param item string|number|nil an item string, a link or the game's item ID
 ---@return string|nil
 function Item.Key(item)
-  if type(item) == "number" then return "i:" .. item end
-  if type(item) ~= "string" then return nil end
+  if type(item) == "number" then
+    return "i:" .. item
+  end
+
+  if type(item) ~= "string" then
+    return nil
+  end
+
   local base = item:match("^([ip]:%d+)")
-  if base then return base end
+  if base then
+    return base
+  end
+
   local itemID = LinkDigits(item)
-  if itemID then return "i:" .. itemID end
+  if itemID then
+    return "i:" .. itemID
+  end
+
   local petID = item:match("|Hbattlepet:(%d+)")
   return petID and ("p:" .. petID) or nil
 end
@@ -61,7 +89,9 @@ end
 ---@param item string|number|nil an item string, a link or the ID itself
 ---@return number|nil
 function Item.ItemID(item)
-  if type(item) == "number" then return item end
+  if type(item) == "number" then
+    return item
+  end
   local key = Item.Key(item)
   return key and tonumber(key:match("^i:(%d+)")) or nil
 end
@@ -89,7 +119,9 @@ end
 ---@return string
 function Item.QualityText(name, quality)
   local hex
-  if quality and C_Item.GetItemQualityColor then hex = select(4, C_Item.GetItemQualityColor(quality)) end
+  if quality and C_Item.GetItemQualityColor then
+    hex = select(4, C_Item.GetItemQualityColor(quality))
+  end
   return type(hex) == "string" and ("|c%s%s|r"):format(hex, name) or name
 end
 
@@ -102,21 +134,40 @@ end
 ---@return table|nil
 function Item.Info(item)
   local itemID = Item.ItemID(item)
-  if not itemID then return nil end
+  if not itemID then
+    return nil
+  end
+
   local info = {}
   if GetItemInfo then
+    -- stylua: ignore
     local name, link, quality, itemLevel, requiredLevel, itemType, itemSubType, stackSize, equipLoc, _, sellPrice,
       classID, subclassID, bindType, expansionID, _, isReagent = GetItemInfo(itemID)
-    info = { name = name, link = link, quality = quality, itemLevel = itemLevel, requiredLevel = requiredLevel,
-      itemType = itemType, itemSubType = itemSubType, stackSize = stackSize, equipLoc = equipLoc,
-      sellPrice = sellPrice, classID = classID, subclassID = subclassID, bindType = bindType,
-      expansionID = expansionID, isReagent = isReagent }
+    info = {
+      name = name,
+      link = link,
+      quality = quality,
+      itemLevel = itemLevel,
+      requiredLevel = requiredLevel,
+      itemType = itemType,
+      itemSubType = itemSubType,
+      stackSize = stackSize,
+      equipLoc = equipLoc,
+      sellPrice = sellPrice,
+      classID = classID,
+      subclassID = subclassID,
+      bindType = bindType,
+      expansionID = expansionID,
+      isReagent = isReagent,
+    }
   end
+
   if info.classID == nil and C_Item and C_Item.GetItemInfoInstant then
     -- (the 4th return is where it's worn, the 6th and 7th its class and subclass)
     local _, _, _, equipLoc, _, classID, subclassID = C_Item.GetItemInfoInstant(itemID)
     info.equipLoc, info.classID, info.subclassID = equipLoc, classID, subclassID
   end
+
   return next(info) and info or nil
 end
 
@@ -152,8 +203,14 @@ end
 ---@return string
 function Item.MoneyText(copper)
   copper = math.floor(copper + 0.5)
-  if copper < 0 then return "-" .. Item.MoneyText(-copper) end
-  if GetMoneyString then return GetMoneyString(copper, true) end
+  if copper < 0 then
+    return "-" .. Item.MoneyText(-copper)
+  end
+
+  if GetMoneyString then
+    return GetMoneyString(copper, true)
+  end
+
   return Item.PlainMoney(copper)
 end
 
@@ -173,7 +230,10 @@ local COIN_ICONS = {
 ---@return string
 function Item.MoneyColumns(copper, isShort)
   copper = math.floor(copper + 0.5)
-  if isShort and copper < 0 then return "-" .. Item.MoneyColumns(-copper, true) end
+  if isShort and copper < 0 then
+    return "-" .. Item.MoneyColumns(-copper, true)
+  end
+
   copper = math.max(copper, 0)
   local gold = math.floor(copper / COPPER_PER_GOLD)
   local silver = math.floor(copper / COPPER_PER_SILVER) % 100
@@ -183,11 +243,18 @@ function Item.MoneyColumns(copper, isShort)
   local silverMark = withIcons and COIN_ICONS.silver or "s"
   local copperMark = withIcons and COIN_ICONS.copper or "c"
   if isShort and gold == 0 then
-    if silver == 0 then return copperLeft .. copperMark end
+    if silver == 0 then
+      return copperLeft .. copperMark
+    end
+
     return ("%d%s %02d%s"):format(silver, silverMark, copperLeft, copperMark)
   end
+
   local text = ("%02d%s %02d%s"):format(silver, silverMark, copperLeft, copperMark)
-  if gold == 0 then return text end
+  if gold == 0 then
+    return text
+  end
+
   local goldText = BreakUpLargeNumbers and BreakUpLargeNumbers(gold) or tostring(gold)
   return goldText .. goldMark .. " " .. text
 end
@@ -200,8 +267,14 @@ function Item.PlainMoney(copper)
   local gold = math.floor(copper / COPPER_PER_GOLD)
   local silver = math.floor(copper / COPPER_PER_SILVER) % 100
   local copperLeft = copper % COPPER_PER_SILVER
-  if gold > 0 then return ("%dg %ds %dc"):format(gold, silver, copperLeft) end
-  if silver > 0 then return ("%ds %dc"):format(silver, copperLeft) end
+  if gold > 0 then
+    return ("%dg %ds %dc"):format(gold, silver, copperLeft)
+  end
+
+  if silver > 0 then
+    return ("%ds %dc"):format(silver, copperLeft)
+  end
+
   return ("%dc"):format(copperLeft)
 end
 
@@ -211,23 +284,36 @@ end
 function Item.Icon(item)
   -- (only an item string becomes its ID: a link goes to the game as it is, which knows that copy's own look)
   local itemID = type(item) == "string" and item:match("^i:(%d+)")
-  if itemID then item = tonumber(itemID) end
-  if C_Item and C_Item.GetItemIconByID then return C_Item.GetItemIconByID(item) end
-  if GetItemIcon then return GetItemIcon(item) end
+  if itemID then
+    item = tonumber(itemID)
+  end
+
+  if C_Item and C_Item.GetItemIconByID then
+    return C_Item.GetItemIconByID(item)
+  end
+
+  if GetItemIcon then
+    return GetItemIcon(item)
+  end
 end
 
 -- The link of the item on the cursor (picked up from a bag, held for a drop), or nil when it holds no item
 ---@return string|nil
 function Item.CursorLink()
-  if not GetCursorInfo then return nil end
+  if not GetCursorInfo then
+    return nil
+  end
+
   -- (for an item the game gives: "item", its ID, its link)
   local kind, _, link = GetCursorInfo()
   return kind == "item" and type(link) == "string" and link or nil
 end
 
--- Puts what's on the cursor back where it came from (an item goes back to its bag slot)
+--- Puts what's on the cursor back where it came from (an item goes back to its bag slot)
 function Item.ClearCursor()
-  if ClearCursor then ClearCursor() end
+  if ClearCursor then
+    ClearCursor()
+  end
 end
 
 --- Check if a tooltip's kind (item, spell, unit) can be read: the game can keep a buff's secret in a fight
@@ -246,12 +332,18 @@ function Item.TooltipLink(tooltip)
     if not IsKindReadable(tooltip) then
       return nil
     end
+
     local _, link = TooltipUtil.GetDisplayedItem(tooltip)
-    if link then return link end
+    if link then
+      return link
+    end
   end
+
   if tooltip.GetItem then
     local _, link = tooltip:GetItem()
-    if type(link) == "string" then return link end
+    if type(link) == "string" then
+      return link
+    end
   end
 end
 
@@ -261,7 +353,9 @@ end
 ---@return { getterName: string|nil, getterArgs: table|nil }|nil
 function Item.TooltipSource(tooltip)
   local info = tooltip.processingInfo
-  if type(info) ~= "table" and tooltip.GetPrimaryTooltipInfo then info = tooltip:GetPrimaryTooltipInfo() end
+  if type(info) ~= "table" and tooltip.GetPrimaryTooltipInfo then
+    info = tooltip:GetPrimaryTooltipInfo()
+  end
   return type(info) == "table" and info or nil
 end
 
@@ -278,7 +372,9 @@ end
 ---@return table|nil location
 function Item.TooltipBagLocation(data)
   local location = TooltipLocation(data)
-  if location and location.IsBagAndSlot and location:IsBagAndSlot() then return location end
+  if location and location.IsBagAndSlot and location:IsBagAndSlot() then
+    return location
+  end
 end
 
 -- Whether the copy an item tooltip shows is one you're wearing: your gear, or a bag in a bag slot
@@ -296,9 +392,18 @@ end
 function Item.TooltipIsBound(data)
   local location = TooltipLocation(data)
   local isInBag = location and location.IsBagAndSlot and location:IsBagAndSlot()
-  if not (isInBag or Item.TooltipIsWorn(data)) then return false end
-  if C_Item and C_Item.IsBound then return C_Item.IsBound(location) and true or false end
-  if not (isInBag and location.GetBagAndSlot and C_Container) then return false end
+  if not (isInBag or Item.TooltipIsWorn(data)) then
+    return false
+  end
+
+  if C_Item and C_Item.IsBound then
+    return C_Item.IsBound(location) and true or false
+  end
+
+  if not (isInBag and location.GetBagAndSlot and C_Container) then
+    return false
+  end
+
   local bag, slot = location:GetBagAndSlot()
   local info = C_Container.GetContainerItemInfo(bag, slot)
   return info and info.isBound and true or false
@@ -325,8 +430,14 @@ end
 local DISENCHANT_SPELL = 13262
 ---@return boolean
 function Item.CanDisenchant()
-  if IsPlayerSpell then return IsPlayerSpell(DISENCHANT_SPELL) and true or false end
-  if IsSpellKnown then return IsSpellKnown(DISENCHANT_SPELL) and true or false end
+  if IsPlayerSpell then
+    return IsPlayerSpell(DISENCHANT_SPELL) and true or false
+  end
+
+  if IsSpellKnown then
+    return IsSpellKnown(DISENCHANT_SPELL) and true or false
+  end
+
   return true
 end
 
@@ -350,10 +461,19 @@ local QUALITY_RETURN = 3 -- GetItemInfo's quality return
 function Item.CanBeDisenchanted(item)
   local itemID = Item.ItemID(item)
   local classID = itemID and Item.ClassID(itemID)
-  if classID == nil then return true end
-  if classID ~= CLASS.weapon and classID ~= CLASS.armor then return false end
+  if classID == nil then
+    return true
+  end
+
+  if classID ~= CLASS.weapon and classID ~= CLASS.armor then
+    return false
+  end
+
   local quality = C_Item.GetItemQualityByID and C_Item.GetItemQualityByID(itemID)
-  if quality == nil and GetItemInfo then quality = select(QUALITY_RETURN, GetItemInfo(itemID)) end
+  if quality == nil and GetItemInfo then
+    quality = select(QUALITY_RETURN, GetItemInfo(itemID))
+  end
+
   return quality == nil or quality >= MIN_DISENCHANT_QUALITY
 end
 
@@ -364,10 +484,19 @@ end
 ---@return string|nil link, string|nil name, boolean|nil loading
 function Item.ChatLink(itemString)
   local itemID = Item.ItemID(itemString)
-  if not itemID then return nil end
+  if not itemID then
+    return nil
+  end
+
   local name, link = GetItemInfo(itemID)
-  if link then return link, name end
-  if RequestItemLoad then RequestItemLoad(itemID) end
+  if link then
+    return link, name
+  end
+
+  if RequestItemLoad then
+    RequestItemLoad(itemID)
+  end
+
   return nil, nil, true
 end
 
@@ -393,12 +522,14 @@ function Item.ChatLimits()
     if visibleLimit and visibleLimit > 0 then
       visible = visibleLimit
       local maxBytes = editBox.GetMaxBytes and editBox:GetMaxBytes()
-      raw = (maxBytes and maxBytes > 0 and maxBytes - 1) or (maxLetters and maxLetters > 0 and maxLetters)
+      raw = (maxBytes and maxBytes > 0 and maxBytes - 1)
+        or (maxLetters and maxLetters > 0 and maxLetters)
         or LINK_CHAT_LIMIT
     elseif maxLetters and maxLetters > 0 then
       visible, raw = maxLetters, maxLetters
     end
   end
+
   return visible, raw
 end
 
@@ -421,6 +552,7 @@ function Item.EquipmentSetSlots()
   if not (equipmentSets and equipmentSets.GetEquipmentSetIDs and equipmentSets.GetItemLocations) then
     return setSlots
   end
+
   for _, setID in ipairs(equipmentSets.GetEquipmentSetIDs() or {}) do
     for _, location in pairs(equipmentSets.GetItemLocations(setID) or {}) do
       if type(location) == "number" and not NOT_AN_ITEM[location] then
@@ -428,11 +560,14 @@ function Item.EquipmentSetSlots()
         local inBags, slot, bag
         if EquipmentManager_GetLocationData then
           local where = EquipmentManager_GetLocationData(location)
-          if type(where) == "table" then inBags, slot, bag = where.isBags, where.slot, where.bag end
+          if type(where) == "table" then
+            inBags, slot, bag = where.isBags, where.slot, where.bag
+          end
         elseif EquipmentManager_UnpackLocation then
           local _, _, isInBags, _, itsSlot, itsBag = EquipmentManager_UnpackLocation(location)
           inBags, slot, bag = isInBags, itsSlot, itsBag -- (the returns: player, bank, bags, void storage, slot, bag)
         end
+
         if inBags and bag and slot then
           setSlots[bag] = setSlots[bag] or {}
           setSlots[bag][slot] = true
@@ -440,6 +575,7 @@ function Item.EquipmentSetSlots()
       end
     end
   end
+
   return setSlots
 end
 
@@ -449,18 +585,24 @@ end
 ---@return boolean
 function Item.IsInEquipmentSet(itemID)
   itemID = tonumber(itemID)
-  if not itemID then return false end
+  if not itemID then
+    return false
+  end
+
   if not setItemIDs then
     setItemIDs = {}
     local equipmentSets = C_EquipmentSet
     if equipmentSets and equipmentSets.GetEquipmentSetIDs and equipmentSets.GetItemIDs then
       for _, setID in ipairs(equipmentSets.GetEquipmentSetIDs() or {}) do
         for _, id in pairs(equipmentSets.GetItemIDs(setID) or {}) do
-          if type(id) == "number" and id > 0 then setItemIDs[id] = true end
+          if type(id) == "number" and id > 0 then
+            setItemIDs[id] = true
+          end
         end
       end
     end
   end
+
   return setItemIDs[itemID] == true
 end
 
@@ -468,7 +610,9 @@ end
 ---@param item string|number a link, an item ID or an item's name
 ---@return number|nil classID, number|nil subclassID
 function Item.ClassID(item)
-  if not (C_Item and C_Item.GetItemInfoInstant) then return nil end
+  if not (C_Item and C_Item.GetItemInfoInstant) then
+    return nil
+  end
   local _, _, _, _, _, classID, subclassID = C_Item.GetItemInfoInstant(item) -- (its 6th and 7th returns)
   return classID, subclassID
 end
@@ -483,14 +627,19 @@ end
 ---@param questInfo table|false|nil
 ---@return boolean
 function Item.IsQuestItem(bag, slot, classID, questInfo)
-  if classID == CLASS.quest then return true end
+  if classID == CLASS.quest then
+    return true
+  end
+
   if questInfo ~= nil then
     return questInfo ~= false and (questInfo.isQuestItem or questInfo.questID) and true or false
   end
+
   if bag and slot and C_Container and C_Container.GetContainerItemQuestInfo then
     local questInfo = C_Container.GetContainerItemQuestInfo(bag, slot)
     return type(questInfo) == "table" and (questInfo.isQuestItem or questInfo.questID) and true or false
   end
+
   return false
 end
 
@@ -499,7 +648,9 @@ end
 ---@param classID number|nil
 ---@return boolean
 function Item.IsKey(bag, classID)
-  if classID == CLASS.key then return true end
+  if classID == CLASS.key then
+    return true
+  end
   return Enum ~= nil and Enum.BagIndex ~= nil and Enum.BagIndex.Keyring ~= nil and bag == Enum.BagIndex.Keyring
 end
 
@@ -513,7 +664,9 @@ local NO_EQUIP_SLOT = { [""] = true, INVTYPE_NON_EQUIP_IGNORE = true }
 ---@return boolean
 function Item.IsWearable(itemString)
   local info = Item.Info(itemString)
-  if not info or info.equipLoc == nil then return true end
+  if not info or info.equipLoc == nil then
+    return true
+  end
   return not NO_EQUIP_SLOT[info.equipLoc]
 end
 
@@ -561,14 +714,26 @@ function Item.SlotFacts(link, bag, slot, isBound, setSlots, entry, isWorn)
   else
     inSet = Item.IsInEquipmentSet(itemID)
   end
+
   local questInfo = nil
-  if entry then questInfo = entry.quest or false end
-  return { itemID = itemID, classID = classID, subclassID = subclassID, isBound = isBound and true or false,
-    inSet = inSet, isWorn = isWorn and true or false,
-    isQuest = Item.IsQuestItem(bag, slot, classID, questInfo), isKey = Item.IsKey(bag, classID),
-    quality = entry and entry.quality or nil }
+  if entry then
+    questInfo = entry.quest or false
+  end
+
+  return {
+    itemID = itemID,
+    classID = classID,
+    subclassID = subclassID,
+    isBound = isBound and true or false,
+    inSet = inSet,
+    isWorn = isWorn and true or false,
+    isQuest = Item.IsQuestItem(bag, slot, classID, questInfo),
+    isKey = Item.IsKey(bag, classID),
+    quality = entry and entry.quality or nil,
+  }
 end
 
 -- (a set saved, changed or deleted: worked out again the next time it's asked)
-Core.RegisterEvent(Item, "EQUIPMENT_SETS_CHANGED", function() setItemIDs = nil end,
-  "noting your equipment sets changed")
+Core.RegisterEvent(Item, "EQUIPMENT_SETS_CHANGED", function()
+  setItemIDs = nil
+end, "noting your equipment sets changed")

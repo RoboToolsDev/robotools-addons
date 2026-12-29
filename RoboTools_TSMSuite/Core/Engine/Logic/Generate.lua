@@ -20,6 +20,7 @@ local function Tree(name)
     tree = assert(Lang.Parse(Formulas.SOURCES[name]))
     parsed[name] = tree
   end
+
   return tree
 end
 
@@ -27,11 +28,17 @@ local function CallNode(name, args)
   return { kind = "call", value = name, raw = name, args = args }
 end
 
--- A formula as it is typed into another, by its shape
+--- A formula as it is typed into another, by its shape
 local function AsTypedIn(name, tree)
   local shape = Formulas.SHAPES[name]
-  if shape == "flag" or shape == "whole" then return tree end
-  if shape == "round" then return CallNode("round", { tree }) end
+  if shape == "flag" or shape == "whole" then
+    return tree
+  end
+
+  if shape == "round" then
+    return CallNode("round", { tree })
+  end
+
   return CallNode("check", { CallNode("round", { tree }), CallNode("round", { tree }) })
 end
 
@@ -44,23 +51,38 @@ local function Expand(tree, named, levers)
       return { kind = "num", value = constant, raw = Eval.NumberText(constant) }
     end
   end
+
   if kind == "var" then
     local name = tree.value
     if Formulas.SOURCES[name] and not named[name] then
       return AsTypedIn(name, Expand(Eval.Bind(Tree(name), levers), named, levers))
     end
+
     return tree
   end
-  if kind == "neg" then return { kind = "neg", arg = Expand(tree.arg, named, levers) } end
-  if kind == "op" then
-    return { kind = "op", operator = tree.operator, left = Expand(tree.left, named, levers),
-      right = Expand(tree.right, named, levers) }
+
+  if kind == "neg" then
+    return { kind = "neg", arg = Expand(tree.arg, named, levers) }
   end
+
+  if kind == "op" then
+    return {
+      kind = "op",
+      operator = tree.operator,
+      left = Expand(tree.left, named, levers),
+      right = Expand(tree.right, named, levers),
+    }
+  end
+
   if kind == "call" then
     local args = {}
-    for index, argument in ipairs(tree.args) do args[index] = Expand(argument, named, levers) end
+    for index, argument in ipairs(tree.args) do
+      args[index] = Expand(argument, named, levers)
+    end
+
     return CallNode(tree.value, args)
   end
+
   return tree
 end
 
@@ -87,6 +109,8 @@ end
 ---@return table<string, string>
 function Generate.ShortList(levers)
   local strings = {}
-  for _, name in ipairs(Formulas.SHORT_LIST) do strings[name] = Generate.Source(name, levers) end
+  for _, name in ipairs(Formulas.SHORT_LIST) do
+    strings[name] = Generate.Source(name, levers)
+  end
   return strings
 end

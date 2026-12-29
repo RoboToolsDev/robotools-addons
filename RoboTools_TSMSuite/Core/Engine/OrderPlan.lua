@@ -27,9 +27,15 @@ end
 ---@return integer rank
 local function RoleRank(path, isTop)
   local rank = RANK_OF_ROLE[FileSystem.FolderAttr(path, FileSystem.ROLE_ATTR) or ""]
-  if rank then return rank end
+  if rank then
+    return rank
+  end
+
   -- (one the player just made here, waiting for the reload: it goes where the Picker shows it, after the last group)
-  if TSM.IsGroupWaiting(path) then return MADE_RANK end
+  if TSM.IsGroupWaiting(path) then
+    return MADE_RANK
+  end
+
   return isTop and OWN_RANK or 0
 end
 
@@ -58,8 +64,10 @@ local function AssignNumbers(levels, fixed)
       local number = math.max(step, 1) * index
       numbers[index] = number <= Order.MAX and number or nil
     end
+
     return numbers
   end
+
   local assigned, kept, lastKept = {}, {}, 0
   for index, level in ipairs(levels) do
     local number = Order.NumberOf(level)
@@ -67,6 +75,7 @@ local function AssignNumbers(levels, fixed)
       kept[index], assigned[index], lastKept = true, number, math.max(lastKept, number)
     end
   end
+
   local index, low = 1, 0
   while index <= count do
     if kept[index] then
@@ -79,13 +88,17 @@ local function AssignNumbers(levels, fixed)
       local gaps = after - index
       local step = math.min(Order.GAP, math.floor((high - low) / (gaps + 1)))
       if step >= 1 then
-        for offset = 0, gaps - 1 do assigned[index + offset] = low + step * (offset + 1) end
+        for offset = 0, gaps - 1 do
+          assigned[index + offset] = low + step * (offset + 1)
+        end
       elseif next(fixed) == nil then
         return NumberAll()
       end -- (else no free number here: these stay unnumbered, and the player's groups keep theirs)
+
       index = after
     end
   end
+
   return assigned
 end
 
@@ -101,23 +114,42 @@ local function OrderLevel(entries)
   local numbered, loose = {}, {}
   for _, entry in ipairs(entries) do
     if not entry.skipped then
-      if Order.NumberOf(entry.level) then numbered[#numbered + 1] = entry else loose[#loose + 1] = entry end
+      if Order.NumberOf(entry.level) then
+        numbered[#numbered + 1] = entry
+      else
+        loose[#loose + 1] = entry
+      end
     end
   end
-  table.sort(numbered, function(a, b) return Order.Compare(a.level, b.level) end)
-  table.sort(loose, function(a, b)
-    if a.rank ~= b.rank then return a.rank < b.rank end
-    if a.place and b.place and a.place ~= b.place then return a.place < b.place end
+
+  table.sort(numbered, function(a, b)
     return Order.Compare(a.level, b.level)
   end)
+
+  table.sort(loose, function(a, b)
+    if a.rank ~= b.rank then
+      return a.rank < b.rank
+    end
+
+    if a.place and b.place and a.place ~= b.place then
+      return a.place < b.place
+    end
+
+    return Order.Compare(a.level, b.level)
+  end)
+
   local result = numbered
   for _, entry in ipairs(loose) do
     local place = 0
     for index, placed in ipairs(result) do
-      if placed.rank <= entry.rank then place = index end
+      if placed.rank <= entry.rank then
+        place = index
+      end
     end
+
     table.insert(result, place + 1, entry)
   end
+
   return result
 end
 
@@ -137,9 +169,13 @@ function Order.Plan()
       table.insert(children[parent], path)
     end
   end
+
   local plan = { renames = {} }
   local separator = TSM.GROUP_SEPARATOR
-  local function Join(parent, level) return parent == "" and level or (parent .. separator .. level) end
+  local function Join(parent, level)
+    return parent == "" and level or (parent .. separator .. level)
+  end
+
   local function PlanLevel(parent, parentNow)
     local entries = {}
     for _, path in ipairs(children[parent] or {}) do
@@ -147,26 +183,43 @@ function Order.Plan()
       local level = LastLevel(path)
       -- (a group of the player's: left as it is. One with a number still holds that number, so ours never take it)
       local left = parent == "" and rank == OWN_RANK
-      entries[#entries + 1] = { path = path, level = level, rank = rank, made = rank == MADE_RANK,
+      entries[#entries + 1] = {
+        path = path,
+        level = level,
+        rank = rank,
+        made = rank == MADE_RANK,
         place = rank == MADE_RANK and TSM.WaitingGroupPlace(path) or nil,
-        skipped = left and Order.NumberOf(level) == nil, fixed = left or nil }
+        skipped = left and Order.NumberOf(level) == nil,
+        fixed = left or nil,
+      }
     end
+
     local planned = OrderLevel(entries)
     local levels, fixed = {}, {}
-    for index, entry in ipairs(planned) do levels[index], fixed[index] = entry.level, entry.fixed end
+    for index, entry in ipairs(planned) do
+      levels[index], fixed[index] = entry.level, entry.fixed
+    end
+
     local numbers = AssignNumbers(levels, fixed)
     for index, entry in ipairs(planned) do
       entry.finalLevel = (numbers[index] and not entry.fixed) and Order.WithNumber(entry.level, numbers[index])
         or entry.level
       if entry.finalLevel ~= entry.level then
-        plan.renames[#plan.renames + 1] = { from = Join(parentNow, entry.level), to = Join(parentNow, entry.finalLevel),
-          made = entry.made or nil }
+        plan.renames[#plan.renames + 1] = {
+          from = Join(parentNow, entry.level),
+          to = Join(parentNow, entry.finalLevel),
+          made = entry.made or nil,
+        }
       end
     end
+
     for _, entry in ipairs(planned) do
-      if not entry.fixed then PlanLevel(entry.path, Join(parentNow, entry.finalLevel)) end
+      if not entry.fixed then
+        PlanLevel(entry.path, Join(parentNow, entry.finalLevel))
+      end
     end
   end
+
   PlanLevel("", "")
   return plan
 end
@@ -186,22 +239,28 @@ function Order.FreeLevels(isTop, existing, added)
   local entries, fixed = {}, {}
   for _, group in ipairs(existing) do
     if Order.NumberOf(group.level) then
-      entries[#entries + 1] = { level = group.level, rank = RankOf(group.role) or (isTop and OWN_RANK or 0),
-        fixed = true }
+      entries[#entries + 1] =
+        { level = group.level, rank = RankOf(group.role) or (isTop and OWN_RANK or 0), fixed = true }
     end
   end
+
   for index, group in ipairs(added) do
     entries[#entries + 1] = { level = group.name, rank = RankOf(group.role) or MADE_RANK, added = index }
   end
+
   local planned = OrderLevel(entries)
   local levels = {}
-  for index, entry in ipairs(planned) do levels[index], fixed[index] = entry.level, entry.fixed end
+  for index, entry in ipairs(planned) do
+    levels[index], fixed[index] = entry.level, entry.fixed
+  end
+
   local numbers, result = AssignNumbers(levels, fixed), {}
   for index, entry in ipairs(planned) do
     if entry.added then
       result[entry.added] = numbers[index] and Order.WithNumber(entry.level, numbers[index]) or entry.level
     end
   end
+
   return result
 end
 
@@ -213,39 +272,72 @@ end
 -- Quest and Keys included: the new order is TSM's, and the picker and the bags follow it.
 -- ============================================================================
 
--- The group's siblings (itself included) in the order they're shown, and where it is among them
+--- The group's siblings (itself included) in the order they're shown, and where it is among them
 local function SiblingsOf(path)
   local parent = FileSystem.Parent(path)
   local siblings = {}
   for _, other in ipairs(FileSystem.FolderPaths()) do
-    if type(other) == "string" and FileSystem.Parent(other) == parent then siblings[#siblings + 1] = other end
+    if type(other) == "string" and FileSystem.Parent(other) == parent then
+      siblings[#siblings + 1] = other
+    end
   end
-  table.sort(siblings, function(a, b) return Order.Compare(LastLevel(a), LastLevel(b)) end)
+
+  table.sort(siblings, function(a, b)
+    return Order.Compare(LastLevel(a), LastLevel(b))
+  end)
+
   local place
   for index, other in ipairs(siblings) do
-    if other == path then place = index end
+    if other == path then
+      place = index
+    end
   end
+
   return siblings, place, parent
 end
 
--- The siblings in the order they'd have with `path` moved next to `beside` (below = after it), or nil + why not
+--- The siblings in the order they'd have with `path` moved next to `beside` (below = after it), or nil + why not
 local function Reordered(path, beside, below)
-  if type(path) ~= "string" or type(beside) ~= "string" then return nil, "Nothing to move." end
+  if type(path) ~= "string" or type(beside) ~= "string" then
+    return nil, "Nothing to move."
+  end
+
   local siblings, place, parent = SiblingsOf(path)
-  if not place then return nil, Core.Config.WHY_GROUP_GONE end
-  if beside == path then return nil end
-  if FileSystem.Parent(beside) ~= parent then return nil, "A group only moves among the groups beside it." end
+  if not place then
+    return nil, Core.Config.WHY_GROUP_GONE
+  end
+
+  if beside == path then
+    return nil
+  end
+
+  if FileSystem.Parent(beside) ~= parent then
+    return nil, "A group only moves among the groups beside it."
+  end
+
   local order = {}
   for _, other in ipairs(siblings) do
-    if other ~= path then order[#order + 1] = other end
+    if other ~= path then
+      order[#order + 1] = other
+    end
   end
+
   local target
   for index, other in ipairs(order) do
-    if other == beside then target = below and index + 1 or index end
+    if other == beside then
+      target = below and index + 1 or index
+    end
   end
-  if not target then return nil, Core.Config.WHY_GROUP_GONE end
+
+  if not target then
+    return nil, Core.Config.WHY_GROUP_GONE
+  end
+
   table.insert(order, target, path)
-  if target == place then return nil end -- (where it already is)
+  if target == place then
+    return nil
+  end -- (where it already is)
+
   return order, target
 end
 
@@ -269,16 +361,24 @@ end
 ---@return integer queued, string|nil why, table renames
 function Order.Move(path, beside, below)
   local order, target = Reordered(path, beside, below)
-  if not order then return 0, target, {} end
+  if not order then
+    return 0, target, {}
+  end
+
   -- Up to the moved group, plus the numbered siblings after it (the unnumbered ones after it stay unnumbered)
   local levels, count = {}, #order
   for index = target + 1, #order do
-    if not Order.NumberOf(LastLevel(order[index])) then count = index - 1 break end
+    if not Order.NumberOf(LastLevel(order[index])) then
+      count = index - 1
+      break
+    end
   end
+
   for index = 1, count do
     local level = LastLevel(order[index])
     levels[index] = index == target and Order.PlainName(level) or level -- (its old number is no hint)
   end
+
   local numbers = AssignNumbers(levels)
   local plan = { renames = {} }
   local separator, parent = TSM.GROUP_SEPARATOR, FileSystem.Parent(path)
@@ -286,10 +386,11 @@ function Order.Move(path, beside, below)
     local level = LastLevel(order[index])
     local wanted = numbers[index] and Order.WithNumber(level, numbers[index]) or level
     if wanted ~= level then
-      plan.renames[#plan.renames + 1] = { from = order[index],
-        to = parent == "" and wanted or (parent .. separator .. wanted) }
+      plan.renames[#plan.renames + 1] =
+        { from = order[index], to = parent == "" and wanted or (parent .. separator .. wanted) }
     end
   end
+
   local queued, why = Order.Apply(plan)
   local done = {}
   for index = 1, queued do done[index] = plan.renames[index] end
@@ -305,8 +406,12 @@ function Order.Apply(plan)
   local queued = 0
   for _, rename in ipairs(plan.renames) do
     local done, why = FileSystem.RenameFolder(rename.from, LastLevel(rename.to), true)
-    if not done then return queued, why end
+    if not done then
+      return queued, why
+    end
+
     queued = queued + 1
   end
+
   return queued
 end

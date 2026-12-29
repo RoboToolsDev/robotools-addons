@@ -20,14 +20,18 @@ local MAT_SOURCE = "matprice" -- TSM's price source for a material, by the playe
 ---@field mats { item: string, quantity: number, price: number|nil }[] for ONE of the item (a fraction when a cast
 ---  makes more than one), price = one material's price; empty when no one recipe of TSM's can be named
 
--- A recipe's cost for one of the item, or nil when a material has no price
+--- A recipe's cost for one of the item, or nil when a material has no price
 local function RecipeCost(recipe, priceOf)
   local total = 0
   for _, mat in ipairs(recipe.mats) do
     local price = priceOf(mat.item)
-    if not price then return nil end
+    if not price then
+      return nil
+    end
+
     total = total + price * mat.quantity
   end
+
   return total / recipe.makes
 end
 
@@ -38,11 +42,17 @@ local function PickRecipe(recipes, priceOf)
   local best, bestCost, plain, only = nil, nil, 0, nil -- (plain = how many have no cooldown; only = the last of them)
   for _, recipe in ipairs(recipes) do
     if not recipe.hasCooldown or #recipes == 1 then
-      if not recipe.hasCooldown then plain, only = plain + 1, recipe end
+      if not recipe.hasCooldown then
+        plain, only = plain + 1, recipe
+      end
+
       local cost = RecipeCost(recipe, priceOf)
-      if cost and (not bestCost or cost < bestCost) then best, bestCost = recipe, cost end
+      if cost and (not bestCost or cost < bestCost) then
+        best, bestCost = recipe, cost
+      end
     end
   end
+
   return best or (plain == 1 and only) or nil
 end
 
@@ -50,7 +60,10 @@ end
 -- " <item ID>=<how many it makes>[c]:<mat's item ID>*<how many>,..." with a c when the recipe has a cooldown.
 local function OwnRecipes(itemString)
   local recipes, itemID = {}, Item.ItemID(itemString)
-  if not itemID then return recipes end
+  if not itemID then
+    return recipes
+  end
+
   local text, wanted = Core.RecipeTable.ENTRIES, (" %d="):format(itemID)
   local _, found = text:find(wanted, 1, true)
   while found do
@@ -59,9 +72,11 @@ local function OwnRecipes(itemString)
     for mat, quantity in matText:gmatch("(%d+)%*(%d+)") do
       mats[#mats + 1] = { item = Item.Key(tonumber(mat)), quantity = tonumber(quantity) }
     end
+
     recipes[#recipes + 1] = { mats = mats, makes = tonumber(makes), hasCooldown = cooldown == "c" }
     _, found = text:find(wanted, found, true)
   end
+
   return recipes
 end
 
@@ -70,14 +85,23 @@ end
 local function PickOwn(recipes, priceOf)
   local plain = {}
   for _, recipe in ipairs(recipes) do
-    if not recipe.hasCooldown then plain[#plain + 1] = recipe end
+    if not recipe.hasCooldown then
+      plain[#plain + 1] = recipe
+    end
   end
-  if #plain == 0 then plain = recipes end
+
+  if #plain == 0 then
+    plain = recipes
+  end
+
   local best, bestCost = plain[1], nil
   for _, recipe in ipairs(plain) do
     local cost = RecipeCost(recipe, priceOf)
-    if cost and (not bestCost or cost < bestCost) then best, bestCost = recipe, cost end
+    if cost and (not bestCost or cost < bestCost) then
+      best, bestCost = recipe, cost
+    end
   end
+
   return best
 end
 
@@ -85,11 +109,20 @@ end
 ---@param itemString string|nil
 ---@return RoboTools.Craft|nil
 function Recipes.For(itemString)
-  if type(itemString) ~= "string" then return nil end
+  if type(itemString) ~= "string" then
+    return nil
+  end
+
   local recipes = OwnRecipes(itemString)
   local isOwn = #recipes > 0
-  if not isOwn then recipes = TSM.RecipesFor(itemString) end
-  if #recipes == 0 then return nil end
+  if not isOwn then
+    recipes = TSM.RecipesFor(itemString)
+  end
+
+  if #recipes == 0 then
+    return nil
+  end
+
   -- (TSM's matprice may not know a material of a recipe TSM doesn't have: its default method prices those)
   local matMethod = isOwn and TSM.MatPriceMethod()
   local prices = {}
@@ -99,12 +132,14 @@ function Recipes.For(itemString)
     end
     return prices[item] or nil
   end
+
   local recipe, mats = (isOwn and PickOwn or PickRecipe)(recipes, PriceOf), {}
   if recipe then
     for _, mat in ipairs(recipe.mats) do
       mats[#mats + 1] = { item = mat.item, quantity = mat.quantity / recipe.makes, price = PriceOf(mat.item) }
     end
   end
+
   -- (our own recipe's cost is its materials added up, so the rows always make the total)
   local cost
   if isOwn then
@@ -112,6 +147,7 @@ function Recipes.For(itemString)
   else
     cost = Prices.Provided(COST_SOURCE, itemString)
   end
+
   local method = cost and TSM.CraftPriceMethod(itemString)
   local value = method and Prices.Provided(method, itemString) or nil
   return { cost = cost, value = value, profit = value and value - cost or nil, mats = mats }

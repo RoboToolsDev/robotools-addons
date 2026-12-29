@@ -74,17 +74,44 @@ Formulas.SOURCES = {
 -- The ones written into TSM by name, in this order: the seven TSM's operations and settings read, then four
 -- building blocks kept by name so no string runs long
 Formulas.SHORT_LIST = {
-  "rtauction", "minpostprice", "normalpostprice", "maxpostprice", "craftvalue", "defloor", "matcostestimate",
-  "minbuyoutcorrected", "predictedsaleprice", "ahnet", "ahprofit",
+  "rtauction",
+  "minpostprice",
+  "normalpostprice",
+  "maxpostprice",
+  "craftvalue",
+  "defloor",
+  "matcostestimate",
+  "minbuyoutcorrected",
+  "predictedsaleprice",
+  "ahnet",
+  "ahprofit",
 }
 
 -- How a value reads (the Flag Editor and the tooltip): "gold", "number" or "pct"
 Formulas.FORMATS = {
-  ahnet = "gold", ahprofit = "gold", craftvalue = "gold", crashing = "number", defloor = "gold", denet = "gold",
-  depositloss = "gold", hardcrashing = "number", hardrising = "number", listweight = "number",
-  matcostestimate = "gold", maxpostprice = "gold", minbuyoutcorrected = "gold", minpostprice = "gold",
-  mktavgprice = "gold", normalpostprice = "gold", predictedsaleprice = "gold", rising = "number",
-  rtauction = "number", rtdisenchant = "number", rtvendor = "number", saleratepct = "pct", vendorfloor = "gold",
+  ahnet = "gold",
+  ahprofit = "gold",
+  craftvalue = "gold",
+  crashing = "number",
+  defloor = "gold",
+  denet = "gold",
+  depositloss = "gold",
+  hardcrashing = "number",
+  hardrising = "number",
+  listweight = "number",
+  matcostestimate = "gold",
+  maxpostprice = "gold",
+  minbuyoutcorrected = "gold",
+  minpostprice = "gold",
+  mktavgprice = "gold",
+  normalpostprice = "gold",
+  predictedsaleprice = "gold",
+  rising = "number",
+  rtauction = "number",
+  rtdisenchant = "number",
+  rtvendor = "number",
+  saleratepct = "pct",
+  vendorfloor = "gold",
   vendornet = "gold",
 }
 
@@ -95,6 +122,12 @@ Formulas.FORMATS = {
 -- whole and at least 1; vendorfloor: at least 100% of a vendor net that is at least 1c; depositloss: never below its
 -- 1c; saleratepct: read only against the sale-rate levers, at least 1, and by max(..., 5).)
 Formulas.SHAPES = {
-  rising = "flag", hardrising = "flag", crashing = "flag", hardcrashing = "flag",
-  listweight = "whole", vendorfloor = "round", depositloss = "round", saleratepct = "round",
+  rising = "flag",
+  hardrising = "flag",
+  crashing = "flag",
+  hardcrashing = "flag",
+  listweight = "whole",
+  vendorfloor = "round",
+  depositloss = "round",
+  saleratepct = "round",
 }

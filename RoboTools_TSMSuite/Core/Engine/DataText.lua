@@ -23,6 +23,7 @@ function DataText.Checksum(text)
     byteSum = (byteSum + text:byte(position)) % ADLER_MODULUS
     sumOfSums = (sumOfSums + byteSum) % ADLER_MODULUS
   end
+
   return ("%04x%04x"):format(sumOfSums, byteSum)
 end
 
@@ -34,7 +35,9 @@ local HASH_MODULUS, HASH_STEP = 4294967291, 1000003
 ---@return string
 function DataText.Hash(text)
   local hash = #text
-  for position = 1, #text do hash = (hash * HASH_STEP + text:byte(position)) % HASH_MODULUS end
+  for position = 1, #text do
+    hash = (hash * HASH_STEP + text:byte(position)) % HASH_MODULUS
+  end
   return ("%04x%04x"):format(math.floor(hash / 65536), hash % 65536)
 end
 
@@ -52,17 +55,24 @@ local function Serialize(value, pieces)
     pieces[#pieces + 1] = "{"
     local keys = {}
     for key in pairs(value) do
-      if type(key) == "string" or type(key) == "number" then keys[#keys + 1] = key end
+      if type(key) == "string" or type(key) == "number" then
+        keys[#keys + 1] = key
+      end
     end
+
     -- (sorted, numbers before text, so the same setup always gives the same string)
     table.sort(keys, function(a, b)
-      if type(a) == type(b) then return a < b end
+      if type(a) == type(b) then
+        return a < b
+      end
       return type(a) == "number"
     end)
+
     for _, key in ipairs(keys) do
       Serialize(key, pieces)
       Serialize(value[key], pieces)
     end
+
     pieces[#pieces + 1] = "}"
   end
 end
@@ -83,7 +93,10 @@ end
 function DataText.Deserialize(text)
   local position, textLength = 1, #text -- position = the next character to read
   local function ReadValue(depth)
-    if depth > MAX_DEPTH then error("nested too deep", 0) end
+    if depth > MAX_DEPTH then
+      error("nested too deep", 0)
+    end
+
     local marker = text:sub(position, position) -- the first character says what kind of value follows
     if marker == "s" then
       local colon = text:find(":", position + 1, true)
@@ -91,6 +104,7 @@ function DataText.Deserialize(text)
       if not length or length < 0 or length ~= math.floor(length) or colon + length > textLength then
         error("bad text", 0)
       end
+
       local value = text:sub(colon + 1, colon + length)
       position = colon + length + 1
       return value
@@ -101,6 +115,7 @@ function DataText.Deserialize(text)
       if not number or number ~= number or number == math.huge or number == -math.huge then
         error("bad number", 0)
       end
+
       position = semicolon + 1
       return number
     elseif marker == "T" or marker == "F" then
@@ -110,18 +125,33 @@ function DataText.Deserialize(text)
       position = position + 1
       local result = {}
       while text:sub(position, position) ~= "}" do
-        if position > textLength then error("cut off", 0) end
+        if position > textLength then
+          error("cut off", 0)
+        end
+
         local key = ReadValue(depth + 1)
-        if type(key) ~= "string" and type(key) ~= "number" then error("bad key", 0) end
+        if type(key) ~= "string" and type(key) ~= "number" then
+          error("bad key", 0)
+        end
+
         result[key] = ReadValue(depth + 1)
       end
+
       position = position + 1
       return result
     end
+
     error("unexpected data", 0)
   end
+
   local ok, valueOrError = pcall(ReadValue, 0)
-  if not ok then return nil, valueOrError end
-  if position ~= textLength + 1 then return nil, "extra data at the end" end
+  if not ok then
+    return nil, valueOrError
+  end
+
+  if position ~= textLength + 1 then
+    return nil, "extra data at the end"
+  end
+
   return valueOrError
 end

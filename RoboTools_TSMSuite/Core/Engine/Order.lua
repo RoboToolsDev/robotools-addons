@@ -26,7 +26,9 @@ end
 ---@param level string
 ---@return string
 function Order.PlainName(level)
-  if type(level) ~= "string" then return "" end
+  if type(level) ~= "string" then
+    return ""
+  end
   local _, plain = level:match(PREFIX)
   return plain or level
 end
@@ -43,10 +45,16 @@ end
 ---@param path string
 ---@return string
 function Order.PlainPath(path)
-  if type(path) ~= "string" then return "" end
+  if type(path) ~= "string" then
+    return ""
+  end
+
   local separator = Core.TSM.GROUP_SEPARATOR -- (asked when called: Core/Engine/TSM/Groups.lua loads after this file)
   local levels = {}
-  for level in (path .. separator):gmatch("(.-)" .. separator) do levels[#levels + 1] = Order.PlainName(level) end
+  for level in (path .. separator):gmatch("(.-)" .. separator) do
+    levels[#levels + 1] = Order.PlainName(level)
+  end
+
   return table.concat(levels, separator)
 end
 
@@ -58,10 +66,22 @@ end
 ---@return boolean
 function Order.Compare(a, b)
   local numberA, numberB = Order.NumberOf(a), Order.NumberOf(b)
-  if numberA and not numberB then return true end
-  if numberB and not numberA then return false end
-  if numberA and numberB and numberA ~= numberB then return numberA < numberB end
+  if numberA and not numberB then
+    return true
+  end
+
+  if numberB and not numberA then
+    return false
+  end
+
+  if numberA and numberB and numberA ~= numberB then
+    return numberA < numberB
+  end
+
   local plainA, plainB = Order.PlainName(a):lower(), Order.PlainName(b):lower()
-  if plainA ~= plainB then return plainA < plainB end
+  if plainA ~= plainB then
+    return plainA < plainB
+  end
+
   return a < b
 end

@@ -26,9 +26,7 @@ Members.MAX_AHEAD = 86400 -- (seconds) a time further ahead than this isn't one 
 local MAX_NAME = 100 -- characters in a name, realm included, well over the game's own limit
 local MAX_OTHERS = 100 -- names in an account's others, well over the characters one account can have
 
--- ============================================================================
--- Making and checking one
--- ============================================================================
+--- Making and checking one
 
 -- A new ID or key: 16 hex digits nobody made before. The random half alone could repeat (two games started together).
 ---@return string
@@ -43,7 +41,7 @@ function Members.IsID(id)
   return type(id) == "string" and id:find(ID_PATTERN) ~= nil
 end
 
--- Whether a value is a time, and (latest) none that is still to come: one far ahead would win over every real change
+--- Whether a value is a time, and (latest) none that is still to come: one far ahead would win over every real change
 local function IsTime(value, latest)
   return type(value) == "number" and value >= 0 and value == math.floor(value) and (not latest or value <= latest)
 end
@@ -63,6 +61,7 @@ local function ReadNames(names)
     if not IsName(name) then
       return nil
     end
+
     copy[index] = name
   end
 
@@ -76,15 +75,26 @@ end
 ---@return table|nil list
 function Members.Read(data, isSaved)
   local latest = not isSaved and GetServerTime() + Members.MAX_AHEAD or nil
-  if type(data) ~= "table" or not Members.IsID(data.key) or not IsTime(data.keyAt, latest)
-    or type(data.members) ~= "table" or type(data.removed) ~= "table" then
+  if
+    type(data) ~= "table"
+    or not Members.IsID(data.key)
+    or not IsTime(data.keyAt, latest)
+    or type(data.members) ~= "table"
+    or type(data.removed) ~= "table"
+  then
     return nil
   end
+
   local list = { key = data.key, keyAt = data.keyAt, members = {}, removed = {} }
   for id, record in pairs(data.members) do
     local characters = type(record) == "table" and ReadNames(record.characters)
-    if not Members.IsID(id) or not characters or not IsTime(record.at, latest) or not IsTime(record.joined, latest)
-      or (record.host ~= nil and not Members.IsID(record.host)) then
+    if
+      not Members.IsID(id)
+      or not characters
+      or not IsTime(record.at, latest)
+      or not IsTime(record.joined, latest)
+      or (record.host ~= nil and not Members.IsID(record.host))
+    then
       return nil
     end
 
@@ -93,13 +103,18 @@ function Members.Read(data, isSaved)
       return nil
     end
 
-    list.members[id] = { characters = characters, others = others, at = record.at, joined = record.joined,
-      host = record.host }
+    list.members[id] =
+      { characters = characters, others = others, at = record.at, joined = record.joined, host = record.host }
   end
+
   for id, removedAt in pairs(data.removed) do
-    if not Members.IsID(id) or not IsTime(removedAt, latest) then return nil end
+    if not Members.IsID(id) or not IsTime(removedAt, latest) then
+      return nil
+    end
+
     list.removed[id] = removedAt
   end
+
   return list
 end
 
@@ -117,9 +132,7 @@ function Members.Digest(link)
   return DataText.Checksum(DataText.Serialize(Members.ListOf(link)))
 end
 
--- ============================================================================
--- Asking it
--- ============================================================================
+--- Asking it
 
 local function HasName(names, character)
   local key = Messages.CharacterKey(character)
@@ -154,24 +167,27 @@ end
 ---@return string|nil id
 function Members.HolderOf(link, character)
   for id, record in pairs(link.members) do
-    if Members.HasCharacter(record, character) then return id end
+    if Members.HasCharacter(record, character) then
+      return id
+    end
   end
 end
 
--- ============================================================================
--- Changing it
--- ============================================================================
+--- Changing it
 
 local function MarkRemoved(link, id, removedAt)
   link.members[id] = nil
   link.removed[id] = math.min(link.removed[id] or removedAt, removedAt)
 end
 
--- Whether two members were seen with the same character
+--- Whether two members were seen with the same character
 local function ShareCharacter(record, other)
   for _, name in ipairs(record.characters) do
-    if Members.HasCharacter(other, name) then return true end
+    if Members.HasCharacter(other, name) then
+      return true
+    end
   end
+
   return false
 end
 
@@ -184,12 +200,14 @@ local function RemovedAt(link, id, record)
   if hostRemovedAt and record.joined > hostRemovedAt then
     removedAt = math.min(removedAt or record.joined, record.joined)
   end
+
   for otherID, other in pairs(link.members) do
     local isLater = other.joined > record.joined or (other.joined == record.joined and otherID > id)
     if otherID ~= id and isLater and ShareCharacter(record, other) then
       removedAt = math.min(removedAt or other.joined, other.joined)
     end
   end
+
   return removedAt
 end
 
@@ -198,7 +216,10 @@ end
 function Members.Settle(link)
   repeat
     local gone = {}
-    for id, record in pairs(link.members) do gone[id] = RemovedAt(link, id, record) end
+    for id, record in pairs(link.members) do
+      gone[id] = RemovedAt(link, id, record)
+    end
+
     for id, removedAt in pairs(gone) do MarkRemoved(link, id, removedAt) end
   until next(gone) == nil
 end
@@ -207,11 +228,14 @@ local function CreateKey(link)
   link.key, link.keyAt = Members.NewID(), math.max(GetServerTime(), link.keyAt + 1)
 end
 
--- Whether one list of unlinked accounts names one the other doesn't
+--- Whether one list of unlinked accounts names one the other doesn't
 local function KnowsMore(removed, other)
   for id in pairs(removed) do
-    if other[id] == nil then return true end
+    if other[id] == nil then
+      return true
+    end
   end
+
   return false
 end
 
@@ -224,19 +248,35 @@ function Members.Merge(link, list)
   if list.key ~= link.key then
     local isTheirs = list.keyAt > link.keyAt or (list.keyAt == link.keyAt and list.key > link.key)
     local winner, loser = link.removed, list.removed
-    if isTheirs then winner, loser = loser, winner end
+    if isTheirs then
+      winner, loser = loser, winner
+    end
+
     local isLeaked = KnowsMore(loser, winner)
-    if isTheirs then link.key, link.keyAt = list.key, list.keyAt end
-    if isLeaked then CreateKey(link) end
+    if isTheirs then
+      link.key, link.keyAt = list.key, list.keyAt
+    end
+
+    if isLeaked then
+      CreateKey(link)
+    end
   end
-  for id, removedAt in pairs(list.removed) do MarkRemoved(link, id, removedAt) end
+
+  for id, removedAt in pairs(list.removed) do
+    MarkRemoved(link, id, removedAt)
+  end
+
   for id, record in pairs(list.members) do
     local mine = link.members[id]
     -- (the same time and not the same entry = a copied saved file: any rule does, as long as every account has it)
-    local isLater = not mine or record.at > mine.at
+    local isLater = not mine
+      or record.at > mine.at
       or (record.at == mine.at and DataText.Serialize(record) > DataText.Serialize(mine))
-    if isLater and not link.removed[id] then link.members[id] = Core.Copy(record) end
+    if isLater and not link.removed[id] then
+      link.members[id] = Core.Copy(record)
+    end
   end
+
   Members.Settle(link)
 end
 
@@ -248,7 +288,9 @@ end
 ---@param host string|nil the ID of the account that let it in
 function Members.Add(link, id, character, host)
   local joined = GetServerTime()
-  for _, record in pairs(link.members) do joined = math.max(joined, record.joined + 1) end
+  for _, record in pairs(link.members) do
+    joined = math.max(joined, record.joined + 1)
+  end
   link.members[id] = { characters = { character }, at = joined, joined = joined, host = host }
 end
 

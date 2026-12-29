@@ -41,6 +41,7 @@ end
 local function Store()
   return getStore and getStore()
 end
+
 Sync.parts = { Store = Store } -- (what Core/Engine/ProfileMatch.lua keeps, to undo a run that broke)
 local ProfileName = TSM.ProfileName
 
@@ -50,7 +51,9 @@ local ProfileName = TSM.ProfileName
 ---@param definition { priority: number, kinds: string[]|nil }
 function Sync.RegisterSource(name, definition)
   local kinds = {}
-  for _, kind in ipairs(definition.kinds or Sync.KINDS) do kinds[kind] = true end
+  for _, kind in ipairs(definition.kinds or Sync.KINDS) do
+    kinds[kind] = true
+  end
   sources[name] = { priority = tonumber(definition.priority) or 0, kinds = kinds }
 end
 
@@ -70,12 +73,11 @@ function Sync.Winner(kind, sides)
       winner, best = name, source.priority
     end
   end
+
   return winner
 end
 
--- ============================================================================
--- The snapshot
--- ============================================================================
+--- The snapshot
 
 -- A number for an item, to add up into a group's item signature and the fingerprint. Not the item's key: the first
 -- digits of whatever TSM saved are enough to tell two sets of items apart, and saved signatures depend on it.
@@ -89,16 +91,28 @@ end
 -- left out). false when TSM's items aren't there.
 local function EachItemInTSM(profile, fn, waitingIn)
   local items = TSM.ProfileTable("groupItems", profile)
-  if type(items) ~= "table" then return false end
+  if type(items) ~= "table" then
+    return false
+  end
+
   local waiting = TSM.WaitingMovesIn(waitingIn or ProfileName(profile))
   for itemString, path in pairs(items) do
     local move = waiting[itemString]
-    if move then path = move.from end
-    if path then fn(itemString, path) end
+    if move then
+      path = move.from
+    end
+
+    if path then
+      fn(itemString, path)
+    end
   end
+
   for itemString, move in pairs(waiting) do -- (taken out of its group here: gone from TSM's table meanwhile)
-    if move.from and items[itemString] == nil then fn(itemString, move.from) end
+    if move.from and items[itemString] == nil then
+      fn(itemString, move.from)
+    end
   end
+
   return true
 end
 
@@ -113,13 +127,22 @@ end
 ---@return string|nil why
 function Sync.Capture(profile, waitingIn)
   local paths, why = TSM.RawGroupPaths(profile)
-  if not paths then return nil, why end
+  if not paths then
+    return nil, why
+  end
+
   local snapshot = { paths = {}, own = {}, none = {}, signature = {} }
   for _, path in ipairs(paths) do
     snapshot.paths[path] = true
-    if TSM.GroupHasOwnOperations(path, profile) == true then snapshot.own[path] = true end
-    if TSM.GroupHasOperations(path, profile) == false then snapshot.none[path] = true end
+    if TSM.GroupHasOwnOperations(path, profile) == true then
+      snapshot.own[path] = true
+    end
+
+    if TSM.GroupHasOperations(path, profile) == false then
+      snapshot.none[path] = true
+    end
   end
+
   local counts, sums = {}, {}
   EachItemInTSM(profile, function(itemString, path)
     if snapshot.paths[path] then
@@ -127,7 +150,11 @@ function Sync.Capture(profile, waitingIn)
       sums[path] = ((sums[path] or 0) + ItemNumber(itemString) % 99991) % 2147483647
     end
   end, waitingIn)
-  for path, count in pairs(counts) do snapshot.signature[path] = count .. ":" .. sums[path] end
+
+  for path, count in pairs(counts) do
+    snapshot.signature[path] = count .. ":" .. sums[path]
+  end
+
   return snapshot
 end
 
@@ -139,17 +166,27 @@ end
 ---@return string|nil
 function Sync.Fingerprint(profile)
   local paths = TSM.RawGroupPaths(profile)
-  if not paths then return nil end
+  if not paths then
+    return nil
+  end
+
   local pathHash, count, sum, none = {}, 0, 0, 0
   for index, path in ipairs(paths) do
     pathHash[path] = index + 1
-    if TSM.GroupHasOperations(path, profile) == false then none = (none + (index + 1) * 31) % 2147483647 end
+    if TSM.GroupHasOperations(path, profile) == false then
+      none = (none + (index + 1) * 31) % 2147483647
+    end
   end
+
   local read = EachItemInTSM(profile, function(itemString, path)
     count = count + 1
     sum = (sum + (ItemNumber(itemString) % 99991) * (pathHash[path] or 1)) % 2147483647
   end)
-  if not read then return nil end
+
+  if not read then
+    return nil
+  end
+
   return table.concat(paths, "/") .. "|" .. count .. "|" .. sum .. "|" .. none
 end
 
@@ -168,9 +205,15 @@ end
 ---@return boolean saved, string|nil why
 function Sync.Save(profile)
   local store = Store()
-  if not store then return false, "The Suite's settings aren't loaded." end
+  if not store then
+    return false, "The Suite's settings aren't loaded."
+  end
+
   local snapshot, why = Sync.Capture(profile)
-  if not snapshot then return false, why end
+  if not snapshot then
+    return false, why
+  end
+
   local key = ProfileName(profile)
   store[key] = snapshot
   store["declined:" .. key] = nil -- (an older build's "Not now": gone with the popup)
@@ -183,7 +226,10 @@ end
 ---@param snapshot table
 function Sync.PutSnapshot(profile, snapshot)
   local store = Store()
-  if not store then return end
+  if not store then
+    return
+  end
+
   store[profile] = Core.Copy(snapshot)
   Core.ProfileMatch.BaseIsOld(profile)
 end
@@ -193,8 +239,11 @@ end
 function Sync.SnapshotProfiles()
   local names = {}
   for key, saved in pairs(Store() or {}) do
-    if type(saved) == "table" then names[#names + 1] = key end -- (the marks beside them are true)
+    if type(saved) == "table" then
+      names[#names + 1] = key
+    end -- (the marks beside them are true)
   end
+
   return names
 end
 
@@ -204,7 +253,10 @@ end
 ---@param to string
 function Sync.MoveProfile(from, to)
   local store = Store()
-  if not store then return end
+  if not store then
+    return
+  end
+
   for _, prefix in ipairs({ "", "syncing:", "declined:" }) do
     store[prefix .. to], store[prefix .. from] = store[prefix .. from], nil
   end
@@ -214,8 +266,13 @@ end
 ---@param profile string
 function Sync.ForgetProfile(profile)
   local store = Store()
-  if not store then return end
-  for _, prefix in ipairs({ "", "syncing:", "declined:" }) do store[prefix .. profile] = nil end
+  if not store then
+    return
+  end
+
+  for _, prefix in ipairs({ "", "syncing:", "declined:" }) do
+    store[prefix .. profile] = nil
+  end
 end
 
 -- A Sync (or RT Setup's Apply or restore, the same write) is reloading: at the next login TSM has what we wrote, so
@@ -226,7 +283,10 @@ local markedNow = {} -- [TSM profile] = true: marked this session, so TSM has ye
 ---@param profile string|nil
 function Sync.MarkSyncing(profile)
   local store = Store()
-  if not store then return end
+  if not store then
+    return
+  end
+
   local key = ProfileName(profile)
   store["syncing:" .. key], markedNow[key] = true, true
   Core.ProfileMatch.BaseIsOld(key)
@@ -247,7 +307,10 @@ end
 function Sync.TakeSyncing(profile)
   local store = Store()
   local key = "syncing:" .. ProfileName(profile)
-  if not (store and store[key]) then return false end
+  if not (store and store[key]) then
+    return false
+  end
+
   store[key] = nil
   return true
 end
@@ -282,9 +345,7 @@ function Sync.HasExitWriter()
   return exitWriter ~= nil and exitWriter() == true
 end
 
--- ============================================================================
--- Sync and Cancel: the Suite offers them, the footers show them
--- ============================================================================
+--- Sync and Cancel: the Suite offers them, the footers show them
 
 local offer = {} -- { sync = fn, cancel = fn, footer = fn() -> { title, lines }|nil }
 local footerListeners = Core.Listeners.New("Sync", "showing what waits for Sync")
@@ -293,19 +354,23 @@ local footerListeners = Core.Listeners.New("Sync", "showing what waits for Sync"
 -- point, whose own waiting changes only mark it dirty: they redraw once, at the end.
 local footer = { dirty = true, state = nil, busy = 0 }
 
--- The footers look again: the next read works the state out anew
+--- The footers look again: the next read works the state out anew
 local function Redraw()
   footer.dirty = true
-  if footer.busy == 0 then footerListeners.Tell() end
+  if footer.busy == 0 then
+    footerListeners.Tell()
+  end
 end
 
--- fn, with the footers redrawn once when it's done, however many waiting changes it made
+--- fn, with the footers redrawn once when it's done, however many waiting changes it made
 local function OneRedraw(fn, ...)
   footer.busy = footer.busy + 1
   local ok, why = pcall(fn, ...)
   footer.busy = footer.busy - 1
   Redraw()
-  if not ok then error(why, 0) end
+  if not ok then
+    error(why, 0)
+  end
 end
 
 -- Every waiting change; every Cancel once its groups' jobs are back (the cancel listeners run after the waiting
@@ -340,12 +405,16 @@ end
 -- Writes RoboTools' waiting edits (and a shape repair) to TSM, backup first, and reloads: the footer's Sync. The
 -- reload is asked for first, inside the click (the Suite's UI.Reload(nil, prepare)); the footers redraw after it.
 function Sync.Sync()
-  if offer.sync then OneRedraw(Core.SafeCall, "Sync", "syncing TSM and RoboTools", offer.sync) end
+  if offer.sync then
+    OneRedraw(Core.SafeCall, "Sync", "syncing TSM and RoboTools", offer.sync)
+  end
 end
 
--- Throws RoboTools' waiting edits away; TSM is untouched, no reload: the footer's Cancel
+--- Throws RoboTools' waiting edits away; TSM is untouched, no reload: the footer's Cancel
 function Sync.Cancel()
-  if offer.cancel then OneRedraw(Core.SafeCall, "Sync", "cancelling RoboTools' waiting changes", offer.cancel) end
+  if offer.cancel then
+    OneRedraw(Core.SafeCall, "Sync", "cancelling RoboTools' waiting changes", offer.cancel)
+  end
 end
 
 -- Whether a RoboTools edit waits (the footer's Cancel shows only then)
@@ -360,11 +429,18 @@ local function AskFooter()
   local said = offer.footer and Core.SafeCall("Sync", "saying what Sync writes", offer.footer)
   local waiting = TSM.WaitingCount()
   if type(said) ~= "table" then
-    if waiting == 0 then return nil end
+    if waiting == 0 then
+      return nil
+    end
+
     said = { title = ("%d TSM group %s waiting"):format(waiting, waiting == 1 and "change" or "changes"), lines = {} }
   end
-  return { title = tostring(said.title or ""), lines = type(said.lines) == "table" and said.lines or {},
-    canCancel = waiting > 0 }
+
+  return {
+    title = tostring(said.title or ""),
+    lines = type(said.lines) == "table" and said.lines or {},
+    canCancel = waiting > 0,
+  }
 end
 
 -- What the footers show (the RT Group Picker's foot, or RT Bags' bottom row while the Picker is shut): the state
@@ -383,7 +459,10 @@ end
 ---@return string|nil
 function Sync.FooterLine()
   local state = AskFooter()
-  if not state then return nil end
+  if not state then
+    return nil
+  end
+
   local text = { state.title }
   for _, line in ipairs(state.lines) do text[#text + 1] = line end
   return table.concat(text, "\n")
@@ -396,26 +475,26 @@ function Sync.OnFooterChanged(fn)
   footerListeners.Add(fn)
 end
 
--- The footers look again (a check point read TSM: a shape repair may be due, or done)
+--- The footers look again (a check point read TSM: a shape repair may be due, or done)
 function Sync.FooterChanged()
   Redraw()
 end
 
--- ============================================================================
--- What TSM changed
--- ============================================================================
+--- What TSM changed
 
 local SEPARATOR = TSM.GROUP_SEPARATOR
 local PARENT_AND_LAST = "^(.*)" .. SEPARATOR .. "([^" .. SEPARATOR .. "]*)$"
 
--- A path's parent and its last level, split
+--- A path's parent and its last level, split
 local function Split(path)
   local parent, last = path:match(PARENT_AND_LAST)
-  if parent then return parent, last end
+  if parent then
+    return parent, last
+  end
   return "", path
 end
 
--- A path without its numbers (a rename that only changes a number is the same plain path)
+--- A path without its numbers (a rename that only changes a number is the same plain path)
 local function PlainOf(path)
   return Order.PlainPath(path):lower()
 end
@@ -423,10 +502,15 @@ end
 -- The path a group of today had in the snapshot `old` (its old one when TSM renamed it or a group above it; renamed =
 -- the { from, to } pairs Sync.Diff matched), or nil for a group that wasn't there before
 local function PathBefore(old, renamed, path)
-  if old.paths[path] then return path end
+  if old.paths[path] then
+    return path
+  end
+
   for _, rename in ipairs(renamed) do
     local back = TSM.MovePath(path, rename.to, rename.from)
-    if back and back ~= path and old.paths[back] then return back end
+    if back and back ~= path and old.paths[back] then
+      return back
+    end
   end
 end
 
@@ -439,11 +523,17 @@ local function OperationChanges(old, now, renamed)
   local operated = {}
   for path in pairs(now.paths) do
     local was = PathBefore(old, renamed, path)
-    if was and ((now.own[path] == true) ~= (oldOwn[was] == true)
-        or (oldNone ~= nil and (now.none[path] == true) ~= (oldNone[was] == true))) then
+    if
+      was
+      and (
+        (now.own[path] == true) ~= (oldOwn[was] == true)
+        or (oldNone ~= nil and (now.none[path] == true) ~= (oldNone[was] == true))
+      )
+    then
       operated[#operated + 1] = path
     end
   end
+
   table.sort(operated)
   return operated
 end
@@ -453,11 +543,17 @@ end
 -- snapshot an older build saved without signatures.
 local function ItemChanges(old, now, renamed)
   local changed = {}
-  if type(old.signature) ~= "table" then return changed end
+  if type(old.signature) ~= "table" then
+    return changed
+  end
+
   for path in pairs(now.paths) do
     local was = PathBefore(old, renamed, path)
-    if was and old.signature[was] ~= now.signature[path] then changed[#changed + 1] = path end
+    if was and old.signature[was] ~= now.signature[path] then
+      changed[#changed + 1] = path
+    end
   end
+
   table.sort(changed)
   return changed
 end
@@ -474,12 +570,28 @@ end
 function Sync.Diff(profile)
   local old = Sync.Snapshot(profile)
   local now, why = Sync.Capture(profile)
-  if not now then return {}, why end
-  if not old or type(old.paths) ~= "table" then return {} end
+  if not now then
+    return {}, why
+  end
+
+  if not old or type(old.paths) ~= "table" then
+    return {}
+  end
+
   local oldSignatures = type(old.signature) == "table" and old.signature or {}
   local removed, added = {}, {}
-  for path in pairs(old.paths) do if not now.paths[path] then removed[#removed + 1] = path end end
-  for path in pairs(now.paths) do if not old.paths[path] then added[#added + 1] = path end end
+  for path in pairs(old.paths) do
+    if not now.paths[path] then
+      removed[#removed + 1] = path
+    end
+  end
+
+  for path in pairs(now.paths) do
+    if not old.paths[path] then
+      added[#added + 1] = path
+    end
+  end
+
   -- (parents first, so a renamed group's own groups are matched through it)
   table.sort(removed, TSM.ByDepth)
   table.sort(added)
@@ -487,16 +599,23 @@ function Sync.Diff(profile)
   local function Through(path)
     for _, rename in ipairs(renamed) do
       local moved = TSM.MovePath(path, rename.from, rename.to)
-      if moved and moved ~= path then return moved end
+      if moved and moved ~= path then
+        return moved
+      end
     end
+
     return path
   end
-  -- The first added group nothing has matched yet that passes `test`
+
+  --- The first added group nothing has matched yet that passes `test`
   local function Match(test)
     for _, to in ipairs(added) do
-      if not taken[to] and test(to) then return to end
+      if not taken[to] and test(to) then
+        return to
+      end
     end
   end
+
   for _, from in ipairs(removed) do
     local carried = Through(from)
     if carried ~= from and now.paths[carried] and not taken[carried] then
@@ -505,7 +624,10 @@ function Sync.Diff(profile)
       local parent, last = Split(from)
       local number = Order.NumberOf(last)
       local what = "renumbered"
-      local to = Match(function(candidate) return PlainOf(candidate) == PlainOf(from) end)
+      local to = Match(function(candidate)
+        return PlainOf(candidate) == PlainOf(from)
+      end)
+
       if not to and number then
         what = "renamed"
         to = Match(function(candidate)
@@ -513,10 +635,14 @@ function Sync.Diff(profile)
           return Through(parent) == candidateParent and Order.NumberOf(candidateLast) == number
         end)
       end
+
       if not to and oldSignatures[from] then
         what = "renamed"
-        to = Match(function(candidate) return now.signature[candidate] == oldSignatures[from] end)
+        to = Match(function(candidate)
+          return now.signature[candidate] == oldSignatures[from]
+        end)
       end
+
       if to then
         taken[to] = true
         renamed[#renamed + 1] = { from = from, to = to }
@@ -526,14 +652,20 @@ function Sync.Diff(profile)
       end
     end
   end
+
   for _, to in ipairs(added) do
-    if not taken[to] then changes[#changes + 1] = { side = Sync.TSM_SOURCE, what = "added", to = to } end
+    if not taken[to] then
+      changes[#changes + 1] = { side = Sync.TSM_SOURCE, what = "added", to = to }
+    end
   end
+
   for _, path in ipairs(OperationChanges(old, now, renamed)) do
     changes[#changes + 1] = { side = Sync.TSM_SOURCE, what = "operations", from = path, gained = now.own[path] == true }
   end
+
   for _, path in ipairs(ItemChanges(old, now, renamed)) do
     changes[#changes + 1] = { side = Sync.TSM_SOURCE, what = "items", from = path }
   end
+
   return changes
 end

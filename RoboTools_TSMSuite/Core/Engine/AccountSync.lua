@@ -71,12 +71,17 @@ function AccountSync.EndedWhy()
   return type(saved) == "table" and saved.ended or nil
 end
 
--- The saved link while there is another account in it and this one isn't leaving, else nil
+--- The saved link while there is another account in it and this one isn't leaving, else nil
 local function Link()
   local saved = AccountSync.Saved()
-  if not saved or saved.leaving or type(saved.members) ~= "table" then return nil end
+  if not saved or saved.leaving or type(saved.members) ~= "table" then
+    return nil
+  end
+
   for id in pairs(saved.members) do
-    if id ~= saved.id then return saved end
+    if id ~= saved.id then
+      return saved
+    end
   end
 end
 
@@ -85,9 +90,7 @@ function AccountSync.IsLinked()
   return Link() ~= nil
 end
 
--- ============================================================================
--- The settings that cross
--- ============================================================================
+--- The settings that cross
 
 -- module -> its crosses lines, read once: { { path, parts = { path's parts }, hasKey = whether there is a * in it,
 -- check, counts, saves }, ... }
@@ -96,7 +99,10 @@ local settingsOf = {}
 ---@param M RoboTools.Module
 ---@return table[]
 function AccountSync.SettingsOf(M)
-  if settingsOf[M] then return settingsOf[M] end
+  if settingsOf[M] then
+    return settingsOf[M]
+  end
+
   local settings = {}
   for index, line in ipairs(M.spec.crosses or {}) do
     local path, parts, hasKey = line[1], {}, false
@@ -104,9 +110,11 @@ function AccountSync.SettingsOf(M)
       parts[#parts + 1] = part
       hasKey = hasKey or part == ANY_KEY
     end
-    settings[index] = { path = path, parts = parts, hasKey = hasKey, check = line.check, counts = line.counts,
-      saves = line.saves }
+
+    settings[index] =
+      { path = path, parts = parts, hasKey = hasKey, check = line.check, counts = line.counts, saves = line.saves }
   end
+
   settingsOf[M] = settings
   return settings
 end
@@ -119,36 +127,45 @@ function AccountSync.ValuesOf(M, setting)
   local values = {}
   local function Walk(saved, depth, key)
     local part = setting.parts[depth]
-    if saved == nil then return end
+    if saved == nil then
+      return
+    end
+
     if part == nil then
-      if setting.counts then saved = setting.counts(saved) end
+      if setting.counts then
+        saved = setting.counts(saved)
+      end
+
       values[key] = saved
     elseif type(saved) ~= "table" then
       return
     elseif part == ANY_KEY then
       for name, value in pairs(saved) do
-        if type(name) == "string" then Walk(value, depth + 1, name) end
+        if type(name) == "string" then
+          Walk(value, depth + 1, name)
+        end
       end
     else
       Walk(saved[part], depth + 1, key)
     end
   end
+
   Walk(M.db.saved, 1, NO_KEY)
   return values
 end
 
--- ============================================================================
--- Noticing a change
--- ============================================================================
+--- Noticing a change
 
 -- The settings as they were at the last look: [module name][line of crosses] = what ValuesOf gave, copied.
 -- nil = not watching.
 local lastLook
 local skipped = {} -- [setting] = true: comparing it failed, so it isn't watched again this session
 
--- target[key], made when it isn't there yet
+--- target[key], made when it isn't there yet
 local function Under(target, key)
-  if type(target[key]) ~= "table" then target[key] = {} end
+  if type(target[key]) ~= "table" then
+    target[key] = {}
+  end
   return target[key]
 end
 
@@ -189,15 +206,24 @@ local function LookAt(link, M, setting, changes)
   local before, now = Under(Under(lastLook, M.name), setting.path), AccountSync.ValuesOf(M, setting)
   local function Changed(key, value)
     before[key] = type(value) == "table" and Core.Copy(value) or value
-    if link then Stamp(link, M, setting, key, value == nil) end
+    if link then
+      Stamp(link, M, setting, key, value == nil)
+    end
     changes[#changes + 1] = { M = M, setting = setting, key = key }
   end
+
   for key, value in pairs(now) do
-    if not Core.Same(value, before[key]) then Changed(key, value) end
+    if not Core.Same(value, before[key]) then
+      Changed(key, value)
+    end
   end
+
   for key in pairs(before) do
-    if now[key] == nil then Changed(key, nil) end
+    if now[key] == nil then
+      Changed(key, nil)
+    end
   end
+
   return true
 end
 
@@ -208,50 +234,79 @@ local function Look(link)
   local changes = {}
   for _, M in ipairs(Core.ModulesOnOwnSettings()) do
     for _, setting in ipairs(AccountSync.SettingsOf(M)) do
-      if not skipped[setting]
-        and not Core.SafeCall(OWNER, "noticing the settings you changed", LookAt, link, M, setting, changes) then
+      if
+        not skipped[setting]
+        and not Core.SafeCall(OWNER, "noticing the settings you changed", LookAt, link, M, setting, changes)
+      then
         skipped[setting] = true
         AccountSync.Settings.Changed()
       end
     end
   end
-  if #changes > 0 then AccountSync.Settings.Changed() end
+
+  if #changes > 0 then
+    AccountSync.Settings.Changed()
+  end
+
   return changes
 end
 
 -- Stamps what the player changed since the last look, and tells the other accounts. The watch asks once a second, and
 -- as the game logs out or reloads (a change in the last second would go unstamped).
 function AccountSync.NoteChanges()
-  if not lastLook then return end
+  if not lastLook then
+    return
+  end
+
   local link = Link()
-  if not link then return AccountSync.StopWatching() end -- (unlinked meanwhile)
+  if not link then
+    return AccountSync.StopWatching()
+  end -- (unlinked meanwhile)
+
   local changes = Look(link)
-  if #changes == 0 then return end
+  if #changes == 0 then
+    return
+  end
+
   AccountSync.Sharing.Push(link, changes)
 end
 
 local lookWaits = false -- a look is on its way (never two, also when the watch ended and started again meanwhile)
 
 local function KeepLooking()
-  if lookWaits then return end
+  if lookWaits then
+    return
+  end
+
   lookWaits = true
-  C_Timer.After(LOOK_SECONDS, Core.Guard(OWNER, "noticing the settings you changed", function()
-    lookWaits = false
-    -- (caught here: an error never ends the watch)
-    Core.SafeCall(OWNER, "noticing the settings you changed", AccountSync.NoteChanges)
-    Core.SafeCall(OWNER, "taking the settings from your other account", AccountSync.Sharing.LandWaiting)
-    if lastLook then KeepLooking() end
-  end))
+  C_Timer.After(
+    LOOK_SECONDS,
+    Core.Guard(OWNER, "noticing the settings you changed", function()
+      lookWaits = false
+      -- (caught here: an error never ends the watch)
+      Core.SafeCall(OWNER, "noticing the settings you changed", AccountSync.NoteChanges)
+      Core.SafeCall(OWNER, "taking the settings from your other account", AccountSync.Sharing.LandWaiting)
+      if lastLook then
+        KeepLooking()
+      end
+    end)
+  )
 end
 
 -- Starts watching the settings, from how they are now, while this account is linked (once login is through, and when it
 -- gets linked: Meet.lua). Does nothing when it isn't linked, or watches already.
 function AccountSync.Watch()
   local link = Link()
-  if lastLook or not link then return end
+  if lastLook or not link then
+    return
+  end
+
   lastLook = {}
   Look(nil)
-  if link.isNew and not link.stamps then AccountSync.Settings.GiveUpAll(link) end
+  if link.isNew and not link.stamps then
+    AccountSync.Settings.GiveUpAll(link)
+  end
+
   AccountSync.Sharing.Started()
   KeepLooking()
   Core.RegisterEvent(AccountSync, "PLAYER_LOGOUT", function()
@@ -260,7 +315,7 @@ function AccountSync.Watch()
   end, "noting the settings you changed last")
 end
 
--- Ends the watch, and forgets how the settings were: what changes until the next Watch is nobody's change
+--- Ends the watch, and forgets how the settings were: what changes until the next Watch is nobody's change
 function AccountSync.StopWatching()
   lastLook = nil
   AccountSync.Settings.Changed()
@@ -272,5 +327,7 @@ end
 function AccountSync.ByItself(write)
   AccountSync.NoteChanges()
   write()
-  if lastLook and #Look(nil) > 0 then AccountSync.Sharing.PassOn() end
+  if lastLook and #Look(nil) > 0 then
+    AccountSync.Sharing.PassOn()
+  end
 end
