@@ -461,17 +461,17 @@ Core.MailTargets.UseStore(function()
   return M.db and M.db.profile and M.db.profile.targets
 end)
 
---- Get the next free row key: "t3", "t4"...
-local function NextRowKey(rows)
-  local highest = 2
+--- Make a row's key. By the time, since a removed line's key used again brings along what + moved to that line
+local function NewRowKey(rows)
+  local newKey = GetServerTime()
   for _, row in ipairs(rows) do
     local number = type(row.key) == "string" and tonumber(row.key:match("^t(%d+)$"))
-    if number and number > highest then
-      highest = number
+    if number and number >= newKey then
+      newKey = number + 1
     end
   end
 
-  return "t" .. (highest + 1)
+  return "t" .. newKey
 end
 
 --- Keep one blank row at the end and none elsewhere, and give every filled row its key
@@ -479,7 +479,7 @@ function M.NormalizeTargets()
   local rows = Core.MailTargets.Normalize()
   for _, row in ipairs(rows) do
     if (row.key == nil or row.key == "") and not Core.MailTargets.IsBlank(row) then
-      row.key = NextRowKey(rows)
+      row.key = NewRowKey(rows)
     end
   end
 
