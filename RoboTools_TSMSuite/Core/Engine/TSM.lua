@@ -7,9 +7,7 @@
 local _, ns = ...
 local Core = ns.Core
 
--- ============================================================================
--- TSM (every call pcall-wrapped: TSM can be mid-load or change its API)
--- ============================================================================
+--- TSM (every call pcall-wrapped: TSM can be mid-load or change its API)
 
 local TSM = {}
 Core.TSM = TSM
@@ -23,17 +21,21 @@ TSM.BUILT_FOR = "4.15"
 local reported = {}
 
 local function Report(name, message)
-  if reported[name] then return end
+  if reported[name] then
+    return
+  end
   reported[name] = true
   Core.Errors.Record("TradeSkillMaster", "calling TSM_API." .. name, message, nil, true)
 end
 
 local function MissingMessage(name)
-  return ("TSM_API.%s is missing: TradeSkillMaster isn't loaded, or an update changed its API "
-    .. "(this was built for TSM %s)."):format(name, TSM.BUILT_FOR)
+  return (
+    "TSM_API.%s is missing: TradeSkillMaster isn't loaded, or an update changed its API "
+    .. "(this was built for TSM %s)."
+  ):format(name, TSM.BUILT_FOR)
 end
 
--- Calls TSM_API[name](...) safely. Returns true + its results, or false + why it failed.
+--- Calls TSM_API[name](...) safely. Returns true + its results, or false + why it failed.
 local function Call(name, ...)
   local fn = TSM_API and TSM_API[name]
   if not fn then
@@ -41,12 +43,15 @@ local function Call(name, ...)
     Report(name, why)
     return false, why
   end
+
   local results = { pcall(fn, ...) }
   if not results[1] then
     Report(name, ("TSM_API.%s raised an error: %s"):format(name, tostring(results[2])))
   end
+
   return unpack(results, 1, table.maxn(results))
 end
+
 -- What the files of Core/Engine/TSM/ share with each other (each takes what it needs at its top; more is added
 -- below and by Groups.lua and Moves.lua)
 TSM.parts = { Call = Call }
@@ -56,7 +61,10 @@ TSM.parts = { Call = Call }
 ---@return string|nil itemString
 function TSM.ItemString(link)
   local ok, itemString = Call("ToItemString", link)
-  if ok and itemString then return itemString end
+  if ok and itemString then
+    return itemString
+  end
+
   -- TSM couldn't: the link's own item, by its ID. Only a link answers here (an item string or a pet's link gives
   -- nothing, as it always has). Core.Item is asked for when called: Core/Engine/Item.lua loads after this file.
   return Core.Item.Key(Core.Item.LinkItemID(link))
@@ -87,17 +95,22 @@ function TSM.PriceInputs(itemString)
   local values = {}
   return function(name)
     local known = values[name]
-    if known ~= nil then return known or nil end
+    if known ~= nil then
+      return known or nil
+    end
+
     if name == "maxstack" then
       local info = Core.Item.Info(itemString)
       values[name] = info and info.stackSize or false
       return values[name] or nil
     end
+
     local text = scaledText[name]
     if not text then
       text = name .. "*" .. PRICE_SCALE .. "+1"
       scaledText[name] = text
     end
+
     local value = TSM.PriceValue(text, itemString)
     value = value and (value - 1) / PRICE_SCALE
     values[name] = value or false
@@ -110,7 +123,9 @@ end
 ---@return boolean valid, string|nil err
 function TSM.IsPriceValid(source)
   local ok, valid, err = Call("IsCustomPriceValid", source)
-  if not ok then return false, tostring(valid) end
+  if not ok then
+    return false, tostring(valid)
+  end
   return valid, err
 end
 
@@ -118,7 +133,10 @@ end
 ---@return { key: string, label: string|nil }[]
 function TSM.PriceSources()
   local ok, keys = Call("GetPriceSourceKeys", {})
-  if not ok or type(keys) ~= "table" then return {} end
+  if not ok or type(keys) ~= "table" then
+    return {}
+  end
+
   local list = {}
   for _, key in ipairs(keys) do
     if type(key) == "string" then
@@ -126,6 +144,7 @@ function TSM.PriceSources()
       list[#list + 1] = { key = key, label = okLabel and type(label) == "string" and label or nil }
     end
   end
+
   return list
 end
 
@@ -137,32 +156,32 @@ end
 -- ============================================================================
 
 TSM.KEYS = {
-  customSources = "userData@customPriceSources",      -- global: { [name] = price string }
+  customSources = "userData@customPriceSources", -- global: { [name] = price string }
   customFormats = "userData@customPriceSourceFormat", -- global: { [name] = "gold" / "number" / "pct" }
   customTooltips = "tooltipOptions@customPriceTooltips", -- global: { [name] = true when TSM's tooltip shows it }
-  ungroupedMode = "userData@ungroupedItemMode",       -- global: how new items are grouped ("specific" / "base" ...)
-  groups = "userData@groups",                         -- profile: { [group path] = its operations }
-  groupItems = "userData@items",                      -- profile: { [item string] = group path }
-  operations = "userData@operations",                 -- profile: { [module] = { [name] = operation } }
-  sharedOperations = "userData@sharedOperations",     -- global: the same, when operations are stored globally
-  globalOperations = "coreOptions@globalOperations",  -- global: true when operations are stored globally
-  gatheringSources = "gatheringOptions@sources",      -- profile: the gathering source order
-  crafts = "internalData@crafts",                     -- realm + faction: { ["c:<spell>"] = a learned recipe }
+  ungroupedMode = "userData@ungroupedItemMode", -- global: how new items are grouped ("specific" / "base" ...)
+  groups = "userData@groups", -- profile: { [group path] = its operations }
+  groupItems = "userData@items", -- profile: { [item string] = group path }
+  operations = "userData@operations", -- profile: { [module] = { [name] = operation } }
+  sharedOperations = "userData@sharedOperations", -- global: the same, when operations are stored globally
+  globalOperations = "coreOptions@globalOperations", -- global: true when operations are stored globally
+  gatheringSources = "gatheringOptions@sources", -- profile: the gathering source order
+  crafts = "internalData@crafts", -- realm + faction: { ["c:<spell>"] = a learned recipe }
   craftPriceMethod = "craftingOptions@defaultCraftPriceMethod", -- global: the price string a crafted item is worth
   matPriceMethod = "craftingOptions@defaultMatCostMethod", -- global: ...a crafting material, unless it has its own
   destroyPriceMethod = "coreOptions@destroyValueSource", -- global: ...a mat an item breaks down into
-  tooltipsEnabled = "tooltipOptions@enabled",         -- global: false when TSM adds nothing to tooltips
-  moduleTooltips = "tooltipOptions@moduleTooltips",   -- global: { [TSM module] = { [tooltip line] = shown } }
+  tooltipsEnabled = "tooltipOptions@enabled", -- global: false when TSM adds nothing to tooltips
+  moduleTooltips = "tooltipOptions@moduleTooltips", -- global: { [TSM module] = { [tooltip line] = shown } }
   destroyTooltip = "tooltipOptions@destroyTooltipFormat", -- global: "none" / "simple" / "full"
-  destroyFilter = "destroyingOptions@deAbovePrice",   -- global: the Destroying window lists gear worth this or more
-  theme = "appearanceOptions@activeThemeKey",         -- global: the theme's key ("default", "custom" ...)
+  destroyFilter = "destroyingOptions@deAbovePrice", -- global: the Destroying window lists gear worth this or more
+  theme = "appearanceOptions@activeThemeKey", -- global: the theme's key ("default", "custom" ...)
   customTheme = "appearanceOptions@customThemeRamps", -- global: the Custom theme's ramps
-  money = "internalData@money",                       -- per character: "s@<name> - <realm + faction>@<key>"
-  scopeKeys = "_scopeKeys",                           -- top level: { sync = { "Name - Faction - Realm", ... },
-                                                      --   char = { "Name - Realm", this account's only },
-                                                      --   profile = { every TSM profile's name } }
-  syncOwner = "_syncOwner",                           -- top level: { ["Name - Faction - Realm"] = account key }
-  version = "_version",                               -- top level: the layout's number (TSM.DBVersion)
+  money = "internalData@money", -- per character: "s@<name> - <realm + faction>@<key>"
+  scopeKeys = "_scopeKeys", -- top level: { sync = { "Name - Faction - Realm", ... },
+  --   char = { "Name - Realm", this account's only },
+  --   profile = { every TSM profile's name } }
+  syncOwner = "_syncOwner", -- top level: { ["Name - Faction - Realm"] = account key }
+  version = "_version", -- top level: the layout's number (TSM.DBVersion)
 }
 
 -- Why something that needs TSM's saved data wasn't done: there is no TSM, or it can't say which profile is active
@@ -182,10 +201,16 @@ local STOCK_GATHERING = { "vendor", "guildBank", "alt", "altGuildBank", "craftPr
 ---@param sources table|nil a profile's saved gathering order (TSM.KEYS.gatheringSources)
 ---@return boolean
 function TSM.IsStockGathering(sources)
-  if type(sources) ~= "table" or #sources ~= #STOCK_GATHERING then return false end
-  for index, source in ipairs(STOCK_GATHERING) do
-    if sources[index] ~= source then return false end
+  if type(sources) ~= "table" or #sources ~= #STOCK_GATHERING then
+    return false
   end
+
+  for index, source in ipairs(STOCK_GATHERING) do
+    if sources[index] ~= source then
+      return false
+    end
+  end
+
   return true
 end
 
@@ -247,7 +272,9 @@ end
 -- that can't say is an answer here, nothing for the error log.)
 ---@return string|nil
 function TSM.Profile()
-  if not (TSM_API and TSM_API.GetActiveProfile) then return nil end
+  if not (TSM_API and TSM_API.GetActiveProfile) then
+    return nil
+  end
   local ok, profile = pcall(TSM_API.GetActiveProfile)
   return ok and type(profile) == "string" and profile or nil
 end
@@ -265,10 +292,16 @@ end
 function TSM.Profiles()
   local ok, list = Call("GetProfiles", {})
   local names = {}
-  if not ok or type(list) ~= "table" then return names end
-  for _, name in ipairs(list) do
-    if type(name) == "string" then names[#names + 1] = name end
+  if not ok or type(list) ~= "table" then
+    return names
   end
+
+  for _, name in ipairs(list) do
+    if type(name) == "string" then
+      names[#names + 1] = name
+    end
+  end
+
   return Core.SortNames(names)
 end
 
@@ -277,11 +310,20 @@ end
 ---@param name string|nil
 ---@return boolean
 function TSM.HasProfile(name)
-  if type(name) ~= "string" or name == "" then return false end
-  if name == TSM.Profile() then return true end
-  for _, existing in ipairs(TSM.Profiles()) do
-    if existing == name then return true end
+  if type(name) ~= "string" or name == "" then
+    return false
   end
+
+  if name == TSM.Profile() then
+    return true
+  end
+
+  for _, existing in ipairs(TSM.Profiles()) do
+    if existing == name then
+      return true
+    end
+  end
+
   return false
 end
 
@@ -291,7 +333,9 @@ end
 ---@return boolean ok, string|nil why
 function TSM.SetProfile(name)
   local ok, err = Call("SetActiveProfile", name)
-  if not ok then return false, tostring(err) end
+  if not ok then
+    return false, tostring(err)
+  end
   return true
 end
 
@@ -307,14 +351,21 @@ end
 function TSM.CustomSources()
   local formatBySource = {}
   local sources = TSM.Global("customSources")
-  if type(sources) ~= "table" then return formatBySource end
+  if type(sources) ~= "table" then
+    return formatBySource
+  end
+
   local formats = TSM.Global("customFormats")
-  if type(formats) ~= "table" then formats = {} end
+  if type(formats) ~= "table" then
+    formats = {}
+  end
+
   for name in pairs(sources) do
     if type(name) == "string" then
       formatBySource[name] = type(formats[name]) == "string" and formats[name] or "gold"
     end
   end
+
   return formatBySource
 end
 
@@ -324,10 +375,16 @@ end
 function TSM.CustomSourceStrings()
   local stringBySource = {}
   local sources = TSM.Global("customSources")
-  if type(sources) ~= "table" then return stringBySource end
-  for name, text in pairs(sources) do
-    if type(name) == "string" and type(text) == "string" then stringBySource[name] = text end
+  if type(sources) ~= "table" then
+    return stringBySource
   end
+
+  for name, text in pairs(sources) do
+    if type(name) == "string" and type(text) == "string" then
+      stringBySource[name] = text
+    end
+  end
+
   return stringBySource
 end
 
@@ -347,7 +404,10 @@ local NO_PRICE_STRINGS = { "@" .. TSM.KEYS.groups, "@" .. TSM.KEYS.groupItems }
 ---@return string[]
 function TSM.PriceStrings(instead)
   local db, texts = TSM.DB(), {}
-  if type(db) ~= "table" then return texts end
+  if type(db) ~= "table" then
+    return texts
+  end
+
   instead = instead or {}
   local skip = { [TSM.GlobalKey(TSM.KEYS.customSources)] = true, [TSM.GlobalKey(TSM.KEYS.customFormats)] = true }
   local tooltipKey = TSM.GlobalKey(TSM.KEYS.customTooltips)
@@ -358,22 +418,35 @@ function TSM.PriceStrings(instead)
       for _, inner in pairs(value) do Collect(inner, depth + 1) end
     end
   end
+
   local function Read(key, value)
-    if type(key) ~= "string" or skip[key] then return end
-    for _, ending in ipairs(NO_PRICE_STRINGS) do
-      if key:sub(-#ending) == ending then return end
+    if type(key) ~= "string" or skip[key] then
+      return
     end
+
+    for _, ending in ipairs(NO_PRICE_STRINGS) do
+      if key:sub(-#ending) == ending then
+        return
+      end
+    end
+
     if key == tooltipKey then
       for name, shown in pairs(type(value) == "table" and value or {}) do
-        if type(name) == "string" and shown == true then texts[#texts + 1] = name end
+        if type(name) == "string" and shown == true then
+          texts[#texts + 1] = name
+        end
       end
     elseif key:find("@userData@", 1, true) or key:find("Options@", 1, true) then
       Collect(value, 0)
     end
   end
+
   for key, value in pairs(db) do
-    if instead[key] == nil then Read(key, value) end
+    if instead[key] == nil then
+      Read(key, value)
+    end
   end
+
   for key, value in pairs(instead) do Read(key, value) end
   return texts
 end
@@ -383,10 +456,16 @@ local CHARACTER_PREFIX = "s@" -- TSM's per-character keys start with it: "s@<nam
 -- The "<name> - <realm + faction>" a saved key belongs to, when it is a character's value under the key given (a
 -- TSM.KEYS text); nil for any other key. (Most saved keys aren't a character's: those cost one check.)
 local function CharacterOf(savedKey, key)
-  if type(savedKey) ~= "string" or savedKey:sub(1, #CHARACTER_PREFIX) ~= CHARACTER_PREFIX then return nil end
+  if type(savedKey) ~= "string" or savedKey:sub(1, #CHARACTER_PREFIX) ~= CHARACTER_PREFIX then
+    return nil
+  end
+
   local suffix = "@" .. key
-  if savedKey:sub(-#suffix) == suffix then return savedKey:sub(#CHARACTER_PREFIX + 1, -#suffix - 1) end
+  if savedKey:sub(-#suffix) == suffix then
+    return savedKey:sub(#CHARACTER_PREFIX + 1, -#suffix - 1)
+  end
 end
+
 TSM.parts.CharacterOf = CharacterOf
 
 -- Gold of every character on one realm + faction ("Horde - Roleplay PvP"), as TSM saved it when each last
@@ -397,7 +476,10 @@ TSM.parts.CharacterOf = CharacterOf
 function TSM.CharacterGold(realmFaction)
   local characters = {}
   local db = TSM.DB()
-  if not db or type(realmFaction) ~= "string" then return characters end
+  if not db or type(realmFaction) ~= "string" then
+    return characters
+  end
+
   local realmSuffix = " - " .. realmFaction
   for key, copper in pairs(db) do
     local nameAndRealm = type(copper) == "number" and CharacterOf(key, TSM.KEYS.money)
@@ -405,10 +487,14 @@ function TSM.CharacterGold(realmFaction)
       characters[#characters + 1] = { name = nameAndRealm:sub(1, -#realmSuffix - 1), copper = copper }
     end
   end
+
   table.sort(characters, function(a, b)
-    if a.copper ~= b.copper then return a.copper > b.copper end
+    if a.copper ~= b.copper then
+      return a.copper > b.copper
+    end
     return a.name < b.name
   end)
+
   return characters
 end
 
@@ -420,26 +506,32 @@ end
 ---@return table<string, string>|nil
 function TSM.Characters(realmFaction)
   local db = TSM.DB()
-  if not db or type(realmFaction) ~= "string" then return nil end
+  if not db or type(realmFaction) ~= "string" then
+    return nil
+  end
+
   local characters, foundData = {}, false
   local suffix = " - " .. realmFaction
-  -- nameAndRealm = "Char Name - Horde - Roleplay PvP": kept (by name) when it's on this realm + faction
+  --- nameAndRealm = "Char Name - Horde - Roleplay PvP": kept (by name) when it's on this realm + faction
   local function Add(nameAndRealm)
     if type(nameAndRealm) == "string" and nameAndRealm:sub(-#suffix) == suffix then
       local name = nameAndRealm:sub(1, -#suffix - 1)
       characters[name:lower()] = name
     end
   end
+
   local scopes = db[TSM.KEYS.scopeKeys]
   if type(scopes) == "table" and type(scopes.sync) == "table" then
     foundData = true
     for _, nameAndRealm in ipairs(scopes.sync) do Add(nameAndRealm) end
   end
+
   local owners = db[TSM.KEYS.syncOwner]
   if type(owners) == "table" then
     foundData = true
     for nameAndRealm in pairs(owners) do Add(nameAndRealm) end
   end
+
   for key in pairs(db) do
     local nameAndRealm = CharacterOf(key, TSM.KEYS.money) -- (every character TSM has seen has its gold saved)
     if nameAndRealm then
@@ -447,6 +539,7 @@ function TSM.Characters(realmFaction)
       Add(nameAndRealm)
     end
   end
+
   return foundData and characters or nil
 end
 
@@ -455,7 +548,9 @@ end
 ---@return string[]
 function TSM.CharacterNames(realmFaction)
   local names = {}
-  for _, name in pairs(TSM.Characters(realmFaction) or {}) do names[#names + 1] = name end
+  for _, name in pairs(TSM.Characters(realmFaction) or {}) do
+    names[#names + 1] = name
+  end
   return Core.SortNames(names)
 end
 
@@ -516,11 +611,13 @@ function TSM.Queue()
     Report("CraftingQueueIterator", MissingMessage("CraftingQueueIterator"))
     return {}
   end
+
   local ok, err = pcall(ReadQueue, list)
   if not ok then
     Report("CraftingQueueIterator", "Reading TSM's crafting queue failed: " .. tostring(err))
     return {}
   end
+
   return list
 end
 
@@ -529,7 +626,9 @@ end
 ---@return table<string, number>|nil
 function TSM.QueueMats(recipe)
   local mats = {}
-  if not Call("GetCraftingQueueItemMaterials", recipe, mats) then return nil end
+  if not Call("GetCraftingQueueItemMaterials", recipe, mats) then
+    return nil
+  end
   return mats
 end
 

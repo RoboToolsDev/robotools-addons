@@ -61,7 +61,9 @@ end
 -- now" to the shape, declined and before it shapeDeclined: the Suite's schema 10 took them out. Never reuse them)
 local function Section()
   local section = FileSystem.Section("dnsGroup")
-  if section and type(section.profiles) ~= "table" then section.profiles = {} end
+  if section and type(section.profiles) ~= "table" then
+    section.profiles = {}
+  end
   return section
 end
 
@@ -74,19 +76,23 @@ function DNSGroup.State()
   return section and section.profiles[ProfileName()] or nil
 end
 
--- ============================================================================
--- Where things are
--- ============================================================================
+--- Where things are
 
 -- The path of the group that has that job (a role of the shape: "equipment", "suggest", "key"...), or nil when
 -- there's none
 ---@param role string|nil
 ---@return string|nil
 function DNSGroup.PathOf(role)
-  if role == nil then return nil end -- (no job asked for: without this, the first group that has none would match)
+  if role == nil then
+    return nil
+  end -- (no job asked for: without this, the first group that has none would match)
+
   for _, path in ipairs(FileSystem.FolderPaths()) do
-    if FileSystem.FolderAttr(path, FileSystem.ROLE_ATTR) == role then return path end
+    if FileSystem.FolderAttr(path, FileSystem.ROLE_ATTR) == role then
+      return path
+    end
   end
+
   return nil
 end
 
@@ -96,29 +102,42 @@ end
 ---@return string|nil
 function DNSGroup.ItemRole(itemString)
   local folder = FileSystem.FolderOf(itemString)
-  if not folder then return nil end
+  if not folder then
+    return nil
+  end
+
   local role = FileSystem.InheritedAttr(folder, FileSystem.ROLE_ATTR)
   return IS_ROLE[role] and role or nil
 end
 
--- ============================================================================
--- Who goes in
--- ============================================================================
+--- Who goes in
 
 -- The role of the group a kept item belongs in: the Suggest's own reason (equipment, quest, key), or a quest or key
 -- item by its class; nil for any other kept item (it stays where it is)
 local function RoleFor(sub, classID)
-  if IS_ROLE[sub or ""] then return sub end
-  if Item.IsQuestItem(nil, nil, classID) then return "quest" end -- (no slot to ask: by its class alone)
-  if Item.IsKey(nil, classID) then return "key" end
+  if IS_ROLE[sub or ""] then
+    return sub
+  end
+
+  if Item.IsQuestItem(nil, nil, classID) then
+    return "quest"
+  end -- (no slot to ask: by its class alone)
+
+  if Item.IsKey(nil, classID) then
+    return "key"
+  end
+
   return nil
 end
 
--- A shape group's name: a kept-item group's (Config.DNS_SUBTYPES) or a blank one's
+--- A shape group's name: a kept-item group's (Config.DNS_SUBTYPES) or a blank one's
 local function NameFor(role)
-  if IS_ROLE[role] then return Config.DNS_SUBTYPES[role] end
+  if IS_ROLE[role] then
+    return Config.DNS_SUBTYPES[role]
+  end
   return BLANK_NAMES[role]
 end
+
 -- The name a shape group is built with ("AH" for the AH flag's group), or nil for a role the shape hasn't got
 ---@param role string
 ---@return string|nil
@@ -132,12 +151,15 @@ DNSGroup.DefaultName = NameFor
 ---@param isFree (fun(itemString: string): boolean)|nil
 ---@return table
 function DNSGroup.Candidates(isFree)
-  isFree = isFree or function(itemString) return FileSystem.FolderOf(itemString) == nil end
-  local result = { items = {}, roles = {}, names = {},
-    counts = { items = 0, groups = #DNSGroup.ROLES, byRole = {} } }
+  isFree = isFree or function(itemString)
+    return FileSystem.FolderOf(itemString) == nil
+  end
+
+  local result = { items = {}, roles = {}, names = {}, counts = { items = 0, groups = #DNSGroup.ROLES, byRole = {} } }
   for index, role in ipairs(DNSGroup.ROLES) do
     result.roles[index], result.names[role], result.counts.byRole[role] = role, NameFor(role), 0
   end
+
   local setSlots, seen = Item.EquipmentSetSlots(), {}
   for _, entry in ipairs(Bags.Read("bags").entries) do -- (the keyring included)
     local itemString = TSM.ItemString(entry.link)
@@ -155,20 +177,22 @@ function DNSGroup.Candidates(isFree)
       end
     end
   end
+
   return result
 end
 
--- ============================================================================
--- The build
--- ============================================================================
+--- The build
 
 -- Whether any item sits in a group: waiting moves counted, or, given a TSM profile, as that profile's saved items
 -- have it
 local function HasItems(path, profile)
   local items = TSM.ProfileTable("groupItems", profile)
   for itemString, itemPath in pairs(items or {}) do
-    if (profile and itemPath or FileSystem.FolderOf(itemString)) == path then return true end
+    if (profile and itemPath or FileSystem.FolderOf(itemString)) == path then
+      return true
+    end
   end
+
   return false
 end
 
@@ -189,7 +213,10 @@ end
 ---@param heldToo boolean|nil
 ---@return boolean
 function DNSGroup.CanTakeJob(path, role, waitingToo, profile, heldToo)
-  if not heldToo and DNSGroup.IsDefault(path, profile) then return false end
+  if not heldToo and DNSGroup.IsDefault(path, profile) then
+    return false
+  end
+
   local saved
   if profile then
     local groups = TSM.ProfileTable("groups", profile)
@@ -197,13 +224,23 @@ function DNSGroup.CanTakeJob(path, role, waitingToo, profile, heldToo)
   else
     saved = TSM.SavedGroupPath(path)
   end
-  if saved ~= path and not waitingToo then return false end
-  if IS_ROLE[role] then return saved ~= nil and TSM.BranchHasOperations(saved, profile) == false end
-  if BLANK_NAMES[role] == nil then return false end
+
+  if saved ~= path and not waitingToo then
+    return false
+  end
+
+  if IS_ROLE[role] then
+    return saved ~= nil and TSM.BranchHasOperations(saved, profile) == false
+  end
+
+  if BLANK_NAMES[role] == nil then
+    return false
+  end
+
   return (saved == nil or TSM.GroupHasOwnOperations(saved, profile) == false) and not HasItems(path, profile)
 end
 
--- A group's last level as TSM names it, number and all ("010 - Equipment"; FileSystem.Name gives the plain name)
+--- A group's last level as TSM names it, number and all ("010 - Equipment"; FileSystem.Name gives the plain name)
 local function LevelOf(path)
   local levels = TSM.GroupLevels(path)
   return levels[#levels] or ""
@@ -224,7 +261,10 @@ end
 function DNSGroup.Spot(role, siblings, canTake, numberedOnly)
   local ordered = {}
   for index, path in ipairs(siblings) do ordered[index] = path end
-  table.sort(ordered, function(a, b) return Core.Order.Compare(LevelOf(a), LevelOf(b)) end) -- (numbered first)
+  table.sort(ordered, function(a, b)
+    return Core.Order.Compare(LevelOf(a), LevelOf(b))
+  end) -- (numbered first)
+
   local clash
   for _, name in ipairs({ NameFor(role), NameFor(role) .. " " .. Config.RT_TAG }) do
     local found
@@ -237,18 +277,26 @@ function DNSGroup.Spot(role, siblings, canTake, numberedOnly)
         end
       end
     end
-    if not found then return { name = name, clash = clash } end
+
+    if not found then
+      return { name = name, clash = clash }
+    end
+
     clash = clash or found
   end
+
   return { clash = clash }
 end
 
--- One level's groups as shown now (waiting changes counted): `parent` = its path, "" for the top level
+--- One level's groups as shown now (waiting changes counted): `parent` = its path, "" for the top level
 local function ShownIn(parent)
   local siblings = {}
   for _, path in ipairs(FileSystem.FolderPaths()) do
-    if type(path) == "string" and FileSystem.Parent(path) == parent then siblings[#siblings + 1] = path end
+    if type(path) == "string" and FileSystem.Parent(path) == parent then
+      siblings[#siblings + 1] = path
+    end
   end
+
   return siblings
 end
 
@@ -258,31 +306,46 @@ end
 local function EnsureGroup(role, parent, kept)
   local path = DNSGroup.PathOf(role)
   if not path then
-    local spot = DNSGroup.Spot(role, ShownIn(parent), function(there) return DNSGroup.CanTakeJob(there, role, true) end)
+    local spot = DNSGroup.Spot(role, ShownIn(parent), function(there)
+      return DNSGroup.CanTakeJob(there, role, true)
+    end)
+
     if spot.take then
       path = spot.take
     elseif spot.name then
       local made, why = FileSystem.NewFolder(spot.name, parent)
-      if not made then return nil, why end
+      if not made then
+        return nil, why
+      end
+
       path = made
     else
       return nil
     end
   end
+
   local done, why = FileSystem.SetFolderAttr(path, FileSystem.ROLE_ATTR, role)
-  if not done then return nil, why end
+  if not done then
+    return nil, why
+  end
+
   if kept then
     done, why = FileSystem.SetDNS(path, true) -- (a waiting edit; none when TSM lists no operation for it already)
-    if not done then return nil, why end
+    if not done then
+      return nil, why
+    end
   end
+
   return path
 end
 
--- Calls fn(role, parentRole, place, kept) for every group of the shape, top level first, each one's parts after it
+--- Calls fn(role, parentRole, place, kept) for every group of the shape, top level first, each one's parts after it
 local function EachShapeGroup(fn)
   for place, entry in ipairs(DNSGroup.SHAPE) do
     fn(entry.role, nil, place, entry.kept)
-    for partPlace, part in ipairs(entry.parts or {}) do fn(part, entry.role, partPlace, false) end
+    for partPlace, part in ipairs(entry.parts or {}) do
+      fn(part, entry.role, partPlace, false)
+    end
   end
 end
 
@@ -296,11 +359,17 @@ function DNSGroup.Missing()
   local hasJob = {}
   for _, path in ipairs(FileSystem.FolderPaths()) do
     local role = FileSystem.FolderAttr(path, FileSystem.ROLE_ATTR)
-    if role ~= nil then hasJob[role] = true end
+    if role ~= nil then
+      hasJob[role] = true
+    end
   end
+
   EachShapeGroup(function(role)
-    if not hasJob[role] and not skipped[role] then missing[#missing + 1] = role end
+    if not hasJob[role] and not skipped[role] then
+      missing[#missing + 1] = role
+    end
   end)
+
   return missing
 end
 
@@ -314,28 +383,43 @@ end
 ---@return integer taken
 function DNSGroup.TakeBack()
   local section = Section()
-  if not section then return 0 end
+  if not section then
+    return 0
+  end
+
   local skipped = type(section.skipped) == "table" and section.skipped[ProfileName()] or {}
   local paths, pathOf = FileSystem.FolderPaths(), {}
   for _, path in ipairs(paths) do
     local role = FileSystem.FolderAttr(path, FileSystem.ROLE_ATTR)
-    if role ~= nil and pathOf[role] == nil then pathOf[role] = path end
+    if role ~= nil and pathOf[role] == nil then
+      pathOf[role] = path
+    end
   end
+
   local taken = 0
   EachShapeGroup(function(role, parentRole)
-    if pathOf[role] or skipped[role] then return end
+    if pathOf[role] or skipped[role] then
+      return
+    end
+
     local parent = ""
     if parentRole then
       parent = pathOf[parentRole]
-      if not parent then return end
+      if not parent then
+        return
+      end
     end
-    local path = DNSGroup.Spot(role, ShownIn(parent), function(there) return DNSGroup.CanTakeJob(there, role) end,
-      true).take
+
+    local path = DNSGroup.Spot(role, ShownIn(parent), function(there)
+      return DNSGroup.CanTakeJob(there, role)
+    end, true).take
+
     if path then
       FileSystem.SaveFolderAttr(path, FileSystem.ROLE_ATTR, role)
       pathOf[role], taken = path, taken + 1
     end
   end)
+
   return taken
 end
 
@@ -352,7 +436,9 @@ end
 ---@param profile string|nil
 ---@return boolean
 function DNSGroup.IsDefault(path, profile)
-  if type(path) ~= "string" or path == "" then return false end
+  if type(path) ~= "string" or path == "" then
+    return false
+  end
   local role = FileSystem.FolderAttr(path, FileSystem.ROLE_ATTR, profile) or ""
   return IS_ROLE[role] == true or BLANK_NAMES[role] ~= nil
 end
@@ -363,8 +449,11 @@ end
 function DNSGroup.Strays()
   local strays = {}
   TSM.EachGroupedItem(function(itemString, path)
-    if DNSGroup.IsBlank(path) then strays[#strays + 1] = { itemString = itemString, path = path } end
+    if DNSGroup.IsBlank(path) then
+      strays[#strays + 1] = { itemString = itemString, path = path }
+    end
   end)
+
   table.sort(strays, function(a, b) return a.itemString < b.itemString end)
   return strays
 end
@@ -395,28 +484,40 @@ end
 ---@param name string|nil
 ---@return string|nil
 function DNSGroup.RefuseItem(itemString, path, name)
-  if not (itemString and path) then return nil end
+  if not (itemString and path) then
+    return nil
+  end
+
   name = name or itemString
   local role
   local folder = path
   while folder and folder ~= "" and not role do
     local attr = FileSystem.FolderAttr(folder, FileSystem.ROLE_ATTR)
-    if attr == "equipment" or attr == "key" then role = attr end
+    if attr == "equipment" or attr == "key" then
+      role = attr
+    end
+
     folder = FileSystem.Parent(folder)
   end
+
   -- (an item in one of Blizzard's equipment sets is in Equipment already, by default: a drop on Equipment itself only
   -- says so; a group inside it can still take it)
   local itemID = Item.ItemID(itemString)
   if FileSystem.FolderAttr(path, FileSystem.ROLE_ATTR) == "equipment" and itemID and Item.IsInEquipmentSet(itemID) then
     return ("%s is already in %s."):format(name, Config.EQUIPMENT_NAME)
   end
-  if role == "equipment" and not Item.IsWearable(itemString) then return DNSGroup.NotWearableLine(name, itemString) end
+
+  if role == "equipment" and not Item.IsWearable(itemString) then
+    return DNSGroup.NotWearableLine(name, itemString)
+  end
+
   if role == "key" then
     local classID = Item.ClassID(itemID or itemString)
     if classID ~= nil and not Item.IsKey(nil, classID) then
       return ("%s isn't a key, so it can't go in %s. %s"):format(name, Config.DNS_SUBTYPES.key, KeepAdvice(itemString))
     end
   end
+
   return nil
 end
 
@@ -426,7 +527,9 @@ end
 ---@param path string|nil
 ---@return string|nil
 function FileSystem.KindOf(path)
-  if type(path) ~= "string" or path == "" then return nil end
+  if type(path) ~= "string" or path == "" then
+    return nil
+  end
   local role = FileSystem.InheritedAttr(path, FileSystem.ROLE_ATTR)
   return IS_ROLE[role] and role or nil
 end
@@ -436,7 +539,9 @@ end
 ---@param groupType string|nil
 ---@return { name: string, icon: string, atlas: string|nil }|nil
 function FileSystem.GroupTypeInfo(groupType)
-  if groupType == nil then return nil end
+  if groupType == nil then
+    return nil
+  end
   return Config.GROUP_TYPES[groupType] or PART_TYPES[groupType]
 end
 
@@ -447,10 +552,19 @@ end
 ---@param path string|nil
 ---@return string|nil
 function FileSystem.GroupTypeOf(path)
-  if type(path) ~= "string" or path == "" then return nil end
+  if type(path) ~= "string" or path == "" then
+    return nil
+  end
+
   local role = FileSystem.InheritedAttr(path, FileSystem.ROLE_ATTR)
-  if type(role) == "string" and FileSystem.GroupTypeInfo(role) and role ~= "dns" and role ~= "own" then return role end
-  if FileSystem.IsDNSGroup(path) then return "dns" end
+  if type(role) == "string" and FileSystem.GroupTypeInfo(role) and role ~= "dns" and role ~= "own" then
+    return role
+  end
+
+  if FileSystem.IsDNSGroup(path) then
+    return "dns"
+  end
+
   return "own"
 end
 
@@ -459,9 +573,13 @@ end
 ---@param path string
 ---@return string|nil
 function FileSystem.RefuseItems(path)
-  if not DNSGroup.IsBlank(path) then return nil end
+  if not DNSGroup.IsBlank(path) then
+    return nil
+  end
+
   return ("%s takes no items. It fills in your bags on its own. You can hide it in RT Bags' settings."):format(
-    Core.Order.PlainName(FileSystem.Name(path)))
+    Core.Order.PlainName(FileSystem.Name(path))
+  )
 end
 
 -- Queues what this profile is missing of the shape (a backup first, then every change waits for Sync), numbers it
@@ -473,16 +591,25 @@ end
 ---@return table|nil counts, string|nil why
 function DNSGroup.Build()
   local section = Section()
-  if not section then return nil, NOT_LOADED end
+  if not section then
+    return nil, NOT_LOADED
+  end
+
   local profile = ProfileName()
   local candidates = DNSGroup.Candidates()
   local made, failed, added = {}, nil, 0
   section.skipped = type(section.skipped) == "table" and section.skipped or {}
   section.skipped[profile] = nil
   EachShapeGroup(function(role, parentRole, _, kept)
-    if failed or DNSGroup.PathOf(role) then return end
+    if failed or DNSGroup.PathOf(role) then
+      return
+    end
+
     local parent = parentRole and DNSGroup.PathOf(parentRole)
-    if parentRole and not parent then return end -- (its Suggest was left out: both its names are the player's)
+    if parentRole and not parent then
+      return
+    end -- (its Suggest was left out: both its names are the player's)
+
     local path, why = EnsureGroup(role, parent or "", kept)
     if path then
       made[#made + 1], added = role, added + 1
@@ -493,26 +620,40 @@ function DNSGroup.Build()
       section.skipped[profile][role] = true
     end
   end)
-  if failed then return nil, failed end
+
+  if failed then
+    return nil, failed
+  end
+
   local _, whyNumbers = Core.Order.Apply(Core.Order.Plan())
-  if whyNumbers then return nil, whyNumbers end
+  if whyNumbers then
+    return nil, whyNumbers
+  end
+
   for _, entry in ipairs(candidates.items) do
     local path = DNSGroup.PathOf(entry.role) -- (its path now, number and all)
     if path then
       local _, whyNot = FileSystem.Move(entry.itemString, path, entry.link)
-      if whyNot then return nil, whyNot end
+      if whyNot then
+        return nil, whyNot
+      end
     end
   end
+
   local strays = DNSGroup.Strays()
   for _, stray in ipairs(strays) do
     local _, whyNot = FileSystem.Move(stray.itemString, nil)
-    if whyNot then return nil, whyNot end
+    if whyNot then
+      return nil, whyNot
+    end
   end
+
   if #made > 0 then
     section.profiles[profile] = "waiting"
     section.made = type(section.made) == "table" and section.made or {}
     section.made[profile] = made
   end
+
   candidates.counts.added, candidates.counts.strays = added, #strays
   return candidates.counts
 end
@@ -520,16 +661,17 @@ end
 -- (what Core/Engine/DNSGroupWrite.lua, the setup's write straight into a profile, shares with this file)
 DNSGroup.parts = { Section = Section, EachShapeGroup = EachShapeGroup, NameFor = NameFor, LevelOf = LevelOf }
 
--- ============================================================================
--- At login
--- ============================================================================
+--- At login
 
 -- Groups that were waiting are built once TSM has all of them (the reload was Sync), and forgotten when it was
 -- cancelled and a group is missing (the Sync footer offers what is missing again). Called at login, after the
 -- waiting moves are loaded.
 function DNSGroup.Reconcile()
   local section = Section()
-  if not section or DNSGroup.State() ~= "waiting" then return end
+  if not section or DNSGroup.State() ~= "waiting" then
+    return
+  end
+
   local profile = ProfileName()
   local made = type(section.made) == "table" and section.made[profile] or nil
   local complete, synced = true, true
@@ -541,6 +683,7 @@ function DNSGroup.Reconcile()
       synced = false
     end
   end
+
   if not complete then
     section.profiles[profile] = nil
   elseif synced then

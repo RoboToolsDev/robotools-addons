@@ -12,7 +12,10 @@ local S = ns.Suite
 Core.Backups.UseFile("RoboTools_TSMSuiteBackupsDB")
 
 -- The list of items marked Equipment by hand (Core.EquipmentList) is saved in the Suite's settings, account-wide
-Core.EquipmentList.UseStore(function() return S.db and S.db.global.equipment end)
+Core.EquipmentList.UseStore(function()
+  return S.db and S.db.global.equipment
+end)
+
 -- ...and the waiting group moves (Core/Engine/TSM/Moves.lua), tied to the TSM profile they were made in
 Core.UseMovesStore(function() return S.db and S.db.global.moves end)
 -- ...and the Suite's file system (Core/Engine/FileSystem.lua): the groups' attributes
@@ -23,6 +26,7 @@ Core.UseSyncStore(function() return S.db and S.db.global.sync end)
 Core.ProfileData.UseSavedCheck(function()
   return S.db ~= nil and not (S.newerSettings or S.brokenSettings or Core.newerSettings)
 end)
+
 -- ...and the two debug switches (Core.IsDebugOn, UI.IsDevTooltipOn)
 Core.UseDebugStore(function() return S.db and S.db.global end)
 -- ...and the levers the player set, account-wide (Core.Levers), with what was last written into TSM from them
@@ -30,8 +34,12 @@ Core.UseDebugStore(function() return S.db and S.db.global end)
 Core.Levers.UseStore(function() return S.db and S.db.global.levers end)
 Core.Prices.UseStore(function() return S.db and S.db.global end)
 -- ...and the link with the player's other WoW accounts (Core.AccountSync)
-Core.AccountSync.UseStore(function() return S.db and S.db.global.accountSync end,
-  function(saved) S.db.global.accountSync = saved end)
+Core.AccountSync.UseStore(function()
+  return S.db and S.db.global.accountSync
+end, function(saved)
+  S.db.global.accountSync = saved
+end)
+
 -- ...which never changes a setting under the player's hands
 Core.AccountSync.UseBusyCheck(Core.UI.IsPlayerBusy)
 -- ...and the theme follows TSM's: it is handed where TSM's theme setting is read (Core.Theme)

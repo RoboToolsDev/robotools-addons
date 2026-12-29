@@ -20,8 +20,11 @@ local Core = ns.Core
 function Core.ModulesOnOwnSettings()
   local list = {}
   for _, M in ipairs(Core.moduleOrder) do
-    if M.db and M.db.saved and not M.newerSettings and not M.brokenSettings then list[#list + 1] = M end
+    if M.db and M.db.saved and not M.newerSettings and not M.brokenSettings then
+      list[#list + 1] = M
+    end
   end
+
   return list
 end
 
@@ -31,24 +34,28 @@ local function KeptKeys(M)
   return kept
 end
 
--- The kept keys plus the module's login records (spec.loginRecords): what a compare of settings leaves out
+--- The kept keys plus the module's login records (spec.loginRecords): what a compare of settings leaves out
 local function NotCompared(M)
   local skip = KeptKeys(M)
   for _, key in ipairs(M.spec.loginRecords or {}) do skip[key] = true end
   return skip
 end
 
--- Empties a table in place, but for the keys in keep
+--- Empties a table in place, but for the keys in keep
 local function Wipe(target, keep)
   for key in pairs(target) do
-    if not (keep and keep[key]) then target[key] = nil end
+    if not (keep and keep[key]) then
+      target[key] = nil
+    end
   end
 end
 
--- Puts source's entries into target (copies), but for the keys in skip
+--- Puts source's entries into target (copies), but for the keys in skip
 local function PutIn(target, source, skip)
   for key, value in pairs(source) do
-    if not (skip and skip[key]) then target[key] = type(value) == "table" and Core.Copy(value) or value end
+    if not (skip and skip[key]) then
+      target[key] = type(value) == "table" and Core.Copy(value) or value
+    end
   end
 end
 
@@ -63,22 +70,31 @@ end
 -- A copy without its empty tables, at every depth (nil when nothing is left): a module that makes a table the first
 -- time it reads it (RT Bags' shown eyes at login) hasn't changed a setting
 local function Pruned(value)
-  if type(value) ~= "table" then return value end
+  if type(value) ~= "table" then
+    return value
+  end
+
   local copy = {}
   for key, inner in pairs(value) do copy[key] = Pruned(inner) end
   return next(copy) ~= nil and copy or nil
 end
 
--- Whether one module's settings are a new install's already
+--- Whether one module's settings are a new install's already
 local function ModuleAtDefaults(M)
   local saved, kept = M.db.saved, NotCompared(M)
   local now, fresh = {}, {}
   PutIn(now, saved.global, kept)
   PutIn(fresh, NewInstallGlobal(M), kept)
-  if not Core.Same(Pruned(now), Pruned(fresh)) then return false end
-  for _, profile in pairs(saved.profiles) do
-    if not Core.Same(Pruned(profile), Pruned(M.db:FillProfile({}))) then return false end
+  if not Core.Same(Pruned(now), Pruned(fresh)) then
+    return false
   end
+
+  for _, profile in pairs(saved.profiles) do
+    if not Core.Same(Pruned(profile), Pruned(M.db:FillProfile({}))) then
+      return false
+    end
+  end
+
   return true
 end
 
@@ -88,8 +104,11 @@ end
 ---@return boolean
 function Core.SettingsAtDefaults(only)
   for _, M in ipairs(Core.ModulesOnOwnSettings()) do
-    if (only == nil or M == only) and not ModuleAtDefaults(M) then return false end
+    if (only == nil or M == only) and not ModuleAtDefaults(M) then
+      return false
+    end
   end
+
   return true
 end
 
@@ -110,6 +129,7 @@ local function PlanReset(M)
     before[target] = {}
     for key, value in pairs(target) do before[target][key] = value end
   end
+
   Remember(saved.global)
   for _, profile in pairs(saved.profiles) do Remember(profile) end
   local plan = {}
@@ -121,12 +141,14 @@ local function PlanReset(M)
       M.db:FillProfile(profile)
     end
   end
+
   function plan.Undo()
     for target, values in pairs(before) do
       Wipe(target)
       for key, value in pairs(values) do target[key] = value end
     end
   end
+
   return plan
 end
 
@@ -137,8 +159,11 @@ end
 ---@return string|nil why
 function Core.CanResetSettings(M)
   for _, resettable in ipairs(Core.ModulesOnOwnSettings()) do
-    if resettable == M then return true end
+    if resettable == M then
+      return true
+    end
   end
+
   return false, NOT_THIS_SESSION:format(tostring(M.title))
 end
 
@@ -152,16 +177,24 @@ function Core.ResetSettings(only)
   local modules = Core.ModulesOnOwnSettings()
   if only then
     local canReset, whyNot = Core.CanResetSettings(only)
-    if not canReset then return false, whyNot end
+    if not canReset then
+      return false, whyNot
+    end
+
     modules = { only }
   end
+
   local plans = {}
   local done = Core.SafeCall(only or "Settings", "resetting RoboTools' settings", function()
     for index, M in ipairs(modules) do plans[index] = PlanReset(M) end
     for _, plan in ipairs(plans) do plan.Reset() end
     return true
   end)
-  if done then return true end
+
+  if done then
+    return true
+  end
+
   for _, plan in ipairs(plans) do plan.Undo() end
   return false, STOPPED:format(Core.Backups.WHY_STOPPED)
 end

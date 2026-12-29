@@ -80,16 +80,22 @@ function Backups.OpenFile()
     fileWhy = NO_SHELF
     return
   end
+
   local saved = _G[fileName]
   if type(saved) ~= "table" then
     saved = {}
     _G[fileName] = saved
   end
+
   if not Core.Migrate(saved, FILE_SCHEMA, FILE_MIGRATIONS) then
     fileWhy = NEWER_FILE
     return
   end
-  if type(saved.shelves) ~= "table" then saved.shelves = {} end
+
+  if type(saved.shelves) ~= "table" then
+    saved.shelves = {}
+  end
+
   file = saved
 end
 
@@ -97,25 +103,41 @@ end
 -- Doesn't ask the owner whether it's ready (Open does).
 local function Holder(name)
   local spec = shelves[name]
-  if not spec then return nil, nil, NO_SHELF end
-  if not file then return nil, nil, fileWhy or NO_SHELF end
+  if not spec then
+    return nil, nil, NO_SHELF
+  end
+
+  if not file then
+    return nil, nil, fileWhy or NO_SHELF
+  end
+
   local holder = file.shelves[name]
   if type(holder) ~= "table" then
     holder = {}
     file.shelves[name] = holder
   end
-  if type(holder.entries) ~= "table" then holder.entries = {} end
+
+  if type(holder.entries) ~= "table" then
+    holder.entries = {}
+  end
+
   return spec, holder
 end
 
--- The shelf's spec and its holder, or nil + why it isn't ready (no file, or its owner says not now)
+--- The shelf's spec and its holder, or nil + why it isn't ready (no file, or its owner says not now)
 local function Open(name)
   local spec, holder, why = Holder(name)
-  if not spec then return nil, nil, why end
+  if not spec then
+    return nil, nil, why
+  end
+
   if spec.ready then
     local ok, whyNot = spec.ready()
-    if not ok then return nil, nil, whyNot or NO_SHELF end
+    if not ok then
+      return nil, nil, whyNot or NO_SHELF
+    end
   end
+
   return spec, holder
 end
 
@@ -124,7 +146,9 @@ end
 ---@return boolean ok, string|nil why
 function Backups.Ready(name)
   local spec, _, why = Open(name)
-  if not spec then return false, why end
+  if not spec then
+    return false, why
+  end
   return true
 end
 
@@ -151,7 +175,9 @@ end
 ---@return number|nil
 function Backups.Index(name, entry)
   for index, existing in ipairs(Backups.List(name)) do
-    if existing == entry then return index end
+    if existing == entry then
+      return index
+    end
   end
 end
 
@@ -161,19 +187,26 @@ local function Prune(list, max)
   local function Counted()
     local count = 0
     for _, entry in ipairs(list) do
-      if not entry.kind then count = count + 1 end
+      if not entry.kind then
+        count = count + 1
+      end
     end
+
     return count
   end
+
   while Counted() > max do
     local oldestAutomatic, oldest
     for index = #list, 1, -1 do
       local entry = list[index]
       if not entry.kind then
         oldest = oldest or index
-        if index >= 2 and entry.auto and not oldestAutomatic then oldestAutomatic = index end
+        if index >= 2 and entry.auto and not oldestAutomatic then
+          oldestAutomatic = index
+        end
       end
     end
+
     table.remove(list, oldestAutomatic or oldest)
   end
 end
@@ -186,9 +219,15 @@ end
 ---@return table|nil entry, string|nil why
 function Backups.Take(name, kind, opts)
   local spec, _, why = Open(name)
-  if not spec then return nil, why end
+  if not spec then
+    return nil, why
+  end
+
   local entry, whyNot = spec.capture(kind, opts or {})
-  if type(entry) ~= "table" then return nil, whyNot or NO_SHELF end
+  if type(entry) ~= "table" then
+    return nil, whyNot or NO_SHELF
+  end
+
   return entry
 end
 
@@ -200,20 +239,30 @@ end
 ---@return table|nil entry, string|nil why
 function Backups.Commit(name, entry)
   local spec, holder, why = Open(name)
-  if not spec then return nil, why end
+  if not spec then
+    return nil, why
+  end
+
   local list = holder.entries
   for _, existing in ipairs(list) do
-    if existing == entry then return entry end
+    if existing == entry then
+      return entry
+    end
   end
+
   if spec.numbered and spec.numbered(entry) then
     holder.lastNumber = (tonumber(holder.lastNumber) or 0) + 1
     entry.number = holder.lastNumber
   end
+
   if entry.kind then
     for index = #list, 1, -1 do
-      if list[index].kind == entry.kind then table.remove(list, index) end
+      if list[index].kind == entry.kind then
+        table.remove(list, index)
+      end
     end
   end
+
   table.insert(list, 1, entry)
   Prune(list, spec.max)
   return entry
@@ -226,7 +275,9 @@ end
 ---@return table|nil entry, string|nil why
 function Backups.Make(name, kind, opts)
   local entry, why = Backups.Take(name, kind, opts)
-  if not entry then return nil, why end
+  if not entry then
+    return nil, why
+  end
   return Backups.Commit(name, entry)
 end
 
@@ -241,16 +292,24 @@ end
 ---@return boolean ok, string|nil why
 function Backups.Before(name, kind, opts, write)
   local entry, why = Backups.Take(name, kind, opts)
-  if not entry then return false, why end
+  if not entry then
+    return false, why
+  end
+
   local spec = shelves[name]
   local ran, ok, whyNot = Core.SafeCall(spec.owner, opts and opts.context or "writing after a backup", function()
     return true, write(entry)
   end)
+
   if not ran then
     Backups.Commit(name, entry)
     return false, Backups.WHY_STOPPED
   end
-  if ok then Backups.Commit(name, entry) end
+
+  if ok then
+    Backups.Commit(name, entry)
+  end
+
   return ok and true or false, whyNot
 end
 
@@ -261,7 +320,9 @@ end
 function Backups.Rename(name, index, label)
   local entry = Backups.Get(name, index)
   label = strtrim(tostring(label or ""))
-  if entry and label ~= "" then entry.label = label end
+  if entry and label ~= "" then
+    entry.label = label
+  end
 end
 
 -- Takes the entry at index off its shelf
@@ -269,12 +330,16 @@ end
 ---@param index number
 function Backups.Delete(name, index)
   local spec, holder = Open(name)
-  if spec and holder.entries[index] then table.remove(holder.entries, index) end
+  if spec and holder.entries[index] then
+    table.remove(holder.entries, index)
+  end
 end
 
--- Whether two entries are the same backup (a list adopted twice would hold copies, not the same tables)
+--- Whether two entries are the same backup (a list adopted twice would hold copies, not the same tables)
 local function SameBackup(first, second)
-  return first.date == second.date and first.label == second.label and first.number == second.number
+  return first.date == second.date
+    and first.label == second.label
+    and first.number == second.number
     and first.kind == second.kind
 end
 
@@ -289,18 +354,28 @@ end
 ---@return boolean adopted, string|nil why
 function Backups.Adopt(name, entries, lastNumber)
   local spec, holder, why = Holder(name)
-  if not spec then return false, why end
+  if not spec then
+    return false, why
+  end
+
   local list = holder.entries
   for _, entry in ipairs(type(entries) == "table" and entries or {}) do
     local present = false
     for _, existing in ipairs(list) do
-      if type(entry) == "table" and SameBackup(existing, entry) then present = true end
+      if type(entry) == "table" and SameBackup(existing, entry) then
+        present = true
+      end
     end
-    if type(entry) == "table" and not present then list[#list + 1] = entry end
+
+    if type(entry) == "table" and not present then
+      list[#list + 1] = entry
+    end
   end
+
   if spec.numbered and tonumber(lastNumber) then
     holder.lastNumber = math.max(tonumber(holder.lastNumber) or 0, tonumber(lastNumber))
   end
+
   return true
 end
 
@@ -322,11 +397,17 @@ end
 ---@param global table|nil
 ---@return boolean moved, string|nil why
 function Backups.AdoptWaiting(name, global)
-  if not Backups.Waiting(global) then return true end
+  if not Backups.Waiting(global) then
+    return true
+  end
+
   local waiting = global[Backups.WAITING_KEY]
   local entries = type(waiting) == "table" and waiting.entries or nil
   local lastNumber = type(waiting) == "table" and waiting.lastNumber or nil
   local moved, why = Backups.Adopt(name, entries, lastNumber)
-  if moved then global[Backups.WAITING_KEY] = nil end
+  if moved then
+    global[Backups.WAITING_KEY] = nil
+  end
+
   return moved, why
 end

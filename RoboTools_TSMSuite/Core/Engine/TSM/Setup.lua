@@ -21,7 +21,8 @@ local KEYS = TSM.KEYS
 -- ============================================================================
 
 local KEY_MAPS = {
-  { minDB = 0, -- checked against saved-data v155 (TSM 4.15.10)
+  {
+    minDB = 0, -- checked against saved-data v155 (TSM 4.15.10)
     sources = { scope = "global", key = KEYS.customSources },
     sourceFormats = { scope = "global", key = KEYS.customFormats },
     groups = { scope = "profile", key = KEYS.groups },
@@ -37,12 +38,15 @@ local KEY_MAPS = {
 -- The parts TSM keeps per profile (a new profile gets an empty one of each it's missing: TSM.CreateSetupProfile)
 local PROFILE_PARTS = { "groups", "items", "operations", "gatheringSources" }
 
--- The key map for the installed TSM's saved-data version
+--- The key map for the installed TSM's saved-data version
 local function KeyMap()
   local dbVersion = TSM.DBVersion() or 0
   for _, map in ipairs(KEY_MAPS) do
-    if dbVersion >= map.minDB then return map end
+    if dbVersion >= map.minDB then
+      return map
+    end
   end
+
   return KEY_MAPS[#KEY_MAPS]
 end
 
@@ -60,19 +64,38 @@ end
 ---@return string|nil whyNot
 function TSM.SetupKey(part, profile)
   local db = TSM.DB()
-  if not db then return nil, TSM.WHY_NO_TSM end
-  if part:find("@", 1, true) then return TSM.GlobalKey(part) end -- (a setting: they're all account-wide)
+  if not db then
+    return nil, TSM.WHY_NO_TSM
+  end
+
+  if part:find("@", 1, true) then
+    return TSM.GlobalKey(part)
+  end -- (a setting: they're all account-wide)
+
   local map = KeyMap()
   local location = map[part]
-  if not location then return nil, "this version doesn't know where TSM keeps it" end
+  if not location then
+    return nil, "this version doesn't know where TSM keeps it"
+  end
+
   local scope, key = location.scope, location.key
   if scope == "operations" then
-    if db[TSM.GlobalKey(map.operationsAreGlobal)] then return TSM.GlobalKey(map.sharedOperations) end
+    if db[TSM.GlobalKey(map.operationsAreGlobal)] then
+      return TSM.GlobalKey(map.sharedOperations)
+    end
+
     scope, key = "profile", map.profileOperations
   end
-  if scope == "global" then return TSM.GlobalKey(key) end
+
+  if scope == "global" then
+    return TSM.GlobalKey(key)
+  end
+
   local profileKey = TSM.ProfileKey(key, profile)
-  if not profileKey then return nil, TSM.WHY_NO_PROFILE end
+  if not profileKey then
+    return nil, TSM.WHY_NO_PROFILE
+  end
+
   return profileKey
 end
 
@@ -85,7 +108,9 @@ end
 ---@return string|nil whyNot
 function TSM.SetupPart(part, profile)
   local key, whyNot = TSM.SetupKey(part, profile)
-  if not key then return nil, whyNot end
+  if not key then
+    return nil, whyNot
+  end
   return TSM.DB()[key]
 end
 
@@ -104,14 +129,21 @@ end
 local function NewPart(part, name)
   local isProfilePart = false
   for _, profilePart in ipairs(PROFILE_PARTS) do
-    if profilePart == part then isProfilePart = true end
+    if profilePart == part then
+      isProfilePart = true
+    end
   end
+
   local key, activeKey = TSM.SetupKey(part, name), TSM.SetupKey(part)
-  if not (isProfilePart and key) or key == activeKey then return nil end
+  if not (isProfilePart and key) or key == activeKey then
+    return nil
+  end
+
   local value, active = {}, TSM.DB()[activeKey]
   if part == "operations" and type(active) == "table" then
     for module in pairs(active) do value[module] = {} end
   end
+
   return key, value
 end
 
@@ -123,12 +155,18 @@ end
 ---@return string|nil whyNot
 function TSM.CreateSetupProfile(name)
   local ok, whyNot = TSM.CreateProfile(name)
-  if not ok then return false, whyNot end
+  if not ok then
+    return false, whyNot
+  end
+
   local db = TSM.DB()
   for _, part in ipairs(PROFILE_PARTS) do
     local key, value = NewPart(part, name)
-    if key and db[key] == nil then TSM.AddSavedKey(key, value) end
+    if key and db[key] == nil then
+      TSM.AddSavedKey(key, value)
+    end
   end
+
   return true
 end
 
@@ -142,7 +180,12 @@ end
 ---@return string|nil whyNot
 function TSM.SetupPartOrNew(part, profile)
   local value, whyNot = TSM.SetupPart(part, profile)
-  if value ~= nil or whyNot or profile == nil or TSM.HasProfile(profile) then return value, whyNot end
+  if value ~= nil or whyNot or profile == nil or TSM.HasProfile(profile) then
+    return value, whyNot
+  end
+
   local key, new = NewPart(part, profile)
-  if key then return new end
+  if key then
+    return new
+  end
 end

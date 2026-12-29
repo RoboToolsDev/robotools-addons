@@ -22,25 +22,33 @@ local NOT_LOADED, GONE = Core.Config.WHY_NOT_LOADED, Core.Config.WHY_GROUP_GONE
 local answers = {} -- group path -> { isDNS, from, offFrom }, kept until anything changes
 local answersProfile -- the TSM profile they were read in (another profile's groups answer for themselves)
 
--- Forgets what was kept of the groups' Do Not Sell (TSM's operations or the waiting edits may have changed)
+--- Forgets what was kept of the groups' Do Not Sell (TSM's operations or the waiting edits may have changed)
 function FileSystem.ClearInferred()
   answers = {}
 end
+
 TSM.OnWaitingChanged(function() answers = {} end)
 
--- ============================================================================
--- A group's Do Not Sell
--- ============================================================================
+--- A group's Do Not Sell
 
 -- What TSM's operations say for a group as shown: Do Not Sell when it will list none once the waiting group changes
 -- are written (TSM.WillHaveOperations: a group dragged into a Do Not Sell group takes that group's, none; one waiting
 -- to be made takes what the group above it lists), and the group that makes it so: itself, or for one TSM doesn't
 -- have yet the nearest group above that TSM has.
 local function TSMSays(path)
-  if TSM.WillHaveOperations(path) ~= false then return false end
+  if TSM.WillHaveOperations(path) ~= false then
+    return false
+  end
+
   local from = path
-  while from ~= "" and not TSM.SavedGroupPath(from) do from = FileSystem.Parent(from) end
-  if from == "" then return false end -- (no group of TSM's in it or above it: nothing to read)
+  while from ~= "" and not TSM.SavedGroupPath(from) do
+    from = FileSystem.Parent(from)
+  end
+
+  if from == "" then
+    return false
+  end -- (no group of TSM's in it or above it: nothing to read)
+
   return true, from
 end
 
@@ -52,16 +60,30 @@ local function Read(path, withoutOwn)
   local walk, shielded = path, false
   while walk ~= "" do
     local edit
-    if not (withoutOwn and walk == path) then edit = TSM.DNSEdit(walk) end
-    if edit == false then return false, nil, walk end
+    if not (withoutOwn and walk == path) then
+      edit = TSM.DNSEdit(walk)
+    end
+
+    if edit == false then
+      return false, nil, walk
+    end
+
     if edit == true then
-      if walk == path or not shielded then return true, walk end
+      if walk == path or not shielded then
+        return true, walk
+      end
+
       break
     end
+
     local saved = TSM.SavedGroupPath(walk)
-    if saved and TSM.GroupHasOwnOperations(saved) == true and not TSM.IsGivenOperations(saved) then shielded = true end
+    if saved and TSM.GroupHasOwnOperations(saved) == true and not TSM.IsGivenOperations(saved) then
+      shielded = true
+    end
+
     walk = FileSystem.Parent(walk)
   end
+
   return TSMSays(path)
 end
 
@@ -71,14 +93,21 @@ end
 ---@param path string|nil
 ---@return boolean isDNS, string|nil from, string|nil offFrom
 function FileSystem.IsDNSGroup(path)
-  if type(path) ~= "string" or path == "" then return false, nil, nil end
+  if type(path) ~= "string" or path == "" then
+    return false, nil, nil
+  end
+
   local profile = TSM.Profile()
-  if profile ~= answersProfile then answers, answersProfile = {}, profile end
+  if profile ~= answersProfile then
+    answers, answersProfile = {}, profile
+  end
+
   local answer = answers[path]
   if not answer then
     answer = { Read(path) }
     answers[path] = answer
   end
+
   return answer[1] == true, answer[2], answer[3]
 end
 
@@ -90,20 +119,39 @@ end
 ---@param on boolean
 ---@return boolean can, string|nil why
 function FileSystem.CanSetDNS(path, on)
-  if not Store() then return false, NOT_LOADED end
-  if not FileSystem.Exists(path) then return false, GONE end
-  if on then return true end
+  if not Store() then
+    return false, NOT_LOADED
+  end
+
+  if not FileSystem.Exists(path) then
+    return false, GONE
+  end
+
+  if on then
+    return true
+  end
+
   local saved = TSM.SavedGroupPath(path)
   local above = saved and TSM.ParentGroup(saved)
   if not saved then
     -- (a group TSM doesn't have yet: the nearest group above it that TSM has gives)
     local walk = FileSystem.Parent(path)
-    while walk ~= "" and not TSM.SavedGroupPath(walk) do walk = FileSystem.Parent(walk) end
+    while walk ~= "" and not TSM.SavedGroupPath(walk) do
+      walk = FileSystem.Parent(walk)
+    end
+
     above = TSM.SavedGroupPath(walk) or ""
   end
-  if TSM.CanGiveOperations(saved, above) then return true end
-  return false, ("%s can't be taken off Do Not Sell. %s"):format(TSM.FormatGroup(path),
-    TSM.WHY_NOTHING_TO_GIVE:gsub("^%l", string.upper))
+
+  if TSM.CanGiveOperations(saved, above) then
+    return true
+  end
+
+  return false,
+    ("%s can't be taken off Do Not Sell. %s"):format(
+      TSM.FormatGroup(path),
+      TSM.WHY_NOTHING_TO_GIVE:gsub("^%l", string.upper)
+    )
 end
 
 -- Turns Do Not Sell on or off for a group: an edit that waits for Sync (backup first), shown at once. Asking for what
@@ -115,23 +163,30 @@ end
 function FileSystem.SetDNS(path, on)
   on = on == true
   local can, why = FileSystem.CanSetDNS(path, on)
-  if not can then return false, why end
+  if not can then
+    return false, why
+  end
+
   if Read(path, true) == on then
     TSM.DropDNSEdit(path)
   else
     local set, whyNot = TSM.SetDNSEdit(path, on)
-    if not set then return false, whyNot end
+    if not set then
+      return false, whyNot
+    end
   end
+
   -- (Core/Engine/FileSystem/DNSUpgrade.lua, loaded next: Do Not Sell removed here is the player's answer to a setting
   -- an earlier build saved for this group, so the upgrade stops holding it)
-  if not on and FileSystem.AnswerDNSUpgrade then FileSystem.AnswerDNSUpgrade(path) end
+  if not on and FileSystem.AnswerDNSUpgrade then
+    FileSystem.AnswerDNSUpgrade(path)
+  end
+
   Changed()
   return true
 end
 
--- ============================================================================
--- An item's Do Not Sell
--- ============================================================================
+--- An item's Do Not Sell
 
 -- An item's default Do Not Sell, Blizzard's answer before any group: true when the game leaves it no way out, it
 -- can't be sold (no vendor price) and can't be moved (soulbound: bound when picked up or a quest item, or isBound =
@@ -141,9 +196,15 @@ end
 ---@param isBound boolean|nil
 ---@return boolean
 function FileSystem.DefaultDNS(itemString, isBound)
-  if type(itemString) ~= "string" then return false end
+  if type(itemString) ~= "string" then
+    return false
+  end
+
   local info = Item.Info(itemString)
-  if not info or info.sellPrice ~= 0 then return false end
+  if not info or info.sellPrice ~= 0 then
+    return false
+  end
+
   return isBound == true or Item.BindsOnPickup(info.bindType)
 end
 
@@ -153,7 +214,9 @@ end
 ---@param isBound boolean|nil
 ---@return boolean isDNS, string|nil from
 function FileSystem.DNSFrom(itemString, isBound)
-  if FileSystem.DefaultDNS(itemString, isBound) then return true, FileSystem.DNS_BLIZZARD end
+  if FileSystem.DefaultDNS(itemString, isBound) then
+    return true, FileSystem.DNS_BLIZZARD
+  end
   local isDNS, from = FileSystem.IsDNSGroup(FileSystem.FolderOf(itemString))
   return isDNS, from
 end

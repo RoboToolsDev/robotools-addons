@@ -32,7 +32,9 @@ end
 ---@return RoboTools.ProfileData|nil
 function ProfileData.SavedFor(profile)
   local files, kept = FileSystem.SavedForProfile(profile), TSM.KeptForProfile(profile)
-  if not next(files) and not next(kept) then return nil end
+  if not next(files) and not next(kept) then
+    return nil
+  end
   return { files = files, kept = kept }
 end
 
@@ -41,7 +43,10 @@ end
 ---@param profile string
 ---@return RoboTools.ProfileData|nil
 function ProfileData.Capture(profile)
-  if not (isSaved and isSaved()) then return nil end
+  if not (isSaved and isSaved()) then
+    return nil
+  end
+
   local data = ProfileData.SavedFor(profile) or { files = {}, kept = {} }
   data.files.settings = data.files.settings or FileSystem.UnsplitDNSSettings()
   data.snapshot = Sync.Capture(profile)
@@ -66,14 +71,24 @@ end
 ---@param data RoboTools.ProfileData
 ---@return boolean, string|nil
 function ProfileData.PutBack(profile, data)
-  if not (isSaved and isSaved()) then return false, WHY_NOT_SAVED end
+  if not (isSaved and isSaved()) then
+    return false, WHY_NOT_SAVED
+  end
+
   local undo = ProfileData.Keep()
   local done = Core.SafeCall("TSM profiles", "putting back what a backup kept of your groups", function()
     FileSystem.PutForProfile(profile, type(data.files) == "table" and data.files or {})
     TSM.PutKept(profile, type(data.kept) == "table" and data.kept or {})
-    if type(data.snapshot) == "table" then Sync.PutSnapshot(profile, data.snapshot) end
+    if type(data.snapshot) == "table" then
+      Sync.PutSnapshot(profile, data.snapshot)
+    end
+
     return true
   end)
-  if not done then undo() end
+
+  if not done then
+    undo()
+  end
+
   return done == true
 end

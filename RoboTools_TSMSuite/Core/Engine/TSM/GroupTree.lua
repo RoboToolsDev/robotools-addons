@@ -27,19 +27,28 @@ function TSM.GroupTree(paths)
       byPath[path] = false
     end
   end
+
   Core.SortNames(paths)
-  -- The node for a path, made (with the nodes above it) the first time it's asked for
+  --- The node for a path, made (with the nodes above it) the first time it's asked for
   local function Node(path)
-    if byPath[path] then return byPath[path] end
+    if byPath[path] then
+      return byPath[path]
+    end
+
     local levels = TSM.GroupLevels(path)
-    local node = { name = Core.Order.PlainName(levels[#levels] or path), level = levels[#levels] or path, path = path,
-      children = {} }
+    local node = {
+      name = Core.Order.PlainName(levels[#levels] or path),
+      level = levels[#levels] or path,
+      path = path,
+      children = {},
+    }
     byPath[path] = node
     local parentPath = #levels > 1 and table.concat(levels, TSM.GROUP_SEPARATOR, 1, #levels - 1) or nil
     local parent = parentPath and Node(parentPath) or root
     parent.children[#parent.children + 1] = node
     return node
   end
+
   for _, path in ipairs(paths) do Node(path) end
   -- (a new group with no number, waiting to be made, goes after the rest of its level, in the order they were made:
   -- the place the Sync reload numbers it at, Order.Plan)
@@ -48,14 +57,23 @@ function TSM.GroupTree(paths)
     for _, child in ipairs(node.children) do
       made[child] = not Core.Order.NumberOf(child.level) and TSM.WaitingGroupPlace(child.path) or nil
     end
+
     table.sort(node.children, function(a, b)
       local madeA, madeB = made[a], made[b]
-      if (madeA ~= nil) ~= (madeB ~= nil) then return madeB ~= nil end
-      if madeA and madeA ~= madeB then return madeA < madeB end
+      if (madeA ~= nil) ~= (madeB ~= nil) then
+        return madeB ~= nil
+      end
+
+      if madeA and madeA ~= madeB then
+        return madeA < madeB
+      end
+
       return Core.Order.Compare(a.level, b.level)
     end)
+
     for _, child in ipairs(node.children) do Sort(child) end
   end
+
   Sort(root)
   return root.children
 end
@@ -76,13 +94,17 @@ function TSM.GroupRows(tree, collapsed, filter)
           -- (a file node, an item in a group: its own name)
           rows[#rows + 1] = { node = node, depth = 0, label = node.isFile and node.name or TSM.FormatGroup(node.path) }
         end
+
         Walk(node.children, depth + 1)
       else
         rows[#rows + 1] = { node = node, depth = depth, label = node.name }
-        if not collapsed[node.path] then Walk(node.children, depth + 1) end
+        if not collapsed[node.path] then
+          Walk(node.children, depth + 1)
+        end
       end
     end
   end
+
   Walk(tree, 0)
   return rows
 end
@@ -97,30 +119,39 @@ end
 ---@return table<string, boolean>
 function TSM.CollapsedGroups(tree, current, openLevels)
   local collapsed = {}
-  -- Whether an item whose move waits for Sync is listed anywhere in this branch
+  --- Whether an item whose move waits for Sync is listed anywhere in this branch
   local function HoldsWaiting(node)
     for _, child in ipairs(node.children) do
       if child.isFile then
-        if child.synced == false then return true end
+        if child.synced == false then
+          return true
+        end
       elseif HoldsWaiting(child) then
         return true
       end
     end
+
     return false
   end
+
   local function Walk(nodes, depth)
     for _, node in ipairs(nodes) do
       if #node.children > 0 then
         -- (a group that lists items starts shut: on a big profile they'd bury the groups. A branch with an item
         -- whose move waits for Sync starts open, so the move shows where it went)
         local holdsItems = node.children[1].isFile
-        local startsOpen = (depth < (openLevels or 0) and not holdsItems) or TSM.IsUnder(current, node.path)
+        local startsOpen = (depth < (openLevels or 0) and not holdsItems)
+          or TSM.IsUnder(current, node.path)
           or HoldsWaiting(node)
-        if not startsOpen then collapsed[node.path] = true end
+        if not startsOpen then
+          collapsed[node.path] = true
+        end
+
         Walk(node.children, depth + 1)
       end
     end
   end
+
   Walk(tree, 0)
   return collapsed
 end

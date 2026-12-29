@@ -16,7 +16,10 @@ local Store, Changed = FileSystem.parts.Store, FileSystem.parts.Changed
 ---@return integer folders the old folders' waiting groups and moves
 function FileSystem.Upgrade()
   local store = Store()
-  if not store then return 0 end
+  if not store then
+    return 0
+  end
+
   local folders = type(store.folders) == "table" and store.folders or {}
   local files = type(store.files) == "table" and store.files or {}
   local paths, queued = {}, 0
@@ -31,6 +34,7 @@ function FileSystem.Upgrade()
       queued = queued + 1
     end
   end
+
   for key, path in pairs(files) do
     if type(path) ~= "string" or TSM.CurrentGroup(key) == path then
       files[key] = nil
@@ -38,8 +42,12 @@ function FileSystem.Upgrade()
       queued = queued + 1
     end
   end
+
   store.folders = next(folders) and folders or nil
   store.files = next(files) and files or nil
-  if queued > 0 then Changed() end
+  if queued > 0 then
+    Changed()
+  end
+
   return queued
 end

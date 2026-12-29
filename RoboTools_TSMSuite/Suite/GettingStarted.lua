@@ -23,6 +23,7 @@ local function Stack(top, items)
       above, aboveIndent = item.region, item.indent
     end
   end
+
   return above, aboveIndent
 end
 
@@ -34,19 +35,28 @@ local function StepRow(page, step, items)
   holder:SetSize(STEP_BUTTON_WIDTH + 100, Options.BUTTON_HEIGHT)
   local button = Options.SmallButton(holder, step.label, STEP_BUTTON_WIDTH)
   button:SetPoint("LEFT", holder, "LEFT", 0, 0)
-  button:SetScript("OnClick", Core.Guard(step.module, "opening a setup step", function() step.open() end))
+  button:SetScript(
+    "OnClick",
+    Core.Guard(step.module, "opening a setup step", function() step.open() end)
+  )
   local mark = Core.Theme.Text(holder:CreateFontString(nil, "ARTWORK"), "text") -- "Done" / "To do"
   mark:SetPoint("LEFT", button, "RIGHT", 8, 0)
   local stepRow = { step = step, button = button, mark = mark }
-  items[#items + 1] = { region = holder, indent = 0, gap = 8,
+  items[#items + 1] = {
+    region = holder,
+    indent = 0,
+    gap = 8,
     shown = function() return not stepRow.done end,
     load = function()
       local done = Core.SafeCall(step.module, "checking a setup step", step.isDone) and true or false
       stepRow.done = done
-      mark:SetText(done and (Options.Code("good") .. "Done|r")
-        or (Options.Code("dim") .. (step.optional and "Optional" or "To do") .. "|r"))
+      mark:SetText(
+        done and (Options.Code("good") .. "Done|r")
+          or (Options.Code("dim") .. (step.optional and "Optional" or "To do") .. "|r")
+      )
       Options.Glow(button, not done and not step.optional)
-    end }
+    end,
+  }
   return stepRow
 end
 
@@ -61,13 +71,19 @@ function S.AddGettingStarted(page, anchor)
   local items = {}
   page.stepRows = {}
   for _, step in ipairs(S.gettingStartedSteps) do
-    if IsOn(step.module) then page.stepRows[#page.stepRows + 1] = StepRow(page, step, items) end
+    if IsOn(step.module) then
+      page.stepRows[#page.stepRows + 1] = StepRow(page, step, items)
+    end
   end
+
   local finish = page:Marker(nil)
   page:Loader(function()
     for _, item in ipairs(items) do item.load() end
     local shown = false -- (an optional step alone doesn't keep the section up: nothing asks for it)
-    for _, stepRow in ipairs(page.stepRows) do shown = shown or not (stepRow.done or stepRow.step.optional) end
+    for _, stepRow in ipairs(page.stepRows) do
+      shown = shown or not (stepRow.done or stepRow.step.optional)
+    end
+
     header:SetShown(shown)
     finish:ClearAllPoints()
     if shown then
@@ -78,5 +94,6 @@ function S.AddGettingStarted(page, anchor)
       finish:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, 0)
     end
   end)
+
   return finish
 end

@@ -27,8 +27,7 @@ local updater
 ---@param M RoboTools.Module
 ---@param offer { plan: function, check: function, write: function, waitingNote: function }
 function S.SetLeverWriter(M, offer)
-  updater = { module = M, plan = offer.plan, check = offer.check, write = offer.write,
-    waitingNote = offer.waitingNote }
+  updater = { module = M, plan = offer.plan, check = offer.check, write = offer.write, waitingNote = offer.waitingNote }
 end
 
 local function Plural(count, one, many)
@@ -41,9 +40,13 @@ local function AskText(plan)
   local lines = {}
   for _, waiting in ipairs(plan.waiting) do
     local lever = Levers.Info(waiting.name)
-    lines[#lines + 1] = ("%s: %s to %s"):format(lever.title, Levers.Text(waiting.name, waiting.inTSM),
-      Levers.Text(waiting.name, waiting.wanted))
+    lines[#lines + 1] = ("%s: %s to %s"):format(
+      lever.title,
+      Levers.Text(waiting.name, waiting.inTSM),
+      Levers.Text(waiting.name, waiting.wanted)
+    )
   end
+
   local text = "Update TSM?\n\nRoboTools writes its custom sources in TSM again with your levers"
   if #lines > 0 then
     text = text .. ":\n" .. table.concat(lines, "\n")
@@ -51,21 +54,32 @@ local function AskText(plan)
       text = text .. "\nIt also brings TSM up to this version of RoboTools' default logic."
     end
   elseif plan.formulasChanged then
-    text = text .. ". This version of RoboTools changed its default logic, and TSM still has its custom sources "
+    text = text
+      .. ". This version of RoboTools changed its default logic, and TSM still has its custom sources "
       .. "from before."
   else
     text = text .. ". The ones in TSM now aren't any RoboTools wrote (an edit in TSM or an imported setup)."
   end
+
   if #plan.removed > 0 then
-    text = text .. ("\n\nIt takes out %d old RoboTools custom %s nothing uses: %s."):format(#plan.removed,
-      Plural(#plan.removed, "source", "sources"), table.concat(plan.removed, ", "))
+    text = text
+      .. ("\n\nIt takes out %d old RoboTools custom %s nothing uses: %s."):format(
+        #plan.removed,
+        Plural(#plan.removed, "source", "sources"),
+        table.concat(plan.removed, ", ")
+      )
   end
+
   if #plan.kept > 0 then
-    text = text .. ("\n\nYour own %s %s yours: TSM reads it there, not the levers."):format(
-      table.concat(plan.kept, ", "), Plural(#plan.kept, "stays", "stay"))
+    text = text
+      .. ("\n\nYour own %s %s yours: TSM reads it there, not the levers."):format(
+        table.concat(plan.kept, ", "),
+        Plural(#plan.kept, "stays", "stay")
+      )
   end
-  local note = updater.waitingNote and Core.SafeCall(updater.module, "counting waiting group moves",
-    updater.waitingNote)
+
+  local note = updater.waitingNote
+    and Core.SafeCall(updater.module, "counting waiting group moves", updater.waitingNote)
   return text .. (note or "") .. "\n\nYour UI will reload."
 end
 
@@ -73,7 +87,9 @@ end
 -- write cancels waiting group moves, which redraws footers, and a reload asked for after that can be blocked). What
 -- stops it is said after the reload; the check before the ask makes that rare.
 UI.Confirm(UPDATE_POPUP, "%s", function()
-  if updater then UI.Reload(nil, updater.write) end
+  if updater then
+    UI.Reload(nil, updater.write)
+  end
 end, { accept = UPDATE_BUTTON, module = S, context = "updating TSM with your levers" })
 
 -- The Update TSM section: one line on where TSM stands with the levers, and the button (lit while it has something
@@ -84,14 +100,23 @@ local function AddUpdateSection(page, anchor)
   local button = Options.SmallButton(page.panel, UPDATE_BUTTON, UPDATE_WIDTH)
   button:SetPoint("TOPLEFT", stateNote, "BOTTOMLEFT", 0, -10)
   Options.AddTip(button, nil, "Writes RoboTools' custom sources in TSM again with your levers, then reloads.", S)
-  button:SetScript("OnClick", Core.Guard(S, "asking before updating TSM", function()
-    local plan = updater and updater.plan()
-    if not plan or not plan.outOfDate then return page:Reload() end
-    -- (a write that would be refused says why now, before the ask)
-    local ok, why = updater.check()
-    if not ok then return S:Print(why) end
-    UI.ShowConfirm(UPDATE_POPUP, AskText(plan))
-  end))
+  button:SetScript(
+    "OnClick",
+    Core.Guard(S, "asking before updating TSM", function()
+      local plan = updater and updater.plan()
+      if not plan or not plan.outOfDate then
+        return page:Reload()
+      end
+
+      -- (a write that would be refused says why now, before the ask)
+      local ok, why = updater.check()
+      if not ok then
+        return S:Print(why)
+      end
+
+      UI.ShowConfirm(UPDATE_POPUP, AskText(plan))
+    end)
+  )
   page.updateButton, page.updateNote = button, stateNote
   -- (also the page's onChange: a lever typed or reset moves the line and the button at once). A line that asks for
   -- a look is a state note (warn: Update TSM has work; bad: it can't); the all-is-well lines stay plain.
@@ -100,25 +125,36 @@ local function AddUpdateSection(page, anchor)
     if not updater then
       text, state = "TSM can't be updated from here right now.", "bad"
     elseif #waiting > 0 then
-      text, state = ("%d changed %s %s for Update TSM. Until then TSM and the Suggest keep the old %s.")
-        :format(#waiting, Plural(#waiting, "lever", "levers"), Plural(#waiting, "waits", "wait"),
-          Plural(#waiting, "value", "values")), "warn"
+      text, state =
+        ("%d changed %s %s for Update TSM. Until then TSM and the Suggest keep the old %s."):format(
+          #waiting,
+          Plural(#waiting, "lever", "levers"),
+          Plural(#waiting, "waits", "wait"),
+          Plural(#waiting, "value", "values")
+        ),
+        "warn"
     elseif from == "unmatched" then
-      text, state = "RoboTools' custom sources in TSM aren't the ones it wrote (an edit in TSM or an imported "
-        .. "setup). Update TSM writes them from these levers.", "warn"
+      text, state =
+        "RoboTools' custom sources in TSM aren't the ones it wrote (an edit in TSM or an imported "
+          .. "setup). Update TSM writes them from these levers.",
+        "warn"
     elseif from == "wanted" then
       text = "Your TSM has none of RoboTools' custom sources, so the Suggest uses these levers as you change them."
     elseif Prices.FormulasChanged() then
-      text, state = "This version of RoboTools changed its default logic. Update TSM writes its custom sources in "
-        .. "TSM again from these levers.", "warn"
+      text, state =
+        "This version of RoboTools changed its default logic. Update TSM writes its custom sources in "
+          .. "TSM again from these levers.",
+        "warn"
     else
       text = "TSM and the Suggest use these levers."
     end
+
     stateNote:Set(text, state)
     local can = updater ~= nil and Prices.OutOfDate()
     button:SetEnabled(can)
     Options.Glow(button, can)
   end
+
   page:Loader(page.RefreshUpdate)
   return button
 end
@@ -128,9 +164,15 @@ end
 local function AddLeverRow(page, anchor, lever)
   local name, errorText = lever.name, nil
   local defaultText = Levers.Text(name, lever.default)
-  local tip = ("%s\n\nDefault: %s. From %s to %s."):format(lever.line, defaultText, Levers.Text(name, lever.min),
-    Levers.Text(name, lever.max))
-  return page:EditRow(anchor, lever.title,
+  local tip = ("%s\n\nDefault: %s. From %s to %s."):format(
+    lever.line,
+    defaultText,
+    Levers.Text(name, lever.min),
+    Levers.Text(name, lever.max)
+  )
+  return page:EditRow(
+    anchor,
+    lever.title,
     function() return Levers.Text(name, Levers.Get(name)) end,
     function(text)
       local value, why = Levers.Parse(name, text)
@@ -138,6 +180,7 @@ local function AddLeverRow(page, anchor, lever)
         local ok, whyNot = Levers.Set(name, value)
         why = not ok and whyNot or nil
       end
+
       errorText = why
     end,
     function(status)
@@ -147,28 +190,40 @@ local function AddLeverRow(page, anchor, lever)
         status:SetText(Options.Code("dim") .. "Default " .. defaultText .. "|r")
       end
     end,
-    tip, nil, "global.levers." .. name,
-    { button = { text = RESET_BUTTON, width = RESET_WIDTH, tip = "Back to the default, " .. defaultText .. ".",
-      onClick = function()
-        errorText = nil
-        Levers.Set(name, lever.default)
-      end,
-      shown = function() return Levers.Get(name) ~= lever.default end } })
+    tip,
+    nil,
+    "global.levers." .. name,
+    {
+      button = {
+        text = RESET_BUTTON,
+        width = RESET_WIDTH,
+        tip = "Back to the default, " .. defaultText .. ".",
+        onClick = function()
+          errorText = nil
+          Levers.Set(name, lever.default)
+        end,
+        shown = function() return Levers.Get(name) ~= lever.default end,
+      },
+    }
+  )
 end
 
 ---The Levers page, under the Suite's (S.CreateOptions)
 function S.CreateLeversPage()
   local page = Options.NewPage(S, { title = PAGE_TITLE, parent = S.page, noEnable = true })
   S.leversPage = page
-  local anchor = page:Text(page.title, "The numbers RoboTools' default logic decides with, for your whole account.",
-    nil, -8)
+  local anchor =
+    page:Text(page.title, "The numbers RoboTools' default logic decides with, for your whole account.", nil, -8)
   anchor = AddUpdateSection(page, anchor)
   page.onChange = page.RefreshUpdate
   for _, section in ipairs(Levers.SECTIONS) do
     anchor = page:Header(anchor, section.title)
     for _, lever in ipairs(Levers.LIST) do
-      if lever.section == section.key then anchor = AddLeverRow(page, anchor, lever) end
+      if lever.section == section.key then
+        anchor = AddLeverRow(page, anchor, lever)
+      end
     end
   end
+
   page:Register()
 end

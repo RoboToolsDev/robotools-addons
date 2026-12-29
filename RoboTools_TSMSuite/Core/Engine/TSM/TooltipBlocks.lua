@@ -20,13 +20,22 @@ local DEFAULTS = { craftingCost = true, detailedMats = false, destroy = "simple"
 local function OwnBlockSettings()
   local modules, destroy = TSM.Global("moduleTooltips"), TSM.Global("destroyTooltip")
   local crafting = type(modules) == "table" and modules[CRAFTING]
-  if type(crafting) ~= "table" then crafting = {} end
+  if type(crafting) ~= "table" then
+    crafting = {}
+  end
+
   local function Shown(name)
-    if type(crafting[name]) == "boolean" then return crafting[name] end
+    if type(crafting[name]) == "boolean" then
+      return crafting[name]
+    end
     return DEFAULTS[name]
   end
-  return { craftingCost = Shown("craftingCost"), detailedMats = Shown("detailedMats"),
-    destroy = type(destroy) == "string" and destroy or DEFAULTS.destroy }
+
+  return {
+    craftingCost = Shown("craftingCost"),
+    detailedMats = Shown("detailedMats"),
+    destroy = type(destroy) == "string" and destroy or DEFAULTS.destroy,
+  }
 end
 
 -- Whether TSM adds anything to item tooltips at all (its own switch). One that waits for a key (Alt or Ctrl) counts as
@@ -57,19 +66,27 @@ end
 ---@return table<string, any>
 function TSM.OwnBlocksOff()
   local settings = {}
-  if not (standIns and TSM.ShowsTooltips()) then return settings end
+  if not (standIns and TSM.ShowsTooltips()) then
+    return settings
+  end
+
   local ours, shown = standIns(), TSM.OwnBlocks()
   local modules = TSM.Global("moduleTooltips")
   if ours.crafting and shown.crafting and type(modules) == "table" then
     modules = Core.Copy(modules)
-    if type(modules[CRAFTING]) ~= "table" then modules[CRAFTING] = {} end
+    if type(modules[CRAFTING]) ~= "table" then
+      modules[CRAFTING] = {}
+    end
+
     -- (false is written, never nothing: TSM fills a missing one in with its default)
     modules[CRAFTING].craftingCost, modules[CRAFTING].detailedMats = false, false
     settings[TSM.KEYS.moduleTooltips] = modules
   end
+
   if ours.disenchant and shown.disenchant and type(TSM.Global("destroyTooltip")) == "string" then
     settings[TSM.KEYS.destroyTooltip] = HIDDEN
   end
+
   return settings
 end
 
@@ -83,6 +100,9 @@ function TSM.BlocksTurnedOff(changed)
   local isShowing, ours = TSM.ShowsTooltips(), standIns and standIns() or {}
   local crafting = isShowing and shown.crafting and isChanged[TSM.KEYS.moduleTooltips] or false
   local disenchant = isShowing and shown.disenchant and isChanged[TSM.KEYS.destroyTooltip] or false
-  return { crafting = crafting, disenchant = disenchant,
-    isReplaced = (ours.crafting or not crafting) and (ours.disenchant or not disenchant) and true or false }
+  return {
+    crafting = crafting,
+    disenchant = disenchant,
+    isReplaced = (ours.crafting or not crafting) and (ours.disenchant or not disenchant) and true or false,
+  }
 end

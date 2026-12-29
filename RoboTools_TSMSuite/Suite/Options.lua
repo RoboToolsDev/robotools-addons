@@ -23,7 +23,10 @@ local BUG_LINK_POPUP = "ROBOTOOLS_SUITE_BUG_LINK"
 -- (centered on the settings window, which it dims; Ctrl+C copies the address and closes it, as do Esc and the X)
 local BUG_LINK_LINE = "Copy the Bug Report URL below. Send your error log with it (/rts errors)."
 UI.Confirm(BUG_LINK_POPUP, BUG_LINK_LINE, function() end, {
-  copy = true, title = "Report a Bug: Link to GitHub", module = S, context = "closing the bug link",
+  copy = true,
+  title = "Report a Bug: Link to GitHub",
+  module = S,
+  context = "closing the bug link",
 })
 
 -- Reset RoboTools Settings (Core.ResetSettings): asks first, and says it can't be undone (no backup is made of our
@@ -32,21 +35,27 @@ UI.Confirm(BUG_LINK_POPUP, BUG_LINK_LINE, function() end, {
 local RESET_BUTTON = "Reset RoboTools Settings"
 local RESET_POPUP = "ROBOTOOLS_SUITE_RESET"
 local CANT_BE_UNDONE = "\n\nThis can't be undone."
-local RESET_ASK = "Reset RoboTools Settings?\n\nEvery RoboTools setting goes back to its default: " ..
-  "RT Bags, RT Tooltip, RT Mail's lines on every realm, RT Mat Link, the look, help tooltips, which modules are on, " ..
-  "and window places and sizes." ..
-  "\n\nYour TSM is not touched. Kept: your Equipment marks." .. CANT_BE_UNDONE ..
-  "%s\n\nYour UI will reload."
+local RESET_ASK = "Reset RoboTools Settings?\n\nEvery RoboTools setting goes back to its default: "
+  .. "RT Bags, RT Tooltip, RT Mail's lines on every realm, RT Mat Link, the look, help tooltips, which modules are on, "
+  .. "and window places and sizes."
+  .. "\n\nYour TSM is not touched. Kept: your Equipment marks."
+  .. CANT_BE_UNDONE
+  .. "%s\n\nYour UI will reload."
 -- (the ask's %s, said only when it applies: the reload cancels group changes waiting to sync, as every reload
 -- without Sync does, but for moves into a Do Not Sell group: RT Group Picker's exit hook keeps those and writes them)
-local WAITING_CANCELLED = "\n\nGroup changes waiting to sync are cancelled, as on any reload " ..
-  "(moves into a Do Not Sell group stay). Sync first to keep them."
+local WAITING_CANCELLED = "\n\nGroup changes waiting to sync are cancelled, as on any reload "
+  .. "(moves into a Do Not Sell group stay). Sync first to keep them."
 local function WaitingNote()
   return S.WaitingChanges() > 0 and WAITING_CANCELLED or ""
 end
+
 UI.Confirm(RESET_POPUP, RESET_ASK, function()
   local reset, why = Core.ResetSettings()
-  if reset then UI.Reload() else S:Print(why) end
+  if reset then
+    UI.Reload()
+  else
+    S:Print(why)
+  end
 end, { accept = "Reset", module = S, context = "resetting RoboTools' settings" })
 
 -- Reset <Module> Settings, on every module's own page beside its Enable box (Core.ResetSettings(M)): the same
@@ -56,9 +65,10 @@ end, { accept = "Reset", module = S, context = "resetting RoboTools' settings" }
 -- is theirs) or a turned-off module's page (opts.noReset).
 local RESET_MODULE_BUTTON = "Reset %s Settings"
 local RESET_MODULE_POPUP = "ROBOTOOLS_SUITE_RESET_MODULE"
-local RESET_MODULE_ASK = "Reset %s Settings?\n\nEvery %s setting goes back to its default.%s" ..
-  "\n\nYour TSM is not touched." .. CANT_BE_UNDONE ..
-  "%s\n\nYour UI will reload."
+local RESET_MODULE_ASK = "Reset %s Settings?\n\nEvery %s setting goes back to its default.%s"
+  .. "\n\nYour TSM is not touched."
+  .. CANT_BE_UNDONE
+  .. "%s\n\nYour UI will reload."
 local RESET_MODULE_TIP = "Puts every %s setting back to its default. Your TSM is not touched."
 local ALREADY_DEFAULT = "%s is already on its defaults."
 local RESET_MODULE_WIDTH = 200 -- the button at its narrowest
@@ -67,12 +77,14 @@ local RESET_MODULE_RIGHT = Options.PAGE_WIDTH - 32
 -- (the popup's text is the whole ask, built per module at the click; its data is the module)
 UI.Confirm(RESET_MODULE_POPUP, "%s", function(_, M)
   local reset, why = Core.ResetSettings(M)
-  if reset then UI.Reload() else S:Print(why) end
+  if reset then
+    UI.Reload()
+  else
+    S:Print(why)
+  end
 end, { accept = "Reset", module = S, context = "resetting a module's settings" })
 
--- ============================================================================
--- What the pages share with the modules
--- ============================================================================
+--- What the pages share with the modules
 
 -- Sections other modules put on the Suite's page, in the "TSM Sync" group: the first one's parts go into its RoboTools
 -- Preferred TSM Settings section (RT Setup's), one after it starts a section of its own with page:Header (RT Setup's
@@ -84,8 +96,7 @@ end
 
 local function AddModuleSections(page, anchor)
   for _, section in ipairs(S.pageSections) do
-    anchor = Core.SafeCall(section.module, "building its part of the Suite page", section.build, page, anchor)
-      or anchor
+    anchor = Core.SafeCall(section.module, "building its part of the Suite page", section.build, page, anchor) or anchor
   end
   return anchor
 end
@@ -94,12 +105,15 @@ end
 ---@return boolean
 function S.NeedsReload()
   for _, M in ipairs(Core.moduleOrder) do
-    if IsOptional(M) and IsOn(M) ~= M.enabled then return true end
+    if IsOptional(M) and IsOn(M) ~= M.enabled then
+      return true
+    end
   end
+
   return false
 end
 
--- Shows / hides the Reload UI button on every page, by whether a module on / off change waits for a reload
+--- Shows / hides the Reload UI button on every page, by whether a module on / off change waits for a reload
 function S.RefreshReloadNeeded()
   Options.SetReloadNeeded(S.NeedsReload())
 end
@@ -110,21 +124,31 @@ local function TickModule(M, on)
   SetOn(M, on)
   S.TourModulesChanged()
 end
+
 local ShownOn = IsOn
 
--- A module page's Reset <Module> Settings button, at the right end of its Enable row (page.resetModuleButton)
+--- A module page's Reset <Module> Settings button, at the right end of its Enable row (page.resetModuleButton)
 local function AddResetButton(page, row)
   local M = page.M
   local button = Options.SmallButton(page.panel, RESET_MODULE_BUTTON:format(M.title), RESET_MODULE_WIDTH)
   Options.FitButton(button, RESET_MODULE_WIDTH) -- (as wide as its text needs: the module's name is in it)
   button:SetPoint("RIGHT", row, "LEFT", RESET_MODULE_RIGHT, 0)
-  button:SetScript("OnClick", Core.Guard(S, "asking before resetting a module's settings", function()
-    local canReset, whyNot = Core.CanResetSettings(M)
-    if not canReset then return S:Print(whyNot) end
-    if Core.SettingsAtDefaults(M) then return S:Print(ALREADY_DEFAULT:format(M.title)) end
-    local note = M.spec.resetNote and (" " .. M.spec.resetNote) or ""
-    UI.ShowConfirm(RESET_MODULE_POPUP, RESET_MODULE_ASK:format(M.title, M.title, note, WaitingNote()), nil, M)
-  end))
+  button:SetScript(
+    "OnClick",
+    Core.Guard(S, "asking before resetting a module's settings", function()
+      local canReset, whyNot = Core.CanResetSettings(M)
+      if not canReset then
+        return S:Print(whyNot)
+      end
+
+      if Core.SettingsAtDefaults(M) then
+        return S:Print(ALREADY_DEFAULT:format(M.title))
+      end
+
+      local note = M.spec.resetNote and (" " .. M.spec.resetNote) or ""
+      UI.ShowConfirm(RESET_MODULE_POPUP, RESET_MODULE_ASK:format(M.title, M.title, note, WaitingNote()), nil, M)
+    end)
+  )
   Options.AddTip(button, nil, RESET_MODULE_TIP:format(M.title), S)
   page.resetModuleButton = button
 end
@@ -135,25 +159,41 @@ end
 Options.EnableRow = function(page)
   local M = page.M
   local canReset = M ~= S and not page.opts.noReset
-  if not (IsOptional(M) or canReset) then return end
+  if not (IsOptional(M) or canReset) then
+    return
+  end
+
   local row = CreateFrame("Frame", nil, page.panel)
   row:SetSize(ENABLE_ROW_WIDTH, Options.CHECKBOX_ROW)
   page.enableRow = row
-  if canReset then AddResetButton(page, row) end
-  if not IsOptional(M) then return end
+  if canReset then
+    AddResetButton(page, row)
+  end
+
+  if not IsOptional(M) then
+    return
+  end
+
   local checkbox = UI.Checkbox(row, nil, M)
   UI.SetDevName(checkbox, "Enable " .. tostring(M.title))
   checkbox:SetPoint("LEFT", row, "LEFT", 0, 0)
   local text = Core.Theme.Text(row:CreateFontString(nil, "ARTWORK"), "text")
   text:SetPoint("LEFT", checkbox, "RIGHT", 6, 0)
   text:SetText("Enable")
-  checkbox:SetScript("OnClick", Core.Guard(S, "turning a module on or off", function(self)
-    TickModule(M, self:GetChecked() and true or false)
-    S.RefreshReloadNeeded()
-  end))
+  checkbox:SetScript(
+    "OnClick",
+    Core.Guard(S, "turning a module on or off", function(self)
+      TickModule(M, self:GetChecked() and true or false)
+      S.RefreshReloadNeeded()
+    end)
+  )
   -- (on the box: "Disable <module>" / "Enable <module>" by its state, the module's one line under it)
-  Options.AddTip(checkbox, function() return Options.ToggleTitle(M.title, ShownOn(M)) end,
-    function() return Options.ModuleLine(M) end, S)
+  Options.AddTip(checkbox, function()
+    return Options.ToggleTitle(M.title, ShownOn(M))
+  end, function()
+    return Options.ModuleLine(M)
+  end, S)
+
   page.enableCheck = checkbox
   page:Loader(function() checkbox:SetChecked(ShownOn(M)) end)
 end
@@ -169,15 +209,23 @@ end
 -- around (nothing saved changes, so an old choice carries over as it was).
 local function AddLookAndFeel(page, anchor)
   anchor = page:Header(anchor, Options.LOOK_AND_FEEL)
-  local minimapRow = page:CheckRow(anchor, "Show minimap button",
-    function() return not S.db.global.minimap.hide end,
-    function(show) S.SetMinimapHidden(not show) end, function() end,
-    { toggles = "minimap button" }, "global.minimap.hide (shown turned around)")
-  local opacityRow = page:SliderRow(minimapRow, "Background Opacity", Core.Config.OPACITY_MIN, 1,
+  local minimapRow = page:CheckRow(anchor, "Show minimap button", function()
+    return not S.db.global.minimap.hide
+  end, function(show)
+    S.SetMinimapHidden(not show)
+  end, function() end, { toggles = "minimap button" }, "global.minimap.hide (shown turned around)")
+  local opacityRow = page:SliderRow(
+    minimapRow,
+    "Background Opacity",
+    Core.Config.OPACITY_MIN,
+    1,
     Core.Config.OPACITY_STEP,
     function() return S.db.global.opacity end,
     function(opacity) S.db.global.opacity = opacity end,
-    UI.RelayoutPanels, "Background Opacity of RT Windows", "global.opacity")
+    UI.RelayoutPanels,
+    "Background Opacity of RT Windows",
+    "global.opacity"
+  )
   return opacityRow
 end
 
@@ -192,21 +240,29 @@ local function AddRowsUnder(page, M, anchor)
       local holder = CreateFrame("Frame", nil, page.panel)
       holder:SetSize(1, 1)
       holder:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, 0)
-      local frame = S.SetupRowFrame(row.key, holder, function() page:Reload() end)
+      local frame = S.SetupRowFrame(row.key, holder, function()
+        page:Reload()
+      end)
+
       if frame then
         frame:SetPoint("TOPLEFT", holder, "TOPLEFT", UNDER_MODULE_INDENT, -2)
         page:Loader(function()
           local shown = S.IsGuided() and IsOn(M) and S.SetupRowShown(frame)
-          if shown and frame.Refresh then frame.Refresh() end
+          if shown and frame.Refresh then
+            frame.Refresh()
+          end
+
           frame:SetShown(shown and true or false)
           holder:SetHeight(shown and (tonumber(frame:GetHeight()) or 0) + 4 or 1)
         end)
+
         page.rowsUnderModules = page.rowsUnderModules or {}
         page.rowsUnderModules[row.key] = frame
         anchor = holder
       end
     end
   end
+
   return anchor
 end
 
@@ -221,29 +277,40 @@ local function AddModuleChecks(page, anchor)
       local function Note()
         return M.spec.statusNote and Core.SafeCall(M, "checking its status", M.spec.statusNote) or nil
       end
+
       local function Line()
         local note = Note()
         local line = Options.ModuleLine(M)
         return note and (line .. "\n\n" .. Options.Code("bad") .. note .. "|r") or line
       end
+
       -- (a part, RT Group Picker, sits right under its module and goes off with it: the page redraws so its box
       -- follows)
-      anchor = page:CheckRow(anchor, M.title, function() return ShownOn(M) end, function(on) TickModule(M, on) end,
-        function()
-          S.RefreshReloadNeeded()
-          page:Reload()
-        end, { toggles = M.title, text = Line, data = function() return Note() ~= nil end },
-        "global.enabled." .. M.name .. " (nothing saved = on)")
+      anchor = page:CheckRow(anchor, M.title, function()
+        return ShownOn(M)
+      end, function(on)
+        TickModule(M, on)
+      end, function()
+        S.RefreshReloadNeeded()
+        page:Reload()
+      end, {
+        toggles = M.title,
+        text = Line,
+        data = function() return Note() ~= nil end,
+      }, "global.enabled." .. M.name .. " (nothing saved = on)")
       anchor = AddRowsUnder(page, M, anchor)
     end
   end
+
   return anchor
 end
 
--- Help tooltips: when the hovers that explain a button or a setting show (UI/Tips.lua says what counts as help)
+--- Help tooltips: when the hovers that explain a button or a setting show (UI/Tips.lua says what counts as help)
 local function AddHelpTooltips(page, anchor)
   anchor = page:Header(anchor, HELP_TOOLTIPS)
-  local row = page:DropdownRow(anchor, "Show help tooltips",
+  local row = page:DropdownRow(
+    anchor,
+    "Show help tooltips",
     function()
       local entries = {}
       for index, choice in ipairs(UI.HELP_TIP_OFFERS) do
@@ -253,7 +320,8 @@ local function AddHelpTooltips(page, anchor)
     end,
     UI.HelpTipChoice,
     function(choice) S.db.global.helpTips = choice end,
-    HELP_TOOLTIPS_TIP)
+    HELP_TOOLTIPS_TIP
+  )
   page.helpTipsDropdown = row.dropdown
   return row
 end
@@ -271,31 +339,41 @@ local function AddHelp(page, anchor)
   local link = CreateFrame("Button", nil, page.panel)
   link:SetAllPoints(linkText)
   UI.SetDevName(link, BUG_LINK_TEXT)
-  link:SetScript("OnClick", Core.Guard(S, "showing the bug report address", function()
-    UI.ShowConfirm(BUG_LINK_POPUP, nil, nil, "https://" .. Core.Config.BUG_URL)
-  end))
+  link:SetScript(
+    "OnClick",
+    Core.Guard(S, "showing the bug report address", function()
+      UI.ShowConfirm(BUG_LINK_POPUP, nil, nil, "https://" .. Core.Config.BUG_URL)
+    end)
+  )
   Options.AddTip(link, nil, "Opens the address to copy.", S)
   page.bugLink, page.bugLinkText = link, linkText
   local errorsButton = Options.SmallButton(page.panel, "Show error log", 160)
   errorsButton:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10)
-  errorsButton:SetScript("OnClick", Core.Guard(S, "showing the error log", function() S.OpenErrorLog() end))
+  errorsButton:SetScript(
+    "OnClick",
+    Core.Guard(S, "showing the error log", function() S.OpenErrorLog() end)
+  )
   local errorsText = Core.Theme.Text(page.panel:CreateFontString(nil, "ARTWORK"), "dim")
   errorsText:SetPoint("LEFT", errorsButton, "RIGHT", 10, 0)
   -- (Reset under the error log)
   local resetButton = Options.SmallButton(page.panel, RESET_BUTTON, 200)
   resetButton:SetPoint("TOPLEFT", errorsButton, "BOTTOMLEFT", 0, -10)
-  resetButton:SetScript("OnClick", Core.Guard(S, "asking before resetting RoboTools' settings", function()
-    UI.ShowConfirm(RESET_POPUP, WaitingNote())
-  end))
+  resetButton:SetScript(
+    "OnClick",
+    Core.Guard(S, "asking before resetting RoboTools' settings", function()
+      UI.ShowConfirm(RESET_POPUP, WaitingNote())
+    end)
+  )
   Options.AddTip(resetButton, nil, "Puts every RoboTools setting back to its default. Your TSM is not touched.", S)
   page.resetButton = resetButton
   page:Loader(function()
     local thisSession, earlier = Core.Errors.Split()
-    local text = #thisSession == 0 and "No errors this session." or
-      (#thisSession == 1 and "1 error this session." or (#thisSession .. " errors this session."))
+    local text = #thisSession == 0 and "No errors this session."
+      or (#thisSession == 1 and "1 error this session." or (#thisSession .. " errors this session."))
     if #earlier > 0 then
       text = text .. (" %s(%d from the last %d days)|r"):format(Options.Code("dim"), #earlier, Core.Errors.KEEP_DAYS)
     end
+
     errorsText:SetText(text)
   end)
 end
@@ -304,8 +382,11 @@ end
 -- module's box in Modules) that shows now. With none, the section only says where things stand.
 local function HasSetupPick()
   for _, drawn in ipairs(S.setupRowFrames) do
-    if not drawn.row.underModule and S.SetupRowShown(drawn.frame) then return true end
+    if not drawn.row.underModule and S.SetupRowShown(drawn.frame) then
+      return true
+    end
   end
+
   return false
 end
 
@@ -321,8 +402,8 @@ local function CreateSuitePage()
   local name = type(tocTitle) == "string" and tocTitle:find(TITLE, 1, true) == 1 and tocTitle or TITLE
   local page = Options.NewPage(S, { title = name, shortTitle = "Suite" })
   S.page = page
-  local anchor = page:Text(page.title, "Settings for the whole suite. Each module has its own page in the sidebar.",
-    nil, -8)
+  local anchor =
+    page:Text(page.title, "Settings for the whole suite. Each module has its own page in the sidebar.", nil, -8)
 
   anchor = S.AddGettingStarted(page, anchor)
 
@@ -336,20 +417,25 @@ local function CreateSuitePage()
   anchor = AddModuleChecks(page, anchor)
   anchor = AddHelpTooltips(page, anchor)
   -- (only in the dev copy until groups cross too: without it nobody can link accounts, so nothing of it runs)
-  if ns.devStart then anchor = S.AddLinkedAccounts(page, anchor) end
+  if ns.devStart then
+    anchor = S.AddLinkedAccounts(page, anchor)
+  end
+
   AddHelp(page, anchor)
 
   page:Loader(S.RefreshReloadNeeded)
   page:Register()
   -- (the tour's first step lights these, in the page's order; the other sections have no part in it)
   S.AddSetupStep(S, { TSM_SYNC, Options.LOOK_AND_FEEL, MODULES }, {
-    [TSM_SYNC] = function() return TSM_LINE .. (HasSetupPick() and TSM_PICK or TSM_NO_PICK) end,
+    [TSM_SYNC] = function()
+      return TSM_LINE .. (HasSetupPick() and TSM_PICK or TSM_NO_PICK)
+    end,
     [Options.LOOK_AND_FEEL] = "The look every RoboTools window shares.",
     [MODULES] = "Each module is one tool. Untick the ones you don't want.",
   })
 end
 
--- The Suite's pages, made when it starts (S:OnEnable): its own, then Levers (Suite/Levers.lua) under it
+--- The Suite's pages, made when it starts (S:OnEnable): its own, then Levers (Suite/Levers.lua) under it
 function S.CreateOptions()
   CreateSuitePage()
   S.CreateLeversPage()
