@@ -31,7 +31,7 @@ end)
 
 --- Inputs for settings, flat in the theme's colors like the buttons
 
---- Make a box to type in. It only takes the keyboard after a click, so the movement keys keep working
+--- Make a box to type in. It only takes the keyboard after a click. Set its OnEscapePressed, or Esc won't leave it
 ---@param parent Frame
 ---@param width number|nil
 ---@param height number|nil
@@ -180,6 +180,7 @@ local SEARCH_INSET = SIZE.icon + 10 -- the text starts right of the icon and end
   Make a search box: TSM's icon, a hint while it's empty, and an x that clears it
   opts.hint: "Search" unless given
   opts.onChange(text): runs after typing or the x, but not after box:SetSearch(text)
+  Set the box's OnEscapePressed yourself, or Esc won't leave it
   opts.module, opts.context: for error messages
 ]]
 ---@param parent Frame

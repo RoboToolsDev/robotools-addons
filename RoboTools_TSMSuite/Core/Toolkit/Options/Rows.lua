@@ -82,7 +82,7 @@ function Page:Text(anchor, text, role, gap, width)
   return fontString
 end
 
---- Make a note that says a state: "good", "warn", "bad", or nil for a plain line. Empty, it folds to 1 px
+--- Make a note. Fill it with note:Set(text, state): "good", "warn", "bad" or nil for plain. Empty, it folds to 1 px
 ---@param parent Frame
 ---@param width number|nil
 ---@return Frame note
@@ -191,7 +191,7 @@ function Page:HowToUse(anchor, lines)
   return anchor
 end
 
---- Start a section. Everything from here to the next header gets a box around it
+--- Start a section, down to the next header. It gets a box, or in a group a line between it and the one before
 ---@param anchor RoboTools.Anchor
 ---@param text string
 ---@param gap number|nil
@@ -486,7 +486,7 @@ function Page:InfoRow(anchor, label, fill, tip)
   status:SetWidth(STATUS_WIDTH)
   status:SetJustifyH("LEFT")
 
-  -- The row's tip shows a cut value in full too. With no tip, the value gets that by itself
+  -- With a tip, a cut value shows in full only when that tip doesn't, like with help tooltips off
   if tip then
     local hoverArea = CreateFrame("Frame", nil, panel)
     hoverArea:SetPoint("TOPLEFT", text, "TOPLEFT")
@@ -536,11 +536,11 @@ function Page:CheckRow(anchor, label, getter, setter, after, tip, savedKey)
   function row.Load() checkbox:SetChecked(getter()) end
 
   if type(tip) == "table" then
-    --- Both tips sit at the row's end, past the label, so neither covers the row
     local function Title() return Options.ToggleTitle(tip.toggles, getter()) end
     local labelArea = CreateFrame("Frame", nil, panel)
     labelArea:SetAllPoints(text)
     text.rtTipHover = labelArea
+    -- Both tips sit at the row's end, past the label, so neither covers the row
     Options.AddTip(labelArea, Title, tip.text, page.M, nil, tip.data)
     Options.AddTip(checkbox, Title, tip.text, page.M, labelArea, tip.data)
   elseif tip then

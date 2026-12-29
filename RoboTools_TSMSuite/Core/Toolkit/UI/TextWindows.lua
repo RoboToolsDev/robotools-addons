@@ -71,7 +71,7 @@ function UI.TextPopup(name, opts)
   box:SetScript("OnEnterPressed", Accept)
   box:SetScript("OnEscapePressed", function() dialog:Hide() end)
 
-  --- Ask for a text. Enter or the first button hands it to onAccept, and Esc or Cancel does nothing
+  --- Ask for a text. Enter or the first button hands it to onAccept, and Esc or Cancel just closes it
   ---@param title string
   ---@param text string|nil what the box starts with
   ---@param onAccept fun(text: string)

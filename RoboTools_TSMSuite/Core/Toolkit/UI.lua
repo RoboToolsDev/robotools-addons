@@ -418,7 +418,7 @@ function UI.AddPulse(region, low, high, seconds, smoothing)
   return pulse
 end
 
---- Add the pulsing gold edge. The frame must be one of its own (the pulse fades all of it). Call PaintEdge as it shows
+--- Add a gold edge to a frame of its own (the pulse fades all of it). As it shows, PaintEdge it and play frame.pulse
 ---@param frame Frame
 function UI.AddGlowEdge(frame)
   frame.lines = {}

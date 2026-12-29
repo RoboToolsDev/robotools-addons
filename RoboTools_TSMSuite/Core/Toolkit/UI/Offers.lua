@@ -11,9 +11,9 @@ UI.groupToggle = nil
 --[[
   Offer every group tree a switch for each group, like RT Bags' eye that gives a group its section in the bags
   toggle.isOn(path), toggle.set(path, on): read it, and set it
-  toggle.setBranch(path, on): sets it for the groups under it too, and is used in place of set when given
-  toggle.title, toggle.titleFor(path, isOn): its tip's title, or one for that group and state
-  toggle.tip, toggle.tipFor(path): what it does, or that group's own words
+  toggle.setBranch(path, on): sets the groups under it too. A click uses it when given, but set is always needed
+  toggle.title, toggle.titleFor(path, isOn): its tip's title, and one for that group and state, or nil for title
+  toggle.tip, toggle.tipFor(path): what it does, and that group's own words, or nil for tip
   toggle.hasEye(path): false for a group with no switch
   toggle.module: for error messages
 ]]
@@ -29,7 +29,7 @@ function UI.OnGroupToggleChanged(fn)
   groupToggleListeners.Add(fn)
 end
 
---- Tell every place that shows a group's switch that one changed
+--- Tell every place that shows a group's switch that one changed. Whoever changes one has to call it
 function UI.GroupToggleChanged()
   groupToggleListeners.Tell()
 end
@@ -53,7 +53,7 @@ function UI.OnFoldsChanged(fn)
   foldsListeners.Add(fn)
 end
 
---- Tell every tree that a fold changed
+--- Tell every tree that a fold changed. Whoever changes one has to call it
 function UI.FoldsChanged()
   foldsListeners.Tell()
 end
@@ -78,7 +78,7 @@ function UI.OnGroupPanelChanged(fn)
   groupPanelListeners.Add(fn)
 end
 
---- Tell the listeners that the groups sidebar opened or shut
+--- Tell the listeners that the groups sidebar opened or shut. Whoever offers it has to call it each time
 function UI.GroupPanelChanged()
   groupPanelListeners.Tell()
 end
@@ -91,7 +91,7 @@ UI.viewRows = nil
     under: the path of a group it sits under instead, as its last row
     fixed: true when it's always shown, so it has no switch
     noGroup: true when it never gets a TSM group, so it has no sync mark
-    groupType: its Group Type icon, a key of FileSystem.GroupTypeInfo
+    groupType: its type, as FileSystem.GroupTypeInfo takes it. Kept on the row, but nothing draws it yet
     children: its parts, { key, label, tip, noGroup, groupType } each
   viewRows.isOn(key), viewRows.set(key, on): its switch
   viewRows.titleFor(key, isOn): its switch tip's title, or nil for the view's name

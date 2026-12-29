@@ -17,7 +17,7 @@ local NAME_COLOR_ROLE = "textDim" -- the field names
 
 -- Never a field on the frame: the game's item buttons stay untouched, so the blocked-action report never lists us
 local tags = setmetatable({}, { __mode = "k" }) -- frame -> { kind, module, fields, name, failed }
-local driver -- hidden, for the event and the update
+local driver -- an empty frame for the event and the update. It has to stay shown, or OnUpdate stops
 local box, lines, header
 local shownFor, shownText -- the frame the box shows, and its text
 
@@ -203,7 +203,7 @@ local function FieldsOf(frame, tag)
   return fields, title
 end
 
---- Get the nearest tagged frame at or above the mouse
+--- Get the tagged frame under the mouse, or the nearest tagged one it's inside
 local function TaggedUnderMouse()
   local frame, steps = UI.MouseTopFrame(), 0
   while frame and steps <= MAX_PARENT_STEPS do
@@ -282,8 +282,8 @@ local function ShowBox(frame, tag)
 
   local isNew = not (box:IsShown() and shownFor == frame)
   shownFor, shownText = frame, text
-  -- The tool's name, its version and the time go last
   header:SetText(title)
+  -- The tool's name, its version and the time go last
   texts[#texts + 1] = ("%sRT Dev Tooltip  v%s  %s|r"):format(
     Theme.Code(NAME_COLOR_ROLE),
     Core.Version(),

@@ -354,7 +354,7 @@ end
 
 --- Side panel: the window a module docks beside one of TSM's, Blizzard's or ours
 
-local sidePanels = {} -- for UI.RelayoutPanels
+local sidePanels = {} -- every one made, for UI.BringToFront and UI.RelayoutPanels
 local DEFAULT_STRIP_WIDTH = 24 -- unless opts.stripWidth is given
 
 --- Get the frame under the mouse that gets the click
@@ -405,7 +405,7 @@ local function OnAnyMouseDown(panel)
   end
 
   if IsInside(clicked, win) then
-    target:Raise() -- the panel goes above it below
+    target:Raise() -- BringToFront puts the panel back above it
   elseif not IsInside(clicked, target) then
     return
   end
@@ -567,7 +567,7 @@ end
   opts.onToggle(): runs after the toggle's click
   opts.flush: true for no gap, on one of our own windows
   opts.minHeight: the least height its content needs, kept on a shorter window
-  opts.hideToggle: true when something else opens and shuts it
+  opts.hideToggle: true for no toggle or gear. Whatever shuts it calls Dock(nil), or an empty strip stays
   opts.openOptions(): opens its settings, for a gear under the toggle
   opts.module: for error messages
 ]]

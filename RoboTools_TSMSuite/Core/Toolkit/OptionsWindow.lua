@@ -405,7 +405,7 @@ function Options.TellWindowClosed()
   closedListeners.Tell()
 end
 
---- Open the settings window on a page, or on the first one. It works in combat, since the window is our own
+--- Open the settings window on a page or the first one, in combat too. A running tour may show its own page instead
 ---@param page RoboTools.Page|nil
 function Options.OpenWindow(page)
   Core.SafeCall(page and page.M, "opening the settings window", OpenWindowNow, page)

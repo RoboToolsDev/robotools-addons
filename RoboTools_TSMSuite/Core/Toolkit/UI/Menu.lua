@@ -227,7 +227,7 @@ function UI.OpenMenu(owner, entries, module, context, onClose, under)
       end
     end, "setting the Esc key right after combat")
 
-    UI.menu = menu -- for tests
+    UI.menu = menu -- Options.MenuButton reads it to close its own menu, and so do the tests
   end
 
   menu.owner, menu.module, menu.context, menu.onClose = owner, module, context or "using a menu", onClose

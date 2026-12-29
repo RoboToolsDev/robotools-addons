@@ -400,7 +400,7 @@ end
 
 --- UI.AddTip: the one way to give something a hover tip
 
-local KIND_ANCHOR = { preview = "preview" } -- the other kinds sit beside the owner
+local KIND_ANCHOR = { preview = "preview" } -- control and item sit beside the owner
 
 --- Read a value that may be a function of the hovered frame
 local function Read(value, owner)
@@ -694,9 +694,10 @@ end
     "item": right away beside the row, and drawn again as item info arrives
   spec.title, spec.text, spec.hint: a gold first line, the text under it, a dim last line. Each can be fn(frame)
   spec.lines(tooltip, frame): adds more lines between text and hint
-  spec.reveals: the text a reveal shows, or nil for frame itself. On another kind, it shows when the tip says nothing
+  spec.reveals: the text a reveal shows, or nil when frame is that text. On another kind, shown when no tip is up
   spec.when(frame): the tip shows only while this is true
-  spec.data: true, false or fn(frame), if this is the player's own data. Then it stays when help tooltips are off
+  spec.data: if it shows the player's own data, so help tooltips off doesn't hide it. true, false or fn(frame)
+    nil: a control's tip is help, and the other kinds show data
   spec.owner: a frame, or fn(frame), to own GameTooltip in frame's place. For the game's item buttons, which hide any
     tooltip they own on an empty slot
   spec.anchor: "preview", "cursor" or a frame to sit beside, in place of the kind's

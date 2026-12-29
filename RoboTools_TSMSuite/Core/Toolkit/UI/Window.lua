@@ -41,7 +41,7 @@ end
 
 --[[
   Make a standalone window. win.grip is its corner grip
-  opts.width, opts.height: the size it's made at. The grip brings a saved one back
+  opts.width, opts.height: the size it's made at. For a saved one, set the size from win.grip:SavedSize() yourself
   opts.point: where it opens, "CENTER" unless given, or false when the window places itself
   opts.strata, opts.toplevel: its layer, "MEDIUM" unless given, and true to come forward when clicked
   opts.shown: true to leave the new window shown
@@ -51,7 +51,8 @@ end
   opts.behind(win): makes what sits behind the chrome
   opts.chrome: UI.WindowChrome's opts, or false for none
   opts.build(win): makes the window's own content
-  opts.grip: UI.SavedSizeGrip's opts, fn(win) that returns the window's own grip, or false for none
+  opts.grip: UI.SavedSizeGrip's opts, fn(win) that returns the window's own grip, or false for none.
+    The size is saved under the window's name, so a rename loses it
   opts.module: the window's module, or nil for the core's own
 ]]
 ---@param name string the window's global name

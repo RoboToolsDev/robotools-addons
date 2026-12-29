@@ -116,7 +116,7 @@ local THEMES = {
 Theme.THEMES = THEMES
 local ACCENT = { 94.2, 0.168 } -- TSM's gold, the same in every theme
 
--- Our roles: the ramp each one is on and how light it is, like TSM's own color of that name
+-- Our roles: the ramp each one is on and how light it is, with TSM's name for that color after it
 ---@alias RoboTools.ColorRole "background"|"box"|"boxHigh"|"border"|"outline"|"text"|"textDim"|"accent"
 local ROLES = {
   background = { ramp = "neutral", lightness = 18 }, -- surface/main: window background
@@ -348,7 +348,7 @@ Theme.TIP = {
   maxWidth = 320,
 }
 
--- How solid a popup's background is. Windows follow the player's setting instead (UI.Opacity)
+-- How solid popups, menus and windows with a popup's look are. The rest follow the player's setting (UI.Opacity)
 Theme.POPUP_ALPHA = 0.97
 
 -- How dark the wash is over a window behind a confirm popup, tuned by eye in the game. The tour's is the same
@@ -383,7 +383,7 @@ local NUMBERS = "Roboto\\Roboto-Medium.ttf"
 ---@alias RoboTools.TextRole "headline"|"title"|"popupTitle"|"header"|"subheader"|"text"|"dim"|"windowName"
 ---| "number"|"glyph"|"action"|"settingsLabel"|"rtTag"
 local TEXT_ROLES = {
-  -- a settings page's name and a setup step's title
+  -- a settings page's name
   headline = { file = SEMIBOLD, size = 16, color = "text", fallback = "GameFontNormalLarge" },
   -- TSM's body/medium/small
   title = { file = SEMIBOLD, size = 13, color = "text", fallback = "GameFontNormal" },

@@ -159,7 +159,7 @@ function UI.ShowDim(window)
   dim.count = dim.count + 1
   local wash = dim.frame
   wash.fill:SetColorTexture(0, 0, 0, Theme.DIM_ALPHA)
-  -- A strata above our windows, or a click that raises one, or a panel docking, could lift it over the wash
+  -- In a strata above our windows, so a click that raises one, or a panel docking, can't lift it over the wash
   wash:SetFrameStrata(DIM_STRATA)
   local level = tonumber(window:GetFrameLevel()) or 1
   wash:SetFrameLevel(math.min(level + DIM_LEVEL_LIFT, MAX_FRAME_LEVEL))

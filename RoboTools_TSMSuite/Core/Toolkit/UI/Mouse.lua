@@ -55,7 +55,7 @@ local SIDE_BUTTONS = { "MiddleButton", "Button4", "Button5" }
 -- A right-click that reaches the world cancels a waiting spell. An addon can't: SpellStopTargeting is blocked
 local SIDE_AND_RIGHT_BUTTONS = { "MiddleButton", "Button4", "Button5", "RightButton" }
 local windowFrames = {} -- every frame set up by UI.AddWindowMouse
-local rightPasses = false -- true while a spell waits for its target
+local rightPasses = false -- true while the windows let the right button through, never in combat
 
 local function PassButtons(frame)
   if frame.SetPassThroughButtons then
@@ -134,7 +134,10 @@ local function DropCursor(_, mouseButton)
   end
 end
 
---- Stop clicks at a window's background, where a right-click puts a held item back. Use it, not EnableMouse(true)
+--[[
+  Stop clicks at a window's background, where a right-click puts a held item back. Use it, not EnableMouse(true).
+  A cover that must block every click, a menu and a control keep EnableMouse(true): this lets some buttons through.
+]]
 ---@param frame Frame a window, or a mouse-taking strip of one
 ---@param module RoboTools.Module|nil whose window it is, for error messages
 function UI.AddWindowMouse(frame, module)

@@ -89,11 +89,11 @@ local function ListenForBindings(page)
 end
 
 --[[
-  Make a key choice row under anchor. Its Refresh() redraws it from opts.get()
+  Make a key choice row under anchor. It doesn't load with the page: call its Refresh() from a row's Load
   opts.offers: the choices, in the order shown (keys of Keybinds.CHOICES)
   opts.get(), opts.set(choice): the choice shown now, and what saves a pick
   opts.action: the Bindings.xml action that Custom means
-  opts.usedAs: this setting's label in the other settings' "Same key as" note
+  opts.usedAs: the label this setting gave Keybinds.UseChoice, so its "Same key as" note never names itself
   opts.label, opts.tip: the text above the dropdown, and its hover help
   opts.gap: the space under anchor, 8 unless given
   opts.context: what a pick does, in plain words for an error

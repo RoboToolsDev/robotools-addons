@@ -92,7 +92,7 @@ function TreeMethods:Refresh()
   local opts = self.opts
   local rows = self.model.Rows(self.nodes, self.collapsed, self.filter)
   local searching = strtrim(self.filter or "") ~= ""
-  -- A search shows only groups
+  -- A search leaves the views out
   if opts.viewRows and not searching then
     UI.AddViewRows(rows, ViewOffer(self), self.collapsed)
   end
@@ -296,7 +296,7 @@ local function OnSearchEscape(tree, box)
   box:ClearFocus()
 end
 
---- Pick the first match. With nothing typed, that would only be the first group of the whole tree
+--- Pick the first group that matches. With nothing typed, that would only be the first one of the whole tree
 local function OnSearchEnter(tree, box)
   if strtrim(tree.filter or "") == "" then
     box:ClearFocus()
@@ -364,7 +364,7 @@ end
   opts.onDrop(path, link): a bag item dropped on a group, or nil to take none
   opts.onMoveGroup, opts.onPlaceGroup, opts.onMoveFile: drag its rows (UI.AddGroupTreeDrag)
   opts.rowMenu(path), opts.fileMenu(node), opts.emptyMenu(): right-click entries for a group, an item and the empty room
-    { eye = true } in rowMenu's is where Hide / Show in bags goes, else it goes last
+    entries as UI.OpenMenu takes them. rowMenu's { eye = true } is where Hide / Show in bags goes, else after them
   opts.tsmEntry: false to leave Open in TSM Groups off a group's menu
   opts.groupToggle, opts.viewRows, opts.folds: true for what a module offers (UI/Offers.lua), or a table of its own
   opts.toggleStyle: "checkbox" for a checkbox in place of the eye
@@ -376,7 +376,8 @@ end
   opts.fill: true to always take all its room, so the empty part is the list's own
   opts.onLayout(height): runs after every redraw
   opts.onOpenTSMGroups(): runs before the TSM settings button opens TSM's page
-  opts.listName, opts.rowFields(path): the list's name and a group's own lines in the dev tooltip
+  opts.listName: the list's name in the dev tooltip
+  opts.rowFields(path): a group's own lines there, as { { name, value }, ... }
 ]]
 ---@param parent Frame
 ---@param opts table

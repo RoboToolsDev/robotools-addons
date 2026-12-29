@@ -430,7 +430,7 @@ end
   opts.title: its name, or nil for the module's
   opts.shortTitle: a shorter name for the page list
   opts.parent: the page it's listed after, or nil for the Suite's own
-  opts.onChange(): runs after a setting changes
+  opts.onChange(): runs after a text box saves or its button is clicked, and a checkbox or slider with no after()
   opts.noEnable: no Enable checkbox and no Reset button
   opts.noReset: no Reset button beside the Enable checkbox
   opts.noReload: no Reload UI button
@@ -533,7 +533,7 @@ function Page:FitHeight()
   end
 
   UI.SetListHeight(self.scroll, panel, math.max(top - lowest + PAGE_BOTTOM_MARGIN, PAGE_MIN_HEIGHT))
-  -- Scroll the tour's lit section into view
+  -- After the height is set, since a scroll stops at it: bring the tour's lit section into view
   if Options.ShowGuideUnit then
     Options.ShowGuideUnit(self, top)
   end

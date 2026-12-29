@@ -163,7 +163,7 @@ end
 
 local TabBarMethods = {}
 
---- Change the tabs, in the shape the bar was made with. Call bar:Select after
+--- Change the tabs, and show them all. Reused buttons keep their old heading. Call bar:Select after
 ---@param newTabs { key: string, label: string, tip: string|(fun(): string)|nil }[]
 function TabBarMethods:SetTabs(newTabs)
   for index, tab in ipairs(newTabs) do

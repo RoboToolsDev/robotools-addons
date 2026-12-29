@@ -534,6 +534,7 @@ local function CreateRow(tree, index)
     return self.isRTDefault and not UI.IsCut(self.text)
   end
 
+  -- On the row, not its text: a text's tip gets a frame of its own, which would take the drops meant for the row
   UI.AddTip(row, {
     title = function(self)
       if HasNameTip(self) then
@@ -566,7 +567,7 @@ end
 
 --- Drawing a row
 
---- Paint a row's Type mark and sync mark. An item only gets the X, since a coin on every one would be noise
+--- Paint a row's Type and sync marks. An item's Type mark is only ever the X, since a coin on each would be noise
 local function PaintColumns(row, node)
   local shown = not (node.isTopLevel or node.isView)
   local hasSync = shown or (node.isView == true and not node.noGroup)
