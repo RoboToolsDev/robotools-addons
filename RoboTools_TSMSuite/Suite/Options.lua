@@ -113,7 +113,7 @@ function S.NeedsReload()
   return false
 end
 
---- Show the Reload UI button on every page while a module change waits
+--- Show the Reload UI button on every page while a module change waits. The tour hides it, since its Finish reloads
 function S.RefreshReloadNeeded()
   Options.SetReloadNeeded(S.NeedsReload())
 end
@@ -195,7 +195,7 @@ Options.EnableRow = function(page)
   page:Loader(function() checkbox:SetChecked(ShownOn(M)) end)
 end
 
---- The Suite's page. Each part adds its section under `anchor` and gives the anchor for the next
+--- The Suite's page. Each part adds its section under `anchor` and gives the next one's anchor. Help is last, with none
 
 --- Add Look and Feel, the settings our windows share
 local function AddLookAndFeel(page, anchor)

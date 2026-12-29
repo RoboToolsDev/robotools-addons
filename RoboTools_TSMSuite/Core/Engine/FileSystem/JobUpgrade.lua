@@ -34,7 +34,8 @@ end
   In any other profile the group has to be able to take the job, and a Suggest part has to sit under Suggest's group.
 ]]
 local function HandOut(share, profile, groups, jobs, built)
-  local has = {} -- the jobs its groups have already
+  -- The jobs its groups have already: after a downgrade and back, this hands out again
+  local has = {}
   for path, values in pairs(jobs) do
     if type(groups[path]) == "table" and Has(values) then
       has[values[ROLE]] = true
@@ -52,6 +53,7 @@ local function HandOut(share, profile, groups, jobs, built)
   local offers, count = {}, {}
   for _, path in ipairs(paths) do
     local role = type(share[path]) == "table" and share[path][ROLE] or nil
+    -- "class:<item class ID>" was an older build's job. It's none now, so that group is the player's own
     if type(role) == "string" and not role:find("^class:") and not Has(jobs[path]) then
       offers[#offers + 1] = { path = path, role = role }
       count[role] = (count[role] or 0) + 1
@@ -229,7 +231,7 @@ end
 
 --- A TSM profile renamed or copied in TSM (Core/Engine/ProfileMatch.lua says which became which)
 
--- Where the file system saves by TSM profile, as the keys down from its store
+-- Where the store saves by TSM profile, as the keys down. RT Setup's backups have these names too, so never rename one
 local PLACES = {
   jobs = { "groupAttrs" },
   held = { "jobsHeld" },
@@ -239,7 +241,10 @@ local PLACES = {
   skipped = { "dnsGroup", "skipped" },
 }
 
---- Get each of those tables. One never saved is left out, or made when `needed` has something for it
+--[[
+  Get each of those tables. One never saved is left out, or made when `needed` has something for it. An older build's
+  attrs aren't in here until they're handed out.
+]]
 local function ProfileTables(needed)
   local tables = {}
   for name, keys in pairs(PLACES) do
@@ -277,7 +282,10 @@ local function JobsInTSM(jobs, profile)
   return inTSM
 end
 
---- Copy what a copy of a TSM profile starts with. Nothing that waits for Sync, since a copy has the groups TSM has
+--[[
+  Copy what a copy of a TSM profile starts with. Nothing that waits for Sync, since a copy has the groups TSM has.
+  Gives { jobs, held, settings, state ("built"), skipped }, each left out when there's none.
+]]
 ---@param profile string
 ---@return table
 function FileSystem.SavedForProfile(profile)
@@ -322,7 +330,7 @@ function FileSystem.PutForProfile(profile, saved)
   end
 end
 
---- Move all that's saved for a profile to another. Without its waiting changes, the jobs go back to the paths TSM has
+--- Move all that's saved for a profile to another, over anything there. Without what waits, jobs go by TSM's paths
 ---@param from string
 ---@param to string
 ---@param withoutWaiting boolean|nil

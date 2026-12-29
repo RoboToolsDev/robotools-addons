@@ -322,6 +322,7 @@ end
 ---@param lastNumber number|nil
 ---@return boolean adopted, string|nil why
 function Backups.Adopt(name, entries, lastNumber)
+  -- Not Open: the owner isn't ready until this list has moved
   local spec, holder, why = Holder(name)
   if not spec then
     return false, why
@@ -336,6 +337,7 @@ function Backups.Adopt(name, entries, lastNumber)
       end
     end
 
+    -- What's on the shelf already is newer, so these go after it
     if type(entry) == "table" and not present then
       list[#list + 1] = entry
     end

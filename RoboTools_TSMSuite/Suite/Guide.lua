@@ -15,7 +15,7 @@ local S = ns.Suite
 S.setupSteps = {}
 
 --[[
-  Add a module's step to the tour, as a file loads. One step per module. A module with none has its page dimmed.
+  Add a module's step to the tour, as its page is made. One step per module. A module with none has its page dimmed.
   sections: the headers of its page's sections or groups to light, in the page's order
   texts: { [header] = the bubble's line }, or a function that gives the line when it can change
   after: the module's own line in chat once the tour is done
@@ -452,7 +452,7 @@ function S.StartGuide()
   Options.OpenWindow(S.page)
 end
 
--- A tour that was begun carries on, however the window opened. A new player gets the welcome, but not after our reload
+-- A begun tour carries on, however the window opened. A new player gets the welcome, but not when our reload opened it
 Options.SetGuideStarter(function()
   if Tour() then
     S.BeginGuide()

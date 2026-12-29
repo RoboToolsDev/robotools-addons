@@ -66,7 +66,7 @@ local function StatusOf(account)
   return "Updating " .. account.character, "warn", "Settings are on their way. They wait while you type, drag or fight."
 end
 
---- Write an account's line: how it stands, then its other characters
+--- Write an account's line: how it stands, then its characters, but for one it already named
 local function LineOf(account, text, state)
   local CharacterKey = Core.Messages.CharacterKey
   local isNamed = account.character and text:find(account.character, 1, true)
@@ -83,9 +83,12 @@ local function LineOf(account, text, state)
   return #names > 0 and line .. "  |  " .. table.concat(names, ", ") or line
 end
 
--- What each step of linking says, as { text, state }. {other} is the character typed, and {this} is the player's own
 local LINKING = AccountSync.LINKING
 
+--[[
+  What each step of linking says, as { text, state }. {other} is the character typed, and {this} is the player's own.
+  LINKED has none, since the account is in the list by then.
+]]
 local LINKING_LINES = {
   [LINKING.WAITING] = { "Now type {this} under Linked Accounts on {other}'s account.", "warn" },
   [LINKING.OFFLINE] = { "{other} isn't in the game. Log in there, then link again.", "bad" },

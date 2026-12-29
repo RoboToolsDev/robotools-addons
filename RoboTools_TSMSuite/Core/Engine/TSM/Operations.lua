@@ -16,7 +16,10 @@ TSM.OPERATION_KINDS = { "Auctioning", "Crafting", "Mailing", "Shopping", "Sniper
 TSM.BASE_GROUP = ""
 local STOCK_OPERATION = "#Default" -- what TSM puts on Base Group when it makes it
 
---- Check whether one kind's list is TSM's own: none, or just "#Default" (even a tuned one). RT Setup may replace that
+--[[
+  Check whether one kind's list is TSM's own: none, or just "#Default" (even a tuned one). RT Setup may replace that.
+  For Base Group only: on any other group, none can mean Do Not Sell.
+]]
 ---@param names table|nil a group's saved list for one kind ({ "Op", override = true })
 ---@return boolean
 function TSM.IsStockOperations(names)
@@ -28,7 +31,8 @@ end
 
 --[[
   Set groups to no operations of any kind, straight in a profile's saved groups. Override has to be on, or TSM copies
-  the group above's back down at its next load. The caller takes a backup before and reloads right after.
+  the group above's back down at its next load. Only for groups that list none already: what they had isn't kept.
+  The caller takes a backup before and reloads right after.
 ]]
 ---@param paths string[] group paths TSM has in that profile
 ---@param profile string|nil the TSM profile (the active one when left out)
@@ -97,7 +101,7 @@ function TSM.GroupHasOperations(path, profile)
   return HasAnyOperation(operations)
 end
 
---- Check whether a group has operations of its own. An override with none in it is what Do Not Sell leaves, not one
+--- Check whether a group has operations of its own. An override with an empty list doesn't count: Do Not Sell leaves it
 ---@param path string
 ---@param profile string|nil
 ---@return boolean|nil hasOwnOperations, string|nil why
@@ -203,7 +207,7 @@ local function Names(from)
   return copy
 end
 
---- Give an off edit's groups their kept operations back, and let the kinds set to none follow the group above again
+--- Give an off edit's groups their kept operations back. One with none kept follows the group above again
 local function GiveBack(groups, paths, stash)
   for _, path in ipairs(paths) do
     local operations = groups[path]
@@ -262,8 +266,8 @@ end
   or above it counts, and a group with none stays exactly as it is.
   On takes every operation off the group, the player's own too, after keeping them in `stash`. It takes them off the
   groups in it as well, but stops at one where the player set operations. Ones RoboTools gave (`given`) don't stop it.
-  Off gives the kept ones back, and a kind left at none follows the group above again. If the edited group would still
-  have none, it gets its own (GiveOwn).
+  Off gives the kept ones back. With none kept, a kind left at none follows the group above again. If the edited group
+  would still have none, it gets its own (GiveOwn).
   edits: { [group path] = true for on, false for off }, by the paths TSM has now
   stash: { [group path] = its operations from before }, changed here, for the caller to save
   given: { [group path] = true } for operations RoboTools gave, changed here, for the caller to save
@@ -350,6 +354,7 @@ function TSM.SyncGroupOperations(profile, edits, stash, given)
   for editPath in pairs(covered) do offEdits[#offEdits + 1] = editPath end
   table.sort(offEdits, ByDepth)
   for _, editPath in ipairs(offEdits) do
+    -- Copied first: GiveBack uses up the stash and changes the group
     local before = Core.Copy(groups[editPath])
     local kept = type(stash[editPath]) == "table" and Core.Copy(stash[editPath]) or {}
     GiveBack(groups, covered[editPath], stash)
@@ -507,6 +512,7 @@ end
 --[[
   Drop the given mark of every group whose operations differ from `before`, for a restored backup that doesn't have the
   marks. They may be the player's own now, and Do Not Sell above must not take those.
+  before: a copy of the profile's groups from before the restore. Call this after it
 ]]
 ---@param before table
 ---@param profile string|nil

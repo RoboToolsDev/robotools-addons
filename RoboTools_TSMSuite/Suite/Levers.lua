@@ -15,7 +15,7 @@ local UPDATE_WIDTH = 140
 local RESET_BUTTON = "Reset"
 local RESET_WIDTH = 60
 
--- What RT Setup gave S.SetLeverWriter
+-- What RT Setup gave S.SetLeverWriter. The Suite never calls a module, so the module hands its write in
 local updater
 
 --[[
@@ -83,7 +83,7 @@ local function AskText(plan)
   return text .. (note or "") .. "\n\nYour UI will reload."
 end
 
--- The reload is asked for first and the write runs in it. The write redraws footers, and that could block a later ask
+-- Ask for the reload first and write inside it. The write redraws footers, and a reload after that can be blocked
 UI.Confirm(UPDATE_POPUP, "%s", function()
   if updater then
     UI.Reload(nil, updater.write)

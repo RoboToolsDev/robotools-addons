@@ -90,7 +90,7 @@ local function ModuleAtDefaults(M)
   return true
 end
 
---- Check whether a reset would change nothing, for everything or one module
+--- Check whether a reset would change nothing. True for a module it can't reset too (ask Core.CanResetSettings first)
 ---@param only RoboTools.Module|nil
 ---@return boolean
 function Core.SettingsAtDefaults(only)

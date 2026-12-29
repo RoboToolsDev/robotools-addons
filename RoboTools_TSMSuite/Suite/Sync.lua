@@ -3,8 +3,8 @@
   An edit made in TSM just counts. A check point (login, the bags or the settings opening, the watcher below) reads it
   and redraws our windows.
   An edit made in one of our windows waits, and so does a repair of our groups. Sync writes them in one reload, after a
-  backup. Cancel, any other reload, a logout or a quit drops them, but for moves into a Do Not Sell group. An edit whose
-  group TSM renamed or deleted since is skipped and named in chat.
+  backup. Cancel drops them all. Closing the bags, any other reload, a logout or a quit does too, but keeps the Do Not
+  Sell changes. An edit whose group TSM renamed or deleted since is skipped and named in chat.
   RT Group Picker's exit hook does the write (Core.Sync.SetExitWriter).
 ]]
 
@@ -110,7 +110,7 @@ end
 
 --- Drop the waiting edits. TSM stays as it is and nothing reloads
 local function DoCancel()
-  -- After a profile was renamed in TSM, its edits are under the new name
+  -- First, or after a rename in TSM the edits still name the old profile, and no item goes back
   Core.ProfileMatch.Run()
 
   -- Cancel also answers the Do Not Sell edits the upgrade queued, so those aren't queued again
@@ -148,7 +148,7 @@ end
 
 S.AddCommand("sync", S, "sync changes with TSM, then reload", SyncCommand)
 
--- What the last check point read from TSM, for the tests
+-- What the last check point read from TSM, for the tests and the dev session log. Each one makes a new table
 S.lastSyncChanges = {}
 
 local checkedProfile -- the TSM profile the last check point read
@@ -175,7 +175,7 @@ function S.CheckSync(reason)
   -- An older build's jobs go to their profiles, and a share that was held back once TSM can read it
   Core.FileSystem.UpgradeJobs(true)
 
-  -- After our own reload TSM's groups are what we wrote, so they're the new snapshot and nothing reads as a change
+  -- After our own reload TSM's groups are what we wrote, and with no snapshot there's nothing to compare. So save one
   if Core.Sync.TakeSyncing(profile) or not Core.Sync.Snapshot(profile) then
     Core.Sync.Save(profile)
     TSM.PruneKept(profile)

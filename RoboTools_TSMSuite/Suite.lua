@@ -129,10 +129,11 @@ S.setupRows = {}
   fill(): the value a new draft starts with. It's what's in place now, so a rerun clears nothing
   plan(value): nil when there's nothing to do, else { reload, line }, with what the ask before the reload says. It runs
     before that ask, so it only reads
-  apply(value): does it, after the reload is asked for, and gives a line to say or nil. That line comes after the
-    reload, so what can fail is checked in plan
-  build(parent, get, set): draws it once and gives its frame, with its height set. set(value) redraws the page, and
-    set(value, true) doesn't. The page runs frame.Refresh, if there is one, as it loads
+  apply(value): does it, and gives a line to say or nil. With a reload it runs after the ask, and the line comes after
+    the reload, so what can fail is checked in plan
+  build(parent, get, set): draws it once and gives its frame, with its height set. set(value) picks a value and redraws
+    the page, and set(value, true) picks without the redraw. The page runs frame.Refresh, if there is one, as it loads.
+    Without underModule, the module's own page has to draw it (S.SetupRowFrame), or Finish never runs it
   shown(): false folds it away on its page. plan still decides what runs
   underModule: the Suite draws it under the module's box in Modules, while the tour runs
 ]]
@@ -419,7 +420,7 @@ local function AfterModules()
     )
   end
 
-  -- The first check of TSM against RoboTools, once TSM's groups have loaded
+  -- Login's own check of TSM against RoboTools, once TSM's groups have loaded
   C_Timer.After(
     S.LOGIN_DELAY + 2,
     Core.Guard(S, "checking that TSM and RoboTools agree", function()

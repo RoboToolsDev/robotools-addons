@@ -67,7 +67,7 @@ local waitingMoves = {}
 
 --[[
   Get an item's group path after one group move. A group's subgroups move with it. When its group is deleted, the item
-  goes up to the group above, or out of every group (nil), like on TSM's own Groups page.
+  goes up to the group above, or out of every group (nil). TSM's own delete takes it out of every group.
 ]]
 ---@param path string|nil
 ---@param from string
@@ -325,7 +325,7 @@ function TSM.GroupExists(path, anyCase)
   return false
 end
 
---- Get the path TSM itself has a shown group under, to look up what TSM saves for it. Nil for a new group
+--- Get the path TSM itself has a shown group under, to look up what TSM saves for it. Nil when TSM doesn't have it yet
 ---@param path string|nil
 ---@return string|nil
 function TSM.SavedGroupPath(path)
@@ -389,7 +389,11 @@ function TSM.PlainPathExists(path, except)
   return false
 end
 
---- Writing TSM's groups. TSM_API can't, so a change goes into TSM's saved data, and TSM loads it at the next reload
+--[[
+  Writing TSM's groups. TSM_API can't, so a change goes into TSM's saved data, and TSM loads it at the next reload.
+  These write at once and take no backup: a window's change goes through Moves.lua instead.
+]]
+--
 
 --- Get a profile's saved table by its TSM.KEYS name, or nil + why. It's TSM's own: only Core/Engine/TSM/ writes to it
 ---@param name string
@@ -428,7 +432,7 @@ end
 
 --[[
   Make a TSM group and any missing group above it. Like on TSM's own Groups page, a new one copies its parent's
-  operations and keeps following them. TSM shows it after a reload.
+  operations and keeps following them. One that's there already stays as it is. TSM shows it after a reload.
   profile: the TSM profile, the active one when left out
   blockOperations: kinds ("Auctioning") the new groups set to none instead. A Do Not Sell group must never be posted
 ]]
@@ -605,8 +609,8 @@ function TSM.MoveGroup(from, to, keepItems, profile)
 end
 
 --[[
-  Delete a TSM group and every group under it with their operations, like TSM's own Groups page. The items go up to the
-  group above, or out of every group. TSM shows it after a reload.
+  Delete a TSM group and every group under it with their operations. The items go up to the group above, or out of every
+  group (TSM's own delete takes them all out). TSM shows it after a reload.
   keepItems: { [item key] = true }, items put somewhere after the delete was asked for
   profile: the TSM profile, the active one when left out
 ]]
@@ -645,7 +649,8 @@ function TSM.DeleteGroup(path, keepItems, profile)
 end
 
 --[[
-  Write whole groups or group items into a profile, for RT Setup's Apply and Restore. Cancel the waiting changes first.
+  Write whole groups or group items into a profile, for RT Setup's Apply and Restore. The caller backs up and cancels
+  the waiting changes first, and reloads right after.
   With merge, entries are added and replaced and none removed. Without it, the part becomes exactly `value`.
 ]]
 ---@param profile string|nil the TSM profile (the active one when left out)

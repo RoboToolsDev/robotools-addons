@@ -33,7 +33,7 @@ end, function(saved)
   S.db.global.accountSync = saved
 end)
 
--- A linked account never changes a setting while the player is busy
+-- What a linked account sends waits while the player is busy, but not at logout
 Core.AccountSync.UseBusyCheck(Core.UI.IsPlayerBusy)
 
 -- Our theme follows TSM's

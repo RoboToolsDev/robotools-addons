@@ -148,7 +148,7 @@ function TSM.CancelWaiting(keep)
   local undone, kept, keptGroups = 0, {}, {}
   for key, move in pairs(items and store.pending or {}) do
     if keep and keep(key, move) then
-      -- The group moves go below, so what's kept names its group as TSM has it
+      -- The group moves are dropped below, so rev starts over. A path that a waiting rename gave isn't turned back here
       move.rev = 0
       kept[key] = move
       -- Keep the new groups it goes into too, or TSM gets an item in a group that doesn't exist
@@ -287,7 +287,8 @@ end
 
 --[[
   Close the last session's batch at login. TSM has it by now, so nothing waits, and the item moves are kept for
-  VerifyMoves. Only the first call does it. True when there's something to say in chat.
+  VerifyMoves. Only the first call does it, and gives true when there's something to say in chat. A later one leaves
+  cancelled changes out.
 ]]
 ---@return boolean
 function TSM.StartMoves()
@@ -304,7 +305,7 @@ function TSM.StartMoves()
   local groupMoves = store.groupMoves
   local pending, profile = store.pending, store.profile
   store.pending, store.newGroups, store.groupMoves, store.profile = {}, {}, {}, nil
-  -- dnsStash stays, and so does an older build's bare number, for the upgrade
+  -- dnsStash and dnsGiven stay, since they outlive the batch. So does an older build's bare number, for the upgrade
   local oldEdits = {}
   for path, edit in pairs(store.dnsChanges) do
     if type(edit) ~= "table" then

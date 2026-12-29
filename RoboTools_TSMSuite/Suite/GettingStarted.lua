@@ -65,6 +65,7 @@ function S.AddGettingStarted(page, anchor)
   local items = {}
   page.stepRows = {}
   for _, step in ipairs(S.gettingStartedSteps) do
+    -- Not M.enabled: this page is built before the other modules start, so theirs is still false
     if IsOn(step.module) then
       page.stepRows[#page.stepRows + 1] = StepRow(page, step, items)
     end

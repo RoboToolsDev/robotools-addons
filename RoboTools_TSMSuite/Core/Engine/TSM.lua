@@ -1,7 +1,7 @@
 --[[
   TSM: every TSM_API call and every touch of TradeSkillMasterDB is in this file and Core/Engine/TSM/.
-  What they hand out (TSM.DB, TSM.ProfileTable, TSM.SetupPart) can be TSM's own table. Code outside only reads it,
-  and changes it through a function in here.
+  What they hand out can be TSM's own table (like from TSM.DB, TSM.Global and TSM.ProfileTable). Code outside only
+  reads it, and changes it through a function in here.
 ]]
 
 local _, ns = ...
@@ -142,9 +142,9 @@ function TSM.PriceSources()
 end
 
 --[[
-  TSM's saved data (TradeSkillMasterDB), for what TSM_API has no call for. Every key is here, so a TSM update that moves
-  one is one edit. In full they are "g@ @<key>" (account), "p@<profile>@<key>", "f@<faction - realm>@<key>" and "s@..."
-  (a character).
+  TSM's saved data (TradeSkillMasterDB), for what TSM_API has no call for. When a TSM update moves a key, change it here
+  and in RT Setup's own lists of TSM settings (RTSetup.lua and Data.lua). In full they are "g@ @<key>" (account),
+  "p@<profile>@<key>", "f@<faction - realm>@<key>" and "s@..." (a character).
 ]]
 
 TSM.KEYS = {
@@ -169,7 +169,7 @@ TSM.KEYS = {
   theme = "appearanceOptions@activeThemeKey", -- global: the theme's key ("default", "custom" ...)
   customTheme = "appearanceOptions@customThemeRamps", -- global: the Custom theme's ramps
   money = "internalData@money", -- per character: "s@<name> - <realm + faction>@<key>"
-  -- top level: lists of names. sync = "Name - Faction - Realm", char = "Name - Realm" (this account's), profile = TSM's
+  -- top level: name lists. sync = "Name - Faction - Realm", char = "Name - Realm" (this account's), profile = "Name"
   scopeKeys = "_scopeKeys",
   syncOwner = "_syncOwner", -- top level: { ["Name - Faction - Realm"] = account key }
   version = "_version", -- top level: the layout's number (TSM.DBVersion)
@@ -202,7 +202,7 @@ function TSM.IsStockGathering(sources)
   return true
 end
 
---- Check whether TSM's Destroying filter is still TSM's own ("0c", lists everything), so RT Setup may replace it
+--- Check whether TSM's Destroying filter is still TSM's own ("0c", lists everything), like TSM.IsStockGathering
 ---@return boolean
 function TSM.IsStockDestroyFilter()
   return TSM.Global("destroyFilter") == "0c"
@@ -270,7 +270,7 @@ function TSM.ProfileName(profile)
   return profile or TSM.Profile() or ""
 end
 
---- List every TSM profile's name, a-z. Profiles are account-wide
+--- List every TSM profile's name on the account, a-z. An empty list means TSM can't say, not that there are none
 ---@return string[]
 function TSM.Profiles()
   local ok, list = Call("GetProfiles", {})
@@ -375,6 +375,7 @@ local NO_PRICE_STRINGS = { "@" .. TSM.KEYS.groups, "@" .. TSM.KEYS.groupItems }
 --[[
   List every text in TSM's saved data that can name a price source, all profiles included, but not the custom sources'
   own texts. RT Setup reads it before it takes out a source of its own, so nothing is left naming one that's gone.
+  Empty when TSM isn't loaded.
   instead: { [full key] = value }, read in place of what TSM holds there, for a write that's about to happen
 ]]
 ---@param instead table<string, any>|nil
@@ -430,7 +431,7 @@ end
 
 local CHARACTER_PREFIX = "s@" -- TSM's per-character keys start with it: "s@<name> - <realm + faction>@<key>"
 
---- Get the "<name> - <realm + faction>" of a character's saved key, or nil when it isn't one
+--- Get the "<name> - <realm + faction>" from a character's saved value of this key, or nil for any other
 local function CharacterOf(savedKey, key)
   if type(savedKey) ~= "string" or savedKey:sub(1, #CHARACTER_PREFIX) ~= CHARACTER_PREFIX then
     return nil

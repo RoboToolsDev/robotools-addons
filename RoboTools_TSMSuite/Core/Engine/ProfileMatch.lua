@@ -1,11 +1,12 @@
 --[[
   Keeps what RoboTools saves for a TSM profile when the player renames or copies it in TSM. TSM's rename is a copy with
   the old one deleted after, and it tells no addon. We save by the profile's name, so without this a renamed one looks
-  new. Run it first at login and at every check point, before anything reads by the profile's name or writes.
-  Nothing is written into TSM, and when two answers fit, nothing is guessed.
+  new. Run it first at login and at every check point, before anything reads by the profile's name, writes, or cancels
+  what waits. Nothing is written into TSM. When it can't tell what a new one was, nothing moves. When several could be
+  the renamed one, each gets a copy.
   Seen: TSM listed it at the last run. Gone: seen, but not listed now. New: listed, but not seen
   Base: a profile's groups as last read
-  Reused: a seen name whose groups don't match its base, so it's another profile now
+  Reused: a seen name whose groups don't match its base, so it may be another profile now
   It's saved in global.fileSystem.profilesSeen: { [profile] = true, or its base when the sync's snapshot is missing or
   older than our last write (isWritten) }
 ]]
@@ -38,8 +39,8 @@ function ProfileMatch.OnRenamed(fn)
 end
 
 --[[
-  Run fn(name) for every deleted TSM profile, also those found earlier this session. Sign up here before OnRenamed: a
-  deleted profile's name can be a renamed one's next.
+  Run fn(name) for every TSM profile that's gone and matched no other, also when another one has its name now, and also
+  those found earlier this session. Sign up here before OnRenamed: a deleted profile's name can be a renamed one's next.
 ]]
 ---@param fn fun(name: string)
 function ProfileMatch.OnGone(fn)
@@ -89,6 +90,7 @@ local function SameReading(now, base)
     end
   end
 
+  -- With no groups they never match, or any new empty profile would
   return next(now.paths) ~= nil
 end
 
@@ -155,6 +157,7 @@ local function SameNow(fresh, listed)
     end
   end
 
+  -- With no groups they never match, or any new empty profile would
   return hasGroup
 end
 
@@ -174,7 +177,7 @@ local function SameWhereBoth(fresh, listed)
   return true
 end
 
---- Check whether none of a profile's groups with a job are there any more, so another profile has its name now
+--- Check whether every group with a job is gone, so another profile has its name now. False when none has a job
 ---@param profile string
 ---@return boolean
 function ProfileMatch.IsReplaced(profile)
@@ -219,8 +222,8 @@ local function NewMatch(names)
   }, Match)
   if list then
     for name, base in pairs(list) do self.seen[name] = base end
-    -- The first run ever: what has jobs or a snapshot was there before
   else
+    -- The first run ever: what has jobs or a snapshot was there before
     for _, name in ipairs(FileSystem.ProfilesWithJobs()) do
       self.seen[name] = true
     end
@@ -263,7 +266,7 @@ function Match:IsExact(target, source)
   return base ~= nil and SameReading(Sync.Capture(target, source), base)
 end
 
---- Get the one profile this one was, and whether any matched. Of several, only one with something saved counts
+--- Get the one profile this one was, and whether any matched. Of several, the only one with something saved, else nil
 ---@param target string
 ---@param sources string[]
 ---@return string|nil source
@@ -292,7 +295,7 @@ function Match:SourceOf(target, sources)
   return #matches == 1 and matches[1] or nil, #matches > 0
 end
 
---- List the seen names that are another profile now. One that our own write changed doesn't count
+--- List the seen names whose groups changed: reused, or just edited in TSM. Our own write doesn't count
 ---@return string[]
 function Match:ReusedNames()
   local reused = {}
@@ -376,7 +379,7 @@ end
 
 --- Moving and copying
 
---- Move all that's saved for a profile to another. Without its waiting changes, its jobs go back to the paths TSM has
+--- Move all that's saved for a profile to another, over anything there. Without what waits, jobs go by TSM's paths
 ---@param from string
 ---@param to string
 ---@param withWaiting boolean
@@ -405,7 +408,10 @@ function Match:Copy(from, to)
   self.seen[to] = nil -- read again at the end of the run
 end
 
---- Carry out the exact matches. A reused name hands on what it had before it's written over
+--[[
+  Carry out the exact matches. A reused name hands on what it had before it's written over. When several match one,
+  each gets a copy, and the one in use gets the waiting changes too.
+]]
 function Match:CarryExact()
   local targetsOf, current = {}, TSM.Profile()
   for _, target in ipairs(self.names) do
@@ -448,7 +454,7 @@ function Match:CarryExact()
   for _, source in ipairs(sources) do Carry(source) end
 end
 
---- Get the listed profile a new one is a copy of, and whether any matched. Several have to have the same things saved
+--- Get the listed profile a new one is a copy of, and whether any matched. Those with something saved have to agree
 ---@param fresh string
 ---@param isSame fun(fresh: string, listed: string): boolean
 ---@return string|nil original
@@ -480,6 +486,7 @@ function Match:CarryDuplicates()
     return self:IsExact(fresh, listed) and SameWhereBoth(fresh, listed)
   end
 
+  --- The listed one was renamed and its name reused, so the new one is it: a move, not a copy. Ask before WasSame
   local function WasReplaced(fresh, listed)
     return self.seen[listed] and self:IsExact(fresh, listed) and ProfileMatch.IsReplaced(listed)
   end
@@ -526,7 +533,7 @@ function Match:CarryDuplicates()
   return left
 end
 
---- Follow a rename that was edited since: one gone profile left, and one new profile with all its groups
+--- Follow a rename that was edited since: one gone profile left, and one new one with every group we saved for
 ---@param left string[] the new profiles nothing matched
 function Match:CarryEdited(left)
   local moved, from = {}, nil
@@ -579,6 +586,7 @@ function Match:CarryEdited(left)
     isUnsure = isUnsure or hasAll
   end
 
+  -- Edited since, so what waited for the old one doesn't come along
   self:Move(from, fits[1], false, isUnsure)
 end
 
@@ -623,7 +631,7 @@ local function Run(names)
     end
   end
 
-  -- The profile a reused name was
+  -- The profile that had a reused name before is gone too
   for name in pairs(match.sourceOf) do
     if match.wasSeen[name] and not moved[name] then
       deleted[#deleted + 1] = name
@@ -633,7 +641,10 @@ local function Run(names)
   return match.renamed, deleted
 end
 
---- Follow the TSM profiles renamed or copied since the last run. False when TSM can't say: then drop nothing as deleted
+--[[
+  Follow the TSM profiles renamed or copied since the last run. False when TSM can't say or the run broke: then drop
+  nothing as deleted.
+]]
 ---@return boolean done
 function ProfileMatch.Run()
   if busy then

@@ -36,7 +36,10 @@ function ProfileData.SavedFor(profile)
   return { files = files, kept = kept }
 end
 
---- Get the same for a backup. With nothing saved it's an empty one, so a Restore puts "nothing" back too
+--[[
+  Get the same for a backup. With nothing saved it's an empty one, so a Restore puts "nothing" back too. Nil when our
+  settings can't be read, so a Restore leaves them alone.
+]]
 ---@param profile string
 ---@return RoboTools.ProfileData|nil
 function ProfileData.Capture(profile)

@@ -97,7 +97,8 @@ end
 
 --[[
   Get what TSM has for a setup part or a setting. It's TSM's own table, so copy it to keep it, and never write into it.
-  TSM.WriteSaved, TSM.MergeOperations and TSM.WriteGroupData do the writes.
+  TSM.WriteSaved, TSM.MergeOperations and TSM.WriteGroupData do the writes. Nil + why when there's no key for it, nil
+  alone when TSM has nothing saved there.
 ]]
 ---@param part string a setup part, or a TSM setting as "namespace@key"
 ---@param profile string|nil the TSM profile a per-profile part is read from (the active one when left out)
@@ -142,7 +143,7 @@ local function NewPart(part, name)
   return key, value
 end
 
---- Make a TSM profile if it's missing, with an empty table for each part. TSM fills in the rest at its next load
+--- Make a TSM profile if it's missing, with an empty table for each part it lacks. TSM fills in the rest when it loads
 ---@param name string
 ---@return boolean ok
 ---@return string|nil whyNot

@@ -1,12 +1,13 @@
 --[[
   The waiting group moves: every change to TSM's groups made in a RoboTools window goes through here (RT Setup's Apply
-  and Restore write whole tables instead, after cancelling these). TSM only reads its saved data when it loads, so a
-  change waits for Sync, and a reload or logout without it cancels the change.
+  and Restore write whole tables instead, after cancelling these). TSM reads its saved groups only when it loads or
+  changes profile, so a change waits for Sync. A reload or logout without it cancels all but the Do Not Sell changes.
   Nothing in here prints. A call that can't do it returns why.
 ]]
 --
 --[[
-  The batch: what changed since the last reload, saved where the Suite says (Core.UseMovesStore)
+  The batch: what changed since the last reload, saved where the Suite says (Core.UseMovesStore). dnsStash and dnsGiven
+  are saved beside it and stay when it's cleared: the stash is the only copy of those operations
   profile: the TSM profile it was made in, nil when nothing waits. Its writes and its Cancel go to that profile
   pending: { [item key in TSM's items table] = { to, from, link, rev } }. to and from are a group path, or false for
     none. rev is how many group moves were waiting when it was made
@@ -612,7 +613,7 @@ function TSM.RenameWaitingGroup(from, name, exact)
   return path
 end
 
---- Delete a group and the groups in it, waiting for the reload. Its items show in the group above, like in TSM
+--- Delete a group and those in it, waiting for the reload. Its items go to the group above (TSM's delete ungroups them)
 ---@param path string the group's path as shown now
 ---@return boolean deleted, string|nil why
 function TSM.DeleteWaitingGroup(path)
@@ -631,9 +632,9 @@ function TSM.DeleteWaitingGroup(path)
 end
 
 --[[
-  Turn Do Not Sell on or off for a group at the next write. On takes the operations off it and the groups in it, off
-  brings them back. Asking for the same thing twice changes nothing. The caller checks whether the edit is needed at
-  all, and drops one that isn't with TSM.DropDNSEdit.
+  Turn Do Not Sell on or off for a group at the next write. On takes the operations off it and the groups in it, but
+  stops at one where the player set operations. Off brings them back. Asking for the same thing twice changes nothing.
+  The caller checks whether the edit is needed at all, and drops one that isn't with TSM.DropDNSEdit.
 ]]
 ---@param path string the group's path as shown now
 ---@param on boolean

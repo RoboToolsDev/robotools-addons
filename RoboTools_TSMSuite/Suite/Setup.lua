@@ -86,7 +86,7 @@ end
 
 S.setupRowFrames = {}
 
---- Draw a setup row on a page, once. Only then does the tour's Finish run it. Nil when there's no such row, or it fails
+--- Draw a setup row. A page calls it once per row, and Finish skips a row that isn't drawn. Nil when it can't be
 ---@param key string the row's key
 ---@param parent Frame
 ---@param onChange fun()
@@ -201,8 +201,9 @@ end
 --[[
   Do what the draft holds, for the tour's Finish. It only reloads when a row or a module switch needs it. The reload is
   asked for first and the work runs after it in the same click, or a redraw on the way could block the reload.
-  Gives "reloading", "saved", "nothing" or "combat". In a fight it does nothing: nobody has proven that a reload or an
-  add-on switch works from a click there.
+  Gives "reloading", "saved", "nothing" or "combat". After "saved" and "nothing" the caller ends the tour
+  (S.FinishTour). In a fight it does nothing: nobody has proven that a reload or an add-on switch works from a click
+  there.
 ]]
 ---@param draft table from S.FillSetupDraft
 ---@param beforeReload (fun())|nil
@@ -245,20 +246,21 @@ S.AddCommand("runsetup", S, "set up RoboTools", function()
 end, true)
 
 --[[
-  Login lines: what RoboTools says in chat at login, all together. Nothing of ours pops up on its own.
+  Login lines: what the modules say in chat at login, together. Nothing of ours pops up on its own. Not through here:
+  settings from a newer version, the Do Not Sell upgrade, a failed TSM profile switch and the dev lines.
   Two logins are quiet: one while the setup is still to do, and the one after the tour's reload. A line with
   skipWhenQuiet isn't asked for there. That's for a line that comes at every login until the player acts, or one the
   setup's own line covers. Any other line is news, said once. Held back, it'd come a login late, about the wrong reload.
 ]]
 
--- Seconds after login. TSM says its own lines first, and the first sync check comes after ours (S.LOGIN_DELAY + 2)
+-- Seconds after login: after TSM's own lines, and before login's sync check (S.LOGIN_DELAY + 2)
 S.LOGIN_LINES_DELAY = 4
 -- Goes out under the Suite's name, so it doesn't say that again
 local SETUP_LINE = "Type /rts setup to take the setup tour."
 
 S.loginLines = {}
 
---- Add a module's line at login. Call it from OnEnable, so a module that's off says nothing. say() may give a list
+--- Add a module's login line, from its OnEnable. say() is asked as the lines go out: a line, a list, or nil for none
 ---@param M table the module
 ---@param context string
 ---@param say function

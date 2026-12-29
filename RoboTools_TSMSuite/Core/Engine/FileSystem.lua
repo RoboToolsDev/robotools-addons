@@ -65,7 +65,7 @@ end
   Get a profile's attributes, by group path. Nil when the settings aren't ready or TSM can't name the profile, so
   nothing is ever saved under no name. An older build's table answers for every profile until it's handed out, or a
   login step that asks before TSM lists its profiles would find no jobs.
-  make: make the table when it's missing, for a write
+  make: make the table when it's missing, for a write. Without it, nil can also mean nothing is saved yet
 ]]
 local function JobsOf(profile, make)
   local store = Store()
@@ -171,7 +171,7 @@ local function RepathAttrs(from, to)
   end
 end
 
---- Move them for a group that was renamed in TSM
+--- Move a group's attributes after it was renamed in TSM, in the profile in use
 ---@param from string
 ---@param to string
 function FileSystem.CarryAttrs(from, to)
@@ -245,11 +245,13 @@ end
 local NAME_LOADING = "Loading..."
 
 --[[
-  Build the group tree, with what a file browser shows. Every node has name, path, children, isDNS, kind, groupType and:
+  Build the group tree, with what a file browser shows. Every node has name, path, children, isDNS, synced, kind and
+  groupType. A group's also has:
   synced: nothing in its whole branch waits for Sync. ownSynced is for the group alone
   itemCount: the items in its whole branch. ownItemCount is for the group alone
   ownDNS: the group itself makes it Do Not Sell, not a waiting edit above it
-  With withFiles, a group's items from your bags come before its subgroups, with isFile, itemString, link and dnsFrom.
+  With withFiles, a group's items (in your bags, or waiting to move) come before its subgroups, with isFile, itemString,
+  link and dnsFrom.
   nodes.loading has the item IDs with no name from the game yet, or is nil. The caller draws again once they load.
 ]]
 ---@param withFiles boolean|nil

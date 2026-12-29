@@ -18,7 +18,7 @@ end
 
 --[[
   Work out what BuildInto would do to a TSM profile, from its saved groups as they are. Changes nothing.
-  take: { { role, path } }, the player's groups that get a job
+  take: { { role, path, kept } }, the player's groups that get a job
   make: { { role, path, kept } }, the groups to make, the top level first
   clash: { [role] = path }, the player's group that made ours take the (RT) tag
   left: { role }, left out because the player's groups have both names, or its parent was left out
@@ -48,7 +48,7 @@ function DNSGroup.PlanInto(profile)
   table.sort(paths)
   local plan = { take = {}, make = {}, clash = {}, left = {}, items = {}, pathOf = {} }
   local pathOf, ROLE = plan.pathOf, FileSystem.ROLE_ATTR
-  -- A group with a job keeps it. But where the shape was never built, the job is an older build's, so it has to fit
+  -- A group with a job keeps it. Where the shape was never built, an older build or TakeBack gave it, so it has to fit
   local section = parts.Section()
   local built = section ~= nil and section.profiles[profile] ~= nil
   --- Get a saved group's job. A waiting move carries the job to the new path at once, while TSM still has the old one

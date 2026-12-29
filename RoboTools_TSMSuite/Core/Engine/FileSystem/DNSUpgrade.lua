@@ -126,7 +126,8 @@ end
 
 --[[
   Bring the older settings over for the TSM profile in use. Safe to call again, so a profile switched to later gets its
-  turn. Gives how many edits it queued, and the groups that were off but are Do Not Sell now, for the caller to say.
+  turn. Gives how many "on" edits it queued, and the groups that were off but are Do Not Sell now, for the caller to
+  say.
 ]]
 ---@return integer queued, string[] named
 function FileSystem.UpgradeDNS()
@@ -199,6 +200,7 @@ function FileSystem.AnswerDNSUpgrade(path)
     end
   else
     for _, shown in ipairs(TSM.GroupPaths()) do
+      -- No `or shown`: a group TSM doesn't have yet stays held, since the next login makes its folder again
       local saved = TSM.SavedGroupPath(shown)
       local on = saved and entries[saved]
       if on ~= nil and TSM.DNSEdit(shown) == on then

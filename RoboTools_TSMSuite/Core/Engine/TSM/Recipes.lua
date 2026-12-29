@@ -77,7 +77,7 @@ local function RefreshIndex(crafts)
   index.crafts, index.count, index.spells = crafts, count, spells
 end
 
---- Get the recipes that make exactly this item string, by name
+--- Get the recipes that make exactly this item string, sorted by name
 local function RecipesMaking(crafts, itemString)
   local recipes = {}
   for _, spell in ipairs(itemString and index.spells[itemString] or {}) do

@@ -1,7 +1,8 @@
 --[[
   Do Not Sell for a group and an item. A group is Do Not Sell when TSM lists no operation of any kind for it. Nothing is
   saved for that, and a name never makes a group Do Not Sell. A click in a RoboTools window is an edit that waits for
-  Sync: the windows show it at once, and Cancel drops it. Base Group and an item in no group never are.
+  Sync: the windows show it at once, and Cancel drops it. Base Group never is. An item in no group is only when Blizzard
+  leaves it no way out (DefaultDNS).
   Nothing in here prints.
 ]]
 
@@ -143,7 +144,7 @@ function FileSystem.CanSetDNS(path, on)
     )
 end
 
---- Turn Do Not Sell on or off, waiting for Sync. When the group reads that way without its own edit, the edit goes
+--- Turn Do Not Sell on or off, waiting for Sync. When the group reads that way without its own edit, that's dropped
 ---@param path string
 ---@param on boolean
 ---@return boolean done, string|nil why

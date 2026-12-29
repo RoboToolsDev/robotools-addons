@@ -5,7 +5,7 @@ local Core = ns.Core
 
 --[[
   RoboTools_TSMSuiteDB: { schema, modules = { [module name] = its settings }, errors = the error log, newest first }
-  The migrations here are only for the file's own layout. Each module migrates its own settings.
+  SetSavedRoot's migrations are only for the file's own layout. Each module migrates its own settings.
 ]]
 
 -- The modules' saved keys before their RT names. Migrations read these two lists, so they never change
@@ -57,27 +57,30 @@ Core.SetSavedRoot("RoboTools_TSMSuiteDB", {
   global.opacity: how solid our windows' background is, as the slider's number
   global.helpTips: when help tooltips show, one of UI.HELP_TIP_OFFERS
   global.setupDone: true once the setup is over, false while a new install still has it to do
-  global.setupRan: { first, lines }, what the tour's Finish did before its reload. Read once after it
+  global.setupRan: { first = whether it was a new player's setup, lines = what the rows said }, from the tour's Finish.
+    Read once after its reload
   global.tour: { module, section, rerun }, where the tour stands (Suite/Guide.lua). Nothing means no tour
   global.reopenPage: the settings page that was up before our reload. Read once after it
   global.windowSizes[window name]: { width, height }, for a window the player resized
   global.equipment[base item string]: true for an item marked Equipment by hand
-  global.moves: the changes to TSM's groups that wait for Sync (Core/Engine/TSM/Moves.lua has its shape)
+  global.moves: the changes to TSM's groups that wait for Sync, and the operations Do Not Sell took off
+    (Core/Engine/TSM/Moves.lua has its shape)
   global.fileSystem: the groups' attributes and jobs (Core/Engine/FileSystem.lua has its shape)
-  global.sync[TSM profile]: the profile's groups at the last sync (Core/Engine/Sync.lua)
+  global.sync[TSM profile]: the profile's groups at the last check. "syncing:<profile>" marks a reload of our own
+    (Core/Engine/Sync.lua)
   global.debug, global.devTooltip: true while debug mode and the dev tooltip are on
   global.levers[lever name]: a lever's value, only when it isn't the default
   global.tsmWritten: what RoboTools last wrote into TSM's custom sources, and from which levers (Core/Engine/Prices.lua)
   global.tsmWrittenBefore: the writes before that one, newest first
   global.leverImport: the older TSM knobs that were read into levers, once
   global.accountSync: the link with the player's other accounts, once there is one (Core/Engine/AccountSync.lua)
-  profiles, assign: an older build's, until RT Mail's schema 14 takes them out
+  assign, and what's in profiles (both beside global): an older build's, until RT Mail's schema 14 clears them
   global.dns: the older hand-set Do Not Sell list. Nothing reads it
 
-  A new key with a default needs no new schema. These old ones are never used again: global.dns, global.imported,
-  global.matchTheme, global.welcomed, global.setupSkipped, global.setupReopen, global.resetUndo, profiles, assign,
-  global.sync["numbering:<profile>"], global.moves.lastMoves and lastProfile, and global.fileSystem.dnsGroup.declined
-  and shapeDeclined.
+  A new key needs no new schema, with or without a default. These old ones are never used again: global.dns,
+  global.imported, global.matchTheme, global.welcomed, global.setupSkipped, global.setupReopen, global.resetUndo,
+  assign, global.sync["numbering:<profile>"], global.moves.lastMoves and lastProfile, and
+  global.fileSystem.dnsGroup.declined and shapeDeclined.
 ]]
 
 --- Check a value from a linked account that can only be true
