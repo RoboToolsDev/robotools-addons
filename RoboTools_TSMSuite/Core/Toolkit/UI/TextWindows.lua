@@ -34,8 +34,14 @@ function UI.TextPopup(name, opts)
   UI.CloseOnEscape(name)
   UI.AddDevInfo(dialog, "text popup", opts.module, function(self)
     return { { "Typed so far", self.box and self.box:GetText() or "" } }
-  end, function(self) return self.title and self.title:GetText() end)
-  UI.PopupCloseButton(dialog, function() dialog:Hide() end, opts.module, "closing a popup")
+  end, function(self)
+    return self.title and self.title:GetText()
+  end)
+
+  UI.PopupCloseButton(dialog, function()
+    dialog:Hide()
+  end, opts.module, "closing a popup")
+
   dialog.title = Theme.Text(dialog:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "popupTitle")
   dialog.title:SetPoint("TOPLEFT", dialog, "TOPLEFT", TEXT_POPUP_EDGE, -TEXT_POPUP_EDGE)
   dialog.title:SetPoint("RIGHT", dialog.close, "LEFT", -SIZE.pad, 0)
@@ -48,8 +54,11 @@ function UI.TextPopup(name, opts)
   local function Accept()
     local text, onAccept = box:GetText() or "", dialog.onAccept
     dialog:Hide()
-    if onAccept then Core.SafeCall(opts.module, opts.context or "answering a popup", onAccept, text) end
+    if onAccept then
+      Core.SafeCall(opts.module, opts.context or "answering a popup", onAccept, text)
+    end
   end
+
   local buttonWidth = UI.FooterButtonWidth(TEXT_POPUP_WIDTH)
   dialog.accept = UI.Button(dialog, buttonWidth)
   dialog.accept:SetText(opts.accept or "OK")
@@ -85,6 +94,7 @@ function UI.TextPopup(name, opts)
       end)
     end
   end
+
   return dialog
 end
 
@@ -111,7 +121,10 @@ local TEXT_BOX_TOP = UI.WINDOW_BODY_TOP + TEXT_HINT_HEIGHT + SIZE.pad -- the tex
 -- the top of the text (0 or negative).
 local function ScrollToCursor(scroll, cursorY, cursorHeight)
   local bar, viewHeight = scroll.ScrollBar, scroll:GetHeight()
-  if not (bar:IsShown() and type(cursorY) == "number" and type(viewHeight) == "number") then return end
+  if not (bar:IsShown() and type(cursorY) == "number" and type(viewHeight) == "number") then
+    return
+  end
+
   local cursorTop, cursorBottom = -cursorY, -cursorY + (cursorHeight or 0)
   local scrolled = scroll:GetVerticalScroll()
   if cursorTop < scrolled then
@@ -141,7 +154,10 @@ local function AddTextBox(win, opts, width)
   box:SetWidth(textWidth)
   scroll:SetScrollChild(box)
   local font = Theme.Font("text")
-  if font then box:SetFontObject(font) end
+  if font then
+    box:SetFontObject(font)
+  end
+
   local function Paint() box:SetTextColor(Theme.Color("text")) end
   Theme.OnRefresh(Paint)
   Paint()
@@ -151,34 +167,44 @@ local function AddTextBox(win, opts, width)
     scroll.contentHeight = self:GetHeight() or 0
     UI.FitScrollBar(scroll)
   end)
+
   box:SetScript("OnCursorChanged", function(_, _, cursorY, _, cursorHeight)
     ScrollToCursor(scroll, cursorY, cursorHeight)
   end)
+
   box:SetScript("OnEscapePressed", function() win:Hide() end)
   if opts.readOnly then
     box:SetScript("OnTextChanged", function(self, typedByPlayer)
-      if typedByPlayer then self:SetText(win.text or "") end
+      if typedByPlayer then
+        self:SetText(win.text or "")
+      end
     end)
   end
+
   -- A click anywhere in the box puts the cursor in it
   textFrame:EnableMouse(true)
   textFrame:SetScript("OnMouseDown", function() box:SetFocus() end)
   win.box, win.scroll = box, scroll
 end
 
--- The dev tooltip's tag on a text window
+--- The dev tooltip's tag on a text window
 local function AddTextWindowTag(win, opts)
   UI.AddDevInfo(win, "text window", opts.module, function(self)
     local savedWidth, savedHeight
-    if self.grip then savedWidth, savedHeight = self.grip:SavedSize() end
+    if self.grip then
+      savedWidth, savedHeight = self.grip:SavedSize()
+    end
+
     return {
       { "Read only", tostring(opts.readOnly and true or false) },
       { "Size it opens at", savedWidth and UI.SizeText(savedWidth, savedHeight) or "unknown" },
     }
-  end, function(self) return self.title and self.title:GetText() end)
+  end, function(self)
+    return self.title and self.title:GetText()
+  end)
 end
 
--- The dim hint line under the title strip
+--- The dim hint line under the title strip
 local function AddHint(win, opts)
   win.hint = Theme.Text(win:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
   win.hint:SetPoint("TOPLEFT", win, "TOPLEFT", TEXT_EDGE, -UI.WINDOW_BODY_TOP)
@@ -193,24 +219,36 @@ end
 function UI.TextWindow(name, opts)
   local width, height = opts.width or TEXT_WINDOW_WIDTH, opts.height or TEXT_WINDOW_HEIGHT
   local win
-  -- The grip: the window and its text box take the new size; it opens at the size it was left at
+  --- The grip: the window and its text box take the new size; it opens at the size it was left at
   local function ApplySize(newWidth, newHeight)
     win:SetSize(newWidth, newHeight)
     win.box:SetWidth(UI.ListWidth(newWidth - 2 * TEXT_EDGE))
   end
-  win = UI.Window(name, { width = width, height = height, module = opts.module, toplevel = true, shown = true,
+
+  win = UI.Window(name, {
+    width = width,
+    height = height,
+    module = opts.module,
+    toplevel = true,
+    shown = true,
     strata = opts.strata or "FULLSCREEN_DIALOG", -- above the options it's opened from
     box = "popup",
     behind = function(self) AddTextWindowTag(self, opts) end,
-    chrome = { title = opts.title, module = opts.module,
-      context = "closing a text window" },
+    chrome = { title = opts.title, module = opts.module, context = "closing a text window" },
     build = function(self)
       AddHint(self, opts)
       AddTextBox(self, opts, width)
     end,
-    grip = { module = opts.module, context = "resizing a text window",
-      minWidth = opts.minWidth or TEXT_WINDOW_MIN_WIDTH, minHeight = opts.minHeight or TEXT_WINDOW_MIN_HEIGHT,
-      defaultWidth = width, defaultHeight = height, apply = ApplySize } })
+    grip = {
+      module = opts.module,
+      context = "resizing a text window",
+      minWidth = opts.minWidth or TEXT_WINDOW_MIN_WIDTH,
+      minHeight = opts.minHeight or TEXT_WINDOW_MIN_HEIGHT,
+      defaultWidth = width,
+      defaultHeight = height,
+      apply = ApplySize,
+    },
+  })
   win:HookScript("OnShow", function() ApplySize(win.grip:SavedSize()) end)
   -- (and now: a new frame counts as shown already, so the caller's first Show() runs no OnShow)
   ApplySize(win.grip:SavedSize())
@@ -225,6 +263,7 @@ function UI.OpenCopyWindow(title, text)
   if not copyWindow then
     copyWindow = UI.TextWindow("RoboToolsCopyWindow", { hint = "Ctrl+A then Ctrl+C to copy", readOnly = true })
   end
+
   copyWindow.text = text
   copyWindow.title:SetText(title)
   copyWindow.box:SetText(text)
@@ -234,4 +273,3 @@ function UI.OpenCopyWindow(title, text)
   copyWindow.box:HighlightText()
   return copyWindow
 end
-

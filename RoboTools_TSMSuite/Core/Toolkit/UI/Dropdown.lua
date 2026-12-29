@@ -18,7 +18,10 @@ local SIZE = Theme.SIZE
 function UI.FloatList(list, owner)
   local ownerScale = tonumber(owner.GetEffectiveScale and owner:GetEffectiveScale())
   local parentScale = tonumber(UIParent.GetEffectiveScale and UIParent:GetEffectiveScale())
-  if ownerScale and parentScale and parentScale > 0 then list:SetScale(ownerScale / parentScale) end
+  if ownerScale and parentScale and parentScale > 0 then
+    list:SetScale(ownerScale / parentScale)
+  end
+
   -- (the list's scale now equals the control's, so the control's bottom is in the list's units too)
   return tonumber(owner.GetBottom and owner:GetBottom())
 end
@@ -61,7 +64,10 @@ local ROW_TEXT_LEFT, ROW_TEXT_RIGHT = 6, 24
 ---@return table[] entries
 local function DropdownEntries(opts)
   local given = opts.items
-  if type(given) == "function" then given = Core.SafeCall(opts.module, "listing the choices", given) end
+  if type(given) == "function" then
+    given = Core.SafeCall(opts.module, "listing the choices", given)
+  end
+
   local entries = {}
   for index, item in ipairs(given or {}) do
     if type(item) == "table" then
@@ -70,34 +76,43 @@ local function DropdownEntries(opts)
       entries[index] = { key = item, label = item }
     end
   end
+
   return entries
 end
 
--- The picked key (nil for a pick-to-act menu)
+--- The picked key (nil for a pick-to-act menu)
 local function Current(dropdown)
   local opts = dropdown.opts
-  if opts.get then return Core.SafeCall(opts.module, opts.context or "reading a list's choice", opts.get) end
+  if opts.get then
+    return Core.SafeCall(opts.module, opts.context or "reading a list's choice", opts.get)
+  end
 end
 
--- Whether a multi-select list's entry is ticked
+--- Whether a multi-select list's entry is ticked
 local function IsTicked(dropdown, key)
   local opts = dropdown.opts
   return Core.SafeCall(opts.module, opts.context or "reading a list's choices", opts.isOn, key) and true or false
 end
 
--- The most the list shows before it scrolls: DROPDOWN_MAX_HEIGHT, less when the box sits low on the screen
+--- The most the list shows before it scrolls: DROPDOWN_MAX_HEIGHT, less when the box sits low on the screen
 local function MaxHeight(dropdown)
   local below = UI.FloatList(dropdown.menu, dropdown)
-  if not below then return DROPDOWN_MAX_HEIGHT end
+  if not below then
+    return DROPDOWN_MAX_HEIGHT
+  end
+
   local fits = below - DROPDOWN_GAP - 2 * MENU_EDGE - SCREEN_MARGIN
   return math.max(math.min(DROPDOWN_MAX_HEIGHT, fits), DROPDOWN_MIN_ROWS * DROPDOWN_ROW_HEIGHT)
 end
 
--- The index-th row of the list, made the first time it's needed and reused after
+--- The index-th row of the list, made the first time it's needed and reused after
 local function MenuRow(dropdown, index)
   local menu = dropdown.menu
   local row = menu.rows[index]
-  if row then return row end
+  if row then
+    return row
+  end
+
   row = CreateFrame("Button", nil, menu.content)
   local rowTop = -(index - 1) * DROPDOWN_ROW_HEIGHT
   row:SetHeight(DROPDOWN_ROW_HEIGHT)
@@ -115,11 +130,16 @@ local function MenuRow(dropdown, index)
   row:SetScript("OnEnter", function(self) UI.SetHover(self, true) end)
   row:SetScript("OnLeave", function(self) UI.SetHover(self, false) end)
   row:SetScript("OnClick", function(self)
-    if self.isHeading then return end
+    if self.isHeading then
+      return
+    end
     dropdown:Pick(self.key)
   end)
-  UI.AddTip(row, { kind = "reveal", reveals = row.text, module = dropdown.opts.module,
-    context = "showing a choice's full name" })
+
+  UI.AddTip(
+    row,
+    { kind = "reveal", reveals = row.text, module = dropdown.opts.module, context = "showing a choice's full name" }
+  )
   menu.rows[index] = row
   return row
 end
@@ -132,6 +152,7 @@ local function ListWidth(dropdown, count, room)
     local text = dropdown.menu.rows[index].text
     widest = math.max(widest, tonumber(text.GetUnboundedStringWidth and text:GetUnboundedStringWidth()) or 0)
   end
+
   local needed = math.ceil(widest) + ROW_TEXT_LEFT + ROW_TEXT_RIGHT + 2 * MENU_EDGE + room
   return math.max(dropdown.boxWidth, math.min(needed, DROPDOWN_MAX_LIST_WIDTH))
 end
@@ -168,42 +189,57 @@ local function Populate(dropdown, keepScroll)
         row.check:SetShown(opts.get ~= nil and entry.key == current)
       end
     end
+
     row:Show()
   end
+
   for index = #entries + 1, #menu.rows do menu.rows[index]:Hide() end
   local width = ListWidth(dropdown, #entries, room)
   menu:SetWidth(width)
   menu.listWidth = width - 2 * MENU_EDGE
   content:SetWidth(menu.listWidth - room)
   UI.SetListHeight(scroll, content, contentHeight)
-  if type(scrolled) ~= "number" then scrolled = 0 end
+  if type(scrolled) ~= "number" then
+    scrolled = 0
+  end
+
   scroll:SetVerticalScroll(math.max(0, math.min(scrolled, contentHeight - viewHeight)))
 end
 
 -- What a dropdown can do: UI.Dropdown gives these to each one it makes (UI.AddMethods)
 local DropdownMethods = {}
 
--- Redraws the shown choice, and the list while it's open
+--- Redraws the shown choice, and the list while it's open
 function DropdownMethods:Refresh()
   local opts = self.opts
   local entries, current = DropdownEntries(opts), Current(self)
   local shown, picked = opts.placeholder or "", false
   if opts.multi then
     -- (a multi-select box says what's picked: opts.summary() -> text, else the placeholder)
-    local summary = opts.summary and Core.SafeCall(opts.module, opts.context or "reading a list's choices",
-      opts.summary)
-    if type(summary) == "string" and summary ~= "" then shown, picked = summary, true end
+    local summary = opts.summary
+      and Core.SafeCall(opts.module, opts.context or "reading a list's choices", opts.summary)
+    if type(summary) == "string" and summary ~= "" then
+      shown, picked = summary, true
+    end
   elseif opts.get then
     for _, entry in ipairs(entries) do
-      if entry.key == current then shown, picked = entry.label, true end
+      if entry.key == current then
+        shown, picked = entry.label, true
+      end
     end
   end
+
   -- (dimPlaceholder: the placeholder in gray, like a text box's hint; a color code, so the box's own repaint on
   -- hover keeps it)
-  if opts.dimPlaceholder and not picked and shown ~= "" then shown = Theme.Code("textDim") .. shown .. "|r" end
+  if opts.dimPlaceholder and not picked and shown ~= "" then
+    shown = Theme.Code("textDim") .. shown .. "|r"
+  end
+
   self:SetText(shown)
   self:SetEnabled(#entries > 0)
-  if self.menu:IsShown() then Populate(self, true) end
+  if self.menu:IsShown() then
+    Populate(self, true)
+  end
 end
 
 ---@param key any an entry's key
@@ -214,21 +250,30 @@ function DropdownMethods:Pick(key)
     self:Refresh() -- (the open list too)
     return
   end
+
   self.menu:Hide()
   Core.SafeCall(opts.module, opts.context or "picking from a list", opts.set, key)
   self:Refresh()
 end
 
--- The dev tooltip's lines for a dropdown (it is handed the tagged frame: the dropdown itself)
+--- The dev tooltip's lines for a dropdown (it is handed the tagged frame: the dropdown itself)
 local function DropdownFields(dropdown)
   local opts = dropdown.opts
   local entries, ticked = DropdownEntries(opts), 0
   -- (a list may have no summary: the ticked entries are counted then)
   local picked = opts.multi and opts.summary and Core.SafeCall(opts.module, "reading a list's choices", opts.summary)
   for _, entry in ipairs(opts.multi and entries or {}) do
-    if not entry.heading and IsTicked(dropdown, entry.key) then ticked = ticked + 1 end
+    if not entry.heading and IsTicked(dropdown, entry.key) then
+      ticked = ticked + 1
+    end
   end
-  if opts.multi then picked = picked or ("%d ticked"):format(ticked) else picked = Current(dropdown) end
+
+  if opts.multi then
+    picked = picked or ("%d ticked"):format(ticked)
+  else
+    picked = Current(dropdown)
+  end
+
   return { { "Picked", tostring(picked) }, { "Entries", tostring(#entries) } }
 end
 
@@ -262,7 +307,10 @@ function UI.Dropdown(parent, opts)
   dropdown.label:SetPoint("RIGHT", dropdown, "RIGHT", -24, 0) -- (stops short of the caret)
   dropdown.label:SetJustifyH("LEFT")
   dropdown.label:SetWordWrap(false) -- (one line: a long choice is cut, and the reveal below shows it in full)
-  if opts.textRole then Theme.Text(dropdown.label, opts.textRole) end
+  if opts.textRole then
+    Theme.Text(dropdown.label, opts.textRole)
+  end
+
   dropdown.caret = dropdown:CreateTexture(nil, "ARTWORK")
   dropdown.caret:SetPoint("RIGHT", dropdown, "RIGHT", -6, 0)
   UI.SetIcon(dropdown.caret, "caretDown", "textDim")
@@ -277,11 +325,14 @@ function UI.Dropdown(parent, opts)
       menu:Show()
     end
   end)
+
   dropdown:SetScript("OnHide", function() menu:Hide() end)
   -- (the shown choice in full when the box cuts it; a tip the page sets on the box later keeps this reveal for
   -- whenever it has nothing to say: UI.AddTip)
-  UI.AddTip(dropdown, { kind = "reveal", reveals = dropdown.label, module = opts.module,
-    context = "showing a list's full choice" })
+  UI.AddTip(
+    dropdown,
+    { kind = "reveal", reveals = dropdown.label, module = opts.module, context = "showing a list's full choice" }
+  )
   dropdown:Refresh()
   UI.AddDevInfo(dropdown, "dropdown", opts.module, DropdownFields)
   return dropdown

@@ -83,7 +83,11 @@ function Options.Grip(parent, onStart, onStop)
     bar:SetPoint("CENTER", 0, position * GRIP_BAR_SPACING)
     bars[#bars + 1] = bar
   end
-  local function Tint(role) for _, bar in ipairs(bars) do bar:SetColorTexture(Options.RGB(role)) end end
+
+  local function Tint(role)
+    for _, bar in ipairs(bars) do bar:SetColorTexture(Options.RGB(role)) end
+  end
+
   Tint("dim")
   grip:EnableMouse(true)
   grip:RegisterForDrag("LeftButton")
@@ -106,32 +110,34 @@ function Options.DropMarker(parent, width)
   return marker
 end
 
--- ============================================================================
--- The reorder list's parts
--- ============================================================================
+--- The reorder list's parts
 
--- After a change the list made: redraw it, then let the page redraw whatever else shows the same thing
+--- After a change the list made: redraw it, then let the page redraw whatever else shows the same thing
 local function Changed(list)
   list.Refresh()
-  if list.opts.changed then Core.SafeCall(list.module, list.context, list.opts.changed) end
+  if list.opts.changed then
+    Core.SafeCall(list.module, list.context, list.opts.changed)
+  end
 end
 
--- Runs one of the list's callbacks (opts.move, remove, rename or add) with what it is given, then Changed
+--- Runs one of the list's callbacks (opts.move, remove, rename or add) with what it is given, then Changed
 local function RunChange(list, change, ...)
   Core.SafeCall(list.module, list.context, change, ...)
   Changed(list)
 end
 
--- How many rows below the list's top edge the cursor is (1.5 = halfway down the second row)
+--- How many rows below the list's top edge the cursor is (1.5 = halfway down the second row)
 local function CursorRowsDown(list)
   local below = UI.CursorBelowTop(list)
   return below and below / list.rowHeight
 end
 
--- The index the cursor points at (1 = top, #items + 1 = after the last)
+--- The index the cursor points at (1 = top, #items + 1 = after the last)
 local function TargetIndex(list)
   local rowsDown = CursorRowsDown(list)
-  if not rowsDown then return nil end
+  if not rowsDown then
+    return nil
+  end
   return math.max(1, math.min(#list.opts.items() + 1, math.floor(rowsDown + 0.5) + 1))
 end
 
@@ -140,31 +146,48 @@ end
 local function DropSlot(list, key, rowsDown)
   local items = list.opts.items()
   local itemCount = #items
-  local function Depth(index) return items[index] and items[index].depth or 0 end
+  local function Depth(index)
+    return items[index] and items[index].depth or 0
+  end
+
   local draggedIndex
   for index, item in ipairs(items) do
-    if item.key == key then draggedIndex = index end
+    if item.key == key then
+      draggedIndex = index
+    end
   end
-  if not draggedIndex then return nil end
+
+  if not draggedIndex then
+    return nil
+  end
+
   -- The rows that move: the dragged one, plus (for a holder) the rows inside it, which travel with it
   local dragged, lastMovingIndex = items[draggedIndex], draggedIndex
   while dragged.holds and items[lastMovingIndex + 1] and Depth(lastMovingIndex + 1) > 0 do
     lastMovingIndex = lastMovingIndex + 1
   end
-  -- The key of the holder the row at `index` is in (or is), or nil when it's a plain depth-0 row
+
+  --- The key of the holder the row at `index` is in (or is), or nil when it's a plain depth-0 row
   local function HolderOf(index)
     while index > 1 and Depth(index) > 0 do index = index - 1 end
     return items[index].holds and items[index].key or nil
   end
+
   rowsDown = math.max(0, math.min(itemCount, rowsDown))
   local after, into -- the gold line sits under row number `after`; `into` = the holder's key, if it lands in one
   if dragged.holds or dragged.top then
     -- Between whole depth-0 rows: above or below the block under the cursor (a depth-0 row and the rows
     -- inside it), whichever is nearer
     local blockFirst = math.max(1, math.min(itemCount, math.floor(rowsDown) + 1))
-    while blockFirst > 1 and Depth(blockFirst) > 0 do blockFirst = blockFirst - 1 end
+    while blockFirst > 1 and Depth(blockFirst) > 0 do
+      blockFirst = blockFirst - 1
+    end
+
     local blockLast = blockFirst
-    while items[blockLast + 1] and Depth(blockLast + 1) > 0 do blockLast = blockLast + 1 end
+    while items[blockLast + 1] and Depth(blockLast + 1) > 0 do
+      blockLast = blockLast + 1
+    end
+
     local blockMiddle = (blockFirst - 1 + blockLast) / 2
     after = rowsDown < blockMiddle and blockFirst - 1 or blockLast
   else
@@ -176,30 +199,40 @@ local function DropSlot(list, key, rowsDown)
       into = HolderOf(after)
     end
   end
+
   -- The first row after the line, at the level it lands on, that isn't moving itself
   local before
   for index = after + 1, itemCount do
     local isMoving = index >= draggedIndex and index <= lastMovingIndex
-    if into and Depth(index) == 0 then break end -- (past the end of that holder: it lands at its end)
+    if into and Depth(index) == 0 then
+      break
+    end -- (past the end of that holder: it lands at its end)
+
     if not isMoving and (into or Depth(index) == 0) then
       before = items[index].key
       break
     end
   end
+
   return { before = before, into = into, after = after }
 end
 
--- While a row is dragged: every frame (after the core's drag moved the ghost), the gold line moves to where it lands
+--- While a row is dragged: every frame (after the core's drag moved the ghost), the gold line moves to where it lands
 local function MarkLanding(list, key)
   local after, inset -- the line sits under row number `after`, `inset` from the list's left edge
   if list.opts.nested then
     local rowsDown = CursorRowsDown(list)
     local slot = rowsDown and list.DropSlot(key, rowsDown)
-    if slot then after, inset = slot.after, slot.into and LIST_INDENT or 0 end
+    if slot then
+      after, inset = slot.after, slot.into and LIST_INDENT or 0
+    end
   else
     local target = TargetIndex(list)
-    if target then after, inset = target - 1, 0 end
+    if target then
+      after, inset = target - 1, 0
+    end
   end
+
   if after then
     list.marker:ClearAllPoints()
     list.marker:SetPoint("TOPLEFT", list, "TOPLEFT", inset, -after * list.rowHeight + 1)
@@ -208,12 +241,12 @@ local function MarkLanding(list, key)
   end
 end
 
--- A row's grip was grabbed: its ghost shows and starts following the cursor
+--- A row's grip was grabbed: its ghost shows and starts following the cursor
 local function OnDragStart(list, row)
   list.drag:Start(row.key, row.label)
 end
 
--- The dragged row was dropped: it moves to where the gold line was
+--- The dragged row was dropped: it moves to where the gold line was
 local function OnDrop(list)
   local nested = list.opts.nested
   local rowsDown = nested and CursorRowsDown(list)
@@ -221,14 +254,22 @@ local function OnDrop(list)
   local key = list.drag:Stop()
   if key and rowsDown then
     local slot = list.DropSlot(key, rowsDown)
-    if slot then list.Place(key, slot.before, slot.into) end
+    if slot then
+      list.Place(key, slot.before, slot.into)
+    end
   elseif key and target then
     local fromIndex
     for itemIndex, item in ipairs(list.opts.items()) do
-      if item.key == key then fromIndex = itemIndex end
+      if item.key == key then
+        fromIndex = itemIndex
+      end
     end
+
     -- the gold line sits between rows: dropping below yourself lands one higher
-    if fromIndex and target > fromIndex then target = target - 1 end
+    if fromIndex and target > fromIndex then
+      target = target - 1
+    end
+
     list.MoveTo(key, target)
   end
 end
@@ -239,37 +280,49 @@ local function CreateDragParts(list, page)
   list.ghost = UI.DragGhost(list.rowWidth - LIST_GHOST_MARGIN, BUTTON_HEIGHT)
   list.marker = Options.DropMarker(list, list.rowWidth)
   list.drag = UI.CursorDrag({
-    owner = page.outer, parent = list, module = list.module, context = list.context, ghost = list.ghost,
+    owner = page.outer,
+    parent = list,
+    module = list.module,
+    context = list.context,
+    ghost = list.ghost,
     onMove = function(key) MarkLanding(list, key) end,
     onEnd = function() list.marker:Hide() end,
   })
   list.dragUpdater = list.drag.driver
 end
 
--- A row's name as a box to type in: saves on Enter or a click away, Esc puts the saved name back
+--- A row's name as a box to type in: saves on Enter or a click away, Esc puts the saved name back
 local function AddNameBox(list, row)
   local box = UI.TextBox(row, list.nameWidth, LIST_NAME_HEIGHT)
   box:SetPoint("LEFT", row, "LEFT", list.nameLeft, 0)
   local function Commit()
     local text = strtrim(box:GetText() or "")
-    if text ~= (row.label or "") then list.Rename(row.key, text) end
+    if text ~= (row.label or "") then
+      list.Rename(row.key, text)
+    end
   end
+
   box:SetScript("OnEnterPressed", function(self)
     Commit()
     self:ClearFocus()
   end)
+
   box:SetScript("OnEscapePressed", function(self)
     self:SetText(row.label or "")
     self:ClearFocus()
   end)
+
   box:SetScript("OnEditFocusLost", Commit)
   row.edit = box
 end
 
--- The index-th row of the list, made the first time it's needed and reused after
+--- The index-th row of the list, made the first time it's needed and reused after
 local function ListRow(list, index)
   local row = list.rows[index]
-  if row then return row end
+  if row then
+    return row
+  end
+
   local opts, M = list.opts, list.module
   row = CreateFrame("Frame", nil, list)
   row:SetSize(list.rowWidth, list.rowHeight)
@@ -282,6 +335,7 @@ local function ListRow(list, index)
     row.band:SetColorTexture(Options.RGB("key"))
     row.band:SetAlpha(LIST_HOLDER_ALPHA)
   end
+
   if opts.remove then
     row.minus = Options.SmallButton(row, "-", LIST_BUTTON_SIZE)
     if list.minusOnRight then
@@ -289,24 +343,38 @@ local function ListRow(list, index)
     else
       row.minus:SetPoint("LEFT", row, "LEFT", 0, 0)
     end
+
     row.minus:SetScript("OnClick", function() list.Remove(row.key) end)
-    Options.AddTip(row.minus, "Remove", function() return row.removeTip or LIST_REMOVE_TIP end, M)
+    Options.AddTip(row.minus, "Remove", function()
+      return row.removeTip or LIST_REMOVE_TIP
+    end, M)
   end
+
   if opts.switch then -- (left of the name, right of a minus on the left)
     local switch = opts.switch
     row.check = UI.Checkbox(row, nil, M)
     row.check:SetPoint("LEFT", row, "LEFT", list.switchLeft, 0)
-    row.check:SetScript("OnClick", function(self) list.Switch(row.key, self:GetChecked() and true or false) end)
+    row.check:SetScript("OnClick", function(self)
+      list.Switch(row.key, self:GetChecked() and true or false)
+    end)
+
     local function Title()
-      if not switch.title then return nil end
+      if not switch.title then
+        return nil
+      end
       return Core.SafeCall(M, list.context, switch.title, row.key, switch.isOn(row.key) and true or false)
     end
+
     local function Text()
-      if type(switch.tip) == "function" then return Core.SafeCall(M, list.context, switch.tip, row.key) end
+      if type(switch.tip) == "function" then
+        return Core.SafeCall(M, list.context, switch.tip, row.key)
+      end
       return switch.tip
     end
+
     Options.AddTip(row.check, Title, Text, M)
   end
+
   if opts.rename then
     AddNameBox(list, row)
     row.note = Core.Theme.Text(row:CreateFontString(nil, "ARTWORK"), "dim")
@@ -316,43 +384,57 @@ local function ListRow(list, index)
     row.note:SetWordWrap(false)
     UI.AddTip(row.note, { kind = "reveal", module = M, context = "showing a row's full note" })
   end
+
   if opts.move then
-    row.grip = Options.Grip(row,
+    row.grip = Options.Grip(
+      row,
       Core.Guard(M, list.context, function() OnDragStart(list, row) end),
-      Core.Guard(M, list.context, function() OnDrop(list) end))
+      Core.Guard(M, list.context, function() OnDrop(list) end)
+    )
     row.grip:SetPoint("RIGHT", row, "RIGHT", -2, 0)
   end
+
   list.rows[index] = row
   return row
 end
 
--- The index-th row of the "you can add these" list under it
+--- The index-th row of the "you can add these" list under it
 local function AvailableRow(list, index)
   local row = list.addRows[index]
-  if row then return row end
+  if row then
+    return row
+  end
+
   row = CreateFrame("Frame", nil, list)
   row:SetSize(list.rowWidth, list.rowHeight)
   row.plus = Options.SmallButton(row, "+", LIST_BUTTON_SIZE)
   row.plus:SetPoint("LEFT", row, "LEFT", 0, 0)
   row.plus:SetScript("OnClick", function() list.Add(row.key) end)
-  Options.AddTip(row.plus, "Put back", function() return list.opts.addTip or LIST_ADD_TIP end, list.module)
+  Options.AddTip(row.plus, "Put back", function()
+    return list.opts.addTip or LIST_ADD_TIP
+  end, list.module)
+
   row.text = Core.Theme.Text(row:CreateFontString(nil, "ARTWORK"), "text")
   row.text:SetPoint("LEFT", row, "LEFT", LIST_BUTTON_ROOM, 0)
   list.addRows[index] = row
   return row
 end
 
--- The list's index-th row shows `item`: its name (as text, or in its box), which controls it has, its note
+--- The list's index-th row shows `item`: its name (as text, or in its box), which controls it has, its note
 local function RefreshRow(list, index, item)
   local row = ListRow(list, index)
   row.key, row.label, row.removeTip = item.key, item.label, item.removeTip
   row.text:SetText(item.label)
   local fixed = item.fixed and true or false
   local plain = fixed or (item.plain and true or false)
-  if row.minus then row.minus:SetShown(not fixed and not item.keep) end
+  if row.minus then
+    row.minus:SetShown(not fixed and not item.keep)
+  end
+
   if row.check then
     row.check:SetChecked(Core.SafeCall(list.module, list.context, list.opts.switch.isOn, item.key) and true or false)
   end
+
   if row.edit then
     row.edit:SetShown(not plain)
     row.text:SetShown(plain)
@@ -361,6 +443,7 @@ local function RefreshRow(list, index, item)
       row.edit:SetCursorPosition(0)
     end
   end
+
   if list.opts.nested then -- a row inside another sits further in; its grip stays at the list's right edge
     local indent = (item.depth or 0) * LIST_INDENT
     row:ClearAllPoints()
@@ -368,14 +451,16 @@ local function RefreshRow(list, index, item)
     row:SetWidth(list.rowWidth - indent)
     row.band:SetShown(item.holds and true or false)
   end
+
   if row.note then
     row.note:SetText(item.note or "")
     row.note:SetTextColor(Options.RGB(item.bad and "bad" or "dim"))
   end
+
   row:Show()
 end
 
--- Redraws the list from opts.items(), then the rows you can add under it (opts.available()), and sizes the frame
+--- Redraws the list from opts.items(), then the rows you can add under it (opts.available()), and sizes the frame
 local function Refresh(list)
   local opts, rowHeight = list.opts, list.rowHeight
   local items = opts.items()
@@ -390,6 +475,7 @@ local function Refresh(list)
     list.addTitle:SetShown(#available > 0)
     addTop = addTop + LIST_TITLE_HEIGHT
   end
+
   for index, item in ipairs(available) do
     local row = AvailableRow(list, index)
     row.key = item.key
@@ -398,8 +484,12 @@ local function Refresh(list)
     row:SetPoint("TOPLEFT", list, "TOPLEFT", 0, -(addTop + (index - 1) * rowHeight))
     row:Show()
   end
+
   for index = #available + 1, #list.addRows do list.addRows[index]:Hide() end
-  if #available > 0 then height = addTop + #available * rowHeight end
+  if #available > 0 then
+    height = addTop + #available * rowHeight
+  end
+
   list:SetHeight(math.max(height, 1))
 end
 
@@ -417,12 +507,15 @@ function Options.ReorderList(page, anchor, opts)
   list.rows, list.addRows = {}, {}
   CreateDragParts(list, page)
 
-  -- What the list can do, for the page as well as for its own rows (each change redraws the list after)
+  --- What the list can do, for the page as well as for its own rows (each change redraws the list after)
   function list.DropSlot(key, rowsDown) return DropSlot(list, key, rowsDown) end
   function list.MoveTo(key, index) RunChange(list, opts.move, key, index) end
   function list.Remove(key) RunChange(list, opts.remove, key) end
   function list.Rename(key, text) RunChange(list, opts.rename, key, text) end
-  function list.Place(key, before, into) RunChange(list, opts.move, key, before, into) end
+  function list.Place(key, before, into)
+    RunChange(list, opts.move, key, before, into)
+  end
+
   function list.Add(key) RunChange(list, opts.add, key) end
   function list.Switch(key, on) RunChange(list, opts.switch.set, key, on) end
   function list.Refresh() Refresh(list) end
@@ -439,7 +532,10 @@ function Options.ReorderList(page, anchor, opts)
   list.nameLeft = (opts.remove and not list.minusOnRight) and LIST_BUTTON_ROOM or 2
   -- (a switch sits where the name would start, and the name moves right of it)
   list.switchLeft = list.nameLeft
-  if opts.switch then list.nameLeft = list.switchLeft + UI.CHECKBOX_SIZE + 6 end
+  if opts.switch then
+    list.nameLeft = list.switchLeft + UI.CHECKBOX_SIZE + 6
+  end
+
   -- (room on a row's right for the grip and, in a nested list, the minus)
   list.rightRoom = (opts.move and LIST_GRIP_ROOM or 4) + (list.minusOnRight and LIST_BUTTON_ROOM or 0)
   list.nameWidth = opts.nameWidth or LIST_NAME_WIDTH

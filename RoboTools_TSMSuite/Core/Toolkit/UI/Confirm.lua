@@ -7,11 +7,9 @@ local Theme = Core.Theme
 local UI = Core.UI
 local SIZE = Theme.SIZE
 
--- ============================================================================
--- Where a popup opens
--- ============================================================================
+--- Where a popup opens
 
--- Whether `window` is a list of windows (frames, or functions giving one), not one frame
+--- Whether `window` is a list of windows (frames, or functions giving one), not one frame
 local function IsWindowList(window)
   return type(window) == "table" and window.IsShown == nil and window[1] ~= nil
 end
@@ -23,9 +21,15 @@ local function ShownWindows(window)
   local list = IsWindowList(window) and window or { window }
   local shown = {}
   for _, entry in ipairs(list) do
-    if type(entry) == "function" then entry = entry() end
-    if type(entry) == "table" and entry.IsShown and entry:IsShown() then shown[#shown + 1] = entry end
+    if type(entry) == "function" then
+      entry = entry()
+    end
+
+    if type(entry) == "table" and entry.IsShown and entry:IsShown() then
+      shown[#shown + 1] = entry
+    end
   end
+
   return shown
 end
 
@@ -36,9 +40,15 @@ end
 ---@return Frame|nil
 function UI.PopupOwner(window)
   local shown = ShownWindows(window)
-  if shown[1] then return shown[1] end
+  if shown[1] then
+    return shown[1]
+  end
+
   local settings = UI.settingsWindow
-  if type(settings) == "table" and settings.IsShown and settings:IsShown() then return settings end
+  if type(settings) == "table" and settings.IsShown and settings:IsShown() then
+    return settings
+  end
+
   return nil
 end
 
@@ -49,10 +59,18 @@ local function MiddleOf(frames)
   local parentScale = tonumber(UIParent and UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()) or 1
   local left, right, bottom, top
   for _, frame in ipairs(frames) do
-    local edges = { frame.GetLeft and frame:GetLeft(), frame.GetRight and frame:GetRight(),
-      frame.GetBottom and frame:GetBottom(), frame.GetTop and frame:GetTop() }
-    if type(edges[1]) == "number" and type(edges[2]) == "number" and type(edges[3]) == "number"
-        and type(edges[4]) == "number" then
+    local edges = {
+      frame.GetLeft and frame:GetLeft(),
+      frame.GetRight and frame:GetRight(),
+      frame.GetBottom and frame:GetBottom(),
+      frame.GetTop and frame:GetTop(),
+    }
+    if
+      type(edges[1]) == "number"
+      and type(edges[2]) == "number"
+      and type(edges[3]) == "number"
+      and type(edges[4]) == "number"
+    then
       local scale = (tonumber(frame.GetEffectiveScale and frame:GetEffectiveScale()) or parentScale) / parentScale
       local frameLeft, frameRight = edges[1] * scale, edges[2] * scale
       local frameBottom, frameTop = edges[3] * scale, edges[4] * scale
@@ -60,7 +78,11 @@ local function MiddleOf(frames)
       bottom, top = math.min(bottom or frameBottom, frameBottom), math.max(top or frameTop, frameTop)
     end
   end
-  if not left then return nil end
+
+  if not left then
+    return nil
+  end
+
   return (left + right) / 2, (bottom + top) / 2
 end
 
@@ -69,7 +91,10 @@ end
 ---@param frame Frame
 ---@param window Frame|fun(): Frame|nil|nil
 function UI.PlaceOn(frame, window)
-  if not (frame and frame.SetPoint) then return end
+  if not (frame and frame.SetPoint) then
+    return
+  end
+
   if IsWindowList(window) then
     -- (a list: centered over every one of them that's shown, so it sits over the windows the player is using)
     local x, y = MiddleOf(ShownWindows(window))
@@ -78,8 +103,10 @@ function UI.PlaceOn(frame, window)
       frame:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x, y)
       return
     end
+
     window = nil
   end
+
   local owner = UI.PopupOwner(window)
   frame:ClearAllPoints()
   frame:SetPoint("CENTER", owner or UIParent, "CENTER", 0, 0)
@@ -100,7 +127,7 @@ local dims = setmetatable({}, { __mode = "k" }) -- window -> { frame = its wash,
 local popups = {} -- name -> the popup's frame, made the first time it shows
 local Release -- (below: lets go of a popup's dim)
 
--- The popups that are up over a window go when the window hides (no popup asking about a window that's gone)
+--- The popups that are up over a window go when the window hides (no popup asking about a window that's gone)
 local function CloseAskingAbout(window)
   for _, popup in pairs(popups) do
     for _, dimmed in ipairs(popup.dimmedWindows or {}) do
@@ -127,11 +154,15 @@ function UI.ShowDim(window)
     dim = { frame = wash, count = 0 }
     dims[window] = dim
     if window.HookScript then
-      window:HookScript("OnHide", Core.Guard(nil, "closing a popup with its window", function()
-        CloseAskingAbout(window)
-      end))
+      window:HookScript(
+        "OnHide",
+        Core.Guard(nil, "closing a popup with its window", function()
+          CloseAskingAbout(window)
+        end)
+      )
     end
   end
+
   dim.count = dim.count + 1
   local wash = dim.frame
   wash.fill:SetColorTexture(0, 0, 0, Theme.DIM_ALPHA)
@@ -148,9 +179,14 @@ end
 ---@param window Frame
 function UI.HideDim(window)
   local dim = dims[window]
-  if not dim then return end
+  if not dim then
+    return
+  end
+
   dim.count = math.max(0, dim.count - 1)
-  if dim.count == 0 then dim.frame:Hide() end
+  if dim.count == 0 then
+    dim.frame:Hide()
+  end
 end
 
 -- How many popups hold a window's dim (0 = it isn't dimmed)
@@ -164,7 +200,10 @@ end
 ---@param popup Frame
 function Release(popup)
   local windows = popup.dimmedWindows
-  if not windows then return end
+  if not windows then
+    return
+  end
+
   popup.dimmedWindows = nil
   for _, window in ipairs(windows) do UI.HideDim(window) end
 end
@@ -173,7 +212,10 @@ end
 -- together), else the one it belongs to (UI.PopupOwner)
 local function WindowsToDim(window)
   local shown = IsWindowList(window) and ShownWindows(window) or {}
-  if shown[1] then return shown end
+  if shown[1] then
+    return shown
+  end
+
   local owner = UI.PopupOwner(window)
   return owner and { owner } or {}
 end
@@ -213,11 +255,21 @@ UI.confirms = confirms
 ---@return table definition
 function UI.Confirm(name, text, onAccept, opts)
   opts = opts or {}
-  if Core.otherCopy then return {} end -- (a second copy of the Suite leaves the first copy's popups alone)
+  if Core.otherCopy then
+    return {}
+  end -- (a second copy of the Suite leaves the first copy's popups alone)
+
   confirms[name] = {
-    text = text, button1 = opts.accept or ACCEPT, button2 = opts.cancel or CANCEL,
-    hasEditBox = (opts.editBox or opts.copy) or nil, copy = opts.copy, window = opts.window, dim = opts.dim,
-    title = opts.title or DEFAULT_TITLE, module = opts.module, devFields = opts.devFields,
+    text = text,
+    button1 = opts.accept or ACCEPT,
+    button2 = opts.cancel or CANCEL,
+    hasEditBox = (opts.editBox or opts.copy) or nil,
+    copy = opts.copy,
+    window = opts.window,
+    dim = opts.dim,
+    title = opts.title or DEFAULT_TITLE,
+    module = opts.module,
+    devFields = opts.devFields,
     OnAccept = function(popup, data)
       Core.SafeCall(opts.module, opts.context or "answering a popup", onAccept, popup, data)
     end,
@@ -228,11 +280,17 @@ function UI.Confirm(name, text, onAccept, opts)
   return confirms[name]
 end
 
--- Answers a popup: accepting runs its action first (inside the click), then the popup goes
+--- Answers a popup: accepting runs its action first (inside the click), then the popup goes
 local function Answer(popup, accepted)
   local definition, data = popup.definition, popup.data
-  if accepted and definition and definition.OnAccept then definition.OnAccept(popup, data) end
-  if not accepted and definition and definition.OnCancel then definition.OnCancel(popup, data) end
+  if accepted and definition and definition.OnAccept then
+    definition.OnAccept(popup, data)
+  end
+
+  if not accepted and definition and definition.OnCancel then
+    definition.OnCancel(popup, data)
+  end
+
   popup:Hide()
   Release(popup)
 end
@@ -244,15 +302,29 @@ local function AddCopyParts(popup, definition, inner)
   popup.editBox:ClearAllPoints()
   popup.editBox:SetPoint("BOTTOMLEFT", popup, "BOTTOMLEFT", CONFIRM_EDGE, CONFIRM_EDGE)
   popup.editBox:SetScript("OnTextChanged", function(box, userInput)
-    if not userInput then return end
+    if not userInput then
+      return
+    end
     box:SetText(tostring(popup.data or ""))
     box:HighlightText()
   end)
+
   popup.editBox:SetScript("OnKeyDown", function(_, key)
-    if key ~= "C" or not (IsControlKeyDown and IsControlKeyDown()) then return end
-    C_Timer.After(0, function() if popup:IsShown() then Answer(popup, false) end end)
+    if key ~= "C" or not (IsControlKeyDown and IsControlKeyDown()) then
+      return
+    end
+
+    C_Timer.After(0, function()
+      if popup:IsShown() then
+        Answer(popup, false)
+      end
+    end)
   end)
-  UI.PopupCloseButton(popup, function() Answer(popup, false) end, definition.module, "closing a popup")
+
+  UI.PopupCloseButton(popup, function()
+    Answer(popup, false)
+  end, definition.module, "closing a popup")
+
   popup.title:SetWidth(inner - SIZE.button - SIZE.pad)
 end
 
@@ -270,10 +342,13 @@ local function CreatePopup(name, definition)
     for _, window in ipairs(self.dimmedWindows or {}) do
       dimmed[#dimmed + 1] = UI.FrameName(window) or "an unnamed window"
     end
+
     local fields = {
       { "Question", self.body and self.body:GetText() or "" },
-      { "Buttons", shown.copy and "none (the X closes it)"
-        or ("%s / %s"):format(tostring(shown.button1), tostring(shown.button2)) },
+      {
+        "Buttons",
+        shown.copy and "none (the X closes it)" or ("%s / %s"):format(tostring(shown.button1), tostring(shown.button2)),
+      },
       { "Dimming", #dimmed > 0 and table.concat(dimmed, ", ") or "nothing" },
       { "Has a text box", tostring(shown.hasEditBox and true or false) },
     }
@@ -283,8 +358,12 @@ local function CreatePopup(name, definition)
         for _, field in ipairs(more) do fields[#fields + 1] = field end
       end
     end
+
     return fields
-  end, function(self) return self.title and self.title:GetText() end)
+  end, function(self)
+    return self.title and self.title:GetText()
+  end)
+
   local inner = width - 2 * CONFIRM_EDGE
   popup.title = Theme.Text(popup:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "popupTitle")
   popup.title:SetPoint("TOPLEFT", popup, "TOPLEFT", CONFIRM_EDGE, -CONFIRM_EDGE)
@@ -302,14 +381,23 @@ local function CreatePopup(name, definition)
   if definition.hasEditBox then
     popup.editBox = UI.TextBox(popup, inner)
     popup.editBox:SetPoint("BOTTOMLEFT", popup, "BOTTOMLEFT", CONFIRM_EDGE, CONFIRM_EDGE + SIZE.button + CONFIRM_GAP)
-    popup.editBox:SetScript("OnEnterPressed", function() Answer(popup, true) end)
-    popup.editBox:SetScript("OnEscapePressed", function() Answer(popup, false) end)
+    popup.editBox:SetScript("OnEnterPressed", function()
+      Answer(popup, true)
+    end)
+
+    popup.editBox:SetScript("OnEscapePressed", function()
+      Answer(popup, false)
+    end)
   end
+
   local buttonWidth = UI.FooterButtonWidth(CONFIRM_WIDTH)
   popup.accept = UI.Button(popup, buttonWidth)
   popup.accept:SetText(definition.button1)
   popup.accept:SetScript("OnClick", function() Answer(popup, true) end)
-  if definition.copy then AddCopyParts(popup, definition, inner) end
+  if definition.copy then
+    AddCopyParts(popup, definition, inner)
+  end
+
   popup.cancel = UI.Button(popup, buttonWidth)
   popup.cancel:SetText(definition.button2)
   popup.cancel:SetScript("OnClick", function() Answer(popup, false) end)
@@ -325,17 +413,23 @@ local function CreatePopup(name, definition)
   return popup
 end
 
--- Fits the popup's height to its text (and box), the title above and the buttons below (a copy popup: its box last)
+--- Fits the popup's height to its text (and box), the title above and the buttons below (a copy popup: its box last)
 local function Fit(popup, definition)
   local bodyHeight = tonumber(popup.body:GetStringHeight()) or 0
   local height = 2 * CONFIRM_EDGE + CONFIRM_TITLE_HEIGHT + CONFIRM_GAP + bodyHeight + CONFIRM_GAP + SIZE.button
-  if definition.hasEditBox and not definition.copy then height = height + CONFIRM_GAP + SIZE.button end
+  if definition.hasEditBox and not definition.copy then
+    height = height + CONFIRM_GAP + SIZE.button
+  end
+
   popup:SetHeight(height)
 end
 
 local function Show(name, textArg1, textArg2, data)
   local definition = confirms[name]
-  if not definition then return end
+  if not definition then
+    return
+  end
+
   local popup = popups[name] or CreatePopup(name, definition)
   Theme.Refresh() -- picks up a theme switched in TSM since the last time
   Release(popup) -- (shown again while it was up: the dim is taken again below)
@@ -343,7 +437,10 @@ local function Show(name, textArg1, textArg2, data)
   popup.accept:SetText(definition.button1)
   popup.cancel:SetText(definition.button2)
   popup.body:SetText(definition.text:format(tostring(textArg1 or ""), tostring(textArg2 or "")))
-  if popup.editBox then popup.editBox:SetText(definition.copy and tostring(data or "") or "") end
+  if popup.editBox then
+    popup.editBox:SetText(definition.copy and tostring(data or "") or "")
+  end
+
   popup.accept:SetShown(not definition.copy) -- (a text to copy has no buttons: the X closes it)
   popup.cancel:SetShown(not definition.copy)
   Fit(popup, definition)
@@ -353,9 +450,13 @@ local function Show(name, textArg1, textArg2, data)
     for _, window in ipairs(windows) do UI.ShowDim(window) end
     popup.dimmedWindows = windows[1] and windows or nil
   end
+
   popup:Show()
   popup:Raise() -- (over the wash, which can sit in the same strata)
-  if popup.editBox then popup.editBox:SetFocus() end
+  if popup.editBox then
+    popup.editBox:SetFocus()
+  end
+
   if definition.copy then
     popup.editBox:SetCursorPosition(0) -- (the address shows from its start)
     popup.editBox:HighlightText()
@@ -386,8 +487,11 @@ end
 ---@return boolean
 function UI.IsAsking()
   for _, popup in pairs(popups) do
-    if popup:IsShown() then return true end
+    if popup:IsShown() then
+      return true
+    end
   end
+
   return false
 end
 

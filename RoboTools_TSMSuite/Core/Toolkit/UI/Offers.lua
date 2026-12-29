@@ -26,6 +26,7 @@ local groupToggleListeners = Core.Listeners.New(nil, "redrawing a group's switch
 function UI.OnGroupToggleChanged(fn)
   groupToggleListeners.Add(fn)
 end
+
 function UI.GroupToggleChanged()
   groupToggleListeners.Tell()
 end
@@ -48,6 +49,7 @@ local foldsListeners = Core.Listeners.New(nil, "folding a group everywhere")
 function UI.OnFoldsChanged(fn)
   foldsListeners.Add(fn)
 end
+
 function UI.FoldsChanged()
   foldsListeners.Tell()
 end
@@ -70,6 +72,7 @@ local groupPanelListeners = Core.Listeners.New(nil, "following the groups sideba
 function UI.OnGroupPanelChanged(fn)
   groupPanelListeners.Add(fn)
 end
+
 function UI.GroupPanelChanged()
   groupPanelListeners.Tell()
 end
@@ -97,9 +100,12 @@ end
 local pickedItemListeners = Core.Listeners.New(nil, "following the picked item")
 ---@param link string an item link
 function UI.SetPickedItem(link)
-  if type(link) ~= "string" then return end
+  if type(link) ~= "string" then
+    return
+  end
   pickedItemListeners.Tell(link)
 end
+
 ---@param fn fun(link: string)
 function UI.OnPickedItem(fn)
   pickedItemListeners.Add(fn)
@@ -115,6 +121,7 @@ local hoveredItemListeners = Core.Listeners.New(nil, "following the bag item und
 function UI.SetHoveredItem(item)
   hoveredItemListeners.Tell(item)
 end
+
 ---@param fn fun(item: table|nil)
 function UI.OnHoveredItem(fn)
   hoveredItemListeners.Add(fn)
@@ -129,4 +136,5 @@ function UI.PaintEye(icon, isOn)
   UI.SetIcon(icon, "visible", isOn and "accent" or "textDim")
   icon:SetAlpha(isOn and 1 or EYE_OFF_ALPHA)
 end
+
 UI.EYE_SIZE = 16 -- an eye switch's click area (the icon itself is TSM's 14px one)

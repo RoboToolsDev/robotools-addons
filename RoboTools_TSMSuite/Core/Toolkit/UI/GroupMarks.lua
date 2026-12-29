@@ -39,7 +39,10 @@ local SELL_MARKS = {
 function UI.SetSellMark(texture, sells)
   local mark = sells == true and SELL_MARKS.sell or sells == false and SELL_MARKS.dns or nil
   texture:SetShown(mark ~= nil)
-  if not mark then return false end
+  if not mark then
+    return false
+  end
+
   texture:SetTexture(mark.icon)
   texture:SetTexCoord(0, 1, 0, 1)
   texture:SetDesaturated(true)
@@ -53,10 +56,17 @@ end
 function UI.AddSellTip(frame, module)
   UI.AddTip(frame, {
     title = function(self)
-      if self.sells == true then return SELL_MARKS.sell.name end
-      if self.sells == false then return SELL_MARKS.dns.name end
+      if self.sells == true then
+        return SELL_MARKS.sell.name
+      end
+
+      if self.sells == false then
+        return SELL_MARKS.dns.name
+      end
     end,
-    data = true, module = module, context = "showing whether a group sells",
+    data = true,
+    module = module,
+    context = "showing whether a group sells",
   })
 end
 
@@ -75,8 +85,11 @@ function UI.RTTag(parent, module)
   tag.text:SetText(UI.RT_TAG)
   tag:SetScript("OnReceiveDrag", function()
     local onDrop = parent:GetScript("OnReceiveDrag")
-    if onDrop then onDrop(parent) end
+    if onDrop then
+      onDrop(parent)
+    end
   end)
+
   UI.AddTip(tag, { title = UI.RT_TAG_TIP, data = true, module = module, context = "explaining the (RT) tag" })
   UI.AddDevInfo(tag, "RT tag", module, nil, UI.RT_TAG_TIP)
   UI.PassMouseThrough(tag) -- (last, like a row's type icon)

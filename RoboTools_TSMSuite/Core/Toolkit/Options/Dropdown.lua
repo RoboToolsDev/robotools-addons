@@ -29,18 +29,29 @@ function Options.Dropdown(parent, width, placeholder, getList, isSelected, onPic
         items[index] = { key = item, label = item }
       end
     end
+
     return items
   end
+
   local get
   if isSelected then
     get = function()
       for _, item in ipairs(Items()) do
-        if isSelected(item.key) then return item.key end
+        if isSelected(item.key) then
+          return item.key
+        end
       end
     end
   end
-  local dropdown = UI.Dropdown(parent, { width = width, items = Items, get = get, set = onPick,
-    placeholder = placeholder, context = "picking from a settings list" })
+
+  local dropdown = UI.Dropdown(parent, {
+    width = width,
+    items = Items,
+    get = get,
+    set = onPick,
+    placeholder = placeholder,
+    context = "picking from a settings list",
+  })
   return dropdown, function() dropdown:Refresh() end
 end
 
@@ -62,18 +73,20 @@ function Page:DropdownRow(anchor, label, getList, get, set, tip)
   text:SetJustifyH("LEFT")
   text:SetText(label)
   local dropdown, refresh
-  dropdown, refresh = Options.Dropdown(panel, Options.CONTROL_WIDTH, "", getList,
-    function(value) return value == get() end,
-    function(value)
-      Safe(page, "saving " .. label, set, value)
-      refresh()
-    end)
+  dropdown, refresh = Options.Dropdown(panel, Options.CONTROL_WIDTH, "", getList, function(value)
+    return value == get()
+  end, function(value)
+    Safe(page, "saving " .. label, set, value)
+    refresh()
+  end)
+
   UI.SetDevName(dropdown, label)
   dropdown:SetPoint("LEFT", text, "RIGHT", 8, 0)
   if tip then
     page:TipOver(text, nil, tip, dropdown) -- (at the row's end)
     Options.AddTip(dropdown, nil, tip, page.M)
   end
+
   text.dropdown = dropdown
   return self:Add(text, { Load = refresh })
 end

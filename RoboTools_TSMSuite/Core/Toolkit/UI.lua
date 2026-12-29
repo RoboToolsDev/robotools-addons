@@ -25,9 +25,7 @@ local _, ns = ...
 local Core = ns.Core
 local Theme = Core.Theme
 
--- ============================================================================
--- UI widgets
--- ============================================================================
+--- UI widgets
 
 local UI = {}
 Core.UI = UI
@@ -60,10 +58,16 @@ end
 
 ---@param name string the window's global name
 function UI.CloseOnEscape(name)
-  if not UISpecialFrames then return end
-  for _, listed in ipairs(UISpecialFrames) do
-    if listed == name then return end
+  if not UISpecialFrames then
+    return
   end
+
+  for _, listed in ipairs(UISpecialFrames) do
+    if listed == name then
+      return
+    end
+  end
+
   table.insert(UISpecialFrames, name)
 end
 
@@ -85,10 +89,13 @@ end
 -- (registered as the file loads, not with the first frame: a popup first made while the core hands out
 -- PLAYER_REGEN_ENABLED, like the welcome put off by combat, would add a handler to the list being walked)
 if not Core.otherCopy then
-  Core.RegisterEvent(escapeAlone, "PLAYER_REGEN_DISABLED", function() SetKeyboards(false) end,
-    "letting go of the keyboard for combat")
-  Core.RegisterEvent(escapeAlone, "PLAYER_REGEN_ENABLED", function() SetKeyboards(true) end,
-    "taking the keyboard back after combat")
+  Core.RegisterEvent(escapeAlone, "PLAYER_REGEN_DISABLED", function()
+    SetKeyboards(false)
+  end, "letting go of the keyboard for combat")
+
+  Core.RegisterEvent(escapeAlone, "PLAYER_REGEN_ENABLED", function()
+    SetKeyboards(true)
+  end, "taking the keyboard back after combat")
 end
 
 ---@param frame Frame
@@ -96,7 +103,10 @@ end
 function UI.CloseOnEscapeAlone(frame, onEscape)
   escapeAlone[frame] = true
   -- (a frame made in combat, or as it starts, waits for combat's end)
-  if keyboardsOn and not (InCombatLockdown and InCombatLockdown()) then frame:EnableKeyboard(true) end
+  if keyboardsOn and not (InCombatLockdown and InCombatLockdown()) then
+    frame:EnableKeyboard(true)
+  end
+
   frame:SetScript("OnKeyDown", function(self, key)
     if key == "ESCAPE" then
       self:SetPropagateKeyboardInput(false)
@@ -120,20 +130,32 @@ function UI.HideOnClickAway(frame, opener, context)
   frame:SetScript("OnShow", function()
     Core.RegisterEvent(frame, "GLOBAL_MOUSE_DOWN", function()
       local openedBy = opener
-      if type(opener) == "function" then openedBy = opener() end
-      if frame:IsMouseOver() or (openedBy and openedBy:IsMouseOver()) then return end
+      if type(opener) == "function" then
+        openedBy = opener()
+      end
+
+      if frame:IsMouseOver() or (openedBy and openedBy:IsMouseOver()) then
+        return
+      end
+
       frame:Hide()
     end, context)
   end)
-  frame:SetScript("OnHide", function() Core.UnregisterEvent(frame, "GLOBAL_MOUSE_DOWN") end)
+
+  frame:SetScript("OnHide", function()
+    Core.UnregisterEvent(frame, "GLOBAL_MOUSE_DOWN")
+  end)
 end
 
 -- Whether one of our lists or menus is open
 ---@return boolean
 function UI.IsListOpen()
   for _, list in ipairs(lists) do
-    if list:IsShown() then return true end
+    if list:IsShown() then
+      return true
+    end
   end
+
   return false
 end
 
@@ -179,14 +201,21 @@ local function NewRoundRect(frame, sublevel, inset)
     texture:SetPoint(corner.point, frame, corner.point, corner.intoX * inset, corner.intoY * inset)
     roundRect.corners[index] = texture
   end
+
   -- bands: 1 = between the top corners, 2 = between the bottom corners, 3 = the full-width middle
-  for index = 1, 3 do roundRect.bands[index] = frame:CreateTexture(nil, "BACKGROUND", nil, sublevel) end
+  for index = 1, 3 do
+    roundRect.bands[index] = frame:CreateTexture(nil, "BACKGROUND", nil, sublevel)
+  end
+
   return roundRect
 end
 
 ---@param radius number
 function RoundRect:SetRadius(radius)
-  if self.radius == radius then return end
+  if self.radius == radius then
+    return
+  end
+
   self.radius = radius
   local frame, inset = self.frame, self.inset
   for _, corner in ipairs(self.corners) do corner:SetSize(radius, radius) end
@@ -219,6 +248,7 @@ function RoundRect:SetColor(r, g, b, a)
       texture:SetVertexColor(r, g, b, a)
     end
   end
+
   for _, band in ipairs(self.bands) do band:SetColorTexture(r, g, b, a) end
 end
 
@@ -236,12 +266,14 @@ local function ApplyBox(frame, box)
     rounded = { outer = NewRoundRect(frame, OUTER_SUBLEVEL, 0), inner = NewRoundRect(frame, INNER_SUBLEVEL, 1) }
     frame.rtRound = rounded
   end
+
   local r, g, b = Theme.Color(box.fill)
   local square = box.square
   if frame.rtJoined then -- (corners another box is docked on right now: UI.JoinCorners)
     square = Core.Copy(box.square or {})
     for point in pairs(frame.rtJoined) do square[point] = true end
   end
+
   rounded.outer.square, rounded.inner.square = square, square
   rounded.outer:SetRadius(box.radius)
   rounded.outer:SetShown(true)
@@ -252,6 +284,7 @@ local function ApplyBox(frame, box)
     else
       rounded.outer:SetColor(Theme.Color(box.edge))
     end
+
     rounded.inner:SetRadius(box.radius - 1)
     rounded.inner:SetColor(r, g, b, 1) -- opaque, or the outline color would show through
     rounded.inner:SetShown(true)
@@ -260,6 +293,7 @@ local function ApplyBox(frame, box)
     rounded.inner:SetShown(false)
   end
 end
+
 Theme.ApplyBoxes = function()
   for frame, box in pairs(Theme.boxes) do ApplyBox(frame, box) end
 end
@@ -275,10 +309,20 @@ end
 ---@param radius number|nil
 ---@param square table<string, boolean>|nil
 function UI.Box(frame, alpha, fill, edge, radius, square)
-  if not frame.SetBackdrop then return end
-  if edge == nil then edge = "border" end
+  if not frame.SetBackdrop then
+    return
+  end
+
+  if edge == nil then
+    edge = "border"
+  end
+
   local box = {
-    alpha = alpha, fill = fill or "background", edge = edge or nil, radius = radius or SIZE.radius, square = square,
+    alpha = alpha,
+    fill = fill or "background",
+    edge = edge or nil,
+    radius = radius or SIZE.radius,
+    square = square,
   }
   Theme.boxes[frame] = box
   ApplyBox(frame, box)
@@ -294,7 +338,9 @@ function UI.WindowBox(frame, square)
   frame.rtWindow = true
   UI.Box(frame, UI.Opacity(), "background", false, SIZE.windowRadius, square)
   -- (it follows the setting live: a change redraws every window box, open or not)
-  if Theme.boxes[frame] then Theme.boxes[frame].followsOpacity = true end
+  if Theme.boxes[frame] then
+    Theme.boxes[frame].followsOpacity = true
+  end
 end
 
 -- Squares a box's corners where another box is docked right against it (a flush side panel), on top of the
@@ -302,10 +348,15 @@ end
 ---@param frame Frame
 ---@param corners table<string, boolean>|nil
 function UI.JoinCorners(frame, corners)
-  if not frame then return end
+  if not frame then
+    return
+  end
+
   frame.rtJoined = corners and next(corners) and corners or nil
   local box = Theme.boxes[frame]
-  if box then ApplyBox(frame, box) end
+  if box then
+    ApplyBox(frame, box)
+  end
 end
 
 -- Colors an outlined box's edge by a state ("positive" while what's in it is good, "negative" while it isn't; nil =
@@ -314,10 +365,15 @@ end
 ---@param frame Frame
 ---@param role RoboTools.ColorRole|string|nil a theme role, or "positive" / "negative" / "warning" (Theme.RGB)
 function UI.SetEdgeRole(frame, role)
-  if not frame then return end
+  if not frame then
+    return
+  end
+
   frame.rtEdgeRole = role
   local box = Theme.boxes[frame]
-  if box then ApplyBox(frame, box) end
+  if box then
+    ApplyBox(frame, box)
+  end
 end
 
 -- Pulses an outlined box's edge from its own color to a role's and back, `seconds` each way, for as long as the box
@@ -327,30 +383,47 @@ end
 ---@param role RoboTools.ColorRole|string|nil a theme role (Theme.RGB), or nil to stop
 ---@param seconds number|nil
 function UI.PulseEdge(frame, role, seconds)
-  if not frame then return end
-  local pulse = frame.rtEdgePulse
-  if not role then
-    if not pulse then return end
-    pulse.driver:Hide()
-    local box = Theme.boxes[frame]
-    if box then ApplyBox(frame, box) end
+  if not frame then
     return
   end
+
+  local pulse = frame.rtEdgePulse
+  if not role then
+    if not pulse then
+      return
+    end
+
+    pulse.driver:Hide()
+    local box = Theme.boxes[frame]
+    if box then
+      ApplyBox(frame, box)
+    end
+
+    return
+  end
+
   if not pulse then
     -- (a child of the box: it runs only while the box shows)
     pulse = { driver = CreateFrame("Frame", nil, frame), clock = 0 }
     frame.rtEdgePulse = pulse
     pulse.driver:SetScript("OnUpdate", function(_, elapsed)
       local box, rounded = Theme.boxes[frame], frame.rtRound
-      if not (box and box.edge and rounded) then return end
+      if not (box and box.edge and rounded) then
+        return
+      end
+
       pulse.clock = (pulse.clock + (tonumber(elapsed) or 0)) % (2 * pulse.seconds)
       local share = pulse.clock / pulse.seconds -- 0 to 2: up to the role's color, then back down
-      if share > 1 then share = 2 - share end
+      if share > 1 then
+        share = 2 - share
+      end
+
       local r, g, b = Theme.Color(box.edge)
       local toR, toG, toB = Theme.RGB(pulse.role)
       rounded.outer:SetColor(r + (toR - r) * share, g + (toG - g) * share, b + (toB - b) * share)
     end)
   end
+
   pulse.role, pulse.seconds = role, seconds or 1
   pulse.driver:Show()
 end
@@ -366,15 +439,21 @@ end
 ---@return AnimationGroup|nil
 function UI.AddPulse(region, low, high, seconds, smoothing)
   local pulse = region.CreateAnimationGroup and region:CreateAnimationGroup()
-  if not (pulse and pulse.CreateAnimation) then return nil end
+  if not (pulse and pulse.CreateAnimation) then
+    return nil
+  end
+
   pulse:SetLooping("BOUNCE")
   local fade = pulse:CreateAnimation("Alpha")
   if fade then
     fade:SetFromAlpha(low)
     fade:SetToAlpha(high)
     fade:SetDuration(seconds)
-    if smoothing then fade:SetSmoothing(smoothing) end
+    if smoothing then
+      fade:SetSmoothing(smoothing)
+    end
   end
+
   return pulse
 end
 
@@ -390,12 +469,20 @@ function UI.AddGlowEdge(frame)
     local from, to = isFlat and (side .. "LEFT") or ("TOP" .. side), isFlat and (side .. "RIGHT") or ("BOTTOM" .. side)
     line:SetPoint(from, frame, from)
     line:SetPoint(to, frame, to)
-    if isFlat then line:SetHeight(Theme.GLOW.line) else line:SetWidth(Theme.GLOW.line) end
+    if isFlat then
+      line:SetHeight(Theme.GLOW.line)
+    else
+      line:SetWidth(Theme.GLOW.line)
+    end
+
     frame.lines[#frame.lines + 1] = line
   end
+
   frame.pulse = UI.AddPulse(frame, Theme.GLOW.alphaLow, Theme.GLOW.alphaHigh, Theme.GLOW.seconds)
   function frame:PaintEdge()
-    for _, line in ipairs(self.lines) do line:SetColorTexture(Theme.Color("accent")) end
+    for _, line in ipairs(self.lines) do
+      line:SetColorTexture(Theme.Color("accent"))
+    end
   end
 end
 
@@ -405,9 +492,14 @@ end
 ---@param frame Button|EditBox
 ---@param role RoboTools.ColorRole|string|nil a theme role, or "positive" / "negative" / "warning" (Theme.RGB)
 function UI.SetTextRole(frame, role)
-  if not frame then return end
+  if not frame then
+    return
+  end
+
   frame.rtTextRole = role
-  if frame.rtRepaint then frame.rtRepaint() end
+  if frame.rtRepaint then
+    frame.rtRepaint()
+  end
 end
 
 local SECTION_BOX_ALPHA = 0.35 -- how solid a section's box is over the window behind it
@@ -463,18 +555,33 @@ function UI.FoldHeader(parent, opts)
     self.isFolded = isFolded and true or false
     UI.SetIcon(self.caret, self.isFolded and "caretRight" or "caretDown", "textDim")
   end
-  header:SetScript("OnClick", Core.Guard(opts.module, opts.context or "folding a section", function()
-    header:SetFolded(not header.isFolded)
-    if opts.onToggle then opts.onToggle(header.isFolded) end
-  end))
-  header:SetScript("OnEnter", function() header.caret:SetVertexColor(Theme.Color("text")) end)
-  header:SetScript("OnLeave", function() header.caret:SetVertexColor(Theme.Color("textDim")) end)
-  UI.AddTip(header, { kind = "reveal", reveals = header.text, module = opts.module,
-    context = "showing a section's full name" })
+
+  header:SetScript(
+    "OnClick",
+    Core.Guard(opts.module, opts.context or "folding a section", function()
+      header:SetFolded(not header.isFolded)
+      if opts.onToggle then
+        opts.onToggle(header.isFolded)
+      end
+    end)
+  )
+  header:SetScript("OnEnter", function()
+    header.caret:SetVertexColor(Theme.Color("text"))
+  end)
+
+  header:SetScript("OnLeave", function()
+    header.caret:SetVertexColor(Theme.Color("textDim"))
+  end)
+
+  UI.AddTip(
+    header,
+    { kind = "reveal", reveals = header.text, module = opts.module, context = "showing a section's full name" }
+  )
   header:SetFolded(opts.folded)
   UI.AddDevInfo(header, "fold header", opts.module, function()
     return { { "Folded", tostring(header.isFolded) } }
   end, opts.title)
+
   return header
 end
 
@@ -494,7 +601,9 @@ end
 ---@param hovered boolean
 function UI.SetHover(row, hovered)
   -- (the color is read each time, so it follows the theme)
-  if hovered then row.hoverFill:SetColorTexture(Theme.Color("boxHigh")) end
+  if hovered then
+    row.hoverFill:SetColorTexture(Theme.Color("boxHigh"))
+  end
   row.hoverFill:SetShown(hovered and true or false)
 end
 
@@ -509,7 +618,10 @@ end
 ---@return Button
 function UI.Button(parent, width, height, template)
   local templates = UI.BACKDROP_TEMPLATE
-  if template then templates = templates and (templates .. "," .. template) or template end
+  if template then
+    templates = templates and (templates .. "," .. template) or template
+  end
+
   local button = CreateFrame("Button", nil, parent, templates)
   button:SetSize(width, height or SIZE.button)
   local label = button:CreateFontString(nil, "ARTWORK")
@@ -523,6 +635,7 @@ function UI.Button(parent, width, height, template)
     label:SetTextColor(Theme.RGB(enabled and (button.rtTextRole or "text") or "textDim")) -- (UI.SetTextRole)
     button:SetAlpha(enabled and 1 or Theme.DISABLED_ALPHA)
   end
+
   button.rtRepaint = function() Paint(false) end
   button:SetScript("OnEnter", function() Paint(true) end)
   button:SetScript("OnLeave", function() Paint(false) end)

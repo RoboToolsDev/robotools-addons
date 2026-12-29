@@ -21,27 +21,31 @@ local escButton -- the hidden button Esc is bound to while the menu shows (made 
 local MENU_NAME, MENU_ROW_WIDTH = "RoboTools_Menu", 170
 local UNDER_GAP = 2 -- (a menu opened under its owner: the room between them, like a dropdown's list)
 
--- Its caller's onClose, once (whichever way it shuts: Shut, or its OnHide for a click elsewhere)
+--- Its caller's onClose, once (whichever way it shuts: Shut, or its OnHide for a click elsewhere)
 local function RunOnClose()
   local closed = menu.onClose
   menu.onClose = nil
-  if closed then Core.SafeCall(menu.module, "closing a menu", closed) end
+  if closed then
+    Core.SafeCall(menu.module, "closing a menu", closed)
+  end
 end
 
 local ReleaseEsc -- (below)
 
--- An entry's tip: why it's off for a grayed one, else its own tip if it has one
+--- An entry's tip: why it's off for a grayed one, else its own tip if it has one
 local function WhyOff(row)
-  if row.disabled then return row.why end
+  if row.disabled then
+    return row.why
+  end
   return row.tip
 end
 
--- The module whose menu is open (the rows are shared by every menu)
+--- The module whose menu is open (the rows are shared by every menu)
 local function MenuModule()
   return menu.module
 end
 
--- Shuts the menu (its rows hiding take a tip of theirs with them)
+--- Shuts the menu (its rows hiding take a tip of theirs with them)
 local function Shut()
   menu:Hide()
   ReleaseEsc()
@@ -56,12 +60,19 @@ end
 local ESC_BUTTON = "RoboTools_MenuEscape"
 
 function ReleaseEsc()
-  if not (menu and menu.escBound) then return end
+  if not (menu and menu.escBound) then
+    return
+  end
+
   if InCombatLockdown and InCombatLockdown() then
     menu.escRelease = true
     return
   end
-  if ClearOverrideBindings then ClearOverrideBindings(menu) end
+
+  if ClearOverrideBindings then
+    ClearOverrideBindings(menu)
+  end
+
   menu.escBound, menu.escRelease = false, false
 end
 
@@ -72,58 +83,94 @@ local function OnEscButton()
     Shut()
     return
   end
+
   ReleaseEsc()
-  if CloseSpecialWindows and CloseSpecialWindows() then return end
-  if ToggleGameMenu then ToggleGameMenu() end
+  if CloseSpecialWindows and CloseSpecialWindows() then
+    return
+  end
+
+  if ToggleGameMenu then
+    ToggleGameMenu()
+  end
 end
 
 local function BindEsc()
-  if menu.escBound or not (SetOverrideBindingClick and CreateFrame) then return end
-  if InCombatLockdown and InCombatLockdown() then return end
+  if menu.escBound or not (SetOverrideBindingClick and CreateFrame) then
+    return
+  end
+
+  if InCombatLockdown and InCombatLockdown() then
+    return
+  end
+
   if not escButton then
     escButton = CreateFrame("Button", ESC_BUTTON, UIParent)
     -- (an error is logged for the module whose menu is open now: the one button outlives every menu)
-    escButton:SetScript("OnClick", function() Core.SafeCall(menu.module, "closing a menu", OnEscButton) end)
+    escButton:SetScript("OnClick", function()
+      Core.SafeCall(menu.module, "closing a menu", OnEscButton)
+    end)
   end
+
   SetOverrideBindingClick(menu, true, "ESCAPE", ESC_BUTTON)
   menu.escBound = true
 end
 
 local function CloseWithOwner(owner) -- (hooked once per owner)
-  if owner.menuCloseHooked or not owner.HookScript then return end
+  if owner.menuCloseHooked or not owner.HookScript then
+    return
+  end
+
   owner.menuCloseHooked = true
-  owner:HookScript("OnHide", function(self) if menu and menu.owner == self then Shut() end end)
+  owner:HookScript("OnHide", function(self)
+    if menu and menu.owner == self then
+      Shut()
+    end
+  end)
 end
 
 local function MenuRow(index)
   local row = menu.rows[index]
-  if row then return row end
+  if row then
+    return row
+  end
+
   row = CreateFrame("Button", nil, menu)
   row:SetHeight(ROW_HEIGHT)
   row:SetPoint("TOPLEFT", menu, "TOPLEFT", EDGE, -EDGE - (index - 1) * ROW_HEIGHT)
   row:SetPoint("TOPRIGHT", menu, "TOPRIGHT", -EDGE, -EDGE - (index - 1) * ROW_HEIGHT)
   UI.HoverFill(row)
-  UI.AddDevInfo(row, "menu entry", nil, nil, function(self) return self.text and self.text:GetText() end)
+  UI.AddDevInfo(row, "menu entry", nil, nil, function(self)
+    return self.text and self.text:GetText()
+  end)
+
   row.text = Theme.Text(row:CreateFontString(nil, "ARTWORK"), "text")
   row.text:SetPoint("LEFT", row, "LEFT", 6, 0)
   row.text:SetPoint("RIGHT", row, "RIGHT", -6, 0)
   row.text:SetJustifyH("LEFT")
   row.text:SetWordWrap(false)
-  row:SetScript("OnEnter", function(self) if not self.disabled then UI.SetHover(self, true) end end)
+  row:SetScript("OnEnter", function(self)
+    if not self.disabled then
+      UI.SetHover(self, true)
+    end
+  end)
+
   row:SetScript("OnLeave", function(self) UI.SetHover(self, false) end)
   -- (a grayed entry says why it's off, which is help; an entry cut to fit shows in full on a pause when it has nothing
   -- to say)
   UI.AddTip(row, { text = WhyOff, reveals = row.text, module = MenuModule, context = "showing a menu entry's tip" })
   row:SetScript("OnClick", function(self)
-    if self.disabled then return end
+    if self.disabled then
+      return
+    end
     Shut()
     Core.SafeCall(menu.module, menu.context, self.onPick)
   end)
+
   menu.rows[index] = row
   return row
 end
 
--- One entry onto its row. The rows are shared by every menu, so each open sets all of a row's state again.
+--- One entry onto its row. The rows are shared by every menu, so each open sets all of a row's state again.
 local function FillRow(row, entry)
   local disabled = entry.disabled == true
   row.onPick, row.disabled, row.why = entry.onPick, disabled, disabled and entry.why or nil
@@ -144,7 +191,10 @@ end
 ---@param onClose fun()|nil
 ---@param under boolean|nil
 function UI.OpenMenu(owner, entries, module, context, onClose, under)
-  if menu then Shut() end -- (a menu already open elsewhere shuts first: its onClose runs, its click-away restarts)
+  if menu then
+    Shut()
+  end -- (a menu already open elsewhere shuts first: its onClose runs, its click-away restarts)
+
   if not menu then
     menu = CreateFrame("Frame", MENU_NAME, UIParent, UI.BACKDROP_TEMPLATE)
     -- Esc closes the menu and nothing else (the game's own Esc list closes every window in it at once, so the
@@ -165,6 +215,7 @@ function UI.OpenMenu(owner, entries, module, context, onClose, under)
         { "What it does", tostring(self.context) },
       }
     end)
+
     UI.HideOnClickAway(menu, function() return menu.owner end, "closing a menu")
     menu:HookScript("OnHide", RunOnClose)
     menu:HookScript("OnShow", BindEsc)
@@ -179,8 +230,10 @@ function UI.OpenMenu(owner, entries, module, context, onClose, under)
         ReleaseEsc()
       end
     end, "setting the Esc key right after combat")
+
     UI.menu = menu -- (the shared menu frame, for tests)
   end
+
   menu.owner, menu.module, menu.context, menu.onClose = owner, module, context or "using a menu", onClose
   menu.entryCount = #entries
   UI.SetDevOwner(menu, module) -- (the one shared menu belongs to whoever opened it last)
@@ -192,6 +245,7 @@ function UI.OpenMenu(owner, entries, module, context, onClose, under)
     FillRow(row, entry)
     row:Show()
   end
+
   for index = #entries + 1, #menu.rows do menu.rows[index]:Hide() end
   menu:ClearAllPoints()
   if under then
@@ -199,8 +253,12 @@ function UI.OpenMenu(owner, entries, module, context, onClose, under)
     menu:Show()
     return
   end
+
   local cursorX, cursorY = 0, 0
-  if GetCursorPosition then cursorX, cursorY = GetCursorPosition() end
+  if GetCursorPosition then
+    cursorX, cursorY = GetCursorPosition()
+  end
+
   local scale = tonumber(UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()) or 1
   menu:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", cursorX / scale, cursorY / scale)
   menu:Show()

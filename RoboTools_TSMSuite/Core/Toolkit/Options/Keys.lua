@@ -14,9 +14,10 @@ local INFO_GAP = 8 -- the dropdown to the line under it (the Open Keybindings bu
 local INFO_BUTTON_WIDTH = 150
 local INFO_TEXT_GAP = 10 -- the button to the bound key beside it
 
--- A row's height: the line under the dropdown has its room only while it shows
+--- A row's height: the line under the dropdown has its room only while it shows
 local function RowHeight(hasLabel, hasInfo)
-  return (hasLabel and LABEL_HEIGHT + LABEL_GAP or 0) + Theme.SIZE.button
+  return (hasLabel and LABEL_HEIGHT + LABEL_GAP or 0)
+    + Theme.SIZE.button
     + (hasInfo and INFO_GAP + Theme.SIZE.button or 0)
 end
 
@@ -30,28 +31,37 @@ local function CreateInfoLine(page, holder)
   keyLine:SetPoint("LEFT", keyButton, "RIGHT", INFO_TEXT_GAP, 0)
   local sameKeyNote = Theme.Text(holder:CreateFontString(nil, "ARTWORK"), "dim")
   sameKeyNote:SetPoint("LEFT", holder, "BOTTOMLEFT", 0, Theme.SIZE.button / 2)
-  keyButton:SetScript("OnClick", Core.Guard(M, "opening Keybindings", function()
-    if Keybinds.Open() then
-      Options.CloseWindow() -- (the game's window opens in front of ours, but ours would cover it in places)
-      M:Print(("In Keybindings, find \"%s\" and bind \"%s\"."):format(Core.Config.TITLE,
-        Keybinds.RowText(opts.action)))
-    else
-      M:Print("Keybindings can't open right now (in combat?). Open it again from the game menu in a moment.")
-    end
-  end))
-  Options.AddTip(keyButton, "Custom key", "Opens the game's Keybindings, where you bind the key. Pick one " ..
-    "nothing else uses.", M)
+  keyButton:SetScript(
+    "OnClick",
+    Core.Guard(M, "opening Keybindings", function()
+      if Keybinds.Open() then
+        Options.CloseWindow() -- (the game's window opens in front of ours, but ours would cover it in places)
+        M:Print(('In Keybindings, find "%s" and bind "%s".'):format(Core.Config.TITLE, Keybinds.RowText(opts.action)))
+      else
+        M:Print("Keybindings can't open right now (in combat?). Open it again from the game menu in a moment.")
+      end
+    end)
+  )
+  Options.AddTip(
+    keyButton,
+    "Custom key",
+    "Opens the game's Keybindings, where you bind the key. Pick one " .. "nothing else uses.",
+    M
+  )
   holder.keyButton, holder.keyLine, holder.sameKeyNote = keyButton, keyLine, sameKeyNote
 end
 
--- Redraws a row's own line from the choice shown now, and sizes the row to it
+--- Redraws a row's own line from the choice shown now, and sizes the row to it
 local function RefreshInfo(holder)
   local opts = holder.opts
   local choice = opts.get()
   local isCustom = choice == "custom"
   holder.keyButton:SetShown(isCustom)
   holder.keyLine:SetShown(isCustom)
-  if isCustom then holder.keyLine:SetText(Keybinds.KeyText(opts.action) or "No key bound yet") end
+  if isCustom then
+    holder.keyLine:SetText(Keybinds.KeyText(opts.action) or "No key bound yet")
+  end
+
   local other = not isCustom and Keybinds.SameKey(choice, opts.usedAs) or nil
   holder.sameKeyNote:SetShown(other ~= nil)
   -- (red, the settings pages' "a problem" color: two settings on one key was easy to miss in the dim grey)
@@ -59,7 +69,7 @@ local function RefreshInfo(holder)
   holder:SetHeight(RowHeight(opts.label ~= nil, isCustom or other ~= nil))
 end
 
--- Every key row on a page redraws after any pick, so the notes follow each other
+--- Every key row on a page redraws after any pick, so the notes follow each other
 local function RefreshAll(page)
   for _, row in ipairs(page.keyRows) do row.Refresh() end
 end
@@ -67,10 +77,15 @@ end
 -- A key bound or cleared in Keybindings while the page is open shows at once: one handler for all of a page's
 -- key rows
 local function ListenForBindings(page)
-  if page.keyRowsListening then return end
+  if page.keyRowsListening then
+    return
+  end
+
   page.keyRowsListening = true
   page.M:RegisterEvent("UPDATE_BINDINGS", function()
-    if page.panel:IsShown() then RefreshAll(page) end
+    if page.panel:IsShown() then
+      RefreshAll(page)
+    end
   end, "showing the bound keys")
 end
 
@@ -105,36 +120,46 @@ function Options.KeyChoiceRow(page, anchor, opts)
     local label = Theme.Text(holder:CreateFontString(nil, "ARTWORK"), "text")
     label:SetPoint("TOPLEFT", holder, "TOPLEFT", 0, 0)
     label:SetText(opts.label)
-    if opts.tip then page:TipOver(label, nil, opts.tip) end
+    if opts.tip then
+      page:TipOver(label, nil, opts.tip)
+    end
+
     dropdownTop = -(LABEL_HEIGHT + LABEL_GAP)
   end
+
   CreateInfoLine(page, holder)
 
   page.keyRows = page.keyRows or {}
   local function Pick(choice)
     Core.SafeCall(M, opts.context or "picking a key", function()
-      if offered[choice] then opts.set(choice) end
+      if offered[choice] then
+        opts.set(choice)
+      end
       RefreshAll(page)
     end)
   end
-  local dropdown, refreshDropdown = Options.Dropdown(holder, DROPDOWN_WIDTH, "",
-    function()
-      local entries = {}
-      for _, choice in ipairs(opts.offers) do
-        entries[#entries + 1] = { text = Keybinds.CHOICES[choice], value = choice }
-      end
-      return entries
-    end,
-    function(choice) return opts.get() == choice end,
-    Pick)
+
+  local dropdown, refreshDropdown = Options.Dropdown(holder, DROPDOWN_WIDTH, "", function()
+    local entries = {}
+    for _, choice in ipairs(opts.offers) do
+      entries[#entries + 1] = { text = Keybinds.CHOICES[choice], value = choice }
+    end
+    return entries
+  end, function(choice)
+    return opts.get() == choice
+  end, Pick)
+
   dropdown:SetPoint("TOPLEFT", holder, "TOPLEFT", 0, dropdownTop)
 
   function holder.Refresh()
     refreshDropdown()
     RefreshInfo(holder)
     page:Relayout()
-    if opts.onRefresh then opts.onRefresh() end
+    if opts.onRefresh then
+      opts.onRefresh()
+    end
   end
+
   holder.dropdown, holder.Pick = dropdown, Pick
   page.keyRows[#page.keyRows + 1] = holder
   ListenForBindings(page)

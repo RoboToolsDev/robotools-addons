@@ -34,11 +34,9 @@ local CONTINUE_TEXT, FINISH_TEXT = "Continue", "Finish"
 -- the strip the current unit grows at its foot for Continue: the button, and the air between it and the unit's last row
 local CONTINUE_ROOM = Options.BUTTON_HEIGHT + SECTION.pad
 
--- ============================================================================
--- The glow
--- ============================================================================
+--- The glow
 
--- One of the glow's three parts (1 the left end, 2 the middle, 3 the right end), behind the button's own look
+--- One of the glow's three parts (1 the left end, 2 the middle, 3 the right end), behind the button's own look
 local function GlowPart(button, index)
   local part = button:CreateTexture(nil, "BACKGROUND")
   part:SetTexture(GLOW_ART)
@@ -59,10 +57,16 @@ end
 ---@param on boolean
 ---@param guided boolean|nil
 function Options.Glow(button, on, guided)
-  if on and not guided and Options.Guide() then on = false end
+  if on and not guided and Options.Guide() then
+    on = false
+  end
+
   local glow = button.rtGlow
   if not glow then
-    if not on then return end
+    if not on then
+      return
+    end
+
     local left, right = GlowPart(button, 1), GlowPart(button, 3)
     glow = GlowPart(button, 2)
     left:SetPoint("TOPLEFT", -GLOW.pad, GLOW.pad)
@@ -76,17 +80,20 @@ function Options.Glow(button, on, guided)
     glow.ends = { left, right }
     button.rtGlow = glow
   end
+
   for _, part in ipairs({ glow, glow.ends[1], glow.ends[2] }) do
     part:SetShown(on and true or false)
     if part.pulse then
-      if on then part.pulse:Play() else part.pulse:Stop() end
+      if on then
+        part.pulse:Play()
+      else
+        part.pulse:Stop()
+      end
     end
   end
 end
 
--- ============================================================================
--- The guide
--- ============================================================================
+--- The guide
 
 -- The guide the window and the pages follow, or nil (no tour running)
 local guide
@@ -101,7 +108,10 @@ local guide
 function Options.SetGuide(newGuide)
   guide = newGuide
   Options.SetReloadNeeded(Options.reloadNeeded) -- (no Reload UI button while guided)
-  if Options.RefreshGuideWindow then Options.RefreshGuideWindow() end
+  if Options.RefreshGuideWindow then
+    Options.RefreshGuideWindow()
+  end
+
   Options.ReloadOpenPages()
 end
 
@@ -115,7 +125,9 @@ end
 ---@param page RoboTools.Page
 ---@return string|nil
 function Options.GuidePageState(page)
-  if not guide then return nil end
+  if not guide then
+    return nil
+  end
   return Core.SafeCall(nil, "checking the tour's page", guide.PageState, page)
 end
 
@@ -126,25 +138,31 @@ end
 ---@return boolean
 function Options.HasGuideUnit(page, name)
   for _, unit in ipairs(page.units or {}) do
-    if unit.header:GetText() == name and unit.header:IsShown() then return true end
+    if unit.header:GetText() == name and unit.header:IsShown() then
+      return true
+    end
   end
+
   return false
 end
 
--- A unit's state in the guide (nil with no guide)
+--- A unit's state in the guide (nil with no guide)
 local function UnitState(page, unit)
-  if not guide then return nil end
+  if not guide then
+    return nil
+  end
   return Core.SafeCall(nil, "checking the tour's section", guide.SectionState, page, unit.header:GetText())
 end
 
--- ============================================================================
--- What a unit shows
--- ============================================================================
+--- What a unit shows
 
 -- The wash over a unit ahead (or with no step): the window's own fill, see-through, over the unit's widgets, taking
 -- every click so nothing under it can be used
 local function Wash(page, unit)
-  if unit.wash then return unit.wash end
+  if unit.wash then
+    return unit.wash
+  end
+
   local wash = CreateFrame("Frame", nil, page.panel)
   wash.rtSectionBox = true -- (not content: FitHeight skips it)
   wash:SetFrameLevel(page.panel:GetFrameLevel() + OVER_CONTENT)
@@ -156,9 +174,12 @@ local function Wash(page, unit)
   return wash
 end
 
--- The pulsing gold edge around the current unit (one per page, moved to whichever unit is current)
+--- The pulsing gold edge around the current unit (one per page, moved to whichever unit is current)
 local function Edge(page)
-  if page.guideEdge then return page.guideEdge end
+  if page.guideEdge then
+    return page.guideEdge
+  end
+
   local edge = CreateFrame("Frame", nil, page.panel)
   edge.rtSectionBox = true
   edge:SetFrameLevel(page.panel:GetFrameLevel() + OVER_CONTENT)
@@ -173,13 +194,21 @@ end
 -- pulses with the edge. One per page, moved with the edge. Beside the edge on the panel, never its child: the edge's
 -- pulse would fade it. page.guideContinue.
 local function ContinueButton(page)
-  if page.guideContinue then return page.guideContinue end
+  if page.guideContinue then
+    return page.guideContinue
+  end
+
   local button = Options.SmallButton(page.panel, CONTINUE_TEXT, CONTINUE_WIDTH)
   button.rtSectionBox = true -- (not content: FitHeight skips it)
   button:SetFrameLevel(page.panel:GetFrameLevel() + OVER_CONTENT + 1)
-  button:SetScript("OnClick", Core.Guard(nil, "moving on in the tour", function()
-    if guide then guide.Continue() end
-  end))
+  button:SetScript(
+    "OnClick",
+    Core.Guard(nil, "moving on in the tour", function()
+      if guide then
+        guide.Continue()
+      end
+    end)
+  )
   -- (the page scrolls under it: it stays in view while its unit does)
   button:SetScript("OnUpdate", function() Options.PlaceGuideContinue(page) end)
   button:Hide()
@@ -193,7 +222,10 @@ end
 ---@param page RoboTools.Page
 function Options.PlaceGuideContinue(page)
   local button, edge = page.guideContinue, page.guideEdge
-  if not (button and edge and button:IsShown()) then return end
+  if not (button and edge and button:IsShown()) then
+    return
+  end
+
   local edgeTop, edgeBottom = edge:GetTop(), edge:GetBottom()
   local viewBottom = page.scroll and page.scroll:GetBottom()
   local rise = SECTION.pad
@@ -201,22 +233,31 @@ function Options.PlaceGuideContinue(page)
     local highest = edgeTop - edgeBottom - Options.BUTTON_HEIGHT - SECTION.pad
     rise = math.max(SECTION.pad, math.min(viewBottom - edgeBottom + SECTION.pad, highest))
   end
-  if button.rise == rise then return end
+
+  if button.rise == rise then
+    return
+  end
+
   button.rise = rise
   button:ClearAllPoints()
   button:SetPoint("BOTTOMRIGHT", edge, "BOTTOMRIGHT", -SECTION.pad, rise)
 end
 
--- The unit under `current` on its page: the next one whose header shows (nil = current is the page's last)
+--- The unit under `current` on its page: the next one whose header shows (nil = current is the page's last)
 local function UnitUnder(page, current)
   local found
   for _, unit in ipairs(page.units) do
-    if found and unit.header:IsShown() then return unit end
-    if unit == current then found = true end
+    if found and unit.header:IsShown() then
+      return unit
+    end
+
+    if unit == current then
+      found = true
+    end
   end
 end
 
--- Hangs a unit's header where its page put it (unit.place: Page:Header / Page:Group), `drop` lower
+--- Hangs a unit's header where its page put it (unit.place: Page:Header / Page:Group), `drop` lower
 local function PlaceHeader(unit, drop)
   local place = unit.place
   unit.header:ClearAllPoints()
@@ -235,10 +276,17 @@ local function SetFootRoom(page, current)
   local footRoom = (current and not under) and CONTINUE_ROOM or 0
   local changed = page.guideLowered ~= lowered or (page.guideFootRoom or 0) ~= footRoom
   if page.guideLowered ~= lowered then
-    if page.guideLowered then PlaceHeader(page.guideLowered, 0) end
-    if lowered then PlaceHeader(lowered, CONTINUE_ROOM) end
+    if page.guideLowered then
+      PlaceHeader(page.guideLowered, 0)
+    end
+
+    if lowered then
+      PlaceHeader(lowered, CONTINUE_ROOM)
+    end
+
     page.guideLowered = lowered
   end
+
   page.guideFootRoom = footRoom
   return changed
 end
@@ -259,14 +307,21 @@ end
 ---@param panelTop number
 function Options.ShowGuideUnit(page, panelTop)
   local current = page.guideCurrent
-  if page.guideShown == current then return end
+  if page.guideShown == current then
+    return
+  end
+
   if not current then
     page.guideShown = nil
     return
   end
+
   local scroll = page.scroll
   local viewHeight = scroll and scroll:GetHeight()
-  if not current.laidOut or type(viewHeight) ~= "number" or viewHeight <= 0 then return end -- (asked again once it is)
+  if not current.laidOut or type(viewHeight) ~= "number" or viewHeight <= 0 then
+    return
+  end -- (asked again once it is)
+
   page.guideShown = current
   page:ScrollToShow(panelTop - (current.top + SECTION.pad), panelTop - current.bottom)
 end
@@ -285,9 +340,15 @@ function Options.RefreshGuide(page)
     local state = UnitState(page, unit)
     unit.guideState = state
     local washed = (state == "ahead" or state == "off") and unit.header:IsShown()
-    if washed or unit.wash then Wash(page, unit):SetShown(washed) end
-    if state == "current" and unit.header:IsShown() then current = unit end
+    if washed or unit.wash then
+      Wash(page, unit):SetShown(washed)
+    end
+
+    if state == "current" and unit.header:IsShown() then
+      current = unit
+    end
   end
+
   page.guideCurrent = current
   local changed = false
   if current or page.guideEdge then
@@ -295,18 +356,23 @@ function Options.RefreshGuide(page)
     local edge = Edge(page)
     edge:SetShown(current ~= nil)
     if edge.pulse then
-      if current then edge.pulse:Play() else edge.pulse:Stop() end
+      if current then
+        edge.pulse:Play()
+      else
+        edge.pulse:Stop()
+      end
     end
+
     local button = ContinueButton(page)
     button:SetShown(current ~= nil)
     Options.Glow(button, current ~= nil, true)
     button.rise = nil
     Options.PlaceGuideContinue(page)
     if current then
-      button:SetText(Core.SafeCall(nil, "checking the tour's last step", guide.IsLast) and FINISH_TEXT
-        or CONTINUE_TEXT)
+      button:SetText(Core.SafeCall(nil, "checking the tour's last step", guide.IsLast) and FINISH_TEXT or CONTINUE_TEXT)
     end
   end
+
   return changed
 end
 
@@ -322,6 +388,7 @@ function Options.PlaceGuide(page, panelTop)
     frame:SetPoint("TOPLEFT", page.panel, "TOPLEFT", SECTION.side, top)
     frame:SetPoint("BOTTOMRIGHT", page.panel, "TOPRIGHT", -SECTION.side, unit.bottom - panelTop)
   end
+
   for _, unit in ipairs(page.units or {}) do
     if unit.wash and unit.wash:IsShown() and unit.laidOut then
       Over(unit.wash, unit)
@@ -329,6 +396,7 @@ function Options.PlaceGuide(page, panelTop)
       unit.wash.fill:SetColorTexture(r, g, b, Core.Theme.DIM_ALPHA)
     end
   end
+
   local current = page.guideCurrent
   if current and current.laidOut then
     local edge = Edge(page)
@@ -339,5 +407,8 @@ function Options.PlaceGuide(page, panelTop)
       Options.PlaceGuideContinue(page)
     end
   end
-  if Options.PlaceGuideBubble then Options.PlaceGuideBubble() end -- (Core/Toolkit/OptionsWindow.lua)
+
+  if Options.PlaceGuideBubble then
+    Options.PlaceGuideBubble()
+  end -- (Core/Toolkit/OptionsWindow.lua)
 end

@@ -14,14 +14,18 @@ local SIZE = Theme.SIZE
 -- dim gears), hover = the role while the mouse is on it.
 local FLAG_POLE_WIDTH, FLAG_BANNER_WIDTH, FLAG_BANNER_HEIGHT = 2, 9, 7
 local DRAWN_ICONS = {
-  flag = { rest = "text", hover = "accent", draw = function(frame, part)
-    local pole = part()
-    pole:SetPoint("TOPLEFT", frame, "TOPLEFT", 2, 0)
-    pole:SetSize(FLAG_POLE_WIDTH, SIZE.icon)
-    local banner = part()
-    banner:SetPoint("TOPLEFT", frame, "TOPLEFT", 2 + FLAG_POLE_WIDTH, 0)
-    banner:SetSize(FLAG_BANNER_WIDTH, FLAG_BANNER_HEIGHT)
-  end },
+  flag = {
+    rest = "text",
+    hover = "accent",
+    draw = function(frame, part)
+      local pole = part()
+      pole:SetPoint("TOPLEFT", frame, "TOPLEFT", 2, 0)
+      pole:SetSize(FLAG_POLE_WIDTH, SIZE.icon)
+      local banner = part()
+      banner:SetPoint("TOPLEFT", frame, "TOPLEFT", 2 + FLAG_POLE_WIDTH, 0)
+      banner:SetSize(FLAG_BANNER_WIDTH, FLAG_BANNER_HEIGHT)
+    end,
+  },
 }
 local drawnRoles = setmetatable({}, { __mode = "k" }) -- drawn icon frame -> the role it's tinted in at rest
 
@@ -36,16 +40,23 @@ local function DrawnIcon(parent, name)
     parts[#parts + 1] = part
     return part
   end)
+
   function frame:SetVertexColor(red, green, blue, alpha)
-    for _, part in ipairs(parts) do part:SetColorTexture(red, green, blue, alpha or 1) end
+    for _, part in ipairs(parts) do
+      part:SetColorTexture(red, green, blue, alpha or 1)
+    end
   end
+
   frame.icon = name
   drawnRoles[frame] = def.rest
   frame:SetVertexColor(Theme.Color(def.rest))
   return frame
 end
+
 Theme.OnRefresh(function()
-  for frame, role in pairs(drawnRoles) do frame:SetVertexColor(Theme.Color(role)) end
+  for frame, role in pairs(drawnRoles) do
+    frame:SetVertexColor(Theme.Color(role))
+  end
 end)
 
 -- A square box button with one of TSM's icons in the middle (like the X on TSM's windows), or a drawn one
@@ -70,12 +81,23 @@ function UI.IconButton(parent, size, icon, tip, tipText, module)
     button.icon:SetPoint("CENTER")
     UI.SetIcon(button.icon, icon, restRole)
   end
-  button:HookScript("OnEnter", function(self) self.icon:SetVertexColor(Theme.Color(hoverRole)) end)
-  button:HookScript("OnLeave", function(self) self.icon:SetVertexColor(Theme.Color(restRole)) end)
-  if tip then UI.AddTip(button, { title = tip, text = tipText, module = module }) end
+
+  button:HookScript("OnEnter", function(self)
+    self.icon:SetVertexColor(Theme.Color(hoverRole))
+  end)
+
+  button:HookScript("OnLeave", function(self)
+    self.icon:SetVertexColor(Theme.Color(restRole))
+  end)
+
+  if tip then
+    UI.AddTip(button, { title = tip, text = tipText, module = module })
+  end
+
   UI.AddDevInfo(button, "icon button", module, function()
     return { { "Icon", tostring(icon) }, { "Tip", tostring(tip or "") } }
   end)
+
   return button
 end
 
@@ -132,14 +154,24 @@ function UI.SettingsButton(parent, target, opts)
     button.name = name
     -- (as wide as the label and the gear need; where the game can't measure text, a standard label width)
     local textWidth = tonumber(name.GetStringWidth and name:GetStringWidth()) or 0
-    if textWidth <= 0 then textWidth = SETTINGS_LABEL_WIDTH end
+    if textWidth <= 0 then
+      textWidth = SETTINGS_LABEL_WIDTH
+    end
+
     button:SetWidth(2 * SETTINGS_LABEL_PAD + textWidth + SETTINGS_LABEL_GAP + SIZE.icon)
   end
+
   if opts.bare or opts.label ~= false then
     -- (the boxed square's icon button already tints its gear)
-    button:HookScript("OnEnter", function(self) self.icon:SetVertexColor(Theme.Color("text")) end)
-    button:HookScript("OnLeave", function(self) self.icon:SetVertexColor(Theme.Color("textDim")) end)
+    button:HookScript("OnEnter", function(self)
+      self.icon:SetVertexColor(Theme.Color("text"))
+    end)
+
+    button:HookScript("OnLeave", function(self)
+      self.icon:SetVertexColor(Theme.Color("textDim"))
+    end)
   end
+
   button.target = target
   button:SetScript("OnClick", Core.Guard(module, opts.context or "opening a settings page", opts.onClick))
   local tipText = opts.opens and UI.OpenSettingsTip(opts.opens) or entry.title
@@ -147,6 +179,7 @@ function UI.SettingsButton(parent, target, opts)
   UI.AddDevInfo(button, "settings button", module, function()
     return { { "Opens", tostring(opts.opens or entry.title) }, { "Target", target } }
   end, entry.title)
+
   return button
 end
 
@@ -160,7 +193,10 @@ end
 ---@return Button
 function UI.CloseButton(parent, onClose, module, context)
   local button = UI.IconButton(parent, SIZE.button, "close", nil, nil, module)
-  button:SetScript("OnClick", function() Core.SafeCall(module, context or "closing its window", onClose) end)
+  button:SetScript("OnClick", function()
+    Core.SafeCall(module, context or "closing its window", onClose)
+  end)
+
   UI.AddDevInfo(button, "close button", module, nil, "Close")
   return button
 end
@@ -177,12 +213,24 @@ function UI.GlyphButton(parent, size, tipText, module)
   button:SetSize(size, size)
   button.glyph = Theme.Text(button:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge"), "action")
   button.glyph:SetPoint("CENTER", 0, 1)
-  button:SetScript("OnEnter", function(self) self.glyph:SetTextColor(Theme.Color("text")) end)
-  button:SetScript("OnLeave", function(self) Theme.Text(self.glyph, "action") end)
-  if tipText then UI.AddTip(button, { text = tipText, module = module }) end
+  button:SetScript("OnEnter", function(self)
+    self.glyph:SetTextColor(Theme.Color("text"))
+  end)
+
+  button:SetScript("OnLeave", function(self)
+    Theme.Text(self.glyph, "action")
+  end)
+
+  if tipText then
+    UI.AddTip(button, { text = tipText, module = module })
+  end
+
   UI.AddDevInfo(button, "glyph button", module, function()
     return { { "Glyph", tostring(button.glyph:GetText() or "") } }
-  end, function() return tipText and tipText(button) or button.glyph:GetText() end)
+  end, function()
+    return tipText and tipText(button) or button.glyph:GetText()
+  end)
+
   return button
 end
 
@@ -206,16 +254,23 @@ function UI.ClickCatcher(module, context, onClick, place)
   local driver = CreateFrame("Frame", nil, UIParent) -- shown = watching
   catcher.driver = driver
   driver:Hide()
-  UI.Throttle(driver, 0, function() place(catcher) end, module, "following the mouse for " .. context)
+  UI.Throttle(driver, 0, function()
+    place(catcher)
+  end, module, "following the mouse for " .. context)
+
   function catcher:Cover(frame)
     self:ClearAllPoints()
     self:SetAllPoints(frame)
     self:Show()
   end
+
   function catcher:Watch(on)
     driver:SetShown(on)
-    if not on then self:Hide() end
+    if not on then
+      self:Hide()
+    end
   end
+
   UI.AddDevInfo(catcher, "click catcher", module, nil, "Shift-click catcher")
   return catcher
 end

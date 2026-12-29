@@ -34,7 +34,10 @@ function UI.WindowChrome(win, opts)
   win.titleStrip:SetPoint("TOPLEFT", win, "TOPLEFT", 0, 0)
   win.titleStrip:SetPoint("TOPRIGHT", win, "TOPRIGHT", 0, 0)
   win.titleStrip:SetHeight(SIZE.windowTitle)
-  win.close = UI.CloseButton(win, opts.onClose or function() win:Hide() end, module, opts.context)
+  win.close = UI.CloseButton(win, opts.onClose or function()
+    win:Hide()
+  end, module, opts.context)
+
   win.close:SetPoint("TOPRIGHT", win, "TOPRIGHT", -SIZE.pad, -STRIP_BUTTON_TOP)
   local buttonsRoom = SIZE.pad + SIZE.button -- the strip's right end the buttons take
   if opts.gear then
@@ -45,12 +48,14 @@ function UI.WindowChrome(win, opts)
     win.settings:SetPoint("RIGHT", win.close, "LEFT", -SIZE.gap, 0)
     buttonsRoom = buttonsRoom + SIZE.gap + (tonumber(win.settings:GetWidth()) or SIZE.button)
   end
+
   if not opts.ownTitle then
     win.title = Theme.Text(win:CreateFontString(nil, "ARTWORK", "GameFontNormal"), opts.titleRole or "windowName")
     -- (the same room both sides, so the name sits in the window's middle)
     UI.PlaceWindowTitle(win.title, win, buttonsRoom, buttonsRoom)
     win.title:SetText(opts.title or "")
   end
+
   return win
 end
 
@@ -91,6 +96,7 @@ function UI.FooterRow(frame, main, other, opts)
     main:ClearAllPoints()
     main:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", edge, edge)
   end
+
   if other then
     other:ClearAllPoints()
     other:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -(edge + (opts.grip and GRIP_ROOM or 0)), edge)
@@ -116,17 +122,23 @@ end
 -- button, how faint and how bright it gets, how long one fade takes
 local SYNC_GLOW_SPREAD, SYNC_GLOW_MIN_ALPHA, SYNC_GLOW_MAX_ALPHA, SYNC_GLOW_SECONDS = 3, 0.05, 0.6, 1.2
 
--- The pulse: a gold square behind Sync that fades in and out while the footer's frame is shown
+--- The pulse: a gold square behind Sync that fades in and out while the footer's frame is shown
 local function AddSyncPulse(frame)
   local glow = frame:CreateTexture(nil, "BORDER")
   glow:SetPoint("TOPLEFT", frame.confirm, "TOPLEFT", -SYNC_GLOW_SPREAD, SYNC_GLOW_SPREAD)
   glow:SetPoint("BOTTOMRIGHT", frame.confirm, "BOTTOMRIGHT", SYNC_GLOW_SPREAD, -SYNC_GLOW_SPREAD)
-  local function PaintGlow() glow:SetColorTexture(Theme.Color("accent")) end -- (gold, like the header's flash)
+  local function PaintGlow()
+    glow:SetColorTexture(Theme.Color("accent"))
+  end -- (gold, like the header's flash)
+
   PaintGlow()
   Theme.OnRefresh(PaintGlow)
   frame.glow = glow
   local pulse = UI.AddPulse(glow, SYNC_GLOW_MIN_ALPHA, SYNC_GLOW_MAX_ALPHA, SYNC_GLOW_SECONDS, "IN_OUT")
-  if not pulse then return end
+  if not pulse then
+    return
+  end
+
   frame.pulse = pulse
   frame:HookScript("OnShow", function() pulse:Play() end)
   frame:HookScript("OnHide", function() pulse:Stop() end)
@@ -139,23 +151,39 @@ local function AddSyncButtons(frame, opts)
   local module = opts.module
   frame.confirm = UI.Button(frame, opts.buttonWidth, opts.buttonHeight)
   frame.confirm:SetText("Sync")
-  frame.confirm:SetScript("OnClick", Core.Guard(module, "syncing TSM and RoboTools", function() Core.Sync.Sync() end))
-  UI.AddTip(frame.confirm, { kind = "preview", module = module, context = "previewing the waiting changes",
+  frame.confirm:SetScript(
+    "OnClick",
+    Core.Guard(module, "syncing TSM and RoboTools", function()
+      Core.Sync.Sync()
+    end)
+  )
+  UI.AddTip(frame.confirm, {
+    kind = "preview",
+    module = module,
+    context = "previewing the waiting changes",
     text = function()
       local lines, state = { Core.Config.SYNC_TIP }, Core.Sync.FooterState()
-      for _, line in ipairs(state and state.lines or {}) do lines[#lines + 1] = line end
+      for _, line in ipairs(state and state.lines or {}) do
+        lines[#lines + 1] = line
+      end
       return table.concat(lines, "\n")
-    end })
+    end,
+  })
   frame.cancel = UI.Button(frame, opts.buttonWidth, opts.buttonHeight)
   frame.cancel:SetText("Cancel")
-  frame.cancel:SetScript("OnClick", Core.Guard(module, "cancelling the waiting changes", function()
-    Core.Sync.Cancel()
-    if opts.onCancel then opts.onCancel() end
-  end))
+  frame.cancel:SetScript(
+    "OnClick",
+    Core.Guard(module, "cancelling the waiting changes", function()
+      Core.Sync.Cancel()
+      if opts.onCancel then
+        opts.onCancel()
+      end
+    end)
+  )
   UI.AddTip(frame.cancel, { text = Core.Config.CANCEL_TIP, module = module })
 end
 
--- The text the foot's label shows: the title, then one line per kind
+--- The text the foot's label shows: the title, then one line per kind
 local function FooterText(state)
   local text = { state.title }
   for _, line in ipairs(state.lines) do text[#text + 1] = line end
@@ -184,6 +212,7 @@ function UI.SyncFooter(frame, opts)
     frame.label:SetWidth(opts.width - 2 * opts.edge)
     frame.label:SetJustifyH("LEFT")
   end
+
   AddSyncButtons(frame, opts)
   -- Sync and Cancel as a pair (the foot's share its row, the row's sit either side of its middle), or Sync alone in
   -- the middle when there is nothing of the player's to cancel (a repair alone)
@@ -201,6 +230,7 @@ function UI.SyncFooter(frame, opts)
       frame.confirm:SetPoint("CENTER", frame, "CENTER", 0, 0)
     end
   end
+
   PlaceButtons(true)
   AddSyncPulse(frame)
   local built = false -- (the first draw is part of the build: no onResize before the module has its frame back)
@@ -213,14 +243,19 @@ function UI.SyncFooter(frame, opts)
       local labelHeight = tonumber(frame.label:GetStringHeight()) or 0
       frame:SetHeight(math.max(opts.height, labelHeight + opts.height - opts.lineHeight))
     end
+
     frame:SetShown(shown)
     frame.confirm:SetShown(shown)
     frame.cancel:SetShown(shown and state.canCancel == true)
-    if shown then PlaceButtons(state.canCancel == true) end
+    if shown then
+      PlaceButtons(state.canCancel == true)
+    end
+
     if built and opts.onResize and (shown ~= shownBefore or heightBefore ~= frame:GetHeight()) then
       opts.onResize()
     end
   end
+
   Core.Sync.OnFooterChanged(frame.Draw)
   frame.Draw()
   built = true

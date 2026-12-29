@@ -24,15 +24,16 @@ function UI.SetIcon(texture, name, role)
   iconRoles[texture] = role or "text"
   texture:SetVertexColor(Theme.RGB(iconRoles[texture]))
 end
+
 Theme.OnRefresh(function()
-  for texture, role in pairs(iconRoles) do texture:SetVertexColor(Theme.RGB(role)) end
+  for texture, role in pairs(iconRoles) do
+    texture:SetVertexColor(Theme.RGB(role))
+  end
 end)
 
 -- (The dropdown and UI.FloatList are in UI/Dropdown.lua; the right-click menu, UI.OpenMenu, in UI/Menu.lua.)
 
--- ============================================================================
--- Inputs for settings: a text box, a checkbox and a slider, flat in the theme's colors like the buttons
--- ============================================================================
+--- Inputs for settings: a text box, a checkbox and a slider, flat in the theme's colors like the buttons
 
 -- A box to type in: the control color outlined, TSM's text font, the text 6px in from the edges. The caller
 -- anchors it and sets its scripts (OnEnterPressed, OnEscapePressed, ...). Typing only goes here after you click
@@ -44,13 +45,22 @@ end)
 ---@return EditBox
 function UI.TextBox(parent, width, height, module)
   local box = CreateFrame("EditBox", nil, parent, UI.BACKDROP_TEMPLATE)
-  if width then box:SetWidth(width) end
+  if width then
+    box:SetWidth(width)
+  end
+
   box:SetHeight(height or SIZE.button)
   box:SetAutoFocus(false)
   UI.InputBox(box)
   local font = Theme.Font("text")
-  if font then box:SetFontObject(font) end
-  local function Paint() box:SetTextColor(Theme.RGB(box.rtTextRole or "text")) end -- (UI.SetTextRole)
+  if font then
+    box:SetFontObject(font)
+  end
+
+  local function Paint()
+    box:SetTextColor(Theme.RGB(box.rtTextRole or "text"))
+  end -- (UI.SetTextRole)
+
   Theme.OnRefresh(Paint)
   Paint()
   box.rtRepaint = Paint
@@ -59,6 +69,7 @@ function UI.TextBox(parent, width, height, module)
     local typed = tostring(box:GetText() or "")
     return { { "Typed", typed:sub(1, DEV_TEXT_MAX) }, { "Has focus", tostring(box:HasFocus() and true or false) } }
   end)
+
   return box
 end
 
@@ -72,9 +83,13 @@ function UI.SetHint(box, text, inset)
   if not box.hint then
     box.hint = Theme.Text(box:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim", { italic = true })
     box.hint:SetJustifyH("LEFT")
-    function box.RefreshHint() box.hint:SetShown((box:GetText() or "") == "") end
+    function box.RefreshHint()
+      box.hint:SetShown((box:GetText() or "") == "")
+    end
+
     box:HookScript("OnTextChanged", function() box.RefreshHint() end)
   end
+
   box.hint:ClearAllPoints()
   box.hint:SetPoint("LEFT", box, "LEFT", inset or 6, 0)
   box.hint:SetText(text)
@@ -100,6 +115,7 @@ function UI.Checkbox(parent, size, module)
   local function Paint(hovered)
     UI.Box(checkbox, 1, hovered and checkbox:IsEnabled() and "boxHigh" or "box", "border")
   end
+
   checkbox:SetScript("OnEnter", function() Paint(true) end)
   checkbox:SetScript("OnLeave", function() Paint(false) end)
   checkbox:SetScript("OnEnable", function() Paint(false) end)
@@ -109,6 +125,7 @@ function UI.Checkbox(parent, size, module)
   UI.AddDevInfo(checkbox, "checkbox", module, function()
     return { { "Checked", tostring(checkbox:GetChecked() and true or false) } }
   end)
+
   return checkbox
 end
 
@@ -140,21 +157,29 @@ function UI.Slider(parent, width, minValue, maxValue, step, module)
     track:SetColorTexture(Theme.Color("border"))
     thumb:SetColorTexture(Theme.Color(hovered and "accent" or "outline"))
   end
+
   slider:SetScript("OnEnter", function() Paint(true) end)
   slider:SetScript("OnLeave", function() Paint(false) end)
   Theme.OnRefresh(function() Paint(false) end)
   Paint(false)
   slider:SetMinMaxValues(minValue, maxValue)
   slider:SetValueStep(step)
-  if slider.SetObeyStepOnDrag then slider:SetObeyStepOnDrag(true) end
+  if slider.SetObeyStepOnDrag then
+    slider:SetObeyStepOnDrag(true)
+  end
+
   slider:EnableMouseWheel(true)
   slider:SetScript("OnMouseWheel", function(self, wheelDirection) -- 1 = wheel up, -1 = wheel down
     self:SetValue(self:GetValue() + wheelDirection * step)
   end)
+
   UI.AddDevInfo(slider, "slider", module, function()
-    return { { "Value", tostring(slider:GetValue()) },
-      { "Range", ("%s to %s, step %s"):format(minValue, maxValue, step) } }
+    return {
+      { "Value", tostring(slider:GetValue()) },
+      { "Range", ("%s to %s, step %s"):format(minValue, maxValue, step) },
+    }
   end)
+
   return slider
 end
 
@@ -188,27 +213,37 @@ function UI.SearchBox(parent, opts)
     box.hint:SetShown(empty)
     clear:SetShown(not empty)
   end
+
   local function Changed()
-    if not opts.onChange then return end
+    if not opts.onChange then
+      return
+    end
     Core.SafeCall(opts.module, opts.context or "searching", opts.onChange, box:GetText() or "")
   end
+
   function box:SetSearch(text)
     self:SetText(text or "")
     ShowHintOrClear()
   end
+
   box:SetScript("OnTextChanged", function(_, typedByPlayer) -- (false when our own SetText changed it)
     ShowHintOrClear()
-    if typedByPlayer then Changed() end
+    if typedByPlayer then
+      Changed()
+    end
   end)
+
   UI.SetHint(box, opts.hint or "Search", SEARCH_INSET) -- (after its own OnTextChanged, which would replace the hint's)
   box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
   clear:SetScript("OnClick", function()
     box:SetSearch("")
     Changed()
   end)
+
   UI.AddDevInfo(box, "search box", opts.module, function()
     return { { "Typed", tostring(box:GetText() or ""):sub(1, DEV_TEXT_MAX) }, { "Hint", tostring(box.hint:GetText()) } }
   end, opts.hint or "Search")
+
   UI.AddDevInfo(clear, "search clear button", opts.module, nil, "Clear search")
   return box
 end
@@ -228,8 +263,12 @@ local function FollowCursor(bar, grabOffset)
   if not (below and type(range) == "number" and type(thumbHeight) == "number" and type(barHeight) == "number") then
     return
   end
+
   local track = barHeight - thumbHeight -- how far the thumb's top can travel
-  if track <= 0 then return end
+  if track <= 0 then
+    return
+  end
+
   local share = math.min(math.max((below - grabOffset) / track, 0), 1)
   bar:SetValue(share * range)
 end
@@ -243,13 +282,25 @@ function UI.StartScrollDrag(grab, bar)
   local below = UI.CursorBelowTop(bar)
   local _, range = bar:GetMinMaxValues()
   local thumbHeight, barHeight, value = bar.thumb:GetHeight(), bar:GetHeight(), bar:GetValue()
-  if not (below and type(range) == "number" and range > 0 and type(thumbHeight) == "number"
-    and type(barHeight) == "number" and type(value) == "number") then
+  if
+    not (
+      below
+      and type(range) == "number"
+      and range > 0
+      and type(thumbHeight) == "number"
+      and type(barHeight) == "number"
+      and type(value) == "number"
+    )
+  then
     return
   end
+
   local thumbTop = (barHeight - thumbHeight) * value / range
   local grabOffset = below - thumbTop
-  if grabOffset < 0 or grabOffset > thumbHeight then grabOffset = thumbHeight / 2 end
+  if grabOffset < 0 or grabOffset > thumbHeight then
+    grabOffset = thumbHeight / 2
+  end
+
   grab.dragging = true
   FollowCursor(bar, grabOffset)
   grab.drag:Start(grabOffset)
@@ -260,7 +311,10 @@ end
 ---@param bar Slider
 ---@param paint fun(hovered: boolean) the thumb's color, hovered or not
 function UI.StopScrollDrag(grab, bar, paint)
-  if not grab.dragging then return end
+  if not grab.dragging then
+    return
+  end
+
   grab.dragging = nil
   grab.drag:Stop()
   paint(grab:IsMouseOver() and true or false)
@@ -272,7 +326,10 @@ end
 ---@param scroll ScrollFrame one made by UI.ScrollList
 function UI.FitScrollBar(scroll)
   local bar, viewHeight = scroll.ScrollBar, scroll:GetHeight()
-  if type(bar) ~= "table" or type(viewHeight) ~= "number" or viewHeight <= 0 then return end
+  if type(bar) ~= "table" or type(viewHeight) ~= "number" or viewHeight <= 0 then
+    return
+  end
+
   local contentHeight = scroll.contentHeight or 0
   local overflows = contentHeight > viewHeight + 1
   bar:SetShown(overflows)
@@ -280,13 +337,17 @@ function UI.FitScrollBar(scroll)
     scroll:SetVerticalScroll(0)
     return
   end
+
   local scrollRange = contentHeight - viewHeight
   bar:SetMinMaxValues(0, scrollRange)
   if bar.thumb then
     bar.thumb:SetHeight(math.max(MIN_THUMB_HEIGHT, viewHeight * viewHeight / contentHeight))
   end
+
   local scrolled = bar:GetValue()
-  if type(scrolled) == "number" and scrolled > scrollRange then bar:SetValue(scrollRange) end
+  if type(scrolled) == "number" and scrolled > scrollRange then
+    bar:SetValue(scrollRange)
+  end
 end
 
 -- A scroll frame with a `width`-wide child for rows. The caller anchors the scroll frame and leaves
@@ -315,11 +376,18 @@ function UI.ScrollList(parent, width, module)
   local function Paint(hovered)
     thumb:SetColorTexture(Theme.Color(hovered and "textDim" or "outline"))
   end
-  bar:SetScript("OnValueChanged", function(_, scrolled) scroll:SetVerticalScroll(scrolled) end)
+
+  bar:SetScript("OnValueChanged", function(_, scrolled)
+    scroll:SetVerticalScroll(scrolled)
+  end)
+
   -- (a list scrolled in code, like a page jumping to a section, moves the thumb too)
   scroll:SetScript("OnVerticalScroll", function(_, offset)
-    if type(offset) == "number" and bar:GetValue() ~= offset then bar:SetValue(offset) end
+    if type(offset) == "number" and bar:GetValue() ~= offset then
+      bar:SetValue(offset)
+    end
   end)
+
   Theme.OnRefresh(function() Paint(false) end)
   Paint(false)
   bar:Hide()
@@ -333,28 +401,50 @@ function UI.ScrollList(parent, width, module)
   grab:SetAllPoints(bar)
   grab:SetHitRectInsets(-SCROLLBAR_GRAB_MARGIN, -SCROLLBAR_GRAB_MARGIN, 0, 0) -- easier to grab than 4px
   grab:EnableMouse(true)
-  grab.drag = UI.CursorDrag({ driver = grab, onMove = function(grabOffset) FollowCursor(bar, grabOffset) end })
+  grab.drag = UI.CursorDrag({
+    driver = grab,
+    onMove = function(grabOffset) FollowCursor(bar, grabOffset) end,
+  })
   grab:SetScript("OnEnter", function() Paint(true) end)
-  grab:SetScript("OnLeave", function() if not grab.dragging then Paint(false) end end)
-  grab:SetScript("OnMouseDown", function(_, mouseButton)
-    if mouseButton == "LeftButton" then UI.StartScrollDrag(grab, bar) end
+  grab:SetScript("OnLeave", function()
+    if not grab.dragging then
+      Paint(false)
+    end
   end)
-  grab:SetScript("OnMouseUp", function() UI.StopScrollDrag(grab, bar, Paint) end)
+
+  grab:SetScript("OnMouseDown", function(_, mouseButton)
+    if mouseButton == "LeftButton" then
+      UI.StartScrollDrag(grab, bar)
+    end
+  end)
+
+  grab:SetScript("OnMouseUp", function()
+    UI.StopScrollDrag(grab, bar, Paint)
+  end)
+
   grab:SetScript("OnHide", function() UI.StopScrollDrag(grab, bar, Paint) end)
 
   scroll:EnableMouseWheel(true)
   scroll:SetScript("OnMouseWheel", function(_, wheelDirection) -- 1 = wheel up, -1 = wheel down
-    if not bar:IsShown() then return end
+    if not bar:IsShown() then
+      return
+    end
+
     local _, scrollRange = bar:GetMinMaxValues()
     local target = bar:GetValue() - wheelDirection * SCROLL_STEP
     bar:SetValue(math.min(math.max(target, 0), scrollRange or 0))
   end)
+
   scroll:HookScript("OnSizeChanged", UI.FitScrollBar)
   scroll:HookScript("OnShow", UI.FitScrollBar)
   UI.AddDevInfo(scroll, "scroll list", module, function()
-    return { { "Scrolled", tostring(scroll:GetVerticalScroll()) }, { "Content height", tostring(scroll.contentHeight) },
-      { "Scrollbar shown", tostring(bar:IsShown() and true or false) } }
+    return {
+      { "Scrolled", tostring(scroll:GetVerticalScroll()) },
+      { "Content height", tostring(scroll.contentHeight) },
+      { "Scrollbar shown", tostring(bar:IsShown() and true or false) },
+    }
   end)
+
   UI.AddDevInfo(grab, "scrollbar", module, nil, "Scrollbar")
   return scroll, child
 end
@@ -388,15 +478,30 @@ function UI.ListRow(parent, width, height, opts)
   local inset = opts.inset or 0
   local row = CreateFrame("Button", nil, parent)
   row:SetSize(width, height)
-  if opts.highlight then UI.HoverFill(row) end
+  if opts.highlight then
+    UI.HoverFill(row)
+  end
+
   row:SetScript("OnEnter", function(self)
-    if self.hoverFill then UI.SetHover(self, true) end
-    if self.onEnter then self.onEnter(self) end
+    if self.hoverFill then
+      UI.SetHover(self, true)
+    end
+
+    if self.onEnter then
+      self.onEnter(self)
+    end
   end)
+
   row:SetScript("OnLeave", function(self)
-    if self.hoverFill then UI.SetHover(self, false) end
-    if self.onLeave then self.onLeave(self) end
+    if self.hoverFill then
+      UI.SetHover(self, false)
+    end
+
+    if self.onLeave then
+      self.onLeave(self)
+    end
   end)
+
   row.icon = row:CreateTexture(nil, "ARTWORK")
   row.icon:SetSize(ROW_ICON_SIZE, ROW_ICON_SIZE)
   if opts.action then
@@ -407,6 +512,7 @@ function UI.ListRow(parent, width, height, opts)
   else
     row.icon:SetPoint("LEFT", inset, 0)
   end
+
   row.count = Theme.Text(row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "number")
   row.count:SetPoint("RIGHT", row, "RIGHT", -inset, 0)
   row.text = Theme.Text(row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
@@ -418,6 +524,6 @@ function UI.ListRow(parent, width, height, opts)
   UI.AddDevInfo(row, "list row", opts.module, function()
     return { { "Text", row.text:GetText() or "" }, { "Count", row.count:GetText() or "" } }
   end)
+
   return row
 end
-

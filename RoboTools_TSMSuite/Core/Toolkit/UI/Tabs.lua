@@ -6,9 +6,7 @@ local Theme = Core.Theme
 local UI = Core.UI
 local SIZE = Theme.SIZE
 
--- ============================================================================
--- Tabs and sectioned lists
--- ============================================================================
+--- Tabs and sectioned lists
 
 -- Row of tabs across the top of a window. tabs = { { key, label, tip (text or function), tipIsData (true: the tip
 -- shows the player's own data, so it stays when help tooltips are off) }, ... };
@@ -28,62 +26,81 @@ local LIST_TEXT_INSET = 12 -- a side list's button text sits toward the left: th
 local LIST_HEADING_HEIGHT, LIST_HEADING_GAP = 18, 6 -- a group's heading line, and the air above it
 local OPEN_TAB_ALPHA, CLOSED_TAB_ALPHA = 0.9, 0.35 -- how solid the open tab's box is, and the others'
 
--- Whether a tab is locked (bar:SetLockedTabs): dimmed, and a click on it does nothing
+--- Whether a tab is locked (bar:SetLockedTabs): dimmed, and a click on it does nothing
 local function IsLocked(bar, button)
   return bar.lockedTabs ~= nil and button.key ~= nil and bar.lockedTabs[button.key] ~= nil
 end
 
--- A tab's tip, if it has one (text or a function giving it); a locked tab's says why (bar:SetLockedTabs)
+--- A tab's tip, if it has one (text or a function giving it); a locked tab's says why (bar:SetLockedTabs)
 local function TabTip(button)
   local bar = button:GetParent()
-  if bar and IsLocked(bar, button) then return bar.lockedTabs[button.key] end
+  if bar and IsLocked(bar, button) then
+    return bar.lockedTabs[button.key]
+  end
+
   local tip = button.tab and button.tab.tip
-  if type(tip) == "function" then return tip() end
+  if type(tip) == "function" then
+    return tip()
+  end
+
   return tip
 end
 
--- Whether that tip stays when help tooltips are off: the player's own data (tab.tipIsData), never why a tab is locked
+--- Whether that tip stays when help tooltips are off: the player's own data (tab.tipIsData), never why a tab is locked
 local function TabTipIsData(button)
   local bar = button:GetParent()
-  if bar and IsLocked(bar, button) then return false end
+  if bar and IsLocked(bar, button) then
+    return false
+  end
   return button.tab and button.tab.tipIsData or false
 end
 
--- One tab's button, kept as bar.buttons[index] (bar:SetTabs reuses the buttons it has and makes more as needed)
+--- One tab's button, kept as bar.buttons[index] (bar:SetTabs reuses the buttons it has and makes more as needed)
 local function CreateTab(bar, index, tab)
   local module, vertical = bar.module, bar.vertical
   local button = CreateFrame("Button", nil, bar, UI.BACKDROP_TEMPLATE)
   button.tab = tab
   button.key = tab.key
   button:SetHeight(vertical and LIST_TAB_HEIGHT or SIZE.button)
-  button.text = Theme.Text(button:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"),
-    vertical and "title" or "header")
+  button.text =
+    Theme.Text(button:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"), vertical and "title" or "header")
   if vertical then
     button.text:SetPoint("LEFT", button, "LEFT", LIST_TEXT_INSET, 0)
     button.text:SetJustifyH("LEFT")
   else
     button.text:SetPoint("CENTER", 0, 0)
   end
+
   button.text:SetText(tab.label)
   if vertical and tab.heading then
     button.heading = Theme.Text(bar:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"), "dim")
     button.heading:SetJustifyH("LEFT")
     button.heading:SetText(tab.heading)
   end
+
   button:SetScript("OnClick", function(self)
-    if IsLocked(bar, self) then return end
+    if IsLocked(bar, self) then
+      return
+    end
     Core.SafeCall(module, "switching to the " .. tostring(self.tab.label) .. " tab", bar.onSelect, self.key)
   end)
+
   button:SetScript("OnEnter", function(self)
-    if not self.selected and not IsLocked(bar, self) then self.text:SetTextColor(Theme.Color("text")) end
+    if not self.selected and not IsLocked(bar, self) then
+      self.text:SetTextColor(Theme.Color("text"))
+    end
   end)
+
   button:SetScript("OnLeave", function() bar:Select(bar.selected) end)
   -- (its tip, when the tab has one; else a name cut to fit shows in full on a pause)
-  UI.AddTip(button, { text = TabTip, data = TabTipIsData, reveals = button.text, module = module,
-    context = "showing a tab's tip" })
+  UI.AddTip(
+    button,
+    { text = TabTip, data = TabTipIsData, reveals = button.text, module = module, context = "showing a tab's tip" }
+  )
   UI.AddDevInfo(button, "tab", module, function()
     return { { "Key", tostring(button.key) }, { "Selected", tostring(button.selected and true or false) } }
   end, tab.label)
+
   bar.buttons[index] = button
 end
 
@@ -93,25 +110,35 @@ local function PlaceTabsInColumn(bar, shownButtons)
   local y = 0 -- how far down the next thing goes
   for index, button in ipairs(shownButtons) do
     if button.heading then
-      if index > 1 then y = y + LIST_HEADING_GAP end
+      if index > 1 then
+        y = y + LIST_HEADING_GAP
+      end
+
       button.heading:ClearAllPoints()
       button.heading:SetPoint("TOPLEFT", bar, "TOPLEFT", LIST_TEXT_INSET, -y)
       button.heading:Show()
       y = y + LIST_HEADING_HEIGHT
     end
+
     button:ClearAllPoints()
     button:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, -y)
     button:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, -y)
     y = y + LIST_TAB_HEIGHT + LIST_TAB_GAP
   end
+
   local wanted = math.max(LIST_TAB_HEIGHT, y - LIST_TAB_GAP)
-  if bar:GetHeight() ~= wanted then bar:SetHeight(wanted) end
+  if bar:GetHeight() ~= wanted then
+    bar:SetHeight(wanted)
+  end
 end
 
--- A row of tabs: the shown ones share the bar's width evenly, TAB_GAP apart
+--- A row of tabs: the shown ones share the bar's width evenly, TAB_GAP apart
 local function PlaceTabsInRow(bar, shownButtons)
   local barWidth, tabCount = bar:GetWidth(), #shownButtons
-  if type(barWidth) ~= "number" or barWidth <= 0 or tabCount == 0 then return end
+  if type(barWidth) ~= "number" or barWidth <= 0 or tabCount == 0 then
+    return
+  end
+
   local tabWidth = (barWidth - (tabCount - 1) * TAB_GAP) / tabCount
   for index, button in ipairs(shownButtons) do
     button:ClearAllPoints()
@@ -124,16 +151,26 @@ local function PlaceTabsInRow(bar, shownButtons)
   end
 end
 
--- Shows the tabs bar.shownTabs names (nil = all) and lays them out
+--- Shows the tabs bar.shownTabs names (nil = all) and lays them out
 local function PlaceTabs(bar)
   local shownButtons = {}
   for _, button in ipairs(bar.buttons) do
     local isShown = bar.shownTabs == nil or bar.shownTabs[button.key] == true
     button:SetShown(isShown)
-    if button.heading and not isShown then button.heading:Hide() end
-    if isShown then shownButtons[#shownButtons + 1] = button end
+    if button.heading and not isShown then
+      button.heading:Hide()
+    end
+
+    if isShown then
+      shownButtons[#shownButtons + 1] = button
+    end
   end
-  if bar.vertical then PlaceTabsInColumn(bar, shownButtons) else PlaceTabsInRow(bar, shownButtons) end
+
+  if bar.vertical then
+    PlaceTabsInColumn(bar, shownButtons)
+  else
+    PlaceTabsInRow(bar, shownButtons)
+  end
 end
 
 -- What a tab bar can do: UI.TabBar gives these to each one it makes (UI.AddMethods)
@@ -152,10 +189,12 @@ function TabBarMethods:SetTabs(newTabs)
       CreateTab(self, index, tab)
     end
   end
+
   for index = #newTabs + 1, #self.buttons do
     self.buttons[index].key = nil
     self.buttons[index].tab = { label = "" }
   end
+
   local keys = {}
   for _, tab in ipairs(newTabs) do keys[tab.key] = true end
   self.shownTabs = keys
@@ -177,8 +216,12 @@ function TabBarMethods:Select(key)
     local open = button.key == key
     button.selected = open
     -- open tab: brighter box with a gold border and gold text; the others dim
-    UI.Box(button, open and OPEN_TAB_ALPHA or CLOSED_TAB_ALPHA, open and "boxHigh" or "box",
-      open and "accent" or "border")
+    UI.Box(
+      button,
+      open and OPEN_TAB_ALPHA or CLOSED_TAB_ALPHA,
+      open and "boxHigh" or "box",
+      open and "accent" or "border"
+    )
     button.text:SetTextColor(Theme.Color(open and "accent" or "textDim"))
     button:SetAlpha(IsLocked(self, button) and Theme.DISABLED_ALPHA or 1)
   end
@@ -204,7 +247,12 @@ function UI.TabBar(parent, tabs, onSelect, module, vertical)
   UI.AddMethods(bar, TabBarMethods)
   for index, tab in ipairs(tabs) do CreateTab(bar, index, tab) end
   bar:SetScript("OnSizeChanged", PlaceTabs) -- (the bar's own script: PlaceTabs gets the bar as its first argument)
-  Theme.OnRefresh(function() if bar.selected then bar:Select(bar.selected) end end)
+  Theme.OnRefresh(function()
+    if bar.selected then
+      bar:Select(bar.selected)
+    end
+  end)
+
   return bar
 end
 
@@ -229,7 +277,7 @@ function UI.SectionList(parent, width, createRow)
   list.empty:SetWidth(width - 4)
   list.empty:SetJustifyH("LEFT")
 
-  -- The index-th section's title line, made the first time it's needed
+  --- The index-th section's title line, made the first time it's needed
   local function Header(index)
     local header = list.headers[index]
     if not header then
@@ -237,6 +285,7 @@ function UI.SectionList(parent, width, createRow)
       header:SetJustifyH("LEFT")
       list.headers[index] = header
     end
+
     return header
   end
 
@@ -263,6 +312,7 @@ function UI.SectionList(parent, width, createRow)
             row = createRow(section.rowType, child)
             pool[poolIndex] = row
           end
+
           row.data, row.section = item, section
           row:ClearAllPoints()
           row:SetPoint("TOPLEFT", child, "TOPLEFT", 0, -y)
@@ -271,26 +321,34 @@ function UI.SectionList(parent, width, createRow)
           self.shown[#self.shown + 1] = row
           y = y + section.rowHeight
         end
+
         total = total + #items
         y = y + SECTION_GAP
       else
         header:Hide()
       end
     end
+
     for index = #sections + 1, #self.headers do self.headers[index]:Hide() end
     for rowType, pool in pairs(self.pools) do
       for index = (usedRows[rowType] or 0) + 1, #pool do pool[index]:Hide() end
     end
+
     self.empty:SetText(total == 0 and (emptyText or "") or "")
-    if total == 0 then y = EMPTY_LIST_HEIGHT end
+    if total == 0 then
+      y = EMPTY_LIST_HEIGHT
+    end
+
     if self.footer then
       self.footer:ClearAllPoints()
       self.footer:SetPoint("TOPLEFT", child, "TOPLEFT", 2, -(y + 2))
       y = y + FOOTER_HEIGHT
     end
+
     UI.SetListHeight(scroll, child, y)
     self.count = total
     return total
   end
+
   return list
 end

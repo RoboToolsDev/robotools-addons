@@ -37,10 +37,16 @@ end
 -- The cursor in UIParent's units (what a frame placed on UIParent uses); nil when it can't be told
 ---@return number|nil x, number|nil y
 function UI.CursorPosition()
-  if not GetCursorPosition then return nil end
+  if not GetCursorPosition then
+    return nil
+  end
+
   local x, y = GetCursorPosition()
   local scale = UIParent:GetEffectiveScale()
-  if type(x) ~= "number" or type(y) ~= "number" or type(scale) ~= "number" or scale <= 0 then return nil end
+  if type(x) ~= "number" or type(y) ~= "number" or type(scale) ~= "number" or scale <= 0 then
+    return nil
+  end
+
   return x / scale, y / scale
 end
 
@@ -50,16 +56,25 @@ end
 ---@return number|nil
 function UI.CursorBelowTop(frame)
   local top, scale = frame:GetTop(), frame:GetEffectiveScale()
-  if not (GetCursorPosition and type(top) == "number" and type(scale) == "number" and scale > 0) then return nil end
+  if not (GetCursorPosition and type(top) == "number" and type(scale) == "number" and scale > 0) then
+    return nil
+  end
+
   local _, cursorY = GetCursorPosition()
-  if type(cursorY) ~= "number" then return nil end
+  if type(cursorY) ~= "number" then
+    return nil
+  end
+
   return top - cursorY / scale
 end
 
--- Scrolls `scroll` a step while the cursor (y, UIParent units) is near its top or bottom edge
+--- Scrolls `scroll` a step while the cursor (y, UIParent units) is near its top or bottom edge
 local function EdgeScroll(scroll, y)
   local scrollTop, scrollBottom, scrollScale = scroll:GetTop(), scroll:GetBottom(), scroll:GetEffectiveScale()
-  if type(scrollTop) ~= "number" or type(scrollBottom) ~= "number" or type(scrollScale) ~= "number" then return end
+  if type(scrollTop) ~= "number" or type(scrollBottom) ~= "number" or type(scrollScale) ~= "number" then
+    return
+  end
+
   local cursorY = y * UIParent:GetEffectiveScale() / scrollScale -- the cursor in the scroll frame's units
   local scrolled, scrollRange = scroll:GetVerticalScroll(), scroll:GetVerticalScrollRange()
   if cursorY > scrollTop - EDGE_SCROLL_ZONE then
@@ -72,20 +87,33 @@ end
 -- One frame of a drag: the ghost goes right of the cursor, the caller marks where it would land, the list scrolls
 -- near its edge
 local function Step(drag)
-  if drag.item == nil then return end
+  if drag.item == nil then
+    return
+  end
+
   local opts = drag.opts
   if not (opts.ghost or opts.edgeScroll) then -- (nothing of its own at the cursor: the caller reads it its own way)
     opts.onMove(drag.item)
     return
   end
+
   local x, y = UI.CursorPosition()
-  if not x then return end
+  if not x then
+    return
+  end
+
   if opts.ghost then
     opts.ghost:ClearAllPoints()
     opts.ghost:SetPoint("LEFT", UIParent, "BOTTOMLEFT", x + GHOST_CURSOR_GAP, y)
   end
-  if opts.onMove then opts.onMove(drag.item, x, y) end
-  if opts.edgeScroll then EdgeScroll(opts.edgeScroll, y) end
+
+  if opts.onMove then
+    opts.onMove(drag.item, x, y)
+  end
+
+  if opts.edgeScroll then
+    EdgeScroll(opts.edgeScroll, y)
+  end
 end
 
 local Drag = {}
@@ -101,12 +129,16 @@ function Drag:Start(item, text)
     opts.ghost.text:SetText(text)
     opts.ghost:Show()
   end
+
   if self.ownDriver then
     self.driver:Show()
   else
     self.driver:SetScript("OnUpdate", self.step)
   end
-  if opts.cursor and SetCursor then SetCursor("UI_MOVE_CURSOR") end
+
+  if opts.cursor and SetCursor then
+    SetCursor("UI_MOVE_CURSOR")
+  end
 end
 
 -- Ends the drag, dropped or not: the ghost and the driver stop, then opts.onEnd. Safe to call when nothing is
@@ -119,15 +151,28 @@ function Drag:Stop()
   self.item = nil
   -- (Esc closing the window mid-drag: in the game the let-go can come before the owner's own OnHide has ended the
   -- drag)
-  if opts.owner and not opts.owner:IsVisible() then item = nil end
-  if opts.ghost then opts.ghost:Hide() end
-  if opts.onEnd then opts.onEnd() end
+  if opts.owner and not opts.owner:IsVisible() then
+    item = nil
+  end
+
+  if opts.ghost then
+    opts.ghost:Hide()
+  end
+
+  if opts.onEnd then
+    opts.onEnd()
+  end
+
   if self.ownDriver then
     self.driver:Hide()
   else
     self.driver:SetScript("OnUpdate", nil)
   end
-  if opts.cursor and ResetCursor then ResetCursor() end
+
+  if opts.cursor and ResetCursor then
+    ResetCursor()
+  end
+
   return item
 end
 
@@ -166,10 +211,14 @@ function UI.CursorDrag(opts)
     drag.driver:Hide()
     drag.driver:SetScript("OnUpdate", drag.step)
   end
+
   if opts.owner then
     local function Cancel() drag:Stop() end
-    opts.owner:HookScript("OnHide", opts.module and Core.Guard(opts.module, opts.hideContext or opts.context
-      or "dragging", Cancel) or Cancel)
+    opts.owner:HookScript(
+      "OnHide",
+      opts.module and Core.Guard(opts.module, opts.hideContext or opts.context or "dragging", Cancel) or Cancel
+    )
   end
+
   return drag
 end

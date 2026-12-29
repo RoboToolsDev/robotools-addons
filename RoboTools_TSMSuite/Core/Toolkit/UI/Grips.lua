@@ -27,8 +27,10 @@ local GRIP_SIZE = SIZE.icon -- the grip is just its icon, like TSM's
 local GRIP_LEVELS_ABOVE = 10 -- frame levels above its window, so the window's content never covers it
 local RESIZE_TIP = Core.Config.RESIZE_TIP -- every grip's and split handle's tip
 
--- Not while it's being dragged (the mouse can leave it and come back mid-drag)
-local function NotDragging(handle) return not handle.dragging end
+--- Not while it's being dragged (the mouse can leave it and come back mid-drag)
+local function NotDragging(handle)
+  return not handle.dragging
+end
 
 -- The table the core's own windows (text windows, the settings window) keep their sizes in, by window name; nil
 -- until saved settings are loaded. The Suite points this at its setting.
@@ -52,19 +54,29 @@ local function CreateGrip(win, text, module)
       { "Window size", UI.SizeText(width, height) },
     }
   end, "Resize grip")
+
   grip.icon = grip:CreateTexture(nil, "OVERLAY")
   grip.icon:SetPoint("CENTER")
   UI.SetIcon(grip.icon, "resize", "textDim")
-  grip:SetScript("OnEnter", function(self) self.icon:SetVertexColor(Theme.Color("text")) end)
-  grip:SetScript("OnLeave", function(self) self.icon:SetVertexColor(Theme.Color("textDim")) end)
+  grip:SetScript("OnEnter", function(self)
+    self.icon:SetVertexColor(Theme.Color("text"))
+  end)
+
+  grip:SetScript("OnLeave", function(self)
+    self.icon:SetVertexColor(Theme.Color("textDim"))
+  end)
+
   UI.AddTip(grip, { text = text, when = NotDragging, module = module })
   return grip
 end
 
--- Pins win by its top-left corner where it is now, so a new size grows it right and down
+--- Pins win by its top-left corner where it is now, so a new size grows it right and down
 local function PinTopLeft(win)
   local left, top = win:GetLeft(), win:GetTop()
-  if not (left and top) then return end
+  if not (left and top) then
+    return
+  end
+
   win:ClearAllPoints()
   win:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
 end
@@ -74,24 +86,33 @@ end
 ---@param win Frame
 function UI.PinCenter(win)
   local centerX, centerY = win:GetCenter()
-  if not (centerX and centerY) then return end
+  if not (centerX and centerY) then
+    return
+  end
+
   win:ClearAllPoints()
   win:SetPoint("CENTER", UIParent, "BOTTOMLEFT", centerX, centerY)
 end
 
--- The cursor in win's own units (the units its size and offsets are counted in)
+--- The cursor in win's own units (the units its size and offsets are counted in)
 local function CursorIn(win)
   local cursorX, cursorY = GetCursorPosition()
   local scale = win:GetEffectiveScale()
   return cursorX / scale, cursorY / scale
 end
 
--- width snapped to the nearest widthBase + whole steps, never past maximum (one step less then), at least minimum
+--- width snapped to the nearest widthBase + whole steps, never past maximum (one step less then), at least minimum
 local function SnapWidth(width, opts, minimum, maximum)
-  if not opts.widthStep then return width end
+  if not opts.widthStep then
+    return width
+  end
+
   local base, step = opts.widthBase or 0, opts.widthStep
   local steps = math.floor((width - base) / step + 0.5)
-  if base + steps * step > maximum then steps = math.floor((maximum - base) / step) end
+  if base + steps * step > maximum then
+    steps = math.floor((maximum - base) / step)
+  end
+
   return math.max(base + steps * step, minimum)
 end
 
@@ -106,15 +127,20 @@ function UI.ResizeGrip(win, opts)
   local lastWidth, lastHeight
 
   local function Apply(width, height)
-    if opts.apply then opts.apply(width, height) else win:SetSize(width, height) end
+    if opts.apply then
+      opts.apply(width, height)
+    else
+      win:SetSize(width, height)
+    end
   end
 
-  -- Every frame of a drag: the corner follows the cursor, kept on screen and above the minimum size
+  --- Every frame of a drag: the corner follows the cursor, kept on screen and above the minimum size
   local function Follow()
     if not IsMouseButtonDown("LeftButton") then
       grip:StopDrag()
       return
     end
+
     local cursorX, cursorY = CursorIn(win)
     local toWin = UIParent:GetEffectiveScale() / win:GetEffectiveScale()
     -- (the window's top-left stays put: it can grow to the screen's right and bottom edges)
@@ -124,13 +150,19 @@ function UI.ResizeGrip(win, opts)
     local height = math.min(start.height - (cursorY - start.cursorY), top)
     width = SnapWidth(math.max(width, minWidth), opts, minWidth, maxWidth)
     height = math.max(height, minHeight)
-    if width == lastWidth and height == lastHeight then return end
+    if width == lastWidth and height == lastHeight then
+      return
+    end
+
     lastWidth, lastHeight = width, height
     Apply(width, height)
   end
 
   function grip:StopDrag()
-    if not start then return end
+    if not start then
+      return
+    end
+
     start = nil
     self.dragging = false
     self:SetScript("OnUpdate", nil)
@@ -140,8 +172,14 @@ function UI.ResizeGrip(win, opts)
   end
 
   grip:SetScript("OnMouseDown", function(self, button)
-    if button ~= "LeftButton" then return end
-    if opts.canResize and not opts.canResize() then return end
+    if button ~= "LeftButton" then
+      return
+    end
+
+    if opts.canResize and not opts.canResize() then
+      return
+    end
+
     PinTopLeft(win) -- (the press already hid the tip)
     local cursorX, cursorY = CursorIn(win)
     start = { cursorX = cursorX, cursorY = cursorY, width = win:GetWidth(), height = win:GetHeight() }
@@ -149,12 +187,21 @@ function UI.ResizeGrip(win, opts)
     self.dragging = true
     self:SetScript("OnUpdate", Core.Guard(module, opts.context or "resizing a window", Follow))
   end)
+
   grip:SetScript("OnMouseUp", function(self) self:StopDrag() end)
   grip:SetScript("OnHide", function(self) self:StopDrag() end)
-  grip:SetScript("OnClick", Core.Guard(module, opts.context or "resizing a window", function()
-    if opts.canResize and not opts.canResize() then return end
-    if opts.reset then opts.reset() end
-  end))
+  grip:SetScript(
+    "OnClick",
+    Core.Guard(module, opts.context or "resizing a window", function()
+      if opts.canResize and not opts.canResize() then
+        return
+      end
+
+      if opts.reset then
+        opts.reset()
+      end
+    end)
+  )
   return grip
 end
 
@@ -179,7 +226,9 @@ UI.SPLIT_MIN_ROWS = SPLIT_MIN_ROWS
 ---@param minBottom number
 ---@return number height
 function UI.SplitTop(share, space, minTop, minBottom)
-  if minTop + minBottom >= space then return math.floor(space / 2) end
+  if minTop + minBottom >= space then
+    return math.floor(space / 2)
+  end
   local wanted = math.floor(space * (tonumber(share) or 0.5) + 0.5)
   return math.max(minTop, math.min(wanted, space - minBottom))
 end
@@ -196,7 +245,10 @@ function UI.SplitHandle(parent, opts)
   handle:EnableMouse(true)
   handle:RegisterForClicks("RightButtonUp")
   -- (above the boxes' own frames, and again each time it shows: a window that docks moves its levels)
-  local function RaiseHandle() handle:SetFrameLevel((parent:GetFrameLevel() or 0) + SPLIT_LEVELS_ABOVE) end
+  local function RaiseHandle()
+    handle:SetFrameLevel((parent:GetFrameLevel() or 0) + SPLIT_LEVELS_ABOVE)
+  end
+
   RaiseHandle()
   handle:SetScript("OnShow", RaiseHandle)
   -- (a little past the strip, top and bottom, so it's easy to hit)
@@ -205,6 +257,7 @@ function UI.SplitHandle(parent, opts)
     local share = opts.share and opts.share()
     return { { "Upper box's share", share and ("%.2f"):format(share) or "even (nothing saved)" } }
   end, "Split handle")
+
   handle.line = handle:CreateTexture(nil, "ARTWORK")
   handle.line:SetHeight(1)
   handle.line:SetPoint("LEFT", handle, "LEFT", 0, 0)
@@ -217,54 +270,83 @@ function UI.SplitHandle(parent, opts)
     handle.line:SetColorTexture(Theme.Color(isLit and "accent" or "textDim"))
     handle.line:SetAlpha(isLit and 1 or SPLIT_LINE_ALPHA)
   end
+
   Paint(false)
   Theme.OnRefresh(function() Paint(false) end)
-  local function Min(value) return type(value) == "function" and value() or value or 0 end
+  local function Min(value)
+    return type(value) == "function" and value() or value or 0
+  end
+
   local function Limits() return Min(opts.minTop), Min(opts.minBottom) end
   local start -- while dragging: { cursorY, top } at the press
 
-  -- Every frame of a drag: the line follows the cursor, with each box above its least
+  --- Every frame of a drag: the line follows the cursor, with each box above its least
   local function Follow()
     if not IsMouseButtonDown("LeftButton") then
       handle:StopDrag()
       return
     end
+
     local _, cursorY = CursorIn(handle)
     local space = opts.space()
-    if not space or space <= 0 then return end
+    if not space or space <= 0 then
+      return
+    end
+
     local minTop, minBottom = Limits()
     local top = UI.SplitTop((start.top + start.cursorY - cursorY) / space, space, minTop, minBottom)
-    if top == handle.lastTop then return end
+    if top == handle.lastTop then
+      return
+    end
+
     handle.lastTop = top
     opts.save(top / space)
     opts.apply()
   end
 
   function handle:StopDrag()
-    if not start then return end
+    if not start then
+      return
+    end
+
     start, self.dragging = nil, false
     self:SetScript("OnUpdate", nil)
     Paint(self:IsMouseOver())
   end
 
   handle:SetScript("OnMouseDown", function(self, button)
-    if button ~= "LeftButton" then return end
+    if button ~= "LeftButton" then
+      return
+    end
+
     local space = opts.space()
-    if not space or space <= 0 then return end
+    if not space or space <= 0 then
+      return
+    end
+
     local minTop, minBottom = Limits()
     local _, cursorY = CursorIn(self)
     start = { cursorY = cursorY, top = UI.SplitTop(opts.share(), space, minTop, minBottom) }
     self.lastTop, self.dragging = nil, true
     self:SetScript("OnUpdate", Core.Guard(module, opts.context or "resizing two boxes", Follow))
   end)
+
   handle:SetScript("OnMouseUp", function(self) self:StopDrag() end)
   handle:SetScript("OnHide", function(self) self:StopDrag() end)
-  handle:SetScript("OnClick", Core.Guard(module, opts.context or "resizing two boxes", function()
-    opts.save(nil)
-    opts.apply()
-  end))
+  handle:SetScript(
+    "OnClick",
+    Core.Guard(module, opts.context or "resizing two boxes", function()
+      opts.save(nil)
+      opts.apply()
+    end)
+  )
   handle:SetScript("OnEnter", function() Paint(true) end)
-  handle:SetScript("OnLeave", function(self) if not self.dragging then Paint(false) end end)
+  handle:SetScript("OnLeave", function(self)
+    if not self.dragging then
+      Paint(false)
+    end
+  end)
+
   UI.AddTip(handle, { text = RESIZE_TIP, when = NotDragging, module = module })
   return handle
 end
@@ -277,16 +359,23 @@ end
 ---@param opts table
 ---@return Button grip
 function UI.SavedSizeGrip(win, name, opts)
-  local apply = opts.apply or function(width, height) win:SetSize(width, height) end
+  local apply = opts.apply or function(width, height)
+    win:SetSize(width, height)
+  end
+
   local function Sizes() return (opts.sizes or UI.SavedSizes)() end
   local gripOpts = setmetatable({
     save = function(width, height)
       local sizes = Sizes()
-      if sizes then sizes[name] = { width = width, height = height } end
+      if sizes then
+        sizes[name] = { width = width, height = height }
+      end
     end,
     reset = function()
       local sizes = Sizes()
-      if sizes then sizes[name] = nil end
+      if sizes then
+        sizes[name] = nil
+      end
       apply(opts.defaultWidth, opts.defaultHeight)
     end,
   }, { __index = opts })
@@ -297,8 +386,10 @@ function UI.SavedSizeGrip(win, name, opts)
     if type(saved) == "table" and tonumber(saved.width) and tonumber(saved.height) then
       return math.max(saved.width, opts.minWidth or 1), math.max(saved.height, opts.minHeight or 1)
     end
+
     return opts.defaultWidth, opts.defaultHeight
   end
+
   return grip
 end
 
@@ -316,25 +407,47 @@ function UI.ForwardGrip(win, getTarget, opts)
     local target = getTarget()
     return { { "Resizes TSM's window", target and (UI.FrameName(target) or "an unnamed window") or "none docked" } }
   end, "Resize grip")
-  -- The TSM window's own corner button, while it shows
+
+  --- The TSM window's own corner button, while it shows
   local function TSMCorner()
     local target = getTarget()
     local corner = target and target.resizeBtn
-    if type(corner) == "table" and corner.IsShown and corner:IsShown() and corner.GetScript then return corner end
+    if type(corner) == "table" and corner.IsShown and corner:IsShown() and corner.GetScript then
+      return corner
+    end
   end
-  -- Runs the TSM corner's own script for this mouse event, as if it had been pressed itself
+
+  --- Runs the TSM corner's own script for this mouse event, as if it had been pressed itself
   local function Forward(scriptName, button)
     local corner = TSMCorner()
     local script = corner and corner:GetScript(scriptName)
-    if script then script(corner, button) end
+    if script then
+      script(corner, button)
+    end
   end
-  grip:SetScript("OnMouseDown", Core.Guard(module, context, function(_, button) Forward("OnMouseDown", button) end))
-  grip:SetScript("OnMouseUp", Core.Guard(module, context, function(_, button) Forward("OnMouseUp", button) end))
-  grip:SetScript("OnClick", Core.Guard(module, context, function(_, button) Forward("OnClick", button) end))
+
+  grip:SetScript(
+    "OnMouseDown",
+    Core.Guard(module, context, function(_, button)
+      Forward("OnMouseDown", button)
+    end)
+  )
+  grip:SetScript(
+    "OnMouseUp",
+    Core.Guard(module, context, function(_, button)
+      Forward("OnMouseUp", button)
+    end)
+  )
+  grip:SetScript(
+    "OnClick",
+    Core.Guard(module, context, function(_, button)
+      Forward("OnClick", button)
+    end)
+  )
   function grip:Refresh()
     self:SetFrameLevel(win:GetFrameLevel() + GRIP_LEVELS_ABOVE) -- (the panel's level moves when it docks)
     self:SetShown(TSMCorner() ~= nil)
   end
+
   return grip
 end
-

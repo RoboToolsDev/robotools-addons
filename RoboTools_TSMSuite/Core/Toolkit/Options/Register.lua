@@ -32,16 +32,21 @@ function Options.RegisterChildren(first, restHeading)
   local pages = Options.pendingChildren
   table.sort(pages, function(a, b)
     local aGoesFirst, bGoesFirst = first and first(a) or false, first and first(b) or false
-    if aGoesFirst ~= bGoesFirst then return aGoesFirst end
+    if aGoesFirst ~= bGoesFirst then
+      return aGoesFirst
+    end
     return Core.CompareModules(a.M, b.M, a.outer.name, b.outer.name)
   end)
+
   Options.childrenRegistered = true
   for _, page in ipairs(pages) do
     if restHeading and not (first and first(page)) then
       page.listHeading, restHeading = restHeading, nil -- (only the first of the rest carries it)
     end
+
     page:RegisterNow()
   end
+
   Options.pendingChildren = {}
 end
 
@@ -52,21 +57,29 @@ end
 function Options.SetPageListed(page, on)
   for index, other in ipairs(Options.windowPages) do
     if other == page then
-      if not on then table.remove(Options.windowPages, index) end
+      if not on then
+        table.remove(Options.windowPages, index)
+      end
+
       return
     end
   end
-  if on then Options.windowPages[#Options.windowPages + 1] = page end
+
+  if on then
+    Options.windowPages[#Options.windowPages + 1] = page
+  end
 end
 
 -- Puts the page in the settings window's tabs now. The first (parentless) page also adds the game's one
 -- Options > AddOns entry, which is only a button that opens the window (Core/Toolkit/OptionsWindow.lua).
 function Page:RegisterNow()
   Options.windowPages[#Options.windowPages + 1] = self
-  if not self.opts.parent then Options.RegisterLink(self.outer.name) end
+  if not self.opts.parent then
+    Options.RegisterLink(self.outer.name)
+  end
 end
 
--- Opens the settings window on this page
+--- Opens the settings window on this page
 function Page:Open()
   Options.OpenWindow(self)
 end

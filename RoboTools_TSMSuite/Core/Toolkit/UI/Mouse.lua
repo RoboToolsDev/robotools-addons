@@ -10,12 +10,13 @@ local UI = Core.UI
 -- frame ("Interface action failed because of an AddOn"). So a frame made in a fight is set up when the fight ends.
 local waitingForCombatEnd = {} -- { frame = , setUp = } for each frame made in combat
 
--- Runs setUp(frame) now, or when combat ends. True when it ran now.
+--- Runs setUp(frame) now, or when combat ends. True when it ran now.
 local function SetUpOutOfCombat(frame, setUp)
   if InCombatLockdown and InCombatLockdown() then
     waitingForCombatEnd[#waitingForCombatEnd + 1] = { frame = frame, setUp = setUp }
     return false
   end
+
   setUp(frame)
   return true
 end
@@ -38,13 +39,20 @@ end
 -- reload. Call it after the frame's scripts are set, so the mouse stays off behind them.
 local function SetPassThrough(frame)
   frame:EnableMouse(true)
-  if frame.SetPropagateMouseClicks then frame:SetPropagateMouseClicks(true) end
-  if frame.SetPropagateMouseMotion then frame:SetPropagateMouseMotion(true) end
+  if frame.SetPropagateMouseClicks then
+    frame:SetPropagateMouseClicks(true)
+  end
+
+  if frame.SetPropagateMouseMotion then
+    frame:SetPropagateMouseMotion(true)
+  end
 end
 
 ---@param frame Frame
 function UI.PassMouseThrough(frame)
-  if not SetUpOutOfCombat(frame, SetPassThrough) then frame:EnableMouse(false) end
+  if not SetUpOutOfCombat(frame, SetPassThrough) then
+    frame:EnableMouse(false)
+  end
 end
 
 -- UI.AddWindowMouse(frame, module): the mouse on a window's own background, in place of a bare EnableMouse(true).
@@ -93,11 +101,16 @@ local WATCH_SECONDS = 0.1
 
 local function SetWatching(isOn)
   if not UI.spellWatch then
-    if not isOn then return end
+    if not isOn then
+      return
+    end
+
     UI.spellWatch = CreateFrame("Frame", nil, UIParent)
-    UI.Throttle(UI.spellWatch, WATCH_SECONDS, function() RefreshRightPass() end, nil,
-      "looking for a spell that waits for its target")
+    UI.Throttle(UI.spellWatch, WATCH_SECONDS, function()
+      RefreshRightPass()
+    end, nil, "looking for a spell that waits for its target")
   end
+
   UI.spellWatch:SetShown(isOn)
 end
 
@@ -107,8 +120,14 @@ end
 ---@param combatStarts boolean|nil
 function RefreshRightPass(combatStarts)
   local passes = not combatStarts and UI.SpellWaits()
-  if passes == rightPasses then return end
-  if not combatStarts and InCombatLockdown and InCombatLockdown() then return end
+  if passes == rightPasses then
+    return
+  end
+
+  if not combatStarts and InCombatLockdown and InCombatLockdown() then
+    return
+  end
+
   rightPasses = passes
   for index = 1, #windowFrames do PassButtons(windowFrames[index]) end
   SetWatching(passes)
@@ -117,16 +136,23 @@ end
 -- (the game tells of a spell that starts or stops waiting with CURRENT_SPELL_CAST_CHANGED; a window also looks for
 -- itself as the mouse comes onto its empty space, in case the game told nothing)
 if not Core.otherCopy then
-  Core.RegisterEvent(windowFrames, "CURRENT_SPELL_CAST_CHANGED", function() RefreshRightPass() end,
-    "letting a right-click through the windows while a spell waits for its target")
-  Core.RegisterEvent(windowFrames, "PLAYER_REGEN_DISABLED", function() RefreshRightPass(true) end,
-    "taking the right-click back from the windows for combat")
-  Core.RegisterEvent(windowFrames, "PLAYER_REGEN_ENABLED", function() RefreshRightPass() end,
-    "letting a right-click through the windows after combat")
+  Core.RegisterEvent(windowFrames, "CURRENT_SPELL_CAST_CHANGED", function()
+    RefreshRightPass()
+  end, "letting a right-click through the windows while a spell waits for its target")
+
+  Core.RegisterEvent(windowFrames, "PLAYER_REGEN_DISABLED", function()
+    RefreshRightPass(true)
+  end, "taking the right-click back from the windows for combat")
+
+  Core.RegisterEvent(windowFrames, "PLAYER_REGEN_ENABLED", function()
+    RefreshRightPass()
+  end, "letting a right-click through the windows after combat")
 end
 
 local function DropCursor(_, mouseButton)
-  if mouseButton == "RightButton" then Core.Item.ClearCursor() end
+  if mouseButton == "RightButton" then
+    Core.Item.ClearCursor()
+  end
 end
 
 ---@param frame Frame a window, or a mouse-taking strip of one
@@ -134,9 +160,12 @@ end
 function UI.AddWindowMouse(frame, module)
   frame:EnableMouse(true)
   frame:HookScript("OnMouseUp", Core.Guard(module, "putting a held item back", DropCursor))
-  frame:HookScript("OnEnter", Core.Guard(module, "looking for a spell that waits for its target", function()
-    RefreshRightPass()
-  end))
+  frame:HookScript(
+    "OnEnter",
+    Core.Guard(module, "looking for a spell that waits for its target", function()
+      RefreshRightPass()
+    end)
+  )
   SetUpOutOfCombat(frame, SetUpWindow)
 end
 
@@ -162,6 +191,7 @@ function UI.AfterMouseUp(run, module, context)
       end)
     end
   end
+
   if IsMouseButtonDown and IsMouseButtonDown() and C_Timer then
     waitingForMouseUp = waitingForMouseUp + 1
     C_Timer.After(0, WhenUp)
@@ -180,6 +210,9 @@ function UI.IsPlayerBusy()
     or (GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus() ~= nil)
     or (IsMouseButtonDown and IsMouseButtonDown())
     or (GetCursorInfo and GetCursorInfo() ~= nil)
-    or waitingForMouseUp > 0 or UI.IsListOpen() or UI.IsAsking()
-    or (ColorPickerFrame and ColorPickerFrame:IsShown()) or false
+    or waitingForMouseUp > 0
+    or UI.IsListOpen()
+    or UI.IsAsking()
+    or (ColorPickerFrame and ColorPickerFrame:IsShown())
+    or false
 end

@@ -19,17 +19,19 @@ local VIEW_ROW_NOTE = "Not in TSM yet: Sync makes its group. Until then no items
 -- or {}
 -- when there's none
 local function OfferedRows(offer)
-  if not (offer and offer.rows) then return {} end
+  if not (offer and offer.rows) then
+    return {}
+  end
   local rows = Core.SafeCall(offer.module, "reading the bags' views", offer.rows)
   return type(rows) == "table" and rows or {}
 end
 
--- The offer a view row came from (the tree's own, else the one offered through the core)
+--- The offer a view row came from (the tree's own, else the one offered through the core)
 local function OfferOf(node)
   return node.offer or UI.viewRows
 end
 
--- A view row's path in the tree: never a TSM group's (the open and shut groups are kept by path)
+--- A view row's path in the tree: never a TSM group's (the open and shut groups are kept by path)
 local function ViewPath(key)
   return "view:" .. key
 end
@@ -38,13 +40,26 @@ end
 -- groupType (its Group Type icon, GroupTypeInfo's key, or nil), tip, offer, parentView (a part's: its view's key),
 -- underGroup (one under a real group: that group's path) }
 local function ViewNode(view, offer, parentKey)
-  local node = { isView = true, viewKey = view.key, name = tostring(view.label or view.key), path = ViewPath(view.key),
-    children = {}, fixed = view.fixed, noGroup = view.noGroup == true,
-    groupType = type(view.groupType) == "string" and view.groupType or nil, tip = view.tip, offer = offer,
-    parentView = parentKey, underGroup = type(view.under) == "string" and view.under or nil }
+  local node = {
+    isView = true,
+    viewKey = view.key,
+    name = tostring(view.label or view.key),
+    path = ViewPath(view.key),
+    children = {},
+    fixed = view.fixed,
+    noGroup = view.noGroup == true,
+    groupType = type(view.groupType) == "string" and view.groupType or nil,
+    tip = view.tip,
+    offer = offer,
+    parentView = parentKey,
+    underGroup = type(view.under) == "string" and view.under or nil,
+  }
   for _, part in ipairs(type(view.children) == "table" and view.children or {}) do
-    if type(part.key) == "string" then node.children[#node.children + 1] = ViewNode(part, offer, view.key) end
+    if type(part.key) == "string" then
+      node.children[#node.children + 1] = ViewNode(part, offer, view.key)
+    end
   end
+
   return node
 end
 
@@ -54,9 +69,15 @@ end
 local function AddUnderGroup(rows, view, offer, collapsed)
   for index, shown in ipairs(rows) do
     if not shown.node.isView and shown.node.path == view.under then
-      if collapsed[view.under] and #shown.node.children > 0 then return end
+      if collapsed[view.under] and #shown.node.children > 0 then
+        return
+      end
+
       local place = index + 1
-      while rows[place] and rows[place].depth > shown.depth do place = place + 1 end
+      while rows[place] and rows[place].depth > shown.depth do
+        place = place + 1
+      end
+
       local node = ViewNode(view, offer)
       table.insert(rows, place, { node = node, depth = shown.depth + 1, label = node.name })
       return
@@ -87,6 +108,7 @@ function UI.AddViewRows(rows, offer, collapsed)
           break
         end
       end
+
       table.insert(rows, place, { node = node, depth = 0, label = node.name })
       if not collapsed[node.path] then
         for index, part in ipairs(node.children) do
@@ -118,6 +140,7 @@ function UI.ViewRowPaths(offer)
       paths[#paths + 1] = ViewPath(view.key)
     end
   end
+
   return paths
 end
 
@@ -126,8 +149,14 @@ end
 ---@return boolean
 function UI.ViewRowOn(node)
   local offer = OfferOf(node)
-  if node.fixed then return true end
-  if not (offer and offer.isOn) then return false end
+  if node.fixed then
+    return true
+  end
+
+  if not (offer and offer.isOn) then
+    return false
+  end
+
   return Core.SafeCall(offer.module, "checking a view's switch", offer.isOn, node.viewKey) and true or false
 end
 
@@ -135,7 +164,9 @@ end
 ---@param node table
 function UI.FlipViewRow(node)
   local offer = OfferOf(node)
-  if node.fixed or not (offer and offer.set) then return end
+  if node.fixed or not (offer and offer.set) then
+    return
+  end
   Core.SafeCall(offer.module, "switching a view", offer.set, node.viewKey, not UI.ViewRowOn(node))
 end
 
@@ -154,7 +185,9 @@ end
 ---@param below boolean
 function UI.PlaceViewRow(node, beside, below)
   local offer = OfferOf(node)
-  if not (offer and offer.place) then return end
+  if not (offer and offer.place) then
+    return
+  end
   Core.SafeCall(offer.module, "moving a view among your groups", offer.place, node.viewKey, beside, below)
 end
 
@@ -166,11 +199,21 @@ end
 function UI.ViewTip(node)
   local offer = OfferOf(node)
   local lines = {}
-  if not node.noGroup then lines[1] = VIEW_ROW_NOTE end
-  if type(node.tip) == "string" and node.tip ~= "" then lines[#lines + 1] = node.tip end
-  local title = offer and offer.titleFor and Core.SafeCall(offer.module, "explaining a view's switch", offer.titleFor,
-    node.viewKey, UI.ViewRowOn(node))
-  if type(title) ~= "string" or title == "" then title = node.name end
+  if not node.noGroup then
+    lines[1] = VIEW_ROW_NOTE
+  end
+
+  if type(node.tip) == "string" and node.tip ~= "" then
+    lines[#lines + 1] = node.tip
+  end
+
+  local title = offer
+    and offer.titleFor
+    and Core.SafeCall(offer.module, "explaining a view's switch", offer.titleFor, node.viewKey, UI.ViewRowOn(node))
+  if type(title) ~= "string" or title == "" then
+    title = node.name
+  end
+
   return title, lines, offer and offer.module
 end
 

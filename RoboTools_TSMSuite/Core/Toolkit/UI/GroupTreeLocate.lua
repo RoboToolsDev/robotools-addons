@@ -19,7 +19,10 @@ local LINGER_SECONDS = 8 -- how long it still glows after tree:LetGoSoon()
 -- paths that shows. Returns the row's place in tree.rows, or nil.
 local function FindRow(tree, spot)
   local ranks, itemKey = {}, Core.Item.Key(spot.itemString)
-  for rank, path in ipairs(spot.paths or {}) do ranks[path] = ranks[path] or rank end
+  for rank, path in ipairs(spot.paths or {}) do
+    ranks[path] = ranks[path] or rank
+  end
+
   local bestIndex, bestRank
   for index, shown in ipairs(tree.rows) do
     local node, rank = shown.node, nil
@@ -30,15 +33,22 @@ local function FindRow(tree, spot)
     elseif itemKey and ranks[node.path] == 1 and Core.Item.Key(node.itemString) == itemKey then
       rank = 0
     end
-    if rank and (not bestRank or rank < bestRank) then bestIndex, bestRank = index, rank end
+
+    if rank and (not bestRank or rank < bestRank) then
+      bestIndex, bestRank = index, rank
+    end
   end
+
   return bestIndex
 end
 
 -- The frame that glows, made the first time: a gold edge and a light gold wash over the row. It takes no mouse, so
 -- the row under it keeps its hover, clicks and drags.
 local function Glow(tree)
-  if tree.glow then return tree.glow end
+  if tree.glow then
+    return tree.glow
+  end
+
   local glow = CreateFrame("Frame", nil, tree.child)
   glow:SetFrameLevel(tree.child:GetFrameLevel() + GLOW_LEVELS_ABOVE)
   glow:SetHeight(ROW_HEIGHT)
@@ -56,16 +66,23 @@ local LocateMethods = {}
 -- located, or no row stands for it: no glow.
 function LocateMethods:PlaceGlow()
   local locating = self.locating
-  if not locating then return end
+  if not locating then
+    return
+  end
+
   local spot = Core.SafeCall(self.opts.module, "finding an item in your groups", locating.where)
   local index = type(spot) == "table" and FindRow(self, spot) or nil
   self.glowIndex = index
   local glow = Glow(self)
   if not index then
-    if glow.pulse then glow.pulse:Stop() end
+    if glow.pulse then
+      glow.pulse:Stop()
+    end
+
     glow:Hide()
     return
   end
+
   local node = self.rows[index].node
   local key = node.path .. "|" .. (node.itemString or "")
   -- (the player opened or shut a group on the way to it: the wait before it goes starts over, and the row it moved to
@@ -73,18 +90,29 @@ function LocateMethods:PlaceGlow()
   local isNextRow = locating.key ~= nil and locating.key ~= key
   locating.key = key
   if isNextRow then
-    if locating.leaving then self:LetGoSoon(true) end
-    if not self.dragged then self:ScrollToRow(index) end
+    if locating.leaving then
+      self:LetGoSoon(true)
+    end
+
+    if not self.dragged then
+      self:ScrollToRow(index)
+    end
   end
+
   glow:ClearAllPoints()
   glow:SetPoint("TOPLEFT", self.child, "TOPLEFT", 0, -(index - 1) * ROW_HEIGHT)
   glow:SetWidth(self.listWidth)
-  if glow:IsShown() then return end
+  if glow:IsShown() then
+    return
+  end
+
   local r, g, b = Theme.Color("accent")
   glow.fill:SetColorTexture(r, g, b, Theme.GLOW.fillAlpha)
   glow:PaintEdge()
   glow:Show()
-  if glow.pulse then glow.pulse:Play() end
+  if glow.pulse then
+    glow.pulse:Play()
+  end
 end
 
 -- Makes the row an item is in glow, and scrolls to it. where = fn() -> { itemString, paths } (FindRow), asked again at
@@ -94,14 +122,19 @@ end
 function LocateMethods:Locate(where)
   self.locating = { where = where }
   self:PlaceGlow()
-  if self.glowIndex then self:ScrollToRow(self.glowIndex) end
+  if self.glowIndex then
+    self:ScrollToRow(self.glowIndex)
+  end
+
   return self.glowIndex ~= nil
 end
 
 -- Lets the glow go at once (the mouse left the item), unless it is going on its own already (LetGoSoon: an item just
 -- moved keeps its time)
 function LocateMethods:LetGo()
-  if self.locating and not self.locating.leaving then self:StopLocating() end
+  if self.locating and not self.locating.leaving then
+    self:StopLocating()
+  end
 end
 
 -- Lets the glow go in a while (nobody's mouse holds it: an item just moved). Asked again while it waits,
@@ -109,19 +142,33 @@ end
 ---@param restart boolean|nil
 function LocateMethods:LetGoSoon(restart)
   local locating = self.locating
-  if not locating or (locating.leaving and not restart) then return end
+  if not locating or (locating.leaving and not restart) then
+    return
+  end
+
   local leaving = {}
   locating.leaving = leaving
-  C_Timer.After(LINGER_SECONDS, Core.Guard(self.opts.module, "letting go of an item's glow", function()
-    if self.locating == locating and locating.leaving == leaving then self:StopLocating() end
-  end))
+  C_Timer.After(
+    LINGER_SECONDS,
+    Core.Guard(self.opts.module, "letting go of an item's glow", function()
+      if self.locating == locating and locating.leaving == leaving then
+        self:StopLocating()
+      end
+    end)
+  )
 end
 
--- No glow any more
+--- No glow any more
 function LocateMethods:StopLocating()
   self.locating, self.glowIndex = nil, nil
-  if not self.glow then return end
-  if self.glow.pulse then self.glow.pulse:Stop() end
+  if not self.glow then
+    return
+  end
+
+  if self.glow.pulse then
+    self.glow.pulse:Stop()
+  end
+
   self.glow:Hide()
 end
 
