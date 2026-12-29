@@ -12,14 +12,16 @@ local REST_SECONDS = 0.5 -- how long the mouse rests on an item before its row g
 
 --- List where to look for an item in the tree, nearest first: its group, then the groups above that
 local function BuildSpot(itemString, boxPaths)
-  local group = M.GetCurrentGroup(itemString)
-  local paths
-  if group then
-    paths = M.GetGroupsAbove(group)
-    table.insert(paths, 1, group)
+  local groupPath = M.GetCurrentGroup(itemString)
+  local paths = {}
+  if groupPath then
+    paths = M.GetGroupsAbove(groupPath)
+    table.insert(paths, 1, groupPath)
+  elseif boxPaths then
+    paths = boxPaths() or {}
   end
 
-  return { itemString = itemString, paths = paths or boxPaths and boxPaths() or {} }
+  return { itemString = itemString, paths = paths }
 end
 
 --- Light the row of an item the sidebar just moved
@@ -32,6 +34,21 @@ end
 
 -- The hovered item the wait is for
 local restingOn
+
+--- Light the row of the item the mouse rested on
+local function ShowRestedGlow(item)
+  -- The mouse moved on, the sidebar shut, or something is being dragged, which lights rows its own way
+  if restingOn ~= item or not IsPanelOpen() then
+    return
+  end
+
+  local tree = M.panel.tree
+  if tree.dragged or Core.Item.GetCursorLink() then
+    return
+  end
+
+  tree:Locate(function() return BuildSpot(item.itemString, item.boxPaths) end)
+end
 
 --- Start the wait when the mouse goes onto a bag item, and drop the glow when it leaves one
 local function OnHover(item)
@@ -47,19 +64,7 @@ local function OnHover(item)
   C_Timer.After(
     REST_SECONDS,
     Core.Guard(M, "finding a bag item's group", function()
-      -- The mouse moved on, the sidebar shut, or something is being dragged, which lights rows its own way
-      if restingOn ~= item or not IsPanelOpen() then
-        return
-      end
-
-      local tree = M.panel.tree
-      if tree.dragged or Core.Item.GetCursorLink() then
-        return
-      end
-
-      tree:Locate(function()
-        return BuildSpot(item.itemString, item.boxPaths)
-      end)
+      ShowRestedGlow(item)
     end)
   )
 end

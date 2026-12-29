@@ -8,24 +8,34 @@ local FIRST_ROW_GAP = 8 -- the "Visibility Settings" header to its first row
 local STACK_ROW_GAP = 6 -- the first row to the second
 M.SETTINGS_TITLE = "Tooltip Settings"
 
+-- The line under Visibility Settings while TSM shows a block that's on the player's lines too
+local TSM_ON_LINE = "TSM is showing its own Crafting or Disenchant block, so RoboTools' version of it is hidden. "
+local TSM_OFF_ANYWHERE, TSM_OFF_IN_TSM, TSM_OFF_ON_TOUR =
+  "Turn TSM's off in TSM's tooltip settings, or with Apply on the Suite page.",
+  "Turn TSM's off in TSM's tooltip settings.",
+  "Setup turns TSM's off when you pick a way to use your TSM groups."
+
+-- The hover of a source whose block is hidden
+local BLOCK_HIDDEN = "TSM is showing its own, so this one is hidden."
+
 --- Build the section's two rows under anchor. Returns refresh() and the last row
 ---@param page RoboTools.Page
 ---@param anchor RoboTools.Anchor
----@param draftOf fun(): table|nil
+---@param getDraft fun(): table|nil
 ---@param onChanged fun()
 ---@return fun() refresh
 ---@return Frame lastRow
-function M.CreateShowSection(page, anchor, draftOf, onChanged)
+function M.CreateShowSection(page, anchor, getDraft, onChanged)
   --- Make the row for a saved setting, "show" or "stackKey"
   local function CreateKeyRow(rowAnchor, gap, field, options)
     options.offers, options.gap = M.KEY_OFFERS, gap
     options.get = function()
-      local draft = draftOf()
+      local draft = getDraft()
       return draft and draft[field] or M.db.global[field]
     end
 
     options.set = function(choice)
-      local draft = draftOf()
+      local draft = getDraft()
       if draft then
         draft[field] = choice
       end
@@ -52,7 +62,7 @@ function M.CreateShowSection(page, anchor, draftOf, onChanged)
   })
 
   M.showRow, M.stackRow = showRow, stackRow
-  M.PickShow, M.PickStack = showRow.Pick, stackRow.Pick
+  M.SetShowKey, M.SetStackKey = showRow.Pick, stackRow.Pick
 
   return function()
     showRow.Refresh()
@@ -60,27 +70,20 @@ function M.CreateShowSection(page, anchor, draftOf, onChanged)
   end, stackRow
 end
 
--- The line under Visibility Settings while TSM shows a block that's on the player's lines too
-local TSM_ON_LINE = "TSM is showing its own Crafting or Disenchant block, so RoboTools' version of it is hidden. "
-local TSM_OFF_ANYWHERE, TSM_OFF_IN_TSM, TSM_OFF_ON_TOUR =
-  "Turn TSM's off in TSM's tooltip settings, or with Apply on the Suite page.",
-  "Turn TSM's off in TSM's tooltip settings.",
-  "Setup turns TSM's off when you pick a way to use your TSM groups."
-
---- Write that line, empty when none of ours is hidden
+--- Write the note that TSM's own block hides ours, empty when none of ours is hidden
 local function GetBlocksNoteText()
-  if not M.IsBlockHidden() then
+  if not M.HasHiddenBlock() then
     return ""
   end
 
-  if not M.CanSetupTurnOff() then
+  if not M.CanSetupTurnOffBlocks() then
     return TSM_ON_LINE .. TSM_OFF_IN_TSM
   end
 
   return TSM_ON_LINE .. (Options.GetGuide() and TSM_OFF_ON_TOUR or TSM_OFF_ANYWHERE)
 end
 
---- Add that line under anchor
+--- Add the note about hidden blocks under anchor
 ---@param page RoboTools.Page
 ---@param anchor RoboTools.Anchor
 ---@return RoboTools.Anchor
@@ -91,41 +94,47 @@ function M.CreateBlocksNote(page, anchor)
   return note
 end
 
-local BLOCK_HIDDEN = "TSM is showing its own, so this one is hidden."
-
 --- Add a source's hover: where it comes from, or why a block of ours is hidden, which shows with help tooltips off too
-function M.AddOriginTip(fontString, sourceOf)
+function M.AddOriginTip(fontString, getSource)
   local function IsHiddenBlock()
-    local block = M.GetSourceBlock((sourceOf()))
+    local block = M.GetSourceBlock((getSource()))
     return block ~= nil and M.IsBlockShownByTSM(block) and true or false
   end
 
+  --- Get who the source is from and the line about it, nothing for one nobody knows
   local function GetOrigin()
-    local key, tsmLabel, isCustom, isMissing = sourceOf()
+    local key, tsmLabel, isCustom, isMissing = getSource()
     if not key or (isMissing and not M.SOURCE_ORIGINS[key]) then
       return
     end
     return M.GetSourceOrigin(key, tsmLabel, isCustom)
   end
 
+  local function GetTitle()
+    local from = GetOrigin()
+    return from and ("From: " .. from)
+  end
+
+  local function GetText()
+    local _, line = GetOrigin()
+    return IsHiddenBlock() and BLOCK_HIDDEN or line
+  end
+
+  --- Give the whole text where the column cuts it off
+  local function GetCutText()
+    if fontString.IsTruncated and fontString:IsTruncated() then
+      return fontString:GetText()
+    end
+  end
+
   UI.AddTip(fontString, {
     reveals = fontString,
     module = M,
     context = "showing where a source comes from",
-    title = function()
-      local from = GetOrigin()
-      return from and ("From: " .. from)
-    end,
-    text = function()
-      local _, line = GetOrigin()
-      return IsHiddenBlock() and BLOCK_HIDDEN or line
-    end,
+    title = GetTitle,
+    text = GetText,
     data = IsHiddenBlock,
-    hint = function()
-      if fontString.IsTruncated and fontString:IsTruncated() then
-        return fontString:GetText()
-      end
-    end,
+    hint = GetCutText,
   })
 end
 

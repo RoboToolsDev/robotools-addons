@@ -25,13 +25,20 @@ local tabs, sendButton, sendList, heldList
 local sendBox, heldBox, sendHeader, heldHeader
 local splitHandle -- dragged to give one box more room
 local foldedBoxes = { send = false, held = false } -- which boxes are folded, kept until a reload
-local mailOpen = false
+local isMailOpen = false
+local question -- the game's question about our mail: { isOpen }, nil once we know what became of the mail
 
 -- TSM's own mail window takes over a frame or two after the mailbox opens. Past this, it isn't coming
 local TSM_STUCK_AFTER_SECONDS = 1.5
 
 -- A normal close hides the window a moment before the game says the mailbox closed, so it has to look stuck this long
 local TSM_STUCK_FOR_SECONDS = 1
+
+local STUCK_CONTEXT = "noticing TSM's mail window got stuck"
+
+local ANSWER_SECONDS = 1 -- after the game's question closes, how long to wait for word of the mail
+local ANSWER_CONTEXT = "updating after the game asked about a mail"
+local ASKED_EVENT = "SECURE_TRANSFER_CONFIRM_SEND_MAIL" -- the game asks if you know who gets the mail
 
 local mailShownAt
 local stuckSince -- a new table each time it starts to look stuck, so the timer can check it's the same
@@ -46,6 +53,16 @@ local NOBODY_LINE = "Nobody gets mail on this realm yet."
 local SET_WHO_BUTTON = "Set who gets mail"
 local NOBODY_TIP = "Pick who gets which groups of items on RT Mail's page."
 local EMPTY_TAB = { grouped = {}, additional = {}, all = {} } -- for a tab with no row. Never change it
+
+-- Ungrouped Items' sections, top to bottom. "grouped" is what the player held back with -
+local HELD_SECTIONS = { "grouped", "unpicked", "ungrouped" }
+local SECTION_NAMES = { grouped = "Grouped items ignored", unpicked = "Not on any line", ungrouped = "Ungrouped" }
+
+-- Asks before mailing a character that isn't yours. Accept is that mail's one click
+local NOT_YOURS_POPUP = "ROBOTOOLS_RTMAIL_NOT_YOURS"
+
+-- Between the fields of a line, and between lines, in what a list is compared by
+local FIELD_SEPARATOR, LINE_SEPARATOR = "\31", "\30"
 
 -- What each list last drew, so a refresh that changes nothing doesn't redraw it
 local drawnSignatures = {}
@@ -65,8 +82,6 @@ end
 
 M.frames = {}
 
--- Asks before mailing a character that isn't yours. Accept is that mail's one click
-local NOT_YOURS_POPUP = "ROBOTOOLS_RTMAIL_NOT_YOURS"
 UI.CreateConfirm(
   NOT_YOURS_POPUP,
   "The character you're attempting to send Mail to is not an alt on this "
@@ -112,13 +127,9 @@ local function GroupByItem(entries)
 end
 
 --- Write a line's count, a text of its own so a long name can't push it out of view
-local function SetCountText(line)
+local function BuildCountText(line)
   return "x" .. line.count
 end
-
--- Ungrouped Items' sections, top to bottom. "grouped" is what the player held back with -
-local HELD_SECTIONS = { "grouped", "unpicked", "ungrouped" }
-local SECTION_NAMES = { grouped = "Grouped items ignored", unpicked = "Not on any line", ungrouped = "Ungrouped" }
 
 --- Say why an item is in Ungrouped Items, for its tooltip
 local function GetReasonText(line)
@@ -168,7 +179,7 @@ local function GetActionTip(button)
 end
 
 --- Move every stack of the item as its + or - is clicked
-local function OnAction(button)
+local function OnActionClicked(button)
   local row = button.row
   local line, section = row.data, row.section
   if not line or not section then
@@ -230,7 +241,7 @@ local function CreateRow(rowType, child)
     }
   end)
 
-  row.action:SetScript("OnClick", Core.Guard(M, "moving an item with + or -", OnAction))
+  row.action:SetScript("OnClick", Core.Guard(M, "moving an item with + or -", OnActionClicked))
 
   UI.AddTip(row, { kind = "item", lines = FillRowTooltip, module = M, context = "showing an item's tooltip" })
 
@@ -240,20 +251,33 @@ end
 local function FillRow(row, line)
   row.icon:SetTexture(Item.GetIcon(line.link))
   row.text:SetText(line.link)
-  row.count:SetText(SetCountText(line))
+  row.count:SetText(BuildCountText(line))
 end
 
 --- Make one section of a list, for UI.CreateSectionList
-local function BuildSection(list, key, title, entries, rowType)
+local function BuildSection(list, key, title, entries)
   return {
     list = list,
     key = key,
     title = title,
     items = GroupByItem(entries),
-    rowType = rowType,
+    rowType = list,
     rowHeight = ROW_HEIGHT,
     fill = FillRow,
   }
+end
+
+--- Write everything one line shows as a string
+local function BuildLineSignature(line)
+  return table.concat({
+    tostring(line.item),
+    tostring(line.link),
+    tostring(line.count),
+    tostring(line.reason),
+    tostring(line.group),
+    tostring(line.hasBlankLine),
+    table.concat(line.kinds or {}, ","),
+  }, FIELD_SEPARATOR)
 end
 
 --- Write everything a list shows as one string, to compare with what it drew last
@@ -262,19 +286,11 @@ local function BuildListSignature(sections, emptyText)
   for _, section in ipairs(sections) do
     parts[#parts + 1] = section.key .. "=" .. section.title
     for _, line in ipairs(section.items) do
-      parts[#parts + 1] = table.concat({
-        tostring(line.item),
-        tostring(line.link),
-        tostring(line.count),
-        tostring(line.reason),
-        tostring(line.group),
-        tostring(line.hasBlankLine),
-        table.concat(line.kinds or {}, ","),
-      }, "\31")
+      parts[#parts + 1] = BuildLineSignature(line)
     end
   end
 
-  return table.concat(parts, "\30")
+  return table.concat(parts, LINE_SEPARATOR)
 end
 
 --- Draw a list only when what it shows changed
@@ -300,7 +316,7 @@ local function GetBoxRoom()
 end
 
 --- Get the least height a box keeps while the line between them is dragged
-local function GetBoxLeast()
+local function GetLeastBoxHeight()
   return (select(2, GetBoxRoom())) + UI.SPLIT_MIN_ROWS * ROW_HEIGHT
 end
 
@@ -319,7 +335,7 @@ local function PlaceBoxes()
   elseif foldedBoxes.held then
     sendHeight, heldHeight = space - foldedHeight, foldedHeight
   else
-    sendHeight = UI.CalculateSplitTop(M.GetPanelSettings().split, space, GetBoxLeast(), GetBoxLeast())
+    sendHeight = UI.CalculateSplitTop(M.GetPanelSettings().split, space, GetLeastBoxHeight(), GetLeastBoxHeight())
     heldHeight = space - sendHeight
   end
 
@@ -368,6 +384,26 @@ local function CreateBox(title, key)
   return box, header, list
 end
 
+--- Write a tab's hover: its character, then the groups going to them
+local function BuildTabTip(kind)
+  if kind.nobody then
+    return NOBODY_TIP
+  end
+
+  local row = M.FindKindRow(kind)
+  local picks = {}
+  for _, pick in ipairs(row and row.picks or {}) do
+    picks[#picks + 1] = Core.MailTargets.GetPickLabel(pick)
+  end
+
+  local tip = Theme.GetCode("accent") .. (M.GetAlt(kind) or kind.label) .. "|r"
+  if #picks > 0 then
+    tip = tip .. "\n" .. table.concat(picks, "\n")
+  end
+
+  return tip
+end
+
 --- List the mailbox tabs: one per character that gets mail, or one that says nobody is set
 local function GetTabList()
   local list = {}
@@ -376,32 +412,61 @@ local function GetTabList()
       key = kind.key,
       label = M.GetTabLabel(kind),
       tipIsData = not kind.nobody,
-      tip = function()
-        if kind.nobody then
-          return NOBODY_TIP
-        end
-
-        local row = M.FindKindRow(kind)
-        local picks = {}
-
-        for _, pick in ipairs(row and row.picks or {}) do
-          picks[#picks + 1] = Core.MailTargets.GetPickLabel(pick)
-        end
-
-        return Theme.GetCode("accent")
-          .. (M.GetAlt(kind) or kind.label)
-          .. "|r"
-          .. (#picks > 0 and ("\n" .. table.concat(picks, "\n")) or "")
-      end,
+      tip = function() return BuildTabTip(kind) end,
     }
   end
 
   return list
 end
 
+--- Show what the Send button says for the open tab, and whether it can be clicked
+local function RefreshSendButton(kind, stackCount)
+  if M.GetAlt(kind) then
+    sendButton:SetText(("Send %s (%d)"):format(kind.label, stackCount))
+    sendButton:SetEnabled(not M.isPending)
+    return
+  end
+
+  -- Nobody gets mail here yet, so the button opens the page
+  sendButton:SetText(SET_WHO_BUTTON)
+  sendButton:SetEnabled(true)
+end
+
+--- List the held back entries a tab shows: only Bind on Equip gear on a disenchant-only tab
+local function ListShownHeldEntries(entries, heldBoEOnly)
+  if not heldBoEOnly then
+    return entries
+  end
+
+  local boeOnly = {}
+  for _, entry in ipairs(entries) do
+    if entry.boe then
+      boeOnly[#boeOnly + 1] = entry
+    end
+  end
+
+  return boeOnly
+end
+
+--- Draw Ungrouped Items for the open tab
+local function DrawHeldList(view, kind)
+  local heldSections = {}
+  for _, key in ipairs(HELD_SECTIONS) do
+    local entries = ListShownHeldEntries(view.ignored[key], kind.heldBoEOnly)
+    heldSections[#heldSections + 1] = BuildSection("held", key, SECTION_NAMES[key], entries)
+  end
+
+  DrawList(
+    heldList,
+    "held",
+    heldSections,
+    kind.heldBoEOnly and "No BoE items are being held back." or "Nothing is being held back."
+  )
+end
+
 --- Show the last bag scan again (+ and -, switching tabs)
 function M.RefreshFromLastScan()
-  if not mailOpen or not panel then
+  if not isMailOpen or not panel then
     return
   end
 
@@ -412,49 +477,14 @@ function M.RefreshFromLastScan()
 
   tabs:SetTabs(GetTabList())
   tabs:Select(kind.key)
-
-  if alt then
-    sendButton:SetText(("Send %s (%d)"):format(kind.label, #tab.all))
-    sendButton:SetEnabled(not M.pending)
-  else
-    -- Nobody gets mail here yet, so the button opens the page
-    sendButton:SetText(SET_WHO_BUTTON)
-    sendButton:SetEnabled(true)
-  end
+  RefreshSendButton(kind, #tab.all)
 
   DrawList(sendList, "send", {
-    BuildSection("send", "grouped", "Grouped Items", tab.grouped, "send"),
-    BuildSection("send", "additional", "Additional Items", tab.additional, "send"),
+    BuildSection("send", "grouped", "Grouped Items", tab.grouped),
+    BuildSection("send", "additional", "Additional Items", tab.additional),
   }, alt and "Nothing to send in this tab." or NOBODY_LINE)
+  DrawHeldList(view, kind)
 
-  --- List the held back entries this tab shows: only Bind on Equip gear on a disenchant-only tab
-  local function GetShownHeld(entries)
-    if not kind.heldBoEOnly then
-      return entries
-    end
-
-    local boeOnly = {}
-    for _, entry in ipairs(entries) do
-      if entry.boe then
-        boeOnly[#boeOnly + 1] = entry
-      end
-    end
-
-    return boeOnly
-  end
-
-  local heldSections = {}
-  for _, key in ipairs(HELD_SECTIONS) do
-    heldSections[#heldSections + 1] =
-      BuildSection("held", key, SECTION_NAMES[key], GetShownHeld(view.ignored[key]), "held")
-  end
-
-  DrawList(
-    heldList,
-    "held",
-    heldSections,
-    kind.heldBoEOnly and "No BoE items are being held back." or "Nothing is being held back."
-  )
   panel:LayoutPanel()
 end
 
@@ -464,16 +494,65 @@ function M.Refresh()
   M.RefreshFromLastScan()
 end
 
-local ANSWER_SECONDS = 1
-local ANSWER_CONTEXT = "updating after the game asked about a mail"
-local question -- the game's question about our mail: { isOpen }, nil once we know what became of the mail
-
 --- Turn the Send button off while a mail is on its way
 function M.ShowSending()
   question = nil
   if sendButton then
     sendButton:SetEnabled(false)
   end
+end
+
+--- Send the open tab's mail, asking first for a stranger. With nobody set, open the page
+local function OnSendClicked()
+  local kind = M.GetOpenKind()
+  if not M.GetAlt(kind) then
+    M.OpenOptions()
+    return
+  end
+
+  if M.ShouldConfirmRecipient(kind) then
+    UI.ShowConfirm(NOT_YOURS_POPUP, M.GetAlt(kind), nil, kind)
+    return
+  end
+
+  M.SendBatch(kind)
+end
+
+--- Make the tab bar across the top
+local function CreateTabs()
+  tabs = UI.CreateTabBar(body, GetTabList(), function(key)
+    M.GetPanelSettings().tab = key
+    M.RefreshFromLastScan()
+  end, M)
+
+  -- As wide as the Send button
+  tabs:SetPoint("TOPLEFT", body, "TOPLEFT", SIZE.pad, -6)
+  tabs:SetPoint("RIGHT", body, "RIGHT", -SIZE.pad, 0)
+end
+
+local function CreateSendButton()
+  sendButton = UI.CreateButton(body, PANEL_WIDTH - 2 * SIZE.pad)
+  sendButton:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", SIZE.pad, SIZE.pad)
+  sendButton:SetScript("OnClick", Core.Guard(M, "sending a mail", OnSendClicked))
+end
+
+--- Make the two boxes and the line between them that drags
+local function CreateBoxes()
+  sendBox, sendHeader, sendList = CreateBox("Grouped Items", "send")
+  heldBox, heldHeader, heldList = CreateBox("Ungrouped Items", "held")
+
+  splitHandle = UI.CreateSplitHandle(body, {
+    module = M,
+    context = "resizing the Grouped Items and Ungrouped Items boxes",
+    share = function() return M.GetPanelSettings().split end,
+    space = function() return (GetBoxRoom()) end,
+    minTop = GetLeastBoxHeight,
+    minBottom = GetLeastBoxHeight,
+    save = function(share) M.GetPanelSettings().split = share end,
+    apply = PlaceBoxes,
+  })
+  PlaceBoxes()
+  body:HookScript("OnSizeChanged", Core.Guard(M, "laying out its window", PlaceBoxes))
 end
 
 --- Make the panel and everything in it
@@ -489,51 +568,12 @@ local function CreateWindow()
     end,
     openOptions = function() M.OpenOptions() end,
   })
+
   window, body = panel.window, panel.body
 
-  tabs = UI.CreateTabBar(body, GetTabList(), function(key)
-    M.GetPanelSettings().tab = key
-    M.RefreshFromLastScan()
-  end, M)
-
-  -- As wide as the Send button
-  tabs:SetPoint("TOPLEFT", body, "TOPLEFT", SIZE.pad, -6)
-  tabs:SetPoint("RIGHT", body, "RIGHT", -SIZE.pad, 0)
-
-  sendButton = UI.CreateButton(body, PANEL_WIDTH - 2 * SIZE.pad)
-  sendButton:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", SIZE.pad, SIZE.pad)
-  sendButton:SetScript(
-    "OnClick",
-    Core.Guard(M, "sending a mail", function()
-      local kind = M.GetOpenKind()
-      if not M.GetAlt(kind) then
-        M.OpenOptions()
-        return
-      end
-
-      if M.ShouldConfirmRecipient(kind) then
-        UI.ShowConfirm(NOT_YOURS_POPUP, M.GetAlt(kind), nil, kind)
-        return
-      end
-
-      M.SendBatch(kind)
-    end)
-  )
-
-  sendBox, sendHeader, sendList = CreateBox("Grouped Items", "send")
-  heldBox, heldHeader, heldList = CreateBox("Ungrouped Items", "held")
-  splitHandle = UI.CreateSplitHandle(body, {
-    module = M,
-    context = "resizing the Grouped Items and Ungrouped Items boxes",
-    share = function() return M.GetPanelSettings().split end,
-    space = function() return (GetBoxRoom()) end,
-    minTop = GetBoxLeast,
-    minBottom = GetBoxLeast,
-    save = function(share) M.GetPanelSettings().split = share end,
-    apply = PlaceBoxes,
-  })
-  PlaceBoxes()
-  body:HookScript("OnSizeChanged", Core.Guard(M, "laying out its window", PlaceBoxes))
+  CreateTabs()
+  CreateSendButton()
+  CreateBoxes()
 
   -- The panel's parts, for anything outside this file that looks at them
   M.frames = {
@@ -564,10 +604,8 @@ local function FindMailWindow()
   end
 end
 
-local STUCK_CONTEXT = "noticing TSM's mail window got stuck"
-
 --- Say in chat that TSM's mail is stuck, if it still looks that way since mark
-local function SayIfStillStuck(mark)
+local function SayIfTSMMailStillStuck(mark)
   if stuckSince == mark and not stuckSaid and LooksLikeTSMMailStuck() then
     stuckSaid = "said"
     M:Print(STUCK_LINE)
@@ -575,8 +613,8 @@ local function SayIfStillStuck(mark)
 end
 
 --- Check for a stuck TSM mail
-local function CheckStuck()
-  if not mailOpen then
+local function CheckTSMMailStuck()
+  if not isMailOpen then
     return
   end
 
@@ -589,7 +627,7 @@ local function CheckStuck()
     stuckSince = mark
     C_Timer.After(
       TSM_STUCK_FOR_SECONDS,
-      Core.Guard(M, STUCK_CONTEXT, function() SayIfStillStuck(mark) end)
+      Core.Guard(M, STUCK_CONTEXT, function() SayIfTSMMailStillStuck(mark) end)
     )
     return
   end
@@ -604,14 +642,14 @@ local function CheckStuck()
 end
 
 --- Dock the panel to the mail window, as tall as it is
-local function OnMailWindow(target)
+local function OnDockChanged(target)
   panel:DockPanel(target)
-  CheckStuck()
+  CheckTSMMailStuck()
 end
 
 local function CreatePanel()
   CreateWindow()
-  UI.OnDockWindow(DOCK_NAME, Core.Guard(M, DOCK_CONTEXT, OnMailWindow))
+  UI.OnDockWindow(DOCK_NAME, Core.Guard(M, DOCK_CONTEXT, OnDockChanged))
 end
 
 --- Mailbox events
@@ -623,15 +661,17 @@ local function OnMailDone()
     return
   end
 
-  M.pending = false
+  M.isPending = false
   M.Refresh()
 end
 
-local ASKED_EVENT = "SECURE_TRANSFER_CONFIRM_SEND_MAIL" -- the game asks if you know who gets the mail
-
 --- Note that the game asks about a mail of ours
 local function OnMailAsked()
-  question = M.pending and { isOpen = true } or nil
+  if M.isPending then
+    question = { isOpen = true }
+  else
+    question = nil
+  end
 end
 
 --- Wait a moment after the game's question closed. No word of the mail by then means Cancel, which has no event
@@ -663,64 +703,79 @@ local function OnMailAnswered()
   end
 end
 
---- Listen for the mailbox
-function M.EnablePanel()
-  M:RegisterEvent("MAIL_SHOW", function()
-    if not panel then
-      CreatePanel()
-    end
+--- Make the panel the first time, then dock and fill it
+local function OnMailboxOpened()
+  if not panel then
+    CreatePanel()
+  end
 
-    mailOpen = true
-    mailShownAt, stuckSince, stuckSaid = Core.GetNow(), nil, nil
+  isMailOpen = true
+  mailShownAt, stuckSince, stuckSaid = Core.GetNow(), nil, nil
 
-    -- TSM's window shows a frame later, and the core's watch catches it
-    UI.WatchDockWindow(DOCK_NAME, FindMailWindow, M, DOCK_CONTEXT)
-    C_Timer.After(TSM_STUCK_AFTER_SECONDS, Core.Guard(M, STUCK_CONTEXT, CheckStuck))
+  -- TSM's window shows a frame later, and the core's watch catches it
+  UI.WatchDockWindow(DOCK_NAME, FindMailWindow, M, DOCK_CONTEXT)
+  C_Timer.After(TSM_STUCK_AFTER_SECONDS, Core.Guard(M, STUCK_CONTEXT, CheckTSMMailStuck))
 
-    M.RefreshPrices()
-    M.Refresh()
-  end, "opening the mailbox window")
+  M.RefreshPrices()
+  M.Refresh()
+end
 
-  M:RegisterEvent("MAIL_CLOSED", function()
-    mailOpen, M.pending, mailShownAt, stuckSince, stuckSaid = false, false, nil, nil, nil
-    question = nil
+--- Forget this visit and put the panel away
+local function OnMailboxClosed()
+  isMailOpen, M.isPending, mailShownAt, stuckSince, stuckSaid = false, false, nil, nil, nil
+  question = nil
+  M.DropScan()
+  drawnSignatures = {} -- the next mailbox draws both lists
+  UI.StopWatchingDockWindow(DOCK_NAME) -- this hides the panel too
+end
+
+--[[
+  Draw the bags again, but not while a mail is on its way: its items are leaving the bags, so that draws once, when
+  it's done
+]]
+local function RefreshUnlessPending()
+  if not isMailOpen then
+    return
+  end
+
+  if M.isPending then
     M.DropScan()
-    drawnSignatures = {} -- the next mailbox draws both lists
-    UI.StopWatchingDockWindow(DOCK_NAME) -- this hides the panel too
-  end, "closing the mailbox window")
-
-  --- While a mail is on its way its items are leaving the bags, so a change waits and draws once, when it's done
-  local function RefreshOrWait()
-    if not mailOpen then
-      return
-    end
-
-    if M.pending then
-      M.DropScan()
-    else
-      M.Refresh()
-    end
+  else
+    M.Refresh()
   end
+end
 
-  -- The bags changed, or a linked account sent new settings
-  Core.Bags.OnChanged(Core.Guard(M, "updating the mailbox window after your bags changed", RefreshOrWait))
-  Core.AccountSync.OnArrived(RefreshOrWait)
+local function OnMailSent()
+  question = nil
+  M.SaySent()
+  OnMailDone()
+end
 
-  M:RegisterEvent("MAIL_SEND_SUCCESS", function()
-    question = nil
-    M.SaySent()
-    OnMailDone()
-  end, "updating after a mail was sent")
-  M:RegisterEvent("MAIL_FAILED", OnMailDone, "updating after a mail failed to send")
-
-  if hooksecurefunc then
-    hooksecurefunc("SendMail", Core.Guard(M, "noticing a mail go out", M.ForgetSent))
-  end
-
+--- Listen for the game asking about a stranger, and for that question closing
+local function ListenForQuestion()
   -- Not every client asks. One that does turns its own Send button back on as the question closes
   local canAsk = C_EventUtils and C_EventUtils.IsEventValid and C_EventUtils.IsEventValid(ASKED_EVENT)
   if canAsk and SendMailFrame_EnableSendMailButton then
     M:RegisterEvent(ASKED_EVENT, OnMailAsked, "noticing the game ask about a mail")
     hooksecurefunc("SendMailFrame_EnableSendMailButton", Core.Guard(M, ANSWER_CONTEXT, OnMailAnswered))
   end
+end
+
+--- Listen for the mailbox
+function M.EnablePanel()
+  M:RegisterEvent("MAIL_SHOW", OnMailboxOpened, "opening the mailbox window")
+  M:RegisterEvent("MAIL_CLOSED", OnMailboxClosed, "closing the mailbox window")
+
+  -- The bags changed, or a linked account sent new settings
+  Core.Bags.OnChanged(Core.Guard(M, "updating the mailbox window after your bags changed", RefreshUnlessPending))
+  Core.AccountSync.OnArrived(RefreshUnlessPending)
+
+  M:RegisterEvent("MAIL_SEND_SUCCESS", OnMailSent, "updating after a mail was sent")
+  M:RegisterEvent("MAIL_FAILED", OnMailDone, "updating after a mail failed to send")
+
+  if hooksecurefunc then
+    hooksecurefunc("SendMail", Core.Guard(M, "noticing a mail go out", M.ForgetSent))
+  end
+
+  ListenForQuestion()
 end

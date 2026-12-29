@@ -17,6 +17,18 @@ local Lang = ns.Core.Logic.Lang
   global.undo: that list's name before schema 3. Never reuse it
 ]]
 
+local FORMAT_KINDS = { gold = true, number = true, pct = true }
+-- A source with one of these in its name shows as a number when it has no TSM format
+local NUMBER_SOURCE_WORDS = { "num", "rate", "sold", "quality", "level", "pct", "qty", "count" }
+local NO_VALUE_TEXT = "-"
+local COMPARE = {
+  [">="] = function(a, b) return a >= b end,
+  [">"] = function(a, b) return a > b end,
+  ["<="] = function(a, b) return a <= b end,
+  ["<"] = function(a, b) return a < b end,
+  ["=="] = function(a, b) return a == b end,
+}
+
 -- The window's frame name before and after migration 2 (frozen: a migration never changes)
 local OLD_SIZE_KEY, SIZE_KEY = "RoboToolsItemLogic", "RoboTools_RTItemFlagsWindow"
 
@@ -60,8 +72,6 @@ local M = Core:NewModule("RTItemFlags", {
 })
 ns.RTItemFlags = M
 
-local FORMAT_KINDS = { gold = true, number = true, pct = true }
-
 --- Get the default logic's formulas that TSM doesn't keep, { [name] = text }, and TSM's own sources
 local function GetSuiteOnlySources()
   local tsmSources, suiteOnlySources = TSM.GetCustomSourceStrings(), {}
@@ -89,15 +99,15 @@ M.drafts = {}
 -- This session's edited cell text per source
 M.cells = {}
 
--- [source text] = { tree } or { err, position }
+-- [source text] = { tree } or { reason, position }
 local parsedByText = {}
 
---- Parse a source's text: { tree }, or { err, position } when it doesn't read
+--- Parse a source's text: { tree }, or { reason, position } when it doesn't read
 function M.ParseTree(text)
   local entry = parsedByText[text]
   if not entry then
-    local tree, err, position = Lang.Parse(text)
-    entry = { tree = tree, err = err, position = position }
+    local tree, reason, position = Lang.Parse(text)
+    entry = { tree = tree, reason = reason, position = position }
     parsedByText[text] = entry
   end
 
@@ -106,25 +116,22 @@ end
 
 --- List the sources that read this one directly
 function M.GetSourceReaders(name)
-  local users = {}
+  local readers = {}
   for otherName, text in pairs(M.GetSources()) do
     local entry = M.ParseTree(text)
     if otherName ~= name and entry.tree and Lang.CollectNames(entry.tree)[name] then
-      users[#users + 1] = otherName
+      readers[#readers + 1] = otherName
     end
   end
 
-  table.sort(users)
-  return users
+  table.sort(readers)
+  return readers
 end
 
 --- Defaults
 
---- Find every default source: { [name] = "flag" or "helper" }
-function M.GetDefaults()
-  local sources = M.GetSources()
-  local defaults, queue = {}, {}
-
+--- Add every flag's own source, under each name it goes by, to the defaults and the queue
+local function AddFlagSources(defaults, queue, sources)
   for _, flagKey in ipairs(Core.Flags.GetKeys()) do
     for _, name in ipairs(Core.Flags.GetNames(flagKey)) do
       if sources[name] and not defaults[name] then
@@ -133,20 +140,33 @@ function M.GetDefaults()
       end
     end
   end
+end
+
+--- Add the sources one of the defaults reads
+local function AddReadSources(defaults, queue, sources, name)
+  local entry = M.ParseTree(sources[name])
+  if not entry.tree then
+    return
+  end
+
+  for dependency in pairs(Lang.CollectNames(entry.tree)) do
+    if sources[dependency] and not defaults[dependency] then
+      defaults[dependency] = "helper"
+      queue[#queue + 1] = dependency
+    end
+  end
+end
+
+--- Find every default source: { [name] = "flag" or "helper" }
+function M.GetDefaults()
+  local sources = M.GetSources()
+  local defaults, queue = {}, {}
+  AddFlagSources(defaults, queue, sources)
 
   -- Every source they read, what those read, and so on
   local index = 1
   while queue[index] do
-    local entry = M.ParseTree(sources[queue[index]])
-    if entry.tree then
-      for dependency in pairs(Lang.CollectNames(entry.tree)) do
-        if sources[dependency] and not defaults[dependency] then
-          defaults[dependency] = "helper"
-          queue[#queue + 1] = dependency
-        end
-      end
-    end
-
+    AddReadSources(defaults, queue, sources, queue[index])
     index = index + 1
   end
 
@@ -167,7 +187,7 @@ end
 --- List the window's sources: { defaults, yours }
 function M.GetListing()
   local kinds, sources = M.GetDefaults(), M.GetSources()
-  local flags, helpers, yourSources = {}, {}, {}
+  local defaultNames, helpers, yourSources = {}, {}, {}
   for name in pairs(sources) do
     if kinds[name] == "helper" then
       helpers[#helpers + 1] = name
@@ -185,7 +205,7 @@ function M.GetListing()
   for _, flagKey in ipairs(Core.Flags.GetKeys()) do
     for _, name in ipairs(Core.Flags.GetNames(flagKey)) do
       if kinds[name] == "flag" then
-        flags[#flags + 1] = name
+        defaultNames[#defaultNames + 1] = name
       end
     end
   end
@@ -193,11 +213,22 @@ function M.GetListing()
   table.sort(helpers)
   table.sort(yourSources)
 
-  for _, name in ipairs(helpers) do flags[#flags + 1] = name end
-  return { defaults = flags, yours = yourSources }
+  for _, name in ipairs(helpers) do defaultNames[#defaultNames + 1] = name end
+  return { defaults = defaultNames, yours = yourSources }
 end
 
 --- Values
+
+--- Check whether a tree reads a source whose text has to be put in
+local function DoesReadSubstituted(tree, pendingSources, sources, getSubstituteText)
+  for dependency in pairs(Lang.CollectNames(tree)) do
+    if (pendingSources[dependency] or sources[dependency]) and getSubstituteText(dependency) then
+      return true
+    end
+  end
+
+  return false
+end
 
 --- Get callback(name), the TSM text to put in for a source TSM lacks, has older text of, or that reads one of those
 function M.CreateSubstitute(extraSources)
@@ -208,10 +239,11 @@ function M.CreateSubstitute(extraSources)
   end
 
   local sources = M.GetSources()
-  local memo, visiting = {}, {}
-  local function GetSourceText(name)
-    if memo[name] ~= nil then
-      return memo[name] or nil
+  -- false for a source that needs nothing put in
+  local textByName, visiting = {}, {}
+  local function GetSubstituteText(name)
+    if textByName[name] ~= nil then
+      return textByName[name] or nil
     end
 
     if visiting[name] then
@@ -224,29 +256,58 @@ function M.CreateSubstitute(extraSources)
     end
 
     visiting[name] = true
-    local result = false
-    local entry = M.ParseTree(sourceText)
+    local substituteText = false
+    local tree = M.ParseTree(sourceText).tree
     if pendingSources[name] then
-      result = entry.tree and Lang.WriteTSM(entry.tree, GetSourceText) or sourceText
-    elseif entry.tree then
-      for dependency in pairs(Lang.CollectNames(entry.tree)) do
-        if (pendingSources[dependency] or sources[dependency]) and GetSourceText(dependency) then
-          result = Lang.WriteTSM(entry.tree, GetSourceText)
-          break
-        end
+      substituteText = sourceText
+      if tree then
+        substituteText = Lang.WriteTSM(tree, GetSubstituteText)
       end
+    elseif tree and DoesReadSubstituted(tree, pendingSources, sources, GetSubstituteText) then
+      substituteText = Lang.WriteTSM(tree, GetSubstituteText)
     end
 
     visiting[name] = nil
-    memo[name] = result
-    return result or nil
+    textByName[name] = substituteText
+    return substituteText or nil
   end
 
-  return GetSourceText
+  return GetSubstituteText
 end
 
--- A source with one of these in its name shows as a number when it has no TSM format
-local NUMBER_SOURCE_WORDS = { "num", "rate", "sold", "quality", "level", "pct", "qty", "count" }
+--- Work out a source's kind from its TSM format, else from the words in its name
+local function GetSourceKind(name, formats)
+  local format = formats and formats[name]
+  if format then
+    return FORMAT_KINDS[format] and format or "gold"
+  end
+
+  for _, word in ipairs(NUMBER_SOURCE_WORDS) do
+    if name:find(word, 1, true) then
+      return "number"
+    end
+  end
+
+  return "gold"
+end
+
+--- Work out what kind of value two sides and their operator give
+local function GetOperationKind(node, formats)
+  if node.operator == "%" then
+    return M.GetValueKind(node.right, formats)
+  end
+
+  if node.operator == "^" then
+    return "number"
+  end
+
+  -- In 2 * dbmarket the plain number only scales the other side
+  if (node.operator == "*" or node.operator == "/") and node.left.kind == "num" then
+    return M.GetValueKind(node.right, formats)
+  end
+
+  return M.GetValueKind(node.left, formats)
+end
 
 --- Work out what kind of value a part gives: "gold", "pct" or "number"
 function M.GetValueKind(node, formats)
@@ -264,38 +325,11 @@ function M.GetValueKind(node, formats)
   end
 
   if kind == "var" then
-    local format = formats and formats[node.value]
-    if format then
-      return format == "pct" and "pct" or (format == "number" and "number" or "gold")
-    end
-
-    for _, word in ipairs(NUMBER_SOURCE_WORDS) do
-      if node.value:find(word, 1, true) then
-        return "number"
-      end
-    end
-
-    return "gold"
+    return GetSourceKind(node.value, formats)
   end
 
   if kind == "op" then
-    if node.operator == "%" then
-      return M.GetValueKind(node.right, formats)
-    end
-
-    if node.operator == "^" then
-      return "number"
-    end
-
-    if node.operator == "*" or node.operator == "/" then
-      if node.left.kind == "num" then
-        return M.GetValueKind(node.right, formats)
-      end
-
-      return M.GetValueKind(node.left, formats)
-    end
-
-    return M.GetValueKind(node.left, formats)
+    return GetOperationKind(node, formats)
   end
 
   if Lang.IsIf(node) then
@@ -311,7 +345,7 @@ function M.GetValueKind(node, formats)
     return M.GetValueKind(node.args[1], formats)
   end
 
-  return M.GetValueKind({ kind = "var", value = node.value }, formats)
+  return GetSourceKind(node.value, formats)
 end
 
 --- Write a number whole, or with up to two decimals
@@ -350,8 +384,6 @@ function M.GetFormat(name, tree)
   return "gold"
 end
 
-local NO_VALUE_TEXT = "-"
-
 --- Write a value as text for its kind
 function M.FormatValue(value, kind)
   if type(value) ~= "number" then
@@ -369,112 +401,140 @@ function M.FormatValue(value, kind)
   return WriteNumber(value)
 end
 
-local COMPARE = {
-  [">="] = function(a, b) return a >= b end,
-  [">"] = function(a, b) return a > b end,
-  ["<="] = function(a, b) return a <= b end,
-  ["<"] = function(a, b) return a < b end,
-  ["=="] = function(a, b) return a == b end,
-}
+--[[
+  The values for one test item, worked out as the lines ask for them. reader = { itemString, substitute, formats,
+  chains, values = { [node] = value or false }, takenBranches = { [node] = branch } }
+]]
+
+--- Get a node's value for the test item, asking the price provider once
+local function GetNodeValue(reader, node)
+  if reader.values[node] == nil then
+    local text = Lang.WriteTSM(node, reader.substitute)
+    reader.values[node] = Core.Prices.GetProvidedValue(text, reader.itemString) or false
+  end
+
+  return reader.values[node] or nil
+end
+
+--- Find which comparison is true first: one past the last for else, 0 when a side has no value
+local function FindTakenSegment(reader, segments)
+  for branch, segment in ipairs(segments) do
+    local left, right = GetNodeValue(reader, segment.left), GetNodeValue(reader, segment.right)
+    if not (left and right) then
+      return 0
+    end
+
+    if COMPARE[segment.operator](left, right) then
+      return branch
+    end
+  end
+
+  return #segments + 1
+end
+
+--- Find which of first()'s arguments TSM takes, the first with a value, or 0
+local function FindTakenArgument(reader, arguments)
+  for branch, argument in ipairs(arguments) do
+    if GetNodeValue(reader, argument) then
+      return branch
+    end
+  end
+
+  return 0
+end
+
+--- Find the branch TSM takes in a condition or first(). 0 means nothing taken, so TSM gives no value
+local function FindTakenBranch(reader, owner)
+  if reader.takenBranches[owner] ~= nil then
+    return reader.takenBranches[owner]
+  end
+
+  local takenBranch = 0
+  if Lang.IsIf(owner) then
+    takenBranch = FindTakenSegment(reader, reader.chains[owner] or Lang.GetChain(owner))
+  elseif owner.value == "first" then
+    takenBranch = FindTakenArgument(reader, owner.args)
+  end
+
+  reader.takenBranches[owner] = takenBranch
+  return takenBranch
+end
+
+--- Dim a line that sits in a branch TSM didn't take
+local function MarkDimLine(reader, line)
+  for _, guard in ipairs(line.guards or {}) do
+    if FindTakenBranch(reader, guard.node) ~= guard.branch then
+      line.dim = true
+      return
+    end
+  end
+end
+
+--- Give an "if" line its two values and whether it's true
+local function AddVerdict(reader, line)
+  local segment = line.comparison.segment
+  local left, right = GetNodeValue(reader, segment.left), GetNodeValue(reader, segment.right)
+
+  -- A plain number wins over gold: a uvar with no TSM format shows as gold, so 30 would read "30c"
+  local kind = M.GetValueKind(segment.left, reader.formats)
+  if kind == "gold" then
+    kind = M.GetValueKind(segment.right, reader.formats)
+  end
+
+  if not (left and right) then
+    line.verdict = "none"
+  else
+    local isTrue = COMPARE[segment.operator](left, right)
+    line.verdict = isTrue and "yes" or "no"
+  end
+
+  line.value = ("%s %s %s"):format(M.FormatValue(left, kind), segment.operator, M.FormatValue(right, kind))
+end
+
+--- Give a line its dimming, its value and its verdict
+local function AddLineValues(reader, line)
+  MarkDimLine(reader, line)
+
+  if line.node then
+    local value = GetNodeValue(reader, line.node)
+    line.value = M.FormatValue(value, M.GetValueKind(line.node, reader.formats))
+    line.empty = value == nil
+  end
+
+  if line.comparison then
+    AddVerdict(reader, line)
+  end
+end
 
 --- Build a source's lines for the window, each with its value for the test item
-function M.BuildView(text, itemString, extraSources, rename, extraFormats)
-  local tree
-  if type(text) == "table" then
-    tree = text
-  else
+function M.BuildView(text, itemString, extraSources, findShortName, extraFormats)
+  local tree = text
+  if type(text) ~= "table" then
     local entry = M.ParseTree(text)
     if not entry.tree then
-      return nil, entry.err, entry.position
+      return nil, entry.reason, entry.position
     end
 
     tree = entry.tree
   end
 
-  Lang.Python.rename = rename
+  Lang.Python.findShortName = findShortName
   local lines, chains = Lang.Python.WriteLines(tree)
-  Lang.Python.rename = nil
+  Lang.Python.findShortName = nil
 
   if not itemString then
     return lines
   end
 
-  local substitute = M.CreateSubstitute(extraSources)
-  local formats = M.GetFormats(extraFormats)
-  local values = {}
-
-  local function GetNodeValue(node)
-    if values[node] == nil then
-      values[node] = Core.Prices.GetProvidedValue(Lang.WriteTSM(node, substitute), itemString) or false
-    end
-    return values[node] or nil
-  end
-
-  local takenBranches = {}
-  local function GetTakenBranch(owner)
-    if takenBranches[owner] ~= nil then
-      return takenBranches[owner]
-    end
-
-    -- 0 means nothing taken, so TSM gives no value
-    local result = 0
-    if Lang.IsIf(owner) then
-      local segments = chains[owner] or Lang.GetChain(owner)
-      result = #segments + 1
-      for branch, segment in ipairs(segments) do
-        local left, right = GetNodeValue(segment.left), GetNodeValue(segment.right)
-        if not (left and right) then
-          result = 0
-          break
-        end
-
-        if COMPARE[segment.operator](left, right) then
-          result = branch
-          break
-        end
-      end
-    elseif owner.value == "first" then
-      for branch, argument in ipairs(owner.args) do
-        if GetNodeValue(argument) then
-          result = branch
-          break
-        end
-      end
-    end
-
-    takenBranches[owner] = result
-    return result
-  end
-
-  for _, line in ipairs(lines) do
-    for _, guard in ipairs(line.guards or {}) do
-      if GetTakenBranch(guard.node) ~= guard.branch then
-        line.dim = true
-        break
-      end
-    end
-
-    if line.node then
-      local value = GetNodeValue(line.node)
-      line.value, line.empty = M.FormatValue(value, M.GetValueKind(line.node, formats)), value == nil
-    end
-
-    if line.cond then
-      local segment = line.cond.segment
-      local left, right = GetNodeValue(segment.left), GetNodeValue(segment.right)
-
-      -- A plain number wins over gold: a uvar with no TSM format shows as gold, so 30 would read "30c"
-      local leftKind, rightKind = M.GetValueKind(segment.left, formats), M.GetValueKind(segment.right, formats)
-      local kind = (leftKind ~= "gold" and leftKind) or (rightKind ~= "gold" and rightKind) or "gold"
-      if not (left and right) then
-        line.verdict = "none"
-      else
-        line.verdict = COMPARE[segment.operator](left, right) and "yes" or "no"
-      end
-
-      line.value = ("%s %s %s"):format(M.FormatValue(left, kind), segment.operator, M.FormatValue(right, kind))
-    end
-  end
+  local reader = {
+    itemString = itemString,
+    substitute = M.CreateSubstitute(extraSources),
+    formats = M.GetFormats(extraFormats),
+    chains = chains,
+    values = {},
+    takenBranches = {},
+  }
+  for _, line in ipairs(lines) do AddLineValues(reader, line) end
 
   return lines
 end
@@ -517,6 +577,7 @@ ns.Suite.AddCommand(
 )
 ns.Suite.AddCommand("logic", M, "RT Item Flags: the old name of /rts flags", OpenFlagEditor, true)
 
+--- Start the module: its settings page, the chat line a reload left, and the test item's two pickers
 function M:OnEnable()
   M.CreateOptions()
   M.SayReport()

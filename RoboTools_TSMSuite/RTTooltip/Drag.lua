@@ -65,9 +65,15 @@ local function MarkLanding(item)
   editor.addHeader:SetTextColor(Options.GetRGB(target == "add" and item.line and "value" or "key"))
 end
 
+local function ClearLanding()
+  marker:Hide()
+  editor.addHeader:SetTextColor(Options.GetRGB("key"))
+end
+
 --- Make the drag for the editor on editorPage
 function M.CreateDrag(editorPage, editorFrame)
   editor = editorFrame
+
   local ghost = UI.CreateDragGhost(GHOST_WIDTH, Options.BUTTON_HEIGHT)
   drag = UI.CreateCursorDrag({
     owner = editorPage.outer,
@@ -78,10 +84,7 @@ function M.CreateDrag(editorPage, editorFrame)
     edgeScroll = editorPage.scroll,
     cursor = true,
     onMove = MarkLanding,
-    onEnd = function()
-      marker:Hide()
-      editor.addHeader:SetTextColor(Options.GetRGB("key"))
-    end,
+    onEnd = ClearLanding,
   })
 
   marker = Options.CreateDropMarker(editor, LAYOUT.rowWidth)
@@ -96,15 +99,15 @@ end
 local function StopDrag()
   local item = drag:Stop()
   if item then
-    M.Drop(item, UI.GetCursorBelowTop(editor))
+    M.DropDraggedItem(item, UI.GetCursorBelowTop(editor))
   end
 end
 
 --- Make a row drag by the row itself. Its empty space takes the mouse like a window's, so the side buttons still work
-function M.DragByRow(row, itemOf)
+function M.DragByRow(row, getItem)
   UI.AddWindowMouse(row, M)
   row.dragStart = Core.Guard(M, "dragging a tooltip line", function()
-    StartDrag(itemOf())
+    StartDrag(getItem())
   end)
 
   row.dragStop = Core.Guard(M, "dropping a tooltip line", StopDrag)

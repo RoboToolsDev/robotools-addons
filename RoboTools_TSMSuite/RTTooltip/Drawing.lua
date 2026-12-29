@@ -14,20 +14,22 @@ local PAIR_GAP = 4 -- between a mat's name and the price of one, and a chance an
 local SMALLER = 2 -- how much smaller the price of one is
 local SECRET_WIDTH = 150 -- a thin line's width where the game keeps the tooltip's secret and no table says how wide
 
+local MATS_UNKNOWN = "Mats not known for this item level"
+local COUNT_STEP = 1000 -- a mat's count to three decimals, as TSM has it
+
+local CRAFTING_COLUMNS = { "Material (Per Item)", "Qty", "Cost" }
+local DISENCHANT_COLUMNS = { "Material (Per Item)", "Chance [Qty]", "Value" }
+
+-- A table's columns that are our own texts, by their key on a line
+local CELL_COLUMNS = { "chance", "middle" }
+
 --- What we lay over the game's lines
 
 -- overlays[tooltip] = { thinLines, cells, minWidth }. used is how many of a list show
 local overlays = {}
 
---- Fit our parts to the tooltip's width. Where the game keeps that secret, the width our tables asked for stands in
-local function FitOverlay(tooltip)
-  local overlay = overlays[tooltip]
-
-  -- With nothing of ours on it there's nothing to fit, and the game may keep its size secret
-  if not overlay or (overlay.thinLines.used == 0 and overlay.cells.used == 0) then
-    return
-  end
-
+--- Get how wide our parts may be: the tooltip's width, or where the game keeps that secret, what our tables asked for
+local function GetInnerWidth(tooltip, minWidth)
   -- Its width counts the padding the game puts beside the text, like for a linked item's close button
   local right, _, left = 0, 0, 0
   if tooltip.GetPadding then
@@ -36,11 +38,23 @@ local function FitOverlay(tooltip)
 
   local padding = (tonumber(Core.GetReadable(right)) or 0) + (tonumber(Core.GetReadable(left)) or 0)
   local tooltipWidth = tooltip:GetWidth()
-  local width = overlay.minWidth or SECRET_WIDTH
-  if Core.GetReadable(tooltipWidth) then
-    width = math.max((tonumber(tooltipWidth) or 0) - padding - TEXT_INSET * 2, 1)
+  if not Core.GetReadable(tooltipWidth) then
+    return minWidth or SECRET_WIDTH
   end
 
+  return math.max((tonumber(tooltipWidth) or 0) - padding - TEXT_INSET * 2, 1)
+end
+
+--- Fit our parts to the tooltip's width
+local function FitOverlay(tooltip)
+  local overlay = overlays[tooltip]
+
+  -- With nothing of ours on it there's nothing to fit, and the game may keep its size secret
+  if not overlay or (overlay.thinLines.used == 0 and overlay.cells.used == 0) then
+    return
+  end
+
+  local width = GetInnerWidth(tooltip, overlay.minWidth)
   for index = 1, overlay.thinLines.used do
     overlay.thinLines[index]:SetWidth(width)
   end
@@ -60,6 +74,7 @@ local function HideParts(parts)
   parts.used = 0
 end
 
+--- Take our parts off a tooltip the game is clearing
 local function ClearOverlay(tooltip)
   local overlay = overlays[tooltip]
   if not overlay then
@@ -71,6 +86,7 @@ local function ClearOverlay(tooltip)
   -- Emptied, so nothing reads old mats out loud
   for index = 1, overlay.cells.used do overlay.cells[index]:SetText("") end
   HideParts(overlay.cells)
+
   if overlay.minWidth then
     overlay.minWidth = nil
     tooltip:SetMinimumWidth(0)
@@ -130,12 +146,6 @@ end
 
 --- The Crafting and Disenchant blocks, as tables
 
-local MATS_UNKNOWN = "Mats not known for this item level"
-local COUNT_STEP = 1000 -- a mat's count to three decimals, as TSM has it
-
-local CRAFTING_COLUMNS = { "Material (Per Item)", "Qty", "Cost" }
-local DISENCHANT_COLUMNS = { "Material (Per Item)", "Chance [Qty]", "Value" }
-
 --- Write a count with no zeros to spare
 local function WriteCount(count)
   return ("%.10g"):format(math.floor(count * COUNT_STEP + 0.5) / COUNT_STEP)
@@ -143,7 +153,13 @@ end
 
 --- Write a mat's chance and how many drop: "75%" and "[2-5]"
 local function GetChanceTexts(mat)
-  local lead = mat.isUnder and "under " or mat.isAbout and "about " or ""
+  local lead = ""
+  if mat.isUnder then
+    lead = "under "
+  elseif mat.isAbout then
+    lead = "about "
+  end
+
   local range = mat.least == mat.most and tostring(mat.least) or ("%d-%d"):format(mat.least, mat.most)
   return lead .. WriteCount(mat.chance) .. "%", "[" .. range .. "]"
 end
@@ -153,7 +169,35 @@ local function WriteAmount(copper)
   return copper and Core.Item.GetMoneyColumns(copper, true) or M.NO_VALUE
 end
 
---- Make a block's line one row to draw: { table, label, color }. quantity never multiplies the price of one or a chance
+--- Make a table's row for a mat. quantity never multiplies the price of one or a chance
+local function BuildMatRow(mat, isCrafting, quantity, color)
+  local row = { left = mat.name, perItem = mat.price and "(" .. WriteAmount(mat.price) .. ")", color = color }
+  if isCrafting then
+    local count = mat.quantity * quantity
+    row.middle = WriteCount(count)
+    row.right = WriteAmount(mat.price and mat.price * count)
+  else
+    row.chance, row.middle = GetChanceTexts(mat)
+    row.right = WriteAmount(mat.worth and mat.worth * quantity)
+  end
+
+  return row
+end
+
+--- Add the rows under the mats: the total, and a craft's profit
+local function AddTotalRows(lines, block, quantity, color)
+  local totalLabel = block.isCrafting and "Total Cost" or "Total Value"
+  local total = WriteAmount(M.CalculateBlockTotal(block, quantity))
+  lines[#lines + 1] = { left = totalLabel, right = total, color = color }
+
+  if block.profit then
+    local code = Theme.GetCode(block.profit >= 0 and "positive" or "negative")
+    local profit = code .. WriteAmount(block.profit * quantity) .. "|r"
+    lines[#lines + 1] = { left = "Profit", right = profit, color = color }
+  end
+end
+
+--- Make a block's line one row to draw: { table, label, color }
 ---@param lineEntry table a block's entry in M.BuildLines' list
 ---@param quantity number
 ---@return table
@@ -165,48 +209,20 @@ function M.BuildTableRow(lineEntry, quantity)
     label = label .. " x" .. quantity
   end
 
-  local function Add(left, right)
-    lines[#lines + 1] = { left = left, right = right, color = textColor }
-  end
-
   if block.isUnknown then
-    Add(MATS_UNKNOWN)
+    lines[#lines + 1] = { left = MATS_UNKNOWN, color = textColor }
   end
 
   if #block.mats > 0 then
     local names = block.isCrafting and CRAFTING_COLUMNS or DISENCHANT_COLUMNS
-    lines[#lines + 1] = { left = names[1], middle = names[2], right = names[3], color = dimColor }
+    lines[#lines + 1] = { left = names[1], middle = names[2], right = names[3], color = dimColor, isColumnNames = true }
   end
 
   for _, mat in ipairs(block.mats) do
-    local count = block.isCrafting and mat.quantity * quantity
-    local totalWorth = mat.worth and mat.worth * quantity
-    if count then
-      totalWorth = mat.price and mat.price * count
-    end
-
-    local row = {
-      left = mat.name,
-      perItem = mat.price and "(" .. WriteAmount(mat.price) .. ")",
-      right = WriteAmount(totalWorth),
-      color = textColor,
-    }
-
-    if count then
-      row.middle = WriteCount(count)
-    else
-      row.chance, row.middle = GetChanceTexts(mat)
-    end
-
-    lines[#lines + 1] = row
+    lines[#lines + 1] = BuildMatRow(mat, block.isCrafting, quantity, textColor)
   end
 
-  Add(block.isCrafting and "Total Cost" or "Total Value", WriteAmount(M.CalculateBlockTotal(block, quantity)))
-  if block.profit then
-    local code = Theme.GetCode(block.profit >= 0 and "positive" or "negative")
-    Add("Profit", code .. WriteAmount(block.profit * quantity) .. "|r")
-  end
-
+  AddTotalRows(lines, block, quantity, textColor)
   return { table = lines, label = label, color = M.GetLineColor(line) }
 end
 
@@ -239,6 +255,17 @@ end
 -- A text of our own on no tooltip, made when a width is first secret
 local measurer
 
+--- Get our own text to measure with, made the first time
+local function GetMeasurer()
+  if not measurer then
+    local holder = CreateFrame("Frame", nil, UIParent)
+    holder:Hide()
+    measurer = holder:CreateFontString(nil, "ARTWORK", "GameTooltipText")
+  end
+
+  return measurer
+end
+
 --- Measure how wide a text on the tooltip is. The game can keep that secret, so then its words are measured on our own
 local function MeasureWidth(text, words)
   if not (text and text.GetStringWidth) then
@@ -250,39 +277,81 @@ local function MeasureWidth(text, words)
     return tonumber(width) or 0
   end
 
-  if not measurer then
-    local holder = CreateFrame("Frame", nil, UIParent)
-    holder:Hide()
-    measurer = holder:CreateFontString(nil, "ARTWORK", "GameTooltipText")
-  end
-
+  local ownText = GetMeasurer()
   local file, size, flags = text:GetFont()
   if file and size then
-    measurer:SetFont(file, size, flags)
+    ownText:SetFont(file, size, flags)
   end
 
-  measurer:SetText(words)
-  return tonumber(Core.GetReadable(measurer:GetStringWidth())) or 0
+  ownText:SetText(words)
+  return tonumber(Core.GetReadable(ownText:GetStringWidth())) or 0
+end
+
+--- Put a table's line on the tooltip as the game's own, and return its left and right texts
+local function AddGameLine(tooltip, line)
+  local r, g, b = unpack(line.color)
+  if line.right then
+    tooltip:AddDoubleLine(INDENT .. line.left, line.right, r, g, b, r, g, b)
+  else
+    tooltip:AddLine(INDENT .. line.left, r, g, b)
+  end
+
+  return GetLastLine(tooltip)
+end
+
+--- Write the price of one after a mat's name. Returns how wide the two are together
+local function AddPerItem(tooltip, leftText, perItem, nameWidth, color)
+  local cell = AddCell(tooltip, leftText, perItem, color, true)
+  cell:SetPoint("LEFT", leftText, "LEFT", nameWidth + PAIR_GAP, 0)
+  return nameWidth + PAIR_GAP + MeasureWidth(cell, perItem)
+end
+
+--- Add a line's chance and count texts, and widen their columns to fit
+local function AddMiddleCells(tooltip, leftText, line, cells, widths)
+  for _, column in ipairs(CELL_COLUMNS) do
+    if line[column] then
+      local cell = AddCell(tooltip, leftText, line[column], line.color)
+      cell.column = column
+
+      -- The column's name spans the chance and the count, so it doesn't push them apart
+      local kind
+      if column == "chance" then
+        kind = "chance"
+      elseif line.isColumnNames then
+        kind = "heading"
+      else
+        kind = "count"
+      end
+
+      widths[kind] = math.max(widths[kind], MeasureWidth(cell, line[column]))
+      cells[#cells + 1] = cell
+    end
+  end
+end
+
+--- Set where each cell stands in from the table's right edge. Returns how wide the table is
+local function SetCellOffsets(cells, widths)
+  local fromRight = { middle = widths.right + COLUMN_GAP }
+  fromRight.chance = fromRight.middle + widths.count + PAIR_GAP
+
+  local middleWidth = math.max(widths.heading, widths.count + (widths.chance > 0 and PAIR_GAP + widths.chance or 0))
+  local tableWidth = widths.left + COLUMN_GAP + middleWidth + COLUMN_GAP + widths.right
+  for _, cell in ipairs(cells) do
+    cell.fromRight, cell.tableWidth = fromRight[cell.column], tableWidth
+  end
+
+  return tableWidth
 end
 
 --- Draw a table's lines. The first and the last column are the game's own left and right text, the rest ours
 local function AddTable(tooltip, lines)
   local dimColor = { Theme.GetColor("textDim") }
   local cells, widths = {}, { left = 0, chance = 0, count = 0, heading = 0, right = 0 }
-  for index, line in ipairs(lines) do
-    local r, g, b = unpack(line.color)
-    if line.right then
-      tooltip:AddDoubleLine(INDENT .. line.left, line.right, r, g, b, r, g, b)
-    else
-      tooltip:AddLine(INDENT .. line.left, r, g, b)
-    end
-
-    local leftText, rightText = GetLastLine(tooltip)
+  for _, line in ipairs(lines) do
+    local leftText, rightText = AddGameLine(tooltip, line)
     local leftWidth = MeasureWidth(leftText, INDENT .. line.left)
     if leftText and line.perItem then
-      local cell = AddCell(tooltip, leftText, line.perItem, dimColor, true)
-      cell:SetPoint("LEFT", leftText, "LEFT", leftWidth + PAIR_GAP, 0)
-      leftWidth = leftWidth + PAIR_GAP + MeasureWidth(cell, line.perItem)
+      leftWidth = AddPerItem(tooltip, leftText, line.perItem, leftWidth, dimColor)
     end
 
     widths.left = math.max(widths.left, leftWidth)
@@ -290,16 +359,8 @@ local function AddTable(tooltip, lines)
       widths.right = math.max(widths.right, MeasureWidth(rightText, line.right))
     end
 
-    for _, column in ipairs({ "chance", "middle" }) do
-      if leftText and line[column] then
-        local cell = AddCell(tooltip, leftText, line[column], line.color)
-        cell.column = column
-
-        -- The column's name spans the chance and the count, so it doesn't push them apart
-        local kind = column == "chance" and "chance" or index == 1 and "heading" or "count"
-        widths[kind] = math.max(widths[kind], MeasureWidth(cell, line[column]))
-        cells[#cells + 1] = cell
-      end
+    if leftText then
+      AddMiddleCells(tooltip, leftText, line, cells, widths)
     end
   end
 
@@ -307,14 +368,7 @@ local function AddTable(tooltip, lines)
     return
   end
 
-  local fromRight = { middle = widths.right + COLUMN_GAP }
-  fromRight.chance = fromRight.middle + widths.count + PAIR_GAP
-  local middleWidth = math.max(widths.heading, widths.count + (widths.chance > 0 and PAIR_GAP + widths.chance or 0))
-  local tableWidth = widths.left + COLUMN_GAP + middleWidth + COLUMN_GAP + widths.right
-  for _, cell in ipairs(cells) do
-    cell.fromRight, cell.tableWidth = fromRight[cell.column], tableWidth
-  end
-
+  local tableWidth = SetCellOffsets(cells, widths)
   local overlay = GetOverlay(tooltip)
 
   -- The game adds its own inset on each side

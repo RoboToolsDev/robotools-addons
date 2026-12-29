@@ -11,9 +11,9 @@ M.BLOCK_FORMAT = "block"
 
 --- Get a mat's name in its quality's color, or nil until the game or TSM knows it
 local function GetMatName(item)
-  local info = Core.Item.GetInfo(item)
-  local name = info and info.name or TSM.GetItemName(Core.Item.GetKey(item))
-  return name and Core.Item.GetQualityText(name, info and info.quality)
+  local itemInfo = Core.Item.GetInfo(item)
+  local name = itemInfo and itemInfo.name or TSM.GetItemName(Core.Item.GetKey(item))
+  return name and Core.Item.GetQualityText(name, itemInfo and itemInfo.quality)
 end
 
 --- Get what crafting one takes
@@ -36,6 +36,15 @@ local function GetCraftingBlock(itemString)
   return block
 end
 
+--- Get a disenchant mat's name, "this or that" where the item can give either
+local function GetDisenchantMatName(mat)
+  local name, orName = GetMatName(mat.itemID), mat.orItemID and GetMatName(mat.orItemID)
+  if name and orName then
+    return name .. " or " .. orName
+  end
+  return name
+end
+
 --- Get what disenchanting one gives. isUnknown means no guide says which mats, isSum that every row has a value
 local function GetDisenchantBlock(itemString)
   local result = Core.Disenchant.GetItemDisenchant(itemString)
@@ -50,11 +59,7 @@ local function GetDisenchantBlock(itemString)
       block.isSum = false
     end
 
-    local name, orName = GetMatName(mat.itemID), mat.orItemID and GetMatName(mat.orItemID)
-    if name and orName then
-      name = name .. " or " .. orName
-    end
-
+    local name = GetDisenchantMatName(mat)
     if name then
       block.mats[#block.mats + 1] = {
         name = name,
@@ -111,14 +116,14 @@ M.BLOCKS = {
 --- List the blocks as sources to add
 ---@return table[]
 function M.GetBlockSources()
-  local list = {}
+  local blockSources = {}
   for key, block in pairs(M.BLOCKS) do
-    list[#list + 1] =
+    blockSources[#blockSources + 1] =
       { key = key, name = block.name, label = M.BLOCK_LABELS[key], custom = false, format = M.BLOCK_FORMAT }
   end
 
-  table.sort(list, function(a, b) return a.key < b.key end)
-  return list
+  table.sort(blockSources, function(a, b) return a.key < b.key end)
+  return blockSources
 end
 
 --- Get the block a line's source names
@@ -133,7 +138,15 @@ end
 ---@return string
 function M.GetVariableName(source)
   local block = M.GetSourceBlock(source)
-  return block and block.variable or M.IsSuggest(source) and "rtsuggest" or source or ""
+  if block then
+    return block.variable
+  end
+
+  if M.IsSuggest(source) then
+    return "rtsuggest"
+  end
+
+  return source or ""
 end
 
 --- Check whether TSM shows its own version of a block, so ours stays out
@@ -169,7 +182,7 @@ end
 
 --- Check whether a block on the player's lines is hidden because TSM shows its own
 ---@return boolean
-function M.IsBlockHidden()
+function M.HasHiddenBlock()
   local isOn = FindBlocksOnLines()
   for _, block in pairs(M.BLOCKS) do
     if isOn[block.tsm] and M.IsBlockShownByTSM(block) then
@@ -183,11 +196,14 @@ end
 -- So RoboTools' setup turns off only the blocks ours replace. By the module's switch, which counts after setup's reload
 TSM.SetBlockStandIns(function()
   local isOn = M.db ~= nil and (not Core.enabledCheck or Core.enabledCheck(M))
-  return isOn and FindBlocksOnLines() or { crafting = false, disenchant = false }
+  if isOn then
+    return FindBlocksOnLines()
+  end
+  return { crafting = false, disenchant = false }
 end)
 
 --- Check whether RoboTools' setup would turn off a block of TSM's
 ---@return boolean
-function M.CanSetupTurnOff()
+function M.CanSetupTurnOffBlocks()
   return next(TSM.GetSettingsWithBlocksOff()) ~= nil
 end

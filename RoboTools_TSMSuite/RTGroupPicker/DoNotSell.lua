@@ -36,17 +36,11 @@ function M.WarnDNSWaiting()
     return
   end
 
-  M:Print(
-    ("%d %s item%s %s in %s group yet, TSM could post %s. Sync puts %s there."):format(
-      count,
-      Core.Config.DNS_NAME,
-      count == 1 and "" or "s",
-      count == 1 and "isn't" or "aren't",
-      count == 1 and "its" or "their",
-      count == 1 and "it" or "them",
-      count == 1 and "it" or "them"
-    )
-  )
+  local line = "%d %s items aren't in their group yet, TSM could post them. Sync puts them there."
+  if count == 1 then
+    line = "%d %s item isn't in its group yet, TSM could post it. Sync puts it there."
+  end
+  M:Print(line:format(count, Core.Config.DNS_NAME))
 end
 
 --- Start the auction house warning

@@ -18,6 +18,7 @@ local NOBODY = { key = "nobody", label = "", nobody = true }
 
 local LEGACY_PROFILE = "Default" -- the shared profile of 1.4 to 1.6, for the migrations
 local OLD_OPACITY = 0.75 -- a migration's panel background (frozen: a migration never changes)
+local MAX_NAME, MAX_GROUP = 100, 1000 -- bytes, the longest a linked account may send
 
 --- Make the mail lines a new profile starts with. A row keeps its key for good, so its tab and what + moved there stay
 local function CreateDefaultTargets()
@@ -72,6 +73,33 @@ local function MigrateOldSettings(saved)
   saved.flags, saved.skipGroups = nil, nil
 end
 
+--- Find the name of the profile this character most likely used in 1.1 to 1.3
+local function FindCharacterProfileName(saved)
+  local faction = UnitFactionGroup("player") or "?"
+  -- The names this character's profile may have, likeliest first
+  local candidates = {}
+  for _, realmFaction in ipairs({ Core.GetRealmName() .. " - " .. faction, " - " .. faction }) do
+    if saved.assign[realmFaction] then
+      candidates[#candidates + 1] = saved.assign[realmFaction]
+    end
+
+    candidates[#candidates + 1] = realmFaction
+  end
+
+  for _, name in ipairs(candidates) do
+    if saved.profiles[name] then
+      return name
+    end
+  end
+
+  -- Else any profile with a character set
+  for name, profile in pairs(saved.profiles) do
+    if profile.alts and (profile.alts.ah or profile.alts.de) then
+      return name
+    end
+  end
+end
+
 --- Name the profile this character had in 1.1 to 1.3 "Default". In 1.3.0 its realm was blank
 local function MigrateToDefaultProfile(saved)
   if saved.assign == nil then
@@ -79,37 +107,9 @@ local function MigrateToDefaultProfile(saved)
   end
 
   if not saved.profiles[LEGACY_PROFILE] then
-    local faction = UnitFactionGroup("player") or "?"
-    -- The names this character's profile may have, likeliest first
-    local candidates = {}
-    for _, realmFaction in ipairs({ Core.GetRealmName() .. " - " .. faction, " - " .. faction }) do
-      if saved.assign[realmFaction] then
-        candidates[#candidates + 1] = saved.assign[realmFaction]
-      end
-
-      candidates[#candidates + 1] = realmFaction
-    end
-
-    local source
-    for _, name in ipairs(candidates) do
-      if saved.profiles[name] then
-        source = name
-        break
-      end
-    end
-
-    -- Else any profile with a character set
-    if not source then
-      for name, profile in pairs(saved.profiles) do
-        if profile.alts and (profile.alts.ah or profile.alts.de) then
-          source = name
-          break
-        end
-      end
-    end
-
-    if source then
-      saved.profiles[LEGACY_PROFILE], saved.profiles[source] = saved.profiles[source], nil
+    local oldName = FindCharacterProfileName(saved)
+    if oldName then
+      saved.profiles[LEGACY_PROFILE], saved.profiles[oldName] = saved.profiles[oldName], nil
     end
   end
 
@@ -121,6 +121,84 @@ local function MigrateToDefaultProfile(saved)
   end
 
   saved.assign = nil
+end
+
+--- Check whether schema 10 keeps a row: all but the two starting rows nobody put a character on
+local function IsKeptRow(row)
+  if type(row) ~= "table" then
+    return false
+  end
+
+  local isPreset = row.key == "ah" or row.key == "de"
+  local isNamed = type(row.name) == "string" and strtrim(row.name) ~= ""
+  return isNamed or not isPreset
+end
+
+--- List the rows schema 10 keeps, with one blank row at the end
+local function ListKeptRows(rows)
+  local keptRows = {}
+  for _, row in ipairs(rows) do
+    if IsKeptRow(row) then
+      keptRows[#keptRows + 1] = row
+    end
+  end
+
+  local last = keptRows[#keptRows]
+  if not (last and (last.name or "") == "" and #(last.picks or {}) == 0) then
+    keptRows[#keptRows + 1] = { name = "", picks = {} }
+  end
+
+  return keptRows
+end
+
+--- Turn a row's flag picks into Suggest group picks. takenRoles: the Suggest groups already picked
+local function ConvertPicks(oldPicks, takenRoles)
+  local picks = {}
+  for _, pick in ipairs(oldPicks) do
+    local role = type(pick) == "table" and (pick.flag or pick.role)
+    if type(role) == "string" then
+      if not takenRoles[role] then
+        takenRoles[role] = true
+        picks[#picks + 1] = { role = role }
+      end
+    elseif type(pick) == "table" then
+      picks[#picks + 1] = pick
+    end
+  end
+
+  return picks
+end
+
+--- Convert the picks of every row in a profile, so only the first line with a Suggest group keeps it
+local function ConvertProfilePicks(profile)
+  local takenRoles = {}
+  for _, row in ipairs(profile.targets) do
+    if type(row) == "table" and type(row.picks) == "table" then
+      row.picks = ConvertPicks(row.picks, takenRoles)
+    end
+  end
+end
+
+--[[
+  Add RT Mail's own list of which profile each realm and faction used to the Suite's saved list, where the Suite's
+  wins. [14] clears that list after
+]]
+local function MergeAssignments(suite, saved)
+  -- [realm and faction] = the profile it used
+  local namesByRealm = type(suite.assign) == "table" and suite.assign or {}
+  for realmFaction, name in pairs(type(saved.assign) == "table" and saved.assign or {}) do
+    if namesByRealm[realmFaction] == nil then
+      namesByRealm[realmFaction] = name
+    end
+  end
+
+  return namesByRealm
+end
+
+--- Check whether a profile is named for a realm and faction
+local function IsRealmFactionName(name)
+  local faction = type(name) == "string" and name:match("^(%a+) %- .")
+  return faction == "Horde" or faction == "Alliance" or faction == "Neutral" or name == Core.GetRealmFaction()
 end
 
 local migrations = {
@@ -257,21 +335,7 @@ local migrations = {
   [10] = function(saved)
     for _, profile in pairs(saved.profiles or {}) do
       if type(profile) == "table" and type(profile.targets) == "table" then
-        local keptRows = {}
-        for _, row in ipairs(profile.targets) do
-          local preset = type(row) == "table" and (row.key == "ah" or row.key == "de")
-          local isNamed = type(row) == "table" and type(row.name) == "string" and strtrim(row.name) ~= ""
-          if type(row) == "table" and (isNamed or not preset) then
-            keptRows[#keptRows + 1] = row
-          end
-        end
-
-        local last = keptRows[#keptRows]
-        if not (last and (last.name or "") == "" and #(last.picks or {}) == 0) then
-          keptRows[#keptRows + 1] = { name = "", picks = {} }
-        end
-
-        profile.targets = keptRows
+        profile.targets = ListKeptRows(profile.targets)
       end
     end
   end,
@@ -295,25 +359,7 @@ local migrations = {
   [12] = function(saved)
     for _, profile in pairs(saved.profiles or {}) do
       if type(profile) == "table" and type(profile.targets) == "table" then
-        local takenRoles = {} -- the Suggest groups already picked
-        for _, row in ipairs(profile.targets) do
-          if type(row) == "table" and type(row.picks) == "table" then
-            local picks = {}
-            for _, pick in ipairs(row.picks) do
-              local role = type(pick) == "table" and (pick.flag or pick.role)
-              if type(role) == "string" then
-                if not takenRoles[role] then
-                  takenRoles[role] = true
-                  picks[#picks + 1] = { role = role }
-                end
-              elseif type(pick) == "table" then
-                picks[#picks + 1] = pick
-              end
-            end
-
-            row.picks = picks
-          end
-        end
+        ConvertProfilePicks(profile)
       end
     end
   end,
@@ -330,18 +376,11 @@ local migrations = {
       suite = {}
     end
 
-    -- [realm and faction] = the profile it used
-    local picks = type(suite.assign) == "table" and suite.assign or {}
-    for realmFaction, name in pairs(type(saved.assign) == "table" and saved.assign or {}) do
-      if picks[realmFaction] == nil then
-        picks[realmFaction] = name
-      end
-    end
-
+    local namesByRealm = MergeAssignments(suite, saved)
     local suiteProfiles = type(suite.profiles) == "table" and suite.profiles or {}
     local oldProfiles, ownProfiles, usedNames, setAsideProfiles = saved.profiles or {}, {}, {}, {}
 
-    for realmFaction, name in pairs(picks) do
+    for realmFaction, name in pairs(namesByRealm) do
       if type(oldProfiles[name]) == "table" then
         ownProfiles[realmFaction], usedNames[name] = Core.Copy(oldProfiles[name]), true
       elseif suiteProfiles[name] ~= nil then
@@ -350,12 +389,7 @@ local migrations = {
     end
 
     for name, profile in pairs(oldProfiles) do
-      local faction = type(name) == "string" and name:match("^(%a+) %- .")
-      local isRealms = faction == "Horde"
-        or faction == "Alliance"
-        or faction == "Neutral"
-        or name == Core.GetRealmFaction()
-      if isRealms and ownProfiles[name] == nil then
+      if IsRealmFactionName(name) and ownProfiles[name] == nil then
         ownProfiles[name] = profile
       elseif not usedNames[name] then
         setAsideProfiles[name] = profile
@@ -393,11 +427,37 @@ local function CopyWithBlankLine(filledRows)
   return rows
 end
 
-local MAX_NAME, MAX_GROUP = 100, 1000 -- bytes
+--- Check whether a pick from a linked account has the right shape
+local function IsMailPick(pick)
+  local IsText = Core.AccountSync.IsText
+  return type(pick) == "table"
+    and (pick.group == nil or IsText(pick.group, MAX_GROUP))
+    and (pick.role == nil or IsText(pick.role, MAX_NAME))
+end
+
+--- Check whether one mail line from a linked account has the right shape
+local function IsMailRow(row)
+  local IsText = Core.AccountSync.IsText
+  if
+    type(row) ~= "table"
+    or (row.name ~= nil and not IsText(row.name, MAX_NAME))
+    or (row.key ~= nil and not IsText(row.key, MAX_NAME))
+    or (row.picks ~= nil and type(row.picks) ~= "table")
+  then
+    return false
+  end
+
+  for _, pick in pairs(row.picks or {}) do
+    if not IsMailPick(pick) then
+      return false
+    end
+  end
+
+  return true
+end
 
 --- Check whether mail lines from a linked account have the right shape
 local function AreMailLines(rows)
-  local IsText = Core.AccountSync.IsText
   if type(rows) ~= "table" or #rows == 0 then
     return false
   end
@@ -409,23 +469,8 @@ local function AreMailLines(rows)
   end
 
   for _, row in ipairs(rows) do
-    if
-      type(row) ~= "table"
-      or (row.name ~= nil and not IsText(row.name, MAX_NAME))
-      or (row.key ~= nil and not IsText(row.key, MAX_NAME))
-      or (row.picks ~= nil and type(row.picks) ~= "table")
-    then
+    if not IsMailRow(row) then
       return false
-    end
-
-    for _, pick in pairs(row.picks or {}) do
-      if
-        type(pick) ~= "table"
-        or (pick.group ~= nil and not IsText(pick.group, MAX_GROUP))
-        or (pick.role ~= nil and not IsText(pick.role, MAX_NAME))
-      then
-        return false
-      end
     end
   end
 
