@@ -1,17 +1,11 @@
--- RoboToolsCore, back end: the Suggest. One answer to "what should happen to this item": keep it, vendor it,
--- disenchant it, or post it on the AH. Every part of the Suite that sorts or labels items by that asks here,
--- so they can't disagree.
--- The answer, in order:
---   1. Keep. Do Not Sell first: an item the game leaves no way out, else one in a Do Not Sell group
---      (Core.FileSystem.IsDNS). Then equipment (a set, one you wear, the player's Equipment list or group), a key, a
---      quest item. No flag undoes a keep.
---   2. Junk: a grey item is vendored, without waiting on price data.
---   3. The flag rows (Core.Flags: Vendor, Disenchant, AH), walked by priority; the first that says yes is the
---      Suggest. RoboTools' three are answered by the default decider: the Suite's rule over the nets (the flags' own
---      formulas where a net has no value), then Blizzard's limits for a flag an item can't use.
--- A key, a quest item and junk are read from the game: nothing turns them off.
--- TSM only supplies its own prices: the nets are the default logic's formulas, worked out in Core.Prices, so the
--- Suggest needs none of RoboTools' custom sources in TSM.
+--[[
+  The Suggest: keep an item, vendor it, disenchant it or post it on the AH. Every window that sorts or labels items by
+  that asks here, so they can't disagree. The first of these that fits is the answer:
+  1. Keep: Do Not Sell, then equipment (a set, worn, or marked by hand), a key, a quest item
+  2. Junk: a grey item is vendored, without waiting on price data
+  3. The first flag by priority that says yes (Core.Flags)
+  A key, a quest item and junk are read from the game, so no setting turns them off
+]]
 
 local _, ns = ...
 local Core = ns.Core
@@ -20,80 +14,85 @@ local Item = Core.Item
 local Suggest = {}
 Core.Suggest = Suggest
 
--- The kinds of Suggest. "keep" wins over every flag; among the flags the rows' priority decides (Core.Flags: Vendor
--- beats Disenchant beats AH, the order RT Bags and RT Mail have always used; the default logic flags one action by
--- its gold value, so this only breaks a tie between custom formulas).
+-- The kind of a kept item. Any other kind is a flag row's key
 Suggest.KEEP = "keep"
--- Why an item is kept (Suggest.For's `why`): Do Not Sell, equipment (a set or marked by hand), a quest item, a key
+-- Why an item is kept
 Suggest.WHY_DNS = "dns"
 Suggest.WHY_EQUIPMENT = "equipment"
 Suggest.WHY_QUEST = "quest"
 Suggest.WHY_KEY = "key"
--- Why a junk item says Vendor: it's grey, whatever the flags say
+-- Why a junk item says Vendor
 Suggest.WHY_JUNK = "junk"
 
--- What the flags say for an item, kept for the session, per decider: decider id -> "<item string>|<item
--- ID>|<bound or not>|<can this character disenchant>" -> { flagged = what it says, says = that after Blizzard's
--- limits }; and the rows' answer put together from them, by the same key: { flagged, says, first = the first row by
--- priority that says yes }. Working them out is the slow part (TSM's prices for each item, then a tree of formulas);
--- Suggest.Clear() empties both, so new prices (and levers) are read again.
+--[[
+  What the flags say, kept for the session because it's slow to work out: a tree of formulas over TSM's prices, per item
+  cache[decider id][key] = { flagged, says }, before and after Blizzard's limits. The key: FlagsFor
+  answers[key] = the rows' answers put together: { flagged, says, first = the first row by priority that says yes }
+]]
 local cache, answers = {}, {}
 
+--- Forget every kept answer, so prices, levers and TSM's operations are read again. Windows that are open aren't told
 function Suggest.Clear()
   cache, answers = {}, {}
-  Core.Prices.Clear() -- (and the moment-old price read: TSM's prices are asked again)
-  Core.FileSystem.ClearInferred() -- (TSM's operations may have been changed too)
+  Core.Prices.Clear()
+  Core.FileSystem.ClearInferred()
 end
 
--- told after Suggest.Refresh: every window that shows a Suggest asks again
+-- Told after Suggest.Refresh
 local refreshed = Core.Listeners.New(Suggest, "redrawing after the Suggest was read again from new prices")
 
--- fn() runs after Suggest.Refresh (RT Bags redraws, so an open window agrees with the mailbox's list)
+--- Run fn() after new prices, to redraw
 ---@param fn fun()
 function Suggest.OnRefreshed(fn)
   refreshed.Add(fn)
 end
 
--- New prices for every window: clears the kept flags (Suggest.Clear) and tells every window that shows a Suggest to
--- ask again. The mailbox opening and Send call it, so what RT Mail lists and mails comes from fresh prices, and the
--- bags agree with it. (A window clearing for itself, like RT Bags' sort, calls Clear: it redraws anyway.)
+--- Read new prices and have every window with a Suggest ask again. One that redraws itself calls Suggest.Clear
 function Suggest.Refresh()
   Suggest.Clear()
   refreshed.Tell()
 end
 
--- (a flag row added, changed or removed: every window asks again, so it shows in the Suggest at once)
+-- A flag row was added, changed or removed
 Core.Flags.OnChanged(function() Suggest.Refresh() end)
 
-local NO_FLAGS = { flagged = {}, says = {} } -- (an item TSM has no item string for: nothing to price)
-local NO_FACTS = {} -- (an item nobody holds a copy of: not bound, in no set, no slot to ask about)
+local NO_FLAGS = { flagged = {}, says = {} } -- for an item TSM has no item string for
+local NO_FACTS = {} -- for an item with no copy to ask about
 
--- One decider's answer for an item, from the cache or worked out now
+--- Get a decider's answer for an item, kept or worked out now
 local function DeciderAnswer(id, key, ask)
   local kept = cache[id]
   if not kept then
     kept = {}
     cache[id] = kept
   end
+
   local answer = kept[key]
   if not answer then
-    if not ask.read then ask.read = Core.Prices.Reader(ask.itemString) end
+    if not ask.read then
+      ask.read = Core.Prices.Reader(ask.itemString)
+    end
+
     local flagged, says = Core.Flags.Decide(id, ask)
     answer = { flagged = flagged, says = says }
     kept[key] = answer
   end
+
   return answer
 end
 
--- The flags for an item, from the cache or worked out now: every row by priority, each from its decider's answer.
--- Every caller gets the session's kept flags, so every window gives one answer: to see new prices, a caller clears
--- them first (Suggest.Refresh, Suggest.Clear).
+--- Get the flags for an item, kept or worked out now
 local function FlagsFor(itemString, itemID, isBound)
-  if not itemString then return NO_FLAGS end
-  -- (the item ID is in the key: whether the item can be disenchanted is asked by it, and a caged pet's slot says Pet
-  -- Cage where its item string names the species, so a copy asked by the item alone must not answer for the slot's)
-  local key = itemString .. "|" .. tostring(itemID or Item.ItemID(itemString) or "")
-    .. (isBound and "|bound" or "|free") .. (Item.CanDisenchant() and "|enchanter" or "|none")
+  if not itemString then
+    return NO_FLAGS
+  end
+
+  -- With the item ID: a caged pet's slot says Pet Cage while its item string names the species, so the answers differ
+  local key = itemString
+    .. "|"
+    .. tostring(itemID or Item.ItemID(itemString) or "")
+    .. (isBound and "|bound" or "|free")
+    .. (Item.CanDisenchant() and "|enchanter" or "|none")
   local flags = answers[key]
   if not flags then
     local ask = { itemString = itemString, item = itemID or itemString, isBound = isBound }
@@ -103,38 +102,40 @@ local function FlagsFor(itemString, itemID, isBound)
       local answer = DeciderAnswer(id, key, ask)
       flags.flagged[row] = answer.flagged[answerKey] and true or false
       flags.says[row] = answer.says[answerKey] and true or false
-      if flags.says[row] and not flags.first then flags.first = row end
+      if flags.says[row] and not flags.first then
+        flags.first = row
+      end
     end
+
     answers[key] = flags
   end
+
   return flags
 end
 
--- What a junk item's flags say: the junk row (Vendor) and nothing else (so RT Mail never sends a grey item to an AH
--- or DE alt)
+-- A junk item's flags say only Vendor, so a Suggest > AH or Disenchant pick in RT Mail never takes a grey item
 local JUNK_SAYS = { [Core.Flags.JunkKey()] = true }
 
--- A Suggest as the words after "Suggest: ": DNS for an item you keep (never what it's kept as), else the one thing to
--- do with it, else "No Suggestion"
+--- Write a Suggest as the words after "Suggest: "
 ---@param answer table Suggest.For's
 ---@return string
 function Suggest.Text(answer)
-  if answer.isKept then return Core.Config.DNS_NAME end
+  if answer.isKept then
+    return Core.Config.DNS_NAME
+  end
   return Core.Flags.Suggestion(answer.kind) or Core.Config.NO_SUGGESTION
 end
 
--- The Suggest for one item.
--- facts = what the game says about the copy being asked about (Core.Item.SlotFacts): { isBound, inSet, isWorn,
--- isQuest, isKey, itemID, quality }; a bag copy's come from Core.Bags.FactsOf, and its Suggest is asked through
--- Core.Bags.SuggestOf, so every window gives it one answer. Left out, the item counts as not bound, in no set, no
--- quest item and no key, and its quality is the game's item info. The flags are the ones kept this session.
--- Returns { kind = "keep" / a flag row's key (Core.Flags) / nil (nothing to suggest), why = the reason for the kind:
--- Suggest.WHY_DNS, WHY_EQUIPMENT, WHY_QUEST or WHY_KEY for a keep, WHY_JUNK for a grey item, else the flag row's key,
--- isKept, isDNS (kept because it's Do Not Sell, FileSystem.DNSFrom: the first reason), isJunk, sub (a kept item's DNS
--- subtype: "equipment", else "key", else "quest", or nil for plain DNS; nil when it isn't kept), says = { [row key]
--- = true / false } (what each flag row says after Blizzard's limits, whether it's kept or not; a junk item that isn't
--- kept says the junk row, Vendor, only), flagged = what the rows say before Blizzard's limits }.
--- The tables are shared: read them, don't change them.
+--[[
+  Get the Suggest for an item. The tables in it are shared: read them, never change them
+  facts: what the game says about this copy (Core.Item.SlotFacts). A bag copy's come from Core.Bags.FactsOf, so every
+    window gives it the same answer. Left out = not bound, in no set, not worn, no quest item and no key
+  kind: "keep", a flag row's key, or nil for no suggestion. why: one of Suggest.WHY_..., or the flag row's key
+  isKept, isDNS = kept because it's Do Not Sell, isJunk
+  sub: what a kept item is kept as, "equipment", "key" or "quest", nil for plain Do Not Sell
+  says: { [row key] = boolean }, each flag after Blizzard's limits, for a kept item too. Junk says only Vendor
+  flagged: the same before the limits
+]]
 ---@param itemString string|nil nil for an item TSM has no item string for: no flag says anything
 ---@param facts table|nil
 ---@return table the fields are listed above
@@ -142,16 +143,18 @@ function Suggest.For(itemString, facts)
   facts = facts or NO_FACTS
   local isBound = facts.isBound and true or false
   local flags = FlagsFor(itemString, facts.itemID, isBound)
-  -- Keep has reasons, applied before any flag, in this order: Do Not Sell, equipment (a set, worn, or marked by
-  -- hand), a key, a quest item (a key that the game also flags as a quest item says Key). The flags never change.
-  local isDNS = Core.FileSystem.IsDNS(itemString, isBound) -- (the game's own limit, else its group's)
-  local role = Core.DNSGroup.ItemRole(itemString) -- (an item sitting in the Equipment, Quest or Keys group)
+  -- The first reason counts. A key the game also marks as a quest item says Key
+  local isDNS = Core.FileSystem.IsDNS(itemString, isBound) -- the game's own limit, or its group's
+  local role = Core.DNSGroup.ItemRole(itemString) -- it sits in the Equipment, Quest or Keys group
   local isEquipment = facts.inSet or facts.isWorn or Core.EquipmentList.Has(itemString) or role == "equipment"
   local isKey, isQuest = facts.isKey, facts.isQuest
-  local keepWhy = (isDNS and Suggest.WHY_DNS) or (isEquipment and Suggest.WHY_EQUIPMENT)
-    or (isKey and Suggest.WHY_KEY) or (isQuest and Suggest.WHY_QUEST) or nil
+  local keepWhy = (isDNS and Suggest.WHY_DNS)
+    or (isEquipment and Suggest.WHY_EQUIPMENT)
+    or (isKey and Suggest.WHY_KEY)
+    or (isQuest and Suggest.WHY_QUEST)
+    or nil
   local isKept = keepWhy ~= nil
-  -- Then junk: a grey item says Vendor, as if its vendor flag were on, without waiting on price data
+  -- A grey item says Vendor without waiting on price data
   local isJunk = not isKept and Item.IsJunk(itemString, facts.quality)
   local says = isJunk and JUNK_SAYS or flags.says
   local kind, why = nil, nil
@@ -160,11 +163,23 @@ function Suggest.For(itemString, facts)
   elseif isJunk then
     kind, why = Core.Flags.JunkKey(), Suggest.WHY_JUNK
   else
-    kind, why = flags.first, flags.first -- (the first flag row by priority that says yes: the walk, FlagsFor)
+    kind, why = flags.first, flags.first
   end
-  -- A kept item names its subtype, in the order Equipment, Keys, Quest; none = plain DNS
-  local sub = isKept and ((isEquipment and "equipment") or (isKey and "key") or (isQuest and "quest")
-    or (role == "key" and "key") or (role == "quest" and "quest")) or nil
-  return { kind = kind, why = why, isKept = isKept, isDNS = isDNS, isJunk = isJunk, sub = sub, says = says,
-    flagged = flags.flagged }
+
+  -- A kept item says what it is, in this order. nil = plain Do Not Sell
+  -- stylua: ignore
+  local sub = isKept
+      and ((isEquipment and "equipment") or (isKey and "key") or (isQuest and "quest")
+        or (role == "key" and "key") or (role == "quest" and "quest"))
+    or nil
+  return {
+    kind = kind,
+    why = why,
+    isKept = isKept,
+    isDNS = isDNS,
+    isJunk = isJunk,
+    sub = sub,
+    says = says,
+    flagged = flags.flagged,
+  }
 end

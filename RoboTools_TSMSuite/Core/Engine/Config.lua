@@ -1,6 +1,7 @@
--- RoboToolsCore: shared values. Anything two or more modules use with the same meaning lives here, once, so
--- one edit changes it everywhere. (A value only one module uses stays a named constant at the top of that
--- module's file.) Look values (colors, fonts, sizes) live in Theme.lua; TSM's saved-data keys in TSM.lua.
+--[[
+  Shared values: anything two or more modules use with the same meaning, once. Colors, fonts and sizes are in Theme.lua,
+  TSM's saved-data keys in TSM.lua.
+]]
 
 local _, ns = ...
 local Core = ns.Core
@@ -8,16 +9,15 @@ local Core = ns.Core
 local Config = {}
 Core.Config = Config
 
--- The addon's name as players see it (the TOC's Title): page titles, the error report, the minimap button
+-- The addon's name as players see it, the same as the TOC's Title
 Config.TITLE = "RoboTools: TSM Enhancement Suite"
 
--- The RoboTools flags (Vendor, Disenchant, AH), their formula names in TSM, now and before the rename, and their
--- words are rows of the flag registry (Core.Flags, Core/Engine/Flags.lua).
+-- The three flags (Vendor, Disenchant, AH) are rows of the flag registry (Flags.lua)
 
--- The names the three flags are worked out from: the net from selling on the AH, from disenchanting and from
--- vendoring, the bar the AH has to clear over the vendor price (the default logic's formulas, worked out by the
--- Suite), and the vendor price (TSM's own source). Core.Suggest reads them through Core.Prices, and RT Tooltip
--- offers them as lines.
+--[[
+  What the three flags are worked out from: our own formulas for the net from the AH, from disenchanting and from
+  vendoring and for the bar the AH has to clear over the vendor price, and TSM's own vendor price
+]]
 Config.NET_SOURCES = {
   ahNet = "ahnet",
   deNet = "denet",
@@ -26,36 +26,37 @@ Config.NET_SOURCES = {
   vendorSell = "vendorsell",
 }
 
--- What the Suggest is called where its words follow (RT Tooltip's "Suggest: ..." line until the player renames it, RT
--- Group Picker's Properties: the words are Core.Suggest.Text), and the words when no flag says yes
+-- What the Suggest is called where its words follow ("Suggest: ..."), and the words when no flag says yes
 Config.SUGGEST_NAME = "Suggest"
 Config.NO_SUGGESTION = "No Suggestion"
 
--- The DNS flag (Do Not Sell): the keep that beats every other flag. An item is DNS by the game's own limits (no
--- vendor price and soulbound) or by its group (Core.FileSystem.DNSFrom); it's never a TSM source and never set on an
--- item by hand. "DNS" is only its label: no group is special for that name.
+--[[
+  Do Not Sell: the keep that beats every other flag. By the game's own limits (no vendor price and soulbound) or by the
+  item's group (Core.FileSystem.DNSFrom), never a TSM source. "DNS" is only its label: no group is special for that name
+]]
 Config.DNS_FLAG = "rtdns"
 Config.DNS_NAME = "DNS"
 Config.DNS_TIP = "Do Not Sell"
 
--- An item in one of the character's equipment sets is kept too (shown in RT Tooltip, RT Bags and RT Mail)
+-- The label of an item that is kept as Equipment
 Config.EQUIPMENT_NAME = "Equipment"
 
--- What a kept item is (Core.Suggest's `sub`) -> the name of the group it goes in; the Suggest itself only says DNS
+-- What a kept item is (Core.Suggest's sub) -> the name of the group it goes in. The Suggest itself only says DNS
 Config.DNS_SUBTYPES = { equipment = Config.EQUIPMENT_NAME, key = "Keys", quest = "Quest" }
--- The tag a default RT group wears where it shows (UI.RTTag), and the end of a default group's name in TSM when a
--- group of the player's already has its plain name there ("Other (RT)": Core.DNSGroup)
+-- The tag of a default RT group, and the end of its name in TSM when the player already has a group with the plain name
 Config.RT_TAG = "(RT)"
--- Each kept kind's icon: RT Bags' mark on an equipment set item
-Config.KIND_ICONS = { equipment = "Interface\\Icons\\INV_Shield_04", quest = "Interface\\Icons\\INV_Misc_Note_01",
-  key = "Interface\\Icons\\INV_Misc_Key_03" }
--- Every group's type: its name and icon (the RT Group Picker's Type column shows only Sell or Do Not Sell since
--- kitchen T62, N37: the coin and the X below, UI.SetSellMark). Gold coin = Suggest and its parts (moved to make
--- gold); a ? = RoboTools has no job for it (Other, the player's own groups, and No Suggestion: a part of Suggest
--- that is never a group); an X = a group of theirs set to Do Not Sell. atlas: used
--- when the game has it (the bags' junk coin), else icon. Suggest's parts aren't here: each is a flag row with a group
--- in the shape (Core.Flags, its label and icon); read every type through FileSystem.GroupTypeInfo.
-Config.SUGGEST_ICON = "Interface\\Icons\\INV_Misc_Coin_01" -- (Suggest's and its parts' gold coin)
+-- Each kept kind's icon
+Config.KIND_ICONS = {
+  equipment = "Interface\\Icons\\INV_Shield_04",
+  quest = "Interface\\Icons\\INV_Misc_Note_01",
+  key = "Interface\\Icons\\INV_Misc_Key_03",
+}
+--[[
+  Every group's type: its name and icon. A gold coin is Suggest and its parts, a ? one RoboTools has no job for, an X a
+  group set to Do Not Sell. atlas is used when the game has it, else icon. Suggest's parts aren't here but in
+  Core.Flags, so read a type through FileSystem.GroupTypeInfo
+]]
+Config.SUGGEST_ICON = "Interface\\Icons\\INV_Misc_Coin_01" -- Suggest's and its parts' gold coin
 local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
 Config.GROUP_TYPES = {
   equipment = { name = Config.EQUIPMENT_NAME, icon = Config.KIND_ICONS.equipment },
@@ -69,28 +70,27 @@ Config.GROUP_TYPES = {
   own = { name = "No group type", icon = QUESTION },
   dns = { name = "Do Not Sell", icon = "Interface\\RaidFrame\\ReadyCheck-NotReady" },
 }
--- The Type marks are gray, like RT Bags' marks (its equipment set shield): no color, a little see-through
+-- The Type marks are gray and a little see-through, like RT Bags' marks
 Config.GROUP_TYPE_ALPHA = 0.65
 
--- The two settings buttons (UI.SettingsButton): RoboTools' own settings and TSM's. label = the short word beside
--- the gear, title = the tooltip's title.
+-- The two settings buttons (UI.SettingsButton). label = the short word beside the gear, title = the tooltip's title
 Config.SETTINGS_BUTTONS = {
   roboTools = { label = "RT", title = "RoboTools settings" },
   tsm = { label = "TSM", title = "TSM settings" },
 }
 
--- Side panel background opacity until the player changes it (the Suite's Window background setting)
+-- A side panel's background opacity until the player changes it
 Config.PANEL_OPACITY = 1
--- The Background Opacity slider: its floor and step, and the curve from its number to the fill's alpha
--- (UI.OpacityAlpha). The eye reads a dark see-through fill as much fainter than its alpha (50% looked like
--- 20%), so the alpha is the number ^ this: 50% draws at 0.71, 100% stays solid. A change here needs a Suite
--- migration, like schema 9, so saved numbers keep their look.
+--[[
+  The Background Opacity slider: its floor and step, and the curve from its number to the fill's alpha
+  (UI.OpacityAlpha). The eye reads a dark see-through fill as much fainter than its alpha, so 50% draws at 0.71. A
+  change here needs a Suite migration, so saved numbers keep their look
+]]
 Config.OPACITY_MIN = 0.2
 Config.OPACITY_STEP = 0.05
 Config.OPACITY_CURVE = 0.5
 
--- Chat line colors (close each with "|r"): the addon / module name in front of a line, an error, a command
--- to type, and less important details
+-- Chat colors, each closed with "|r": the name in front of a line, an error, a command to type, less important details
 Config.CHAT = {
   name = "|cff33ff99",
   error = "|cffff5555",
@@ -98,32 +98,28 @@ Config.CHAT = {
   dim = "|cff888888",
 }
 
--- RT Tooltip's default line colors (r, g, b from 0 to 1). They're saved-settings defaults its logic reads,
--- not part of a TSM theme: the player can change any line's color on its page. (Each flag's own "Suggest: ..." line
--- color is its row's, Core.Flags.)
+-- RT Tooltip's default line colors, r, g, b from 0 to 1. They're defaults of saved settings, not part of a theme
 Config.LINE_COLORS = {
-  vendorBuy = { 0.957, 0.871, 0 },     -- yellow
+  vendorBuy = { 0.957, 0.871, 0 }, -- yellow
   vendorSell = { 0.31, 0.969, 0.129 }, -- green
 }
 
--- Where bug reports go (the error report and the Suite page point here)
+-- Where bug reports go
 Config.BUG_URL = "github.com/RoboToolsDev/robotools-addons/issues"
 
--- Why a change to the groups couldn't be made, for the reasons core files outside the TSM folder return too (the
--- module that asked says it in chat). The reasons only the TSM files return are TSM.WHY_... (Core/Engine/TSM.lua).
+-- Why a change to the groups couldn't be made, for files outside the TSM folder too. TSM's own reasons are TSM.WHY_...
 Config.WHY_NOT_LOADED = "The Suite's settings aren't loaded. Nothing was changed."
 Config.WHY_GROUP_GONE = "That group isn't there any more."
 Config.WHY_PARENT_GONE = "The group it was going into isn't there any more."
 
--- What the footer's Cancel says on hover, wherever the footer shows (RT Group Picker's foot, RT Bags' bottom row)
+-- What the footer's Cancel says on hover, wherever the footer shows
 Config.CANCEL_TIP = "Cancels pending changes."
--- ...and what every resize grip and split handle says (the line between two boxes that share a panel, like RT
--- Mail's, too; kitchen T62, N27)
+-- ...what every resize grip and split handle says
 Config.RESIZE_TIP = "Drag to resize. Right-click: reset to default."
--- ...and what its Sync says, wherever it shows
+-- ...and what the footer's Sync says
 Config.SYNC_TIP = "Sync changes with TSM. UI will reload."
 
--- What RT Setup's built-in setup is called everywhere (its page, its backups, the Suite page's heading)
+-- What RT Setup's built-in setup is called everywhere
 Config.PREFERRED_SETUP = "RoboTools Preferred TSM Settings"
--- ...and the TSM profile it goes into, whichever way the player sets up (their own profile is never written)
+-- ...and the TSM profile it goes into. The player's own profile is never written
 Config.PREFERRED_PROFILE = "RoboTools"
