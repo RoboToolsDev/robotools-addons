@@ -11,6 +11,47 @@ local SECTIONS_OPEN_LEVELS = 0 -- every group shut, like the Group Picker
 local SORT_WIDTH = 260
 local SORT_TIP = "Select when your bags will be sorted."
 local ITEM_GROUPS = "Item Groups"
+local ITEM_GROUPS_TIP = "Everything your bags show, in their order. Tick a row to show it in your "
+  .. "bags. Drag a row onto the top or bottom edge of one beside it to move it there. A TSM group moves in TSM "
+  .. "too (a number in front of its name there) and waits for Sync, like any group move. A gray row has no "
+  .. "TSM group yet: Sync makes it."
+local COULD_NOT_TURN_OFF = "Couldn't turn it off here."
+local NOTE_WIDTH = 460 -- the note under RT Bags' box on the setup panel
+-- A box for each mark on the squares, top to bottom. field is where the page keeps its box, for the tests
+local MARKS = {
+  {
+    label = "Highlight newly looted items",
+    setting = "newItemGlow",
+    isOn = M.IsNewItemGlowOn,
+    field = "glowCheck",
+    toggles = "the new loot highlight",
+    text = "New loot glows until you hover it or close your bags.",
+  },
+  {
+    label = "Highlight items you can't use",
+    setting = "unusableMark",
+    isOn = M.IsUnusableMarkOn,
+    field = "unusableCheck",
+    toggles = "the can't-use highlight",
+    text = "Items you can't use get a red edge and glow.",
+  },
+  {
+    label = "Dim items whose group is open",
+    setting = "dimShownAbove",
+    isOn = M.IsDimShownAboveOn,
+    field = "dimCheck",
+    toggles = "the dimming in Full Inventory",
+    text = "In Full Inventory, items already showing in an open group above are dimmed.",
+  },
+  {
+    label = "Mark Equipment items",
+    setting = "setMark",
+    isOn = M.IsSetMarkOn,
+    field = "setMarkCheck",
+    toggles = "the Equipment mark",
+    text = "A small shield marks the items you keep as Equipment, like gear from your equipment sets.",
+  },
+}
 
 --- Title a row's tip by what a click does, the same here and on the Group Picker's eyes
 local function SwitchTitle(_, isOn)
@@ -19,8 +60,6 @@ end
 
 M.GROUP_TOGGLE.titleFor = SwitchTitle
 M.VIEW_ROWS.titleFor = SwitchTitle
-
-local COULD_NOT_TURN_OFF = "Couldn't turn it off here."
 
 --- Turn another bag addon off and reload, inside the click that asked for it (UI.Reload)
 local function TurnOffAndReload(name)
@@ -39,8 +78,6 @@ Core.UI.CreateConfirm(
   function(_, name) TurnOffAndReload(name) end,
   { accept = "Turn off and reload", module = M, context = "turning off another bag addon" }
 )
-
-local NOTE_WIDTH = 460 -- the note under RT Bags' box on the setup panel
 
 --- Get the other bag addon the tour turns off as it finishes, or nil
 local function GetAddonToTurnOff()
@@ -95,6 +132,7 @@ local function AddOtherAddonNote(page)
   local description = page:AddText(page.title, Options.GetModuleLine(M), nil, -8)
   local status = page:AddNote(description, "", nil, -8)
   page.status = status
+
   local turnOff = Options.CreateSmallButton(page.panel, "", TURN_OFF_WIDTH)
   turnOff:SetPoint("TOPLEFT", status, "BOTTOMLEFT", 0, -6)
   turnOff:SetScript(
@@ -130,9 +168,8 @@ local function AddOtherAddonNote(page)
   return turnOff
 end
 
---- Add when the bags sort, whether that tidies the real bags too, and a box for each mark on the squares
-local function AddLookSection(page, anchor)
-  anchor = page:AddHeader(anchor, Options.LOOK_AND_FEEL, -10)
+--- Add the dropdown for when your bags sort, and return what hangs under it
+local function AddSortChoice(page, anchor)
   local sortLabel = page:AddText(anchor, "Sort", "text", -6)
   page:AddTextTip(sortLabel, nil, SORT_TIP)
   page.sortLabel = sortLabel
@@ -162,19 +199,37 @@ local function AddLookSection(page, anchor)
   Options.AddTip(sortDropdown, nil, SORT_TIP, M)
   page.sortDropdown, page.PickSort = sortDropdown, PickSort
   page:AddLoader(refreshSortDropdown)
-  local afterSort = page:AddMarker(sortLabel, 0, -34) -- under the dropdown
+  return page:AddMarker(sortLabel, 0, -34) -- under the dropdown
+end
 
+--- Save a switch that's on by default: only off is kept
+local function SaveSwitch(setting, isOn)
+  if isOn then
+    M.db.global[setting] = nil
+  else
+    M.db.global[setting] = false
+  end
+end
+
+--- Add the box for one of our marks on the squares
+local function AddMarkRow(page, anchor, mark)
+  return page:AddCheckRow(anchor, mark.label, mark.isOn, function(isOn)
+    SaveSwitch(mark.setting, isOn)
+  end, function()
+    M.RefreshAll(false)
+  end, { toggles = mark.toggles, text = mark.text }, ("global.%s (nothing saved = on)"):format(mark.setting))
+end
+
+--- Add when the bags sort, whether that tidies the real bags too, and a box for each mark on the squares
+local function AddLookSection(page, anchor)
+  anchor = page:AddHeader(anchor, Options.LOOK_AND_FEEL, -10)
+
+  local afterSort = AddSortChoice(page, anchor)
   anchor = page:AddCheckRow(
     afterSort,
     "Also tidy your real WoW bags",
     function() return M.IsTidyOn() end,
-    function(on) -- nothing saved means on
-      if on then
-        M.db.global.tidy = nil
-      else
-        M.db.global.tidy = false
-      end
-    end,
+    function(isOn) SaveSwitch("tidy", isOn) end,
     nil,
     {
       toggles = "tidying your real WoW bags",
@@ -184,71 +239,16 @@ local function AddLookSection(page, anchor)
   )
   page.tidyCheck = anchor.check
 
-  --- Add the box for one of our marks on the squares
-  local function MarkRow(after, label, setting, IsOn, toggles, text)
-    return page:AddCheckRow(after, label, IsOn, function(on) -- nothing saved means on
-      if on then
-        M.db.global[setting] = nil
-      else
-        M.db.global[setting] = false
-      end
-    end, function()
-      M.RefreshAll(false)
-    end, { toggles = toggles, text = text }, ("global.%s (nothing saved = on)"):format(setting))
+  for _, mark in ipairs(MARKS) do
+    anchor = AddMarkRow(page, anchor, mark)
+    page[mark.field] = anchor.check
   end
 
-  anchor = MarkRow(
-    anchor,
-    "Highlight newly looted items",
-    "newItemGlow",
-    M.IsNewItemGlowOn,
-    "the new loot highlight",
-    "New loot glows until you hover it or close your bags."
-  )
-  page.glowCheck = anchor.check
-  anchor = MarkRow(
-    anchor,
-    "Highlight items you can't use",
-    "unusableMark",
-    M.IsUnusableMarkOn,
-    "the can't-use highlight",
-    "Items you can't use get a red edge and glow."
-  )
-  page.unusableCheck = anchor.check
-  anchor = MarkRow(
-    anchor,
-    "Dim items whose group is open",
-    "dimShownAbove",
-    M.IsDimShownAboveOn,
-    "the dimming in Full Inventory",
-    "In Full Inventory, items already showing in an open group above are dimmed."
-  )
-  page.dimCheck = anchor.check
-  anchor = MarkRow(
-    anchor,
-    "Mark Equipment items",
-    "setMark",
-    M.IsSetMarkOn,
-    "the Equipment mark",
-    "A small shield marks the items you keep as Equipment, like gear from your equipment sets."
-  )
-  page.setMarkCheck = anchor.check
   return anchor
 end
 
---- Add Item Groups: every box the bags can show, as a tree in their order. A row's checkbox is its eye
-local function AddSectionsTree(page, anchor)
-  anchor = page:AddHeader(anchor, ITEM_GROUPS)
-  page:AddTextTip(
-    anchor,
-    ITEM_GROUPS,
-    "Everything your bags show, in their order. Tick a row to show it in your "
-      .. "bags. Drag a row onto the top or bottom edge of one beside it to move it there. A TSM group moves in TSM "
-      .. "too (a number in front of its name there) and waits for Sync, like any group move. A gray row has no "
-      .. "TSM group yet: Sync makes it."
-  )
-  local isReading = false -- the page itself is reading the groups, so it needs no reload for them
-  local hasLoaded = false -- the first load opens the tree shut, later ones keep what's open
+--- Make the tree of every box the bags can show
+local function CreateSectionsTree(page)
   local tree
   tree = Core.UI.CreateGroupTree(page.panel, {
     width = SECTIONS_WIDTH,
@@ -275,8 +275,13 @@ local function AddSectionsTree(page, anchor)
     --- The page is as tall as the tree needs, so it follows a group opening or shutting
     onLayout = function() page:LayoutAgain() end,
   })
-  tree:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -6)
-  page.sectionsTree = tree
+  return tree
+end
+
+--- Fill the tree as the page loads, and reload the page when a group moves
+local function LoadTreeWithPage(page, tree)
+  local isReading = false -- the page itself is reading the groups, so it needs no reload for them
+  local hasLoaded = false -- the first load opens the tree shut, later ones keep what's open
   page:AddLoader(function()
     isReading = true
     if hasLoaded then
@@ -296,17 +301,29 @@ local function AddSectionsTree(page, anchor)
     end
     page:Reload()
   end
+end
 
+--- Add Item Groups: every box the bags can show, as a tree in their order. A row's checkbox is its eye
+local function AddSectionsTree(page, anchor)
+  anchor = page:AddHeader(anchor, ITEM_GROUPS)
+  page:AddTextTip(anchor, ITEM_GROUPS, ITEM_GROUPS_TIP)
+  local tree = CreateSectionsTree(page)
+  tree:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -6)
+  page.sectionsTree = tree
+  LoadTreeWithPage(page, tree)
   return tree
 end
 
+--- Make RT Bags' settings page and its step in the tour
 function M.CreateOptions()
   local page = Options.NewPage(M, { parent = S.page })
   M.optionsPage = page
+
   local anchor = AddOtherAddonNote(page)
   anchor = AddLookSection(page, anchor)
   AddSectionsTree(page, anchor)
   page:Register()
+
   -- Item Groups is no stop of the tour: RoboTools' groups reach TSM only with its Finish and the reload
   S.AddSetupStep(
     M,

@@ -3,6 +3,34 @@
 local _, ns = ...
 local Core, M = ns.Core, ns.RTBags
 local TSM, Item, Bags = Core.TSM, Core.Item, Core.Bags
+local CLASS = Item.CLASS -- the game's item classes
+
+-- The game's item classes in the order they're shown. Two with the same number mix
+local CLASS_ORDER = {
+  [CLASS.weapon] = 1,
+  [CLASS.armor] = 2,
+  [CLASS.consumable] = 3, -- food, potions, flasks
+  [CLASS.gem] = 4,
+  [CLASS.itemEnhancement] = 5,
+  [CLASS.tradeGoods] = 6,
+  [CLASS.reagent] = 7,
+  [CLASS.profession] = 7,
+  [CLASS.recipe] = 8,
+  [CLASS.glyph] = 9,
+  [CLASS.container] = 10,
+  [CLASS.projectile] = 11,
+  [CLASS.quiver] = 11,
+  [CLASS.quest] = 12,
+  [CLASS.key] = 13,
+  [CLASS.miscellaneous] = 14,
+  [CLASS.battlePet] = 15,
+}
+local LAST_RANK = 99 -- a class the game hasn't said yet, or one not listed
+local HOLE_PREFIX = "x:" -- a placeholder square's key is "x:5"
+-- A bag's line in /rts debug bags
+local BAG_REPORT_LINE = "bag %d: %d slots | item %s (%s) | free-slots family %s | item family %s | class %s/%s | "
+  .. "tidy reads %s"
+local NO_SQUARES = {} -- for a section that's gone, so none is made for it
 
 --- Matching
 
@@ -15,8 +43,6 @@ end
 local function IsInPath(group, path)
   return group ~= nil and Core.FileSystem.IsUnder(group:lower(), path:lower())
 end
-
-local CLASS = Item.CLASS -- the game's item classes
 
 M.CanDisenchant = Item.CanDisenchant
 
@@ -34,7 +60,8 @@ end
 
 M.GetItemSuggest = GetItemSuggest
 
-local function DoesMatch(section, item)
+--- Check whether an item goes in a section
+local function DoesSectionMatch(section, item)
   if section.dnsFlag then
     return Core.FileSystem.IsDNS(item.itemString, item.isBound)
   end
@@ -93,10 +120,37 @@ function M.GetItemSection(item)
   end
 
   for _, section in ipairs(M.GetCheckOrder()) do
-    if DoesMatch(section, item) then
+    if DoesSectionMatch(section, item) then
       return section.key
     end
   end
+end
+
+--- Add what RoboTools makes of an item: its Suggest, the flags that say yes, and a move still waiting
+local function AddSuggestFields(addField, item)
+  local suggest = GetItemSuggest(item)
+  addField(
+    "Suggest",
+    ("%s (%s)"):format(tostring(suggest.kind or "nothing to suggest"), tostring(suggest.reason or "-"))
+  )
+  local flagKeys = {}
+  for _, flagKey in ipairs(Core.Flags.GetKeys()) do
+    if suggest.says[flagKey] then
+      flagKeys[#flagKeys + 1] = flagKey
+    end
+  end
+
+  addField("Flags say", #flagKeys > 0 and table.concat(flagKeys, ", ") or "none")
+  addField("DNS", suggest.isDNS)
+  local waitingGroup = item.itemString and TSM.GetItemWaitingGroup(item.itemString)
+  local waitingMove = "none"
+  if waitingGroup then
+    waitingMove = TSM.FormatGroup(waitingGroup)
+  elseif waitingGroup == false then
+    waitingMove = "out of its group"
+  end
+
+  addField("Waiting move", waitingMove)
 end
 
 --- List what the dev tooltip shows for an item button
@@ -105,24 +159,25 @@ end
 ---@return table fields
 function M.GetItemDevFields(scan, button)
   local fields = {}
-  local function Add(name, value)
+  local function AddField(name, value)
     fields[#fields + 1] = { name, tostring(value) }
   end
 
-  Add("Bag / slot", ("%s / %s"):format(tostring(button.bag), tostring(button.slot)))
-  Add("Area", button.area)
+  AddField("Bag / slot", ("%s / %s"):format(tostring(button.bag), tostring(button.slot)))
+  AddField("Area", button.area)
 
   local item = scan and scan.byKey and scan.byKey[button.slotKey]
   if not item then
-    Add("Slot", "empty")
+    AddField("Slot", "empty")
     return fields
   end
 
-  Add("Item ID", item.itemID)
-  Add("Item string", item.itemString or "none")
-  Add("Link", item.link)
-  Add("Count / quality", ("%s / %s"):format(tostring(item.count), tostring(item.quality)))
-  Add(
+  AddField("Item ID", item.itemID)
+  AddField("Item string", item.itemString or "none")
+  AddField("Link", item.link)
+  AddField("Count / quality", ("%s / %s"):format(tostring(item.count), tostring(item.quality)))
+
+  AddField(
     "Soulbound / quest / key / set",
     ("%s / %s / %s / %s"):format(
       tostring(item.isBound),
@@ -131,50 +186,13 @@ function M.GetItemDevFields(scan, button)
       tostring(item.inSet and true or false)
     )
   )
-  Add("TSM group", item.group and TSM.FormatGroup(item.group) or "Ungrouped")
-  Add("Section", M.GetItemSection(item) or "none")
-  local suggest = GetItemSuggest(item)
-  Add("Suggest", ("%s (%s)"):format(tostring(suggest.kind or "nothing to suggest"), tostring(suggest.reason or "-")))
-  local flagKeys = {}
-  for _, flagKey in ipairs(Core.Flags.GetKeys()) do
-    if suggest.says[flagKey] then
-      flagKeys[#flagKeys + 1] = flagKey
-    end
-  end
-
-  Add("Flags say", #flagKeys > 0 and table.concat(flagKeys, ", ") or "none")
-  Add("DNS", suggest.isDNS)
-  local waitingGroup = item.itemString and TSM.GetItemWaitingGroup(item.itemString)
-  Add(
-    "Waiting move",
-    waitingGroup ~= nil and (waitingGroup and TSM.FormatGroup(waitingGroup) or "out of its group") or "none"
-  )
+  AddField("TSM group", item.group and TSM.FormatGroup(item.group) or "Ungrouped")
+  AddField("Section", M.GetItemSection(item) or "none")
+  AddSuggestFields(AddField, item)
   return fields
 end
 
 --- The order inside a section
-
--- The game's item classes in the order they're shown. Two with the same number mix
-local CLASS_ORDER = {
-  [CLASS.weapon] = 1,
-  [CLASS.armor] = 2,
-  [CLASS.consumable] = 3, -- food, potions, flasks
-  [CLASS.gem] = 4,
-  [CLASS.itemEnhancement] = 5,
-  [CLASS.tradeGoods] = 6,
-  [CLASS.reagent] = 7,
-  [CLASS.profession] = 7,
-  [CLASS.recipe] = 8,
-  [CLASS.glyph] = 9,
-  [CLASS.container] = 10,
-  [CLASS.projectile] = 11,
-  [CLASS.quiver] = 11,
-  [CLASS.quest] = 12,
-  [CLASS.key] = 13,
-  [CLASS.miscellaneous] = 14,
-  [CLASS.battlePet] = 15,
-}
-local LAST_RANK = 99 -- a class the game hasn't said yet, or one not listed
 
 --- Check whether item a goes before item b in its section
 function M.IsBefore(a, b)
@@ -217,6 +235,7 @@ local function CreateItemFromSlot(entry, order, setSlots)
   local bag, slot, link = entry.bag, entry.slot, entry.link
   local facts = Bags.GetFacts(entry, setSlots)
   local itemString = TSM.GetItemString(link)
+
   return {
     bag = bag,
     slot = slot,
@@ -250,6 +269,39 @@ function M.IsSpecialBag(bag)
   return Bags.IsReagentBag(bag) or Bags.GetBagFamily(bag) ~= 0
 end
 
+--- Write one bag's line of the report
+local function DescribeBag(bag, tidyRead)
+  local size = Bags.CountSlots(bag)
+  local slotsFamily
+  if C_Container.GetContainerNumFreeSlots then
+    slotsFamily = select(2, C_Container.GetContainerNumFreeSlots(bag))
+  end
+
+  local bagItemID = Bags.GetBagItemID(bag)
+  local bagName
+  if bag > 0 and C_Container.GetBagName then
+    bagName = C_Container.GetBagName(bag)
+  end
+
+  local itemFamily, classID, subclassID
+  if bagItemID and C_Item then
+    itemFamily = Item.GetFamily(bagItemID)
+    classID, subclassID = Item.GetClassID(bagItemID)
+  end
+
+  return BAG_REPORT_LINE:format(
+    bag,
+    size,
+    tostring(bagItemID),
+    tostring(bagName),
+    tostring(slotsFamily),
+    tostring(itemFamily),
+    tostring(classID),
+    tostring(subclassID),
+    tostring(tidyRead)
+  )
+end
+
 --- Describe every bag you carry, for a bug report (/rts debug bags)
 function M.BuildBagReport()
   local lines = {
@@ -262,40 +314,42 @@ function M.BuildBagReport()
   -- 0 takes anything, Core.Bags.UNKNOWN_FAMILY nothing
   local tidyReads = {}
   for _, tidyBag in ipairs(M.ReadTidyState("bags").bags) do
-    tidyReads[tidyBag.id] = tidyBag.reagent and "reagent" or tidyBag.family
+    if tidyBag.reagent then
+      tidyReads[tidyBag.id] = "reagent"
+    else
+      tidyReads[tidyBag.id] = tidyBag.family
+    end
   end
 
   for _, bag in ipairs(Bags.GetBagIDs()) do
-    local size = Bags.CountSlots(bag)
-    local slotsFamily
-    if C_Container.GetContainerNumFreeSlots then
-      slotsFamily = select(2, C_Container.GetContainerNumFreeSlots(bag))
-    end
-
-    local bagItemID = Bags.GetBagItemID(bag)
-    local bagName = bag > 0 and C_Container.GetBagName and C_Container.GetBagName(bag) or nil
-    local itemFamily, classID, subclassID
-    if bagItemID and C_Item then
-      itemFamily = Item.GetFamily(bagItemID)
-      classID, subclassID = Item.GetClassID(bagItemID)
-    end
-
-    lines[#lines + 1] = (
-      "bag %d: %d slots | item %s (%s) | free-slots family %s | item family %s | class %s/%s | " .. "tidy reads %s"
-    ):format(
-      bag,
-      size,
-      tostring(bagItemID),
-      tostring(bagName),
-      tostring(slotsFamily),
-      tostring(itemFamily),
-      tostring(classID),
-      tostring(subclassID),
-      tostring(tidyReads[bag])
-    )
+    lines[#lines + 1] = DescribeBag(bag, tidyReads[bag])
   end
 
   return table.concat(lines, "\n")
+end
+
+--- List the core's entries by where they are: [bag][slot]
+local function GroupBySlot(entries)
+  local entryAt = {}
+  for _, entry in ipairs(entries) do
+    entryAt[entry.bag] = entryAt[entry.bag] or {}
+    entryAt[entry.bag][entry.slot] = entry
+  end
+
+  return entryAt
+end
+
+--- Put a slot's item in the scan
+local function AddScannedItem(scan, key, entry, setSlots)
+  local item = CreateItemFromSlot(entry, #scan.items + 1, setSlots)
+  -- An Equipment mark or its group's job counts too. item.facts stays without: the Suggest adds these itself
+  local role = Core.DNSGroup.GetItemRole(item.itemString)
+  item.groupRole = role
+  item.inSet = item.inSet or Core.EquipmentList.Has(item.itemString) or role == "equipment"
+  item.isQuest = item.isQuest or role == "quest"
+  item.isKey = item.isKey or role == "key"
+  scan.items[#scan.items + 1] = item
+  scan.byKey[key] = item
 end
 
 --- Read what's in the bags or the bank right now
@@ -303,12 +357,7 @@ function M.Scan(bank)
   local scan = { items = {}, byKey = {}, all = {}, free = 0, reagentFree = 0, slots = 0, special = {} }
   local setSlots = Item.GetEquipmentSetSlots()
   local read = Bags.Read(bank and "bank" or "bags")
-  local entryAt = {} -- [bag][slot]
-  for _, entry in ipairs(read.entries) do
-    entryAt[entry.bag] = entryAt[entry.bag] or {}
-    entryAt[entry.bag][entry.slot] = entry
-  end
-
+  local entryAt = GroupBySlot(read.entries)
   scan.slots = read.slots
   for _, bagInfo in ipairs(read.bags) do
     local bag, keyring, reagent = bagInfo.id, bagInfo.isKeyring, bagInfo.isReagentBag
@@ -324,15 +373,7 @@ function M.Scan(bank)
 
       local entry = entryAt[bag] and entryAt[bag][slot]
       if entry then
-        local item = CreateItemFromSlot(entry, #scan.items + 1, setSlots)
-        -- An Equipment mark or its group's job counts too. item.facts stays without: the Suggest adds these itself
-        local role = Core.DNSGroup.GetItemRole(item.itemString)
-        item.groupRole = role
-        item.inSet = item.inSet or Core.EquipmentList.Has(item.itemString) or role == "equipment"
-        item.isQuest = item.isQuest or role == "quest"
-        item.isKey = item.isKey or role == "key"
-        scan.items[#scan.items + 1] = item
-        scan.byKey[key] = item
+        AddScannedItem(scan, key, entry, setSlots)
       elseif reagent then
         scan.reagentFree = scan.reagentFree + 1
       elseif not keyring then
@@ -354,43 +395,47 @@ local function GetSlotKeyBag(slotKey)
   return (M.SplitSlotKey(slotKey))
 end
 
---- Put Full Inventory's squares in order: every one when sorting, else each keeps its spot
-local function ArrangeAll(state, scan, sort)
+--- List the scan's slots as a set
+local function BuildSlotSet(slotKeys)
   local slotExists = {}
-  for _, slotKey in ipairs(scan.all) do slotExists[slotKey] = true end
-  if sort or not state.allOrder then
-    local items = {}
-    for _, item in ipairs(scan.items) do
-      -- Not the keyring's
-      if slotExists[item.key] then
-        items[#items + 1] = item
-      end
-    end
+  for _, slotKey in ipairs(slotKeys) do slotExists[slotKey] = true end
+  return slotExists
+end
 
-    table.sort(items, M.IsBefore)
-    local allOrder = {}
-    for _, item in ipairs(items) do allOrder[#allOrder + 1] = item.key end
-    -- Then the empty slots, normal bags first
-    local isSpecialBag = scan.special or {}
-    for _, slotKey in ipairs(scan.all) do
-      if not scan.byKey[slotKey] and not isSpecialBag[GetSlotKeyBag(slotKey)] then
-        allOrder[#allOrder + 1] = slotKey
-      end
+--- Put every item in order, then the empty slots, normal bags first
+local function SortFullInventory(scan, slotExists)
+  local items = {}
+  for _, item in ipairs(scan.items) do
+    -- Not the keyring's
+    if slotExists[item.key] then
+      items[#items + 1] = item
     end
-
-    for _, slotKey in ipairs(scan.all) do
-      if not scan.byKey[slotKey] and isSpecialBag[GetSlotKeyBag(slotKey)] then
-        allOrder[#allOrder + 1] = slotKey
-      end
-    end
-
-    state.allOrder = allOrder
-    return
   end
 
-  -- Slots that are gone drop out, new ones go at the end
+  table.sort(items, M.IsBefore)
+  local allOrder = {}
+  for _, item in ipairs(items) do allOrder[#allOrder + 1] = item.key end
+
+  local isSpecialBag = scan.special or {}
+  for _, slotKey in ipairs(scan.all) do
+    if not scan.byKey[slotKey] and not isSpecialBag[GetSlotKeyBag(slotKey)] then
+      allOrder[#allOrder + 1] = slotKey
+    end
+  end
+
+  for _, slotKey in ipairs(scan.all) do
+    if not scan.byKey[slotKey] and isSpecialBag[GetSlotKeyBag(slotKey)] then
+      allOrder[#allOrder + 1] = slotKey
+    end
+  end
+
+  return allOrder
+end
+
+--- Keep each slot's spot: slots that are gone drop out, new ones go at the end
+local function KeepFullInventory(oldOrder, scan, slotExists)
   local keptSlots, allOrder = {}, {}
-  for _, slotKey in ipairs(state.allOrder) do
+  for _, slotKey in ipairs(oldOrder) do
     if slotExists[slotKey] then
       allOrder[#allOrder + 1] = slotKey
       keptSlots[slotKey] = true
@@ -403,82 +448,118 @@ local function ArrangeAll(state, scan, sort)
     end
   end
 
-  state.allOrder = allOrder
+  return allOrder
 end
 
-local HOLE_PREFIX = "x:" -- a placeholder square's key is "x:5"
+--- Put Full Inventory's squares in order: every one when sorting, else each keeps its spot
+local function ArrangeAll(state, scan, sort)
+  local slotExists = BuildSlotSet(scan.all)
+  if sort or not state.allOrder then
+    state.allOrder = SortFullInventory(scan, slotExists)
+  else
+    state.allOrder = KeepFullInventory(state.allOrder, scan, slotExists)
+  end
+end
+
+--- Check whether a square is a placeholder, kept for an item that left
+function M.IsHole(key)
+  return type(key) == "string" and key:sub(1, #HOLE_PREFIX) == HOLE_PREFIX
+end
+
+--- Fill each section's squares with its items, sorted
+local function SortSections(scan, order)
+  local itemsBySection = {}
+  for _, section in ipairs(M.GetAllSections()) do
+    itemsBySection[section.key] = {}
+  end
+
+  for _, item in ipairs(scan.items) do
+    if item.section then
+      table.insert(itemsBySection[item.section], item)
+    end
+  end
+
+  for sectionKey, items in pairs(itemsBySection) do
+    table.sort(items, M.IsBefore)
+    for _, item in ipairs(items) do
+      table.insert(order[sectionKey], item.key)
+    end
+  end
+end
+
+local function BuildHoleKey(state)
+  state.holeCount = state.holeCount + 1
+  return HOLE_PREFIX .. state.holeCount
+end
+
+--- Check whether an old square's slot still belongs to its section. An emptied one does: its square stays
+local function IsStillInSection(scan, slotExists, slotKey, sectionKey)
+  local item = scan.byKey[slotKey]
+  if item then
+    return item.section == sectionKey
+  end
+
+  return slotExists[slotKey] == true
+end
+
+--[[
+  Put each section's old squares back. A gone item's empty slot keeps its square, and a placeholder holds the spot
+  if another section's item landed in it. Notes every slot that has a square now in placedSlots
+]]
+local function KeepOldSquares(state, scan, order, placedSlots)
+  local slotExists = BuildSlotSet(scan.all)
+  state.holeCount = state.holeCount or 0
+
+  for sectionKey, oldSquares in pairs(state.order) do
+    local squares = order[sectionKey]
+    -- A section that's gone keeps none
+    if not squares then
+      oldSquares = NO_SQUARES
+    end
+
+    for _, key in ipairs(oldSquares) do
+      if M.IsHole(key) then
+        squares[#squares + 1] = key
+      elseif not placedSlots[key] and IsStillInSection(scan, slotExists, key, sectionKey) then
+        squares[#squares + 1] = key
+        placedSlots[key] = true
+      else
+        squares[#squares + 1] = BuildHoleKey(state)
+      end
+    end
+  end
+end
+
+--- Put a new item in its section's first open square, else at the end
+local function PlaceNewItem(squares, scan, slotKey)
+  for index, key in ipairs(squares) do
+    if M.IsHole(key) or not scan.byKey[key] then
+      squares[index] = slotKey
+      return
+    end
+  end
+
+  squares[#squares + 1] = slotKey
+end
 
 --- Put each section's squares in order. Between sorts they keep their spots, so nothing moves under the cursor
 function M.ArrangeSections(state, scan, sort)
   M.couldDisenchant = M.CanDisenchant()
   ArrangeAll(state, scan, sort)
+
   for _, item in ipairs(scan.items) do item.section = M.GetItemSection(item) end
+
   local order = {} -- [section key] = { slot key, ... }
   for _, section in ipairs(M.GetAllSections()) do order[section.key] = {} end
+
   if sort or not state.order then
-    local itemsBySection = {}
-    for _, section in ipairs(M.GetAllSections()) do
-      itemsBySection[section.key] = {}
-    end
-
-    for _, item in ipairs(scan.items) do
-      if item.section then
-        table.insert(itemsBySection[item.section], item)
-      end
-    end
-
-    for sectionKey, items in pairs(itemsBySection) do
-      table.sort(items, M.IsBefore)
-      for _, item in ipairs(items) do
-        table.insert(order[sectionKey], item.key)
-      end
-    end
+    SortSections(scan, order)
   else
-    -- A gone item's empty slot keeps its square. If another section's item lands in it, a placeholder holds the spot
-    local slotExists, placedSlots = {}, {} -- placedSlots[slot key] = true once it has a square
-    for _, slotKey in ipairs(scan.all) do slotExists[slotKey] = true end
-    state.holeCount = state.holeCount or 0
-    local function NewHole()
-      state.holeCount = state.holeCount + 1
-      return HOLE_PREFIX .. state.holeCount
-    end
-
-    for sectionKey, oldSquares in pairs(state.order) do
-      local squares = order[sectionKey]
-      if squares then
-        for _, key in ipairs(oldSquares) do
-          local item = scan.byKey[key]
-          if M.IsHole(key) then
-            squares[#squares + 1] = key
-          elseif item and item.section == sectionKey and not placedSlots[key] then
-            squares[#squares + 1] = key
-            placedSlots[key] = true
-          elseif not item and slotExists[key] and not placedSlots[key] then
-            squares[#squares + 1] = key -- emptied, but its square stays
-            placedSlots[key] = true
-          else
-            squares[#squares + 1] = NewHole()
-          end
-        end
-      end
-    end
-
-    -- New items take the first open square in their section, else go at the end
+    local placedSlots = {} -- [slot key] = true once it has a square
+    KeepOldSquares(state, scan, order, placedSlots)
     for _, item in ipairs(scan.items) do
       if item.section and not placedSlots[item.key] then
-        local squares, tookOpenSquare = order[item.section], false
-        for index, key in ipairs(squares) do
-          if M.IsHole(key) or not scan.byKey[key] then
-            squares[index] = item.key
-            tookOpenSquare = true
-            break
-          end
-        end
-
-        if not tookOpenSquare then
-          squares[#squares + 1] = item.key
-        end
-
+        PlaceNewItem(order[item.section], scan, item.key)
         placedSlots[item.key] = true
       end
     end
@@ -486,11 +567,6 @@ function M.ArrangeSections(state, scan, sort)
 
   state.order = order
   return order
-end
-
---- Check whether a square is a placeholder, kept for an item that left
-function M.IsHole(key)
-  return type(key) == "string" and key:sub(1, #HOLE_PREFIX) == HOLE_PREFIX
 end
 
 --- Check whether an item's name or TSM group has this lowercase text in it

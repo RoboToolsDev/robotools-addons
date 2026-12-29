@@ -21,6 +21,17 @@ local SORTING_ALPHA, RESIZE_MIN_COLUMNS, WIDTH_BASE = Parts.sortingAlpha, Parts.
 local GROUPS_OPEN_TIP, GROUPS_CLOSE_TIP = "Open Group Picker", "Close Group Picker"
 local SORT_TIP = "Click to sort your %s."
 local SORT_TIDY_TIP = "Also tidies your real WoW %s."
+-- Why a Sort didn't start, or stopped before the bags were tidy (M.StartTidy)
+local SORT_SAID = {
+  holding = "Put down what you're holding, then sort.",
+  locked = "Sort stopped: an item stayed locked. Press Sort again.",
+  cursor = "Sort stopped: you picked something up. Press Sort again.",
+  passes = "Sort stopped early. Press Sort again to finish.",
+  combat = "Can't sort in combat. Press Sort after the fight.",
+  blocked = "Sort stopped: the game blocked it. Press Sort to try again.",
+}
+-- Blizzard's own secure script, which asks and buys
+local PURCHASE_TEMPLATE = "BankPanelPurchaseButtonScriptTemplate"
 
 --- Refresh
 
@@ -54,25 +65,49 @@ function View:RefreshTopRow()
     window.search:SetPoint("TOPLEFT", window, "TOPLEFT", PAD, -SEARCH_TOP)
   end
 
-  window.search:SetPoint("RIGHT", canBuy and buyButton or window.sort, "LEFT", -Theme.SIZE.gap, 0)
+  local rightNeighbor = window.sort
+  if canBuy then
+    rightNeighbor = buyButton
+  end
+
+  window.search:SetPoint("RIGHT", rightNeighbor, "LEFT", -Theme.SIZE.gap, 0)
 end
 
 --- Get the screen's height, or nil when the game doesn't say
 local function GetScreenHeight()
-  local screenHeight = UIParent and UIParent.GetHeight and UIParent:GetHeight() or FALLBACK_SCREEN_HEIGHT
-  return type(screenHeight) == "number" and screenHeight or nil
+  local screenHeight
+  if UIParent and UIParent.GetHeight then
+    screenHeight = UIParent:GetHeight()
+  end
+
+  screenHeight = screenHeight or FALLBACK_SCREEN_HEIGHT
+  if type(screenHeight) == "number" then
+    return screenHeight
+  end
+
+  return nil
 end
 
 --- Get the tallest a window that sizes itself gets. Past that, its boxes scroll
 local function GetMaxHeight()
   local screenHeight = GetScreenHeight()
-  return screenHeight and screenHeight * MAX_SCREEN_SHARE or FALLBACK_MAX_HEIGHT
+  if screenHeight then
+    return screenHeight * MAX_SCREEN_SHARE
+  end
+
+  return FALLBACK_MAX_HEIGHT
+end
+
+--- Check whether the groups sidebar is open
+local function IsGroupPanelOpen()
+  local groupPanel = UI.groupPanel
+  return groupPanel and groupPanel.isOpen and groupPanel.isOpen() and true or false
 end
 
 --- Get the least height the window can have: at least the open groups sidebar's, as far as the screen allows
 function View:GetLeastHeight()
   local groupPanel, ownLeast = UI.groupPanel, MIN_HEIGHT + self:GetBagRowRoom()
-  if self.spec.bank or not (groupPanel and groupPanel.minHeight and groupPanel.isOpen and groupPanel.isOpen()) then
+  if self.spec.bank or not (groupPanel and groupPanel.minHeight and IsGroupPanelOpen()) then
     return ownLeast
   end
   return math.max(math.min(groupPanel.minHeight, GetMaxHeight()), ownLeast)
@@ -116,6 +151,29 @@ function View:FitHeight(blocks)
   self.window:SetHeight(math.min(math.max(shownHeight, leastHeight), math.max(maxHeight, leastHeight)))
 end
 
+--- Give the window the columns that suit what's showing best, among those that fit the screen
+function View:PickWindowColumns(slotCount, blocks)
+  local view = self
+  --- Planned, not drawn: drawing every width made the bags hitch for about 200 ms as they opened
+  local function CalculateHeight(columns)
+    view:SetColumns(columns)
+    return TOP_BAND + view:PlanLayout(blocks).height + BOTTOM_BAND
+  end
+
+  self:SetWindowColumns(M.PickColumns(slotCount, CalculateHeight, GetMaxHeight() - self:GetBagRowRoom()))
+end
+
+--- Give the window the height it was dragged to, or else what's showing
+function View:FitWindow(savedSize, blocks)
+  -- The top edge stays where it is
+  self:KeepTop()
+  if savedSize then
+    self.window:SetHeight(self:CalculateHeightWithBagRow(savedSize.height))
+  else
+    self:FitHeight(blocks)
+  end
+end
+
 --- Redraw from the bags or the bank. sort puts everything in order again, fit sizes the window too
 function View:Refresh(sort, fit)
   local window = self.window
@@ -147,31 +205,14 @@ function View:Refresh(sort, fit)
   local blocks = self:BuildBlocks(order)
   -- The best shape for Full Inventory's squares (M.PickColumns)
   if fit and not savedSize then
-    local view = self
-    --- Planned, not drawn: drawing every width made the bags hitch for about 200 ms as they opened
-    local function CreateHeightCalculator(plannedBlocks)
-      return function(columns)
-        view:SetColumns(columns)
-        return TOP_BAND + view:PlanLayout(plannedBlocks).height + BOTTOM_BAND
-      end
-    end
-
-    self:SetWindowColumns(
-      M.PickColumns(#scan.all, CreateHeightCalculator(blocks), GetMaxHeight() - self:GetBagRowRoom())
-    )
+    self:PickWindowColumns(#scan.all, blocks)
   end
 
   self:LayoutBagRow()
   local contentHeight = self:LayoutBlocks(scan, blocks)
   UI.SetListHeight(window.scroll, window.child, contentHeight)
   if fit then
-    -- The top edge stays where it is
-    self:KeepTop()
-    if savedSize then
-      window:SetHeight(self:CalculateHeightWithBagRow(savedSize.height))
-    else
-      self:FitHeight(blocks)
-    end
+    self:FitWindow(savedSize, blocks)
   end
 
   self:RefreshTopRow()
@@ -180,28 +221,18 @@ function View:Refresh(sort, fit)
 end
 
 --- Dim and cover the squares while a Sort moves real items, since they show what was there a moment ago
-function View:ShowSorting(sorting)
+function View:ShowSorting(isSorting)
   local window = self.window
-  window.sort:SetText(sorting and "Sorting" or "Sort")
-  if sorting then
+  window.sort:SetText(isSorting and "Sorting" or "Sort")
+  if isSorting then
     window.sort:Disable()
   else
     window.sort:Enable()
   end
 
-  window.scroll:SetAlpha(sorting and SORTING_ALPHA or 1)
-  window.busy:SetShown(sorting)
+  window.scroll:SetAlpha(isSorting and SORTING_ALPHA or 1)
+  window.busy:SetShown(isSorting)
 end
-
--- Why a Sort didn't start, or stopped before the bags were tidy (M.StartTidy)
-local SORT_SAID = {
-  holding = "Put down what you're holding, then sort.",
-  locked = "Sort stopped: an item stayed locked. Press Sort again.",
-  cursor = "Sort stopped: you picked something up. Press Sort again.",
-  passes = "Sort stopped early. Press Sort again to finish.",
-  combat = "Can't sort in combat. Press Sort after the fight.",
-  blocked = "Sort stopped: the game blocked it. Press Sort to try again.",
-}
 
 --- Start the sorts that waited for the other window's. Only one tidy runs at a time
 local function StartWaitingSorts()
@@ -209,16 +240,33 @@ local function StartWaitingSorts()
     local waitingSort = view.sortWaiting
     view.sortWaiting = nil
     if waitingSort and view:IsOpen() and not M.IsTidying() then
-      view:Sort(waitingSort.opening)
+      view:Sort(waitingSort.isOpening)
     end
   end
 end
 
+--- Show what a finished or stopped Sort left, if the window is still open
+function View:OnSortDone(result, isOpening)
+  if not self:IsOpen() then
+    return
+  end
+
+  self:ShowSorting(false)
+  -- Opening has just put everything in order, so bags that were tidy already aren't drawn again
+  if result.moved > 0 or self.dirty or not isOpening then
+    self:Refresh(true)
+  end
+
+  if result.stopped then
+    M:Print(SORT_SAID[result.stopped])
+  end
+end
+
 --- Tidy the real bags, then put everything shown in order. As the window opens, one that can't start says nothing
-function View:Sort(opening)
+function View:Sort(isOpening)
   local view = self
   if not M.IsTidyOn() then
-    if not opening then
+    if not isOpening then
       self:Refresh(true)
     end
 
@@ -226,18 +274,7 @@ function View:Sort(opening)
   end
 
   local isStarted, reason = M.StartTidy(self.key, function(result)
-    if view:IsOpen() then
-      view:ShowSorting(false)
-      -- Opening has just put everything in order, so bags that were tidy already aren't drawn again
-      if result.moved > 0 or view.dirty or not opening then
-        view:Refresh(true)
-      end
-
-      if result.stopped then
-        M:Print(SORT_SAID[result.stopped])
-      end
-    end
-
+    view:OnSortDone(result, isOpening)
     StartWaitingSorts()
   end)
 
@@ -248,9 +285,9 @@ function View:Sort(opening)
     end
   elseif reason == "busy" then
     if not M.IsTidying(self.key) then
-      self.sortWaiting = { opening = opening }
+      self.sortWaiting = { isOpening = isOpening }
     end
-  elseif not opening then
+  elseif not isOpening then
     M:Print(SORT_SAID[reason])
   end
 end
@@ -263,7 +300,7 @@ function View:ApplySearch()
 
   for _, button in pairs(self.buttons) do
     if button:IsShown() then
-      self:Look(button, self.scan.byKey[button.slotKey])
+      self:ShowLitOrDark(button, self.scan.byKey[button.slotKey])
     end
   end
 end
@@ -278,9 +315,6 @@ function View:SetSearch(text, isTyped)
 end
 
 --- The window
-
--- Blizzard's own secure script, which asks and buys
-local PURCHASE_TEMPLATE = "BankPanelPurchaseButtonScriptTemplate"
 
 --- Add what more bank space costs, red when you can't afford it
 local function AddCostLine(tooltip)
@@ -329,7 +363,7 @@ end
 --- Point the Groups button's arrow at the sidebar's side while it's shut, and back at the bags while it's open
 local function PlaceGroupsArrow(button)
   local groupPanel = UI.groupPanel
-  local isOpen = groupPanel and groupPanel.isOpen and groupPanel.isOpen() and true or false
+  local isOpen = IsGroupPanelOpen()
   local opensLeft = true -- the bags sit on the right unless they were moved
   if groupPanel and groupPanel.isOnLeft then
     opensLeft = groupPanel.isOnLeft() and true or false
@@ -343,19 +377,9 @@ local function PlaceGroupsArrow(button)
   button.arrow:SetPoint("CENTER", button.name, "CENTER", pointsLeft and -edgeOffset or edgeOffset, 0)
 end
 
---- Make the Groups button, which opens the groups sidebar another module offers (RT Group Picker)
-function View:CreateGroupsButton()
-  local window, view = self.window, self
-  local button = UI.CreateButton(window, GROUPS_WIDTH, ROW_HEIGHT)
-  window.groups = button
-  UI.AddDevInfo(button, "button", M, function()
-    local groupPanel = UI.groupPanel
-    local isOpen = groupPanel and groupPanel.isOpen and groupPanel.isOpen()
-    return { { "Sidebar open", tostring(isOpen and true or false) } }
-  end, "Groups")
-
-  button:SetPoint("TOPLEFT", window, "TOPLEFT", PAD, -SEARCH_TOP)
-  -- A text of its own, since a button puts its own text back in the middle when its state changes
+--- Give the Groups button its name, a text of its own, and the arrow beside it
+local function AddGroupsName(button)
+  -- A button puts its own text back in the middle when its state changes
   local groupsName = button:CreateFontString(nil, "OVERLAY")
   Theme.StyleText(groupsName, "title")
   groupsName:SetPoint("CENTER", button, "CENTER", 0, GROUPS_LABEL_LIFT)
@@ -367,6 +391,19 @@ function View:CreateGroupsButton()
   button.name = groupsName
   button.arrow = button:CreateTexture(nil, "OVERLAY")
   PlaceGroupsArrow(button)
+end
+
+--- Make the Groups button, which opens the groups sidebar another module offers (RT Group Picker)
+function View:CreateGroupsButton()
+  local window, view = self.window, self
+  local button = UI.CreateButton(window, GROUPS_WIDTH, ROW_HEIGHT)
+  window.groups = button
+  UI.AddDevInfo(button, "button", M, function()
+    return { { "Sidebar open", tostring(IsGroupPanelOpen()) } }
+  end, "Groups")
+
+  button:SetPoint("TOPLEFT", window, "TOPLEFT", PAD, -SEARCH_TOP)
+  AddGroupsName(button)
   button:HookScript("OnShow", Core.Guard(M, "naming the Groups button", PlaceGroupsArrow))
   button:SetScript(
     "OnClick",
@@ -380,13 +417,16 @@ function View:CreateGroupsButton()
       view:GrowForSidebar() -- so their bottom edges line up
     end)
   )
+
   UI.AddTip(button, {
     module = M,
     context = "explaining the Groups button",
     text = function()
-      local groupPanel = UI.groupPanel
-      local isOpen = groupPanel and groupPanel.isOpen and groupPanel.isOpen()
-      return isOpen and GROUPS_CLOSE_TIP or GROUPS_OPEN_TIP
+      if IsGroupPanelOpen() then
+        return GROUPS_CLOSE_TIP
+      end
+
+      return GROUPS_OPEN_TIP
     end,
   })
 end
@@ -408,13 +448,9 @@ function View:GetChromeSpec()
   }
 end
 
-function View:CreateTopRow()
+--- Make Sort, as wide as the gear and the X above it together, its edges under theirs
+function View:CreateSortButton()
   local window, view = self.window, self
-  if not self.spec.bank then
-    self:CreateGroupsButton()
-  end
-
-  -- Sort is as wide as the gear and the X above it together, its edges under theirs
   local sortWidth, sortRight = SORT_WIDTH, PAD
   local gear, close = window.settings, window.close
   local gearWidth, closeWidth = gear and tonumber(gear:GetWidth()), close and tonumber(close:GetWidth())
@@ -425,10 +461,12 @@ function View:CreateTopRow()
   window.sort = UI.CreateButton(window, sortWidth, ROW_HEIGHT)
   window.sort:SetText("Sort")
   window.sort:SetPoint("TOPRIGHT", window, "TOPRIGHT", -sortRight, -SEARCH_TOP)
+
   window.sort:SetScript(
     "OnClick",
     Core.Guard(M, "sorting your bags", function() view:Sort() end)
   )
+
   UI.AddTip(window.sort, {
     module = M,
     context = "explaining Sort",
@@ -442,11 +480,11 @@ function View:CreateTopRow()
       return tip
     end,
   })
-  if self.spec.bank then
-    self:CreateBuyButton()
-  end
+end
 
-  -- Esc clears the search
+--- Make the search box. Esc clears it
+function View:CreateSearch()
+  local window, view = self.window, self
   local search = UI.CreateSearchBox(window, {
     hint = "Search",
     module = M,
@@ -454,6 +492,7 @@ function View:CreateTopRow()
     onChange = function(text) view:SetSearch(text, true) end,
   })
   window.search = search
+
   search:SetScript(
     "OnEscapePressed",
     Core.Guard(M, "clearing the bag search", function(box)
@@ -461,6 +500,20 @@ function View:CreateTopRow()
       box:ClearFocus()
     end)
   )
+end
+
+--- Make the top row: Groups in the bags, Sort, the bank's Buy tab and the search box
+function View:CreateTopRow()
+  if not self.spec.bank then
+    self:CreateGroupsButton()
+  end
+
+  self:CreateSortButton()
+  if self.spec.bank then
+    self:CreateBuyButton()
+  end
+
+  self:CreateSearch()
   self:RefreshTopRow()
 end
 
@@ -625,6 +678,7 @@ function View:IsOpen()
   return self.window ~= nil and self.window:IsShown()
 end
 
+--- Open the window where it was left, sized and drawn fresh
 function View:Open()
   if not self.window then
     self:CreateWindow()

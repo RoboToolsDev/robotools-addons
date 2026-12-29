@@ -4,6 +4,21 @@ local _, ns = ...
 local Core, M = ns.Core, ns.RTBags
 local TSM = Core.TSM
 
+-- Red lines that don't stop you using an item, by their global names, so they match in every language
+local HARMLESS_RED_GLOBALS = { "ITEM_SCRAPABLE_NOT", "CANNOT_UNEQUIP_COMBAT", "ITEM_DISENCHANT_NOT_DISENCHANTABLE" }
+local HARMLESS_RED_LINES = {} -- [the line's text] = true
+for _, globalName in ipairs(HARMLESS_RED_GLOBALS) do
+  if type(_G[globalName]) == "string" then
+    HARMLESS_RED_LINES[_G[globalName]] = true
+  end
+end
+local FIRST_BANK_BAG_TAB = 2 -- tab 1 is the bank itself
+
+M.BAG_ICON = "Interface\\Icons\\INV_Misc_Bag_08"
+M.SET_ICON = Core.Config.KIND_ICONS.equipment -- the mark on Equipment items, a shield
+M.BACKPACK = 0 -- the backpack's bag number
+M.BACKPACK_ICON = "Interface\\Buttons\\Button-Backpack-Up" -- the game's own picture of it
+
 --- New loot, items you can't use, and a bag's icon
 
 local unusableCache = {} -- [item link] = true or false, until you level up
@@ -15,14 +30,6 @@ local function IsRed(color)
     and color.r > 0.99
     and (color.g or 1) < 0.2
     and (color.b or 1) < 0.2
-end
-
--- Red lines that don't stop you using an item, by their global names, so they match in every language
-local HARMLESS_RED_LINES = {}
-for _, globalName in ipairs({ "ITEM_SCRAPABLE_NOT", "CANNOT_UNEQUIP_COMBAT", "ITEM_DISENCHANT_NOT_DISENCHANTABLE" }) do
-  if type(_G[globalName]) == "string" then
-    HARMLESS_RED_LINES[_G[globalName]] = true
-  end
 end
 
 --- Check whether you can't use an item, by the red lines in its tooltip
@@ -85,10 +92,12 @@ function M.GetBagInventorySlot(bag)
     return nil
   end
   local ok, inventorySlot = pcall(C_Container.ContainerIDToInventoryID, bag) -- it throws on a bag it doesn't know
-  return ok and inventorySlot or nil
-end
+  if ok then
+    return inventorySlot
+  end
 
-M.BAG_ICON = "Interface\\Icons\\INV_Misc_Bag_08"
+  return nil
+end
 
 --- Get a bag's own icon, or a plain one
 function M.GetBagIcon(bag)
@@ -97,9 +106,6 @@ function M.GetBagIcon(bag)
   local icon = inventorySlot and GetInventoryItemTexture and GetInventoryItemTexture("player", inventorySlot)
   return icon or M.BAG_ICON
 end
-
--- The mark on Equipment items, a shield
-M.SET_ICON = Core.Config.KIND_ICONS.equipment
 
 --- The bags you wear
 
@@ -114,9 +120,6 @@ function M.GetBagSlotIDs()
 
   return bags
 end
-
-M.BACKPACK = 0 -- the backpack's bag number
-M.BACKPACK_ICON = "Interface\\Buttons\\Button-Backpack-Up" -- the game's own picture of it
 
 --- List the bag row's squares in the order of the game's own bag bar, the backpack last
 function M.GetBagBarOrder()
@@ -133,11 +136,11 @@ function M.GetEquippedBag(bag)
     return nil
   end
 
-  local info = Core.Item.GetInfo(itemID)
+  local itemInfo = Core.Item.GetInfo(itemID)
   return {
     itemID = itemID,
     icon = M.GetBagIcon(bag),
-    quality = info and info.quality, -- nil until the game has loaded the item
+    quality = itemInfo and itemInfo.quality, -- nil until the game has loaded the item
     isLocked = IsInventoryItemLocked ~= nil and IsInventoryItemLocked(inventorySlot) and true or false,
   }
 end
@@ -184,9 +187,9 @@ local function GetBagName(bag, index, isBank)
   end
 
   local itemID = Core.Bags.GetBagItemID(bag)
-  local info = itemID and Core.Item.GetInfo(itemID)
-  if info and info.name then
-    return info.name
+  local itemInfo = itemID and Core.Item.GetInfo(itemID)
+  if itemInfo and itemInfo.name then
+    return itemInfo.name
   end
 
   return isBank and "Bank bag" or "Bag"
@@ -222,6 +225,15 @@ function M.GetMoneyText()
   return M.WriteMoney(GetMoney and GetMoney() or 0)
 end
 
+--- Put the richest first, then by name
+local function IsListedBefore(a, b)
+  if a.copper ~= b.copper then
+    return a.copper > b.copper
+  end
+
+  return a.name < b.name
+end
+
 --- List the gold of every character on this realm and faction, richest first, and the total
 function M.GetAllCharacterGold()
   local realmFaction, myName = Core.GetRealmFaction(), Core.GetPlayerFullName()
@@ -240,12 +252,7 @@ function M.GetAllCharacterGold()
     characters[#characters + 1] = { name = myName, copper = myCopperNow, isPlayer = true }
   end
 
-  table.sort(characters, function(a, b)
-    if a.copper ~= b.copper then
-      return a.copper > b.copper
-    end
-    return a.name < b.name
-  end)
+  table.sort(characters, IsListedBefore)
 
   local total = 0
   for _, character in ipairs(characters) do total = total + character.copper end
@@ -259,6 +266,7 @@ function M.GetBankType()
   return Enum and Enum.BankType and Enum.BankType.Character
 end
 
+--- Check whether the game will sell this character another bank tab
 function M.CanBuyBankTab()
   local bankType = M.GetBankType()
   if not (bankType and C_Bank and C_Bank.CanPurchaseBankTab) then
@@ -290,8 +298,6 @@ function M.GetBankTabCost()
 end
 
 --- Bank bag slots: on WoW Forever, a bank tab you buy is a slot for a bag. With real tabs, all of this is empty
-
-local FIRST_BANK_BAG_TAB = 2 -- tab 1 is the bank itself
 
 --- List the bank bag slots you bought, as slot keys. The game keeps tab N's bag in slot N of its own container
 function M.GetBankBagSlots()

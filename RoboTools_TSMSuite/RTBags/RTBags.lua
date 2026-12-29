@@ -36,6 +36,24 @@ local OLD_FOLDED, OLD_BANK_FOLDED = { gear = true, dns = true, quest = true, key
 -- What migration 6 renames (frozen): the windows' old frame names
 local OLD_SIZE_KEYS = { RoboToolsTSMBags = "RoboTools_RTBagsWindow", RoboToolsTSMBank = "RoboTools_RTBagsBankWindow" }
 
+-- It counts only while its own bags are on, and its bag setting is the switch, so it's never turned off from here
+local ELVUI = "ElvUI"
+
+--- Migration 2: what a new install starts folded is saved as open for whoever had the bags before (frozen)
+local function SaveOldFoldsOpen(global)
+  for setting, startsFolded in pairs({ collapsed = OLD_FOLDED, bankCollapsed = OLD_BANK_FOLDED }) do
+    if type(global[setting]) ~= "table" then
+      global[setting] = {}
+    end
+
+    for unitKey in pairs(startsFolded) do
+      if global[setting][unitKey] == nil then
+        global[setting][unitKey] = false
+      end
+    end
+  end
+end
+
 local M = Core:NewModule("RTBags", {
   title = "RT Bags",
   order = 1, -- first in every module list
@@ -59,18 +77,7 @@ local M = Core:NewModule("RTBags", {
       end
 
       if hadBagsBefore then
-        -- What a new install starts folded is saved as open for them
-        for setting, startsFolded in pairs({ collapsed = OLD_FOLDED, bankCollapsed = OLD_BANK_FOLDED }) do
-          if type(global[setting]) ~= "table" then
-            global[setting] = {}
-          end
-
-          for unitKey in pairs(startsFolded) do
-            if global[setting][unitKey] == nil then
-              global[setting][unitKey] = false
-            end
-          end
-        end
+        SaveOldFoldsOpen(global)
       end
     end,
     -- The sections follow TSM's groups and their eyes. A group that had a section keeps its eye on
@@ -209,7 +216,11 @@ M.SORT_LABELS = { open = "When the bags open", button = "Only with the Sort butt
 
 --- Get the auto-sort setting, "open" when what's saved is unknown
 function M.GetSortMode()
-  return M.SORT_LABELS[M.db.global.autoSort] and M.db.global.autoSort or "open"
+  if M.SORT_LABELS[M.db.global.autoSort] then
+    return M.db.global.autoSort
+  end
+
+  return "open"
 end
 
 -- RT Bags stays out of the way while one of these is on
@@ -226,9 +237,6 @@ M.OTHER_BAG_ADDONS = {
   "OneBag3",
   "ElvUI",
 }
-
--- It counts only while its own bags are on, and its bag setting is the switch, so it's never turned off from here
-local ELVUI = "ElvUI"
 
 --- Check whether ElvUI's own bags are on. Yes when its settings can't be read
 local function IsElvUIBagsOn()
@@ -298,6 +306,7 @@ end
 
 --- Start up
 
+--- Make the page, take over the bags, and redraw them whenever something they show changes
 function M:OnEnable()
   M.CreateOptions()
   M.EnableBags()

@@ -16,12 +16,12 @@ local SETTLE_SECONDS = 1 -- bag updates this soon after a tidy are its own moves
 
 -- An item that is a bag reports the family of what it holds, not of where it fits
 local BAG_EQUIP_SLOTS = { INVTYPE_BAG = true, INVTYPE_QUIVER = true }
+local UNKNOWN_ITEM = { max = 1, reagent = false, family = 0 } -- while the game hasn't loaded it: fits nowhere special
 
 local GetNow, GetSlotKey, SplitSlotKey = Core.GetNow, M.GetSlotKey, M.SplitSlotKey
 
 --- Reading the bags
 
-local UNKNOWN_ITEM = { max = 1, reagent = false, family = 0 } -- while the game hasn't loaded it: fits nowhere special
 local knownItems = {} -- [item ID] = its fit
 
 --- Get what decides where an item fits: its max stack, whether the reagent bag takes it, and its bag family
@@ -31,19 +31,19 @@ local function GetFit(itemID)
     return knownItem
   end
 
-  local info = Core.Item.GetInfo(itemID)
-  local maxStack = info and info.stackSize
+  local itemInfo = Core.Item.GetInfo(itemID)
+  local maxStack = itemInfo and itemInfo.stackSize
   -- Not loaded yet, so ask again next time
   if type(maxStack) ~= "number" then
     return UNKNOWN_ITEM
   end
 
   local family = 0
-  if not BAG_EQUIP_SLOTS[info.equipLoc or ""] then
+  if not BAG_EQUIP_SLOTS[itemInfo.equipLoc or ""] then
     family = Core.Item.GetFamily(itemID) or 0
   end
 
-  knownItem = { max = maxStack, reagent = info.isReagent and true or false, family = family }
+  knownItem = { max = maxStack, reagent = itemInfo.isReagent and true or false, family = family }
   knownItems[itemID] = knownItem
   return knownItem
 end
@@ -78,6 +78,7 @@ local function IsRefusingBag(bag)
   return bagItemID ~= nil and GetRefusingBagItems()[bagItemID] == true
 end
 
+--- Remember a bag that refused an item: its spot for this session, its item for good
 local function RememberRefusingBag(bag)
   refusedBags[GetBagSessionKey(bag)] = true
   local bagItemID = Bags.GetBagItemID(bag)
@@ -160,100 +161,160 @@ local function DoesFit(item, bag)
   return bag.family == 0 or DoFamiliesOverlap(item.family, bag.family)
 end
 
---- Plan the next moves, at most limit. No slot is in two of them, so they can all go out at once
-function M.TidyMoves(state, blockedMoves, limit)
-  blockedMoves, limit = blockedMoves or {}, limit or MOVES_PER_PASS
-  local items, moves = state.items, {}
-  local inAMove = {} -- [slot key] = true once a move uses it
-  --- Add a move. block is the name it's left out under once the game refused it
-  local function AddMove(kind, from, to, block)
-    inAMove[from], inAMove[to] = true, true
-    moves[#moves + 1] = { kind = kind, from = from, to = to, block = block }
-  end
+--[[
+  A plan being made: { items, moves, blocked, limit, inAMove = { [slot key] = true once a move uses it } }.
+  block is the name a move is left out under once the game refused it
+]]
 
-  --- Get a slot's item if it can be picked up now
-  local function GetMovableItem(slotKey)
-    local item = items[slotKey]
-    return item and not item.locked and not inAMove[slotKey] and item or nil
-  end
+--- Put a move in the plan, and take both its slots
+local function AddMove(plan, kind, fromKey, toKey, block)
+  plan.inAMove[fromKey], plan.inAMove[toKey] = true, true
+  plan.moves[#plan.moves + 1] = { kind = kind, from = fromKey, to = toKey, block = block }
+end
 
-  -- The special bags' slots go first, since they fill first
+--- Get a slot's item if it can be picked up now
+local function GetMovableItem(plan, slotKey)
+  local item = plan.items[slotKey]
+  return item and not item.locked and not plan.inAMove[slotKey] and item or nil
+end
+
+--- List the slots of the special bags and of the normal ones, each in bag order
+local function ListSlots(bags)
   local specialSlots, normalSlots = {}, {}
-  for _, bag in ipairs(state.bags) do
+  for _, bag in ipairs(bags) do
     local slots = IsSpecial(bag) and specialSlots or normalSlots
     for slot = 1, bag.size do
       slots[#slots + 1] = { key = GetSlotKey(bag.id, slot), bag = bag }
     end
   end
 
-  -- 1. Stacks: an item's partial stacks pair up, the last onto the first, the one before it onto the second
-  local partialStacks, partialItemIDs = {}, {} -- [item ID] = slot keys, and the IDs in bag order
+  return specialSlots, normalSlots
+end
+
+--- Note a stack that has room, under its item
+local function AddPartialStack(partialStacks, partialItemIDs, item, slotKey)
+  if item.locked or item.max <= 1 or item.count >= item.max then
+    return
+  end
+
+  if not partialStacks[item.id] then
+    partialStacks[item.id] = {}
+    partialItemIDs[#partialItemIDs + 1] = item.id
+  end
+
+  table.insert(partialStacks[item.id], slotKey)
+end
+
+--- List each item's partial stacks as slot keys, and the item IDs in bag order. Special bags' slots go first
+local function ListPartialStacks(items, specialSlots, normalSlots)
+  local partialStacks, partialItemIDs = {}, {}
   for _, slots in ipairs({ specialSlots, normalSlots }) do
     for _, slot in ipairs(slots) do
       local item = items[slot.key]
-      if item and not item.locked and item.max > 1 and item.count < item.max then
-        if not partialStacks[item.id] then
-          partialStacks[item.id] = {}
-          partialItemIDs[#partialItemIDs + 1] = item.id
-        end
-
-        table.insert(partialStacks[item.id], slot.key)
+      if item then
+        AddPartialStack(partialStacks, partialItemIDs, item, slot.key)
       end
     end
   end
 
+  return partialStacks, partialItemIDs
+end
+
+--- Pour one partial stack onto another, unless either has a move already or the game refused this one
+local function AddStackMove(plan, fromKey, ontoKey)
+  local block = "stack:" .. fromKey .. ">" .. ontoKey
+  if not plan.inAMove[ontoKey] and not plan.inAMove[fromKey] and not plan.blocked[block] then
+    AddMove(plan, "stack", fromKey, ontoKey, block)
+  end
+end
+
+--[[
+  Pair up an item's partial stacks: the last onto the first, the one before it onto the second.
+  Returns true when the plan is full
+]]
+local function PlanStackMoves(plan, specialSlots, normalSlots)
+  local partialStacks, partialItemIDs = ListPartialStacks(plan.items, specialSlots, normalSlots)
   for _, itemID in ipairs(partialItemIDs) do
     local stackKeys = partialStacks[itemID]
     for onto = 1, #stackKeys do
       for from = #stackKeys, onto + 1, -1 do
-        local ontoKey, fromKey = stackKeys[onto], stackKeys[from]
-        local block = "stack:" .. fromKey .. ">" .. ontoKey
-        if not inAMove[ontoKey] and not inAMove[fromKey] and not blockedMoves[block] then
-          AddMove("stack", fromKey, ontoKey, block)
-        end
+        AddStackMove(plan, stackKeys[from], stackKeys[onto])
       end
 
-      if #moves >= limit then
-        return moves
+      if #plan.moves >= plan.limit then
+        return true
       end
     end
   end
 
-  -- 2. Special bags: taken from the back of the normal bags, so their front stays filled
+  return false
+end
+
+--- Move an item into the first free special slot that takes it, if there is one
+local function AddSpecialMove(plan, item, fromKey, specialSlots)
+  for _, specialSlot in ipairs(specialSlots) do
+    local block = "fit:" .. item.id .. ">" .. specialSlot.bag.id
+    local isFree = not plan.items[specialSlot.key] and not plan.inAMove[specialSlot.key]
+    if isFree and not plan.blocked[block] and DoesFit(item, specialSlot.bag) then
+      AddMove(plan, "special", fromKey, specialSlot.key, block)
+      return
+    end
+  end
+end
+
+--- Fill the special bags from the back of the normal ones, so their front stays filled. True when the plan is full
+local function PlanSpecialMoves(plan, specialSlots, normalSlots)
   for index = #normalSlots, 1, -1 do
     local fromKey = normalSlots[index].key
-    local item = GetMovableItem(fromKey)
+    local item = GetMovableItem(plan, fromKey)
     if item then
-      for _, specialSlot in ipairs(specialSlots) do
-        local block = "fit:" .. item.id .. ">" .. specialSlot.bag.id
-        local isFree = not items[specialSlot.key] and not inAMove[specialSlot.key]
-        if isFree and not blockedMoves[block] and DoesFit(item, specialSlot.bag) then
-          AddMove("special", fromKey, specialSlot.key, block)
-          break
-        end
-      end
-
-      if #moves >= limit then
-        return moves
+      AddSpecialMove(plan, item, fromKey, specialSlots)
+      if #plan.moves >= plan.limit then
+        return true
       end
     end
   end
 
-  -- 3. Packing: the last item of the normal bags goes into their first empty slot, until the two meet
+  return false
+end
+
+--- Pack the normal bags: the last item goes into the first empty slot, until the two meet
+local function PlanPackMoves(plan, normalSlots)
   local frontIndex, backIndex = 1, #normalSlots
-  while frontIndex < backIndex and #moves < limit do
+  while frontIndex < backIndex and #plan.moves < plan.limit do
     local fromKey, toKey = normalSlots[backIndex].key, normalSlots[frontIndex].key
-    if items[toKey] or inAMove[toKey] then
+    if plan.items[toKey] or plan.inAMove[toKey] then
       frontIndex = frontIndex + 1
-    elseif not GetMovableItem(fromKey) or blockedMoves["pack:" .. fromKey .. ">" .. toKey] then
+    elseif not GetMovableItem(plan, fromKey) or plan.blocked["pack:" .. fromKey .. ">" .. toKey] then
       backIndex = backIndex - 1
     else
-      AddMove("pack", fromKey, toKey, "pack:" .. fromKey .. ">" .. toKey)
+      AddMove(plan, "pack", fromKey, toKey, "pack:" .. fromKey .. ">" .. toKey)
       frontIndex, backIndex = frontIndex + 1, backIndex - 1
     end
   end
+end
 
-  return moves
+--- Plan the next moves, at most limit. No slot is in two of them, so they can all go out at once
+function M.TidyMoves(state, blockedMoves, limit)
+  local plan = {
+    items = state.items,
+    moves = {},
+    blocked = blockedMoves or {},
+    limit = limit or MOVES_PER_PASS,
+    inAMove = {},
+  }
+  -- The special bags' slots go first, since they fill first
+  local specialSlots, normalSlots = ListSlots(state.bags)
+  if PlanStackMoves(plan, specialSlots, normalSlots) then
+    return plan.moves
+  end
+
+  if PlanSpecialMoves(plan, specialSlots, normalSlots) then
+    return plan.moves
+  end
+
+  PlanPackMoves(plan, normalSlots)
+  return plan.moves
 end
 
 --- A run: send the moves, wait for the game, ask for the next ones
@@ -296,11 +357,17 @@ function M.NeedsTidy(place)
   return changedSinceTidy[place] and not gameBlocks[place]
 end
 
+--- Check whether something is on the cursor
 local function IsCursorHolding()
   if GetCursorInfo then
     return GetCursorInfo() ~= nil
   end
-  return CursorHasItem ~= nil and CursorHasItem() or false
+
+  if CursorHasItem then
+    return CursorHasItem() or false
+  end
+
+  return false
 end
 
 local mutedErrorLines = false -- true only when a run muted them, since another addon may keep them off
@@ -317,6 +384,7 @@ local function MuteErrorLines()
   end
 end
 
+--- Turn the red error lines back on, if a run muted them
 local function RestoreErrorLines()
   if not mutedErrorLines then
     return
@@ -330,7 +398,7 @@ local function IsInCombat()
 end
 
 --- End the run. stopReason says why it ended early
-local function Finish(stopReason)
+local function FinishRun(stopReason)
   local finished = run
   run = nil
   RestoreErrorLines()
@@ -362,7 +430,7 @@ function M.StopTidy(place)
 end
 
 --- Move an item to another slot. False when the game refused it on the spot
-local function Send(fromKey, toKey)
+local function SendMove(fromKey, toKey)
   C_Container.PickupContainerItem(SplitSlotKey(fromKey))
   if not IsCursorHolding() then
     return false
@@ -401,7 +469,7 @@ local function GetCountAt(state, slotKey)
 end
 
 --- Look again in a moment, in case the game sends nothing more
-local function LookLater()
+local function LookAgainLater()
   if run.waiting then
     return
   end
@@ -421,49 +489,114 @@ local function LookLater()
   )
 end
 
---- Check whether the moves that were sent are all done: landed, or refused and left out
+--- Settle one sent move if the game has answered it: landed, or refused and left out. False while it's on its way
+local function SettleMove(state, move, now)
+  local fromItem, toItem = state.items[move.from], state.items[move.to]
+  if (fromItem and fromItem.locked) or (toItem and toItem.locked) then
+    return false
+  end
+
+  local isChanged = GetSlotSignature(state, move.from) ~= move.fromBefore
+    or GetSlotSignature(state, move.to) ~= move.toBefore
+  if isChanged then
+    move.done = true
+    run.moved = run.moved + 1
+    -- The target stack didn't grow: the two swapped places instead of combining
+    if move.kind == "stack" and GetCountAt(state, move.to) <= move.toCountBefore then
+      BlockMove(move)
+    end
+
+    return true
+  end
+
+  if run.gameRefused or now - run.sentAt >= REFUSE_AFTER_SECONDS then
+    move.done = true
+    BlockMove(move, run.gameRefused)
+    return true
+  end
+
+  return false
+end
+
+--- Check whether the moves that were sent are all done
 local function AreSentMovesDone(state)
   local stillWaiting, now = false, GetNow()
   for _, move in ipairs(run.sent) do
-    if not move.done then
-      local fromItem, toItem = state.items[move.from], state.items[move.to]
-      local isChanged = GetSlotSignature(state, move.from) ~= move.fromBefore
-        or GetSlotSignature(state, move.to) ~= move.toBefore
-      if (fromItem and fromItem.locked) or (toItem and toItem.locked) then
-        stillWaiting = true
-      elseif isChanged then
-        move.done = true
-        run.moved = run.moved + 1
-        -- The target stack didn't grow: the two swapped places instead of combining
-        if move.kind == "stack" and GetCountAt(state, move.to) <= move.toCountBefore then
-          BlockMove(move)
-        end
-      elseif run.gameRefused or now - run.sentAt >= REFUSE_AFTER_SECONDS then
-        move.done = true
-        BlockMove(move, run.gameRefused)
-      else
-        stillWaiting = true
-      end
+    if not move.done and not SettleMove(state, move, now) then
+      stillWaiting = true
     end
   end
 
   return not stillWaiting
 end
 
---- Take one look: once the sent moves are done, send the next ones, or end the run when there are none
-local function Look()
+--- Send a pass of moves. Returns the ones on their way and whether any was refused, or nil when the game blocked us
+local function SendMoves(state, moves)
+  local sent, refusedAny = {}, false
+
+  for _, move in ipairs(moves) do
+    run.gameBlocked = false
+    -- What both slots hold before the move, to tell later whether it landed
+    move.fromBefore, move.toBefore = GetSlotSignature(state, move.from), GetSlotSignature(state, move.to)
+    move.toCountBefore = GetCountAt(state, move.to)
+    if move.kind == "pack" and IsRefusingBag((SplitSlotKey(move.to))) then
+      -- Planned before that bag refused another move of this pass, so it isn't sent
+      refusedAny = true
+    elseif SendMove(move.from, move.to) then
+      sent[#sent + 1] = move
+    elseif run.gameBlocked then
+      return nil -- the game stopped us, not the bag, so nothing is remembered about it
+    else
+      BlockMove(move, true)
+      refusedAny = true
+    end
+  end
+
+  return sent, refusedAny
+end
+
+--- Send the next moves and look again later, or end the run when there are none
+local function SendNextMoves(state)
+  while not run.sent do
+    local moves = M.TidyMoves(state, run.blocked, MOVES_PER_PASS)
+    if #moves == 0 then
+      return FinishRun()
+    end
+
+    if run.passes >= MAX_PASSES then
+      return FinishRun("passes")
+    end
+
+    run.passes = run.passes + 1
+    local sent, refusedAny = SendMoves(state, moves)
+    if not sent then
+      return FinishRun("blocked")
+    end
+
+    if #sent > 0 then
+      run.sent, run.sentAt, run.gameRefused = sent, GetNow(), false
+    elseif refusedAny then
+      state = M.ReadTidyState(run.where) -- all refused on the spot, so plan again from a fresh look
+    end
+  end
+
+  LookAgainLater()
+end
+
+--- Take one look: once the sent moves are done, send the next ones
+local function TakeLook()
   if IsInCombat() then
-    return Finish("combat")
+    return FinishRun("combat")
   end
 
   local state = M.ReadTidyState(run.where)
   if run.sent then
     if not AreSentMovesDone(state) then
       if GetNow() - run.sentAt > LOCK_TIMEOUT_SECONDS then
-        return Finish("locked")
+        return FinishRun("locked")
       end
 
-      return LookLater()
+      return LookAgainLater()
     end
 
     run.sent = nil
@@ -475,47 +608,10 @@ local function Look()
 
   -- The player picked something up: hands off
   if IsCursorHolding() then
-    return Finish("cursor")
+    return FinishRun("cursor")
   end
 
-  while not run.sent do
-    local moves = M.TidyMoves(state, run.blocked, MOVES_PER_PASS)
-    if #moves == 0 then
-      return Finish()
-    end
-
-    if run.passes >= MAX_PASSES then
-      return Finish("passes")
-    end
-
-    run.passes = run.passes + 1
-    local sent, refusedAny = {}, false
-    for _, move in ipairs(moves) do
-      run.gameBlocked = false
-      -- What both slots hold before the move, to tell later whether it landed
-      move.fromBefore, move.toBefore = GetSlotSignature(state, move.from), GetSlotSignature(state, move.to)
-      move.toCountBefore = GetCountAt(state, move.to)
-      if move.kind == "pack" and IsRefusingBag((SplitSlotKey(move.to))) then
-        -- Planned before that bag refused another move of this pass, so it isn't sent
-        refusedAny = true
-      elseif Send(move.from, move.to) then
-        sent[#sent + 1] = move
-      elseif run.gameBlocked then
-        return Finish("blocked") -- the game stopped us, not the bag, so nothing is remembered about it
-      else
-        BlockMove(move, true)
-        refusedAny = true
-      end
-    end
-
-    if #sent > 0 then
-      run.sent, run.sentAt, run.gameRefused = sent, GetNow(), false
-    elseif refusedAny then
-      state = M.ReadTidyState(run.where) -- all refused on the spot, so plan again from a fresh look
-    end
-  end
-
-  LookLater()
+  SendNextMoves(state)
 end
 
 --- Carry on with the run, when an item unlocks, the bags change, or after a short wait
@@ -525,10 +621,10 @@ function M.ContinueTidy()
     return
   end
 
-  -- Look can end the run, so the flag is cleared on the run it was set on
+  -- TakeLook can end the run, so the flag is cleared on the run it was set on
   local thisRun = run
   thisRun.looking = true
-  Look()
+  TakeLook()
   thisRun.looking = false
 end
 

@@ -3,24 +3,13 @@
 local _, ns = ...
 local Core, M = ns.Core, ns.RTBags
 local TSM = Core.TSM
-
---- Sections: the rules an item is matched against, first match wins. One with no match is only in Full Inventory
-
 local Flags = Core.Flags
+
 -- A kept group goes before Other ("dns"), or its section would always stay empty
 local MATCH_BEFORE_FLAGS = { "keys", "quest", "keptGroups", "gear", "dns", "junk", "groups" }
 local MATCH_AFTER_FLAGS = { "other" }
-M.PRIORITY = {} -- the whole match order, with the flag rows in between
-local CHECK = {} -- [key] = its place in M.PRIORITY
-
 -- What a group section's key and a group box's key start with, before the group's lowercase path
 local GROUP_PREFIX, BOX_PREFIX = "group:", "box:"
-
---- Check whether a group's items are kept (Do Not Sell)
-local function IsGroupKept(path)
-  return (Core.FileSystem.IsDNSGroup(path)) -- the first answer only
-end
-
 -- The built-in section or box each job stands for. That group's eye and the section's checkbox are one setting
 local ROLE_SECTION = {
   equipment = "gear",
@@ -31,26 +20,8 @@ local ROLE_SECTION = {
   junk = "junk",
   inventory = "all",
 }
-
-local function FindRoleSection(role)
-  return ROLE_SECTION[role] or (Flags.Has(role) and role) or nil
-end
-
---- Get the built-in box a group's job stands for ("gear", "all"), or nil for one of the player's own groups
-local function GetPathRoleSection(path)
-  local role = Core.FileSystem.GetFolderAttr(path, Core.FileSystem.ROLE_ATTR)
-  return role and FindRoleSection(role) or nil
-end
-
-M.GetPathRoleSection = GetPathRoleSection
-
-local SECTION_ROLE = {}
-for role, key in pairs(ROLE_SECTION) do SECTION_ROLE[key] = role end
-
---- Get the job a built-in box or Suggest part stands for: "suggest" for "actions"
-function M.GetSectionRole(key)
-  return SECTION_ROLE[key] or (Flags.Has(key) and key) or nil
-end
+-- The job each of these sections has when it's a TSM group
+local ROLE_OF_SECTION = { gear = "equipment", quest = "quest", keys = "key" }
 
 -- The built-in sections that are no flag's. M.SECTIONS has the flag rows' in between
 local BEFORE_FLAGS = {
@@ -63,6 +34,77 @@ local AFTER_FLAGS = {
   { key = "quest", label = "Quest", quest = true },
   { key = "keys", label = "Keys", keyItems = true, small = true },
 }
+
+-- Saved under "all", whatever it's called on screen
+local ALL_ITEMS = { key = "all", label = "Full Inventory", all = true }
+-- Saved under "actions" from the start, so its fold stays
+local SUGGEST = { key = "actions", label = "Suggest" }
+
+-- What each section holds, for its checkbox's tip
+local SECTION_TIPS = {
+  dns = "Items RoboTools keeps (the game won't let you sell or move them, or their group is Do Not Sell) that sit "
+    .. "in no group of yours. They stay in your bags.",
+  other = "Items in a group of yours that no flag has a Suggest for. They show in the Suggest box.",
+  gear = "Items in your equipment sets, and any you mark as Equipment.",
+  quest = "Quest items.",
+  keys = "Keys.",
+  all = "Every slot, each in its real bag spot.\nOff: no Full Inventory box in your bags.",
+  junk = "Grey (junk) items: a Blizzard attribute, so they never get a group. On: a Junk box, and they show in "
+    .. "Full Inventory too.\nOff: they show nowhere in the bags. Their Suggest stays Vendor. Either way they never "
+    .. "show in the Group Picker, and RT Mail has its own Show junk items box.",
+}
+
+--- Sections: the rules an item is matched against, first match wins. One with no match is only in Full Inventory
+
+M.PRIORITY = {} -- the whole match order, with the flag rows in between
+local CHECK = {} -- [key] = its place in M.PRIORITY
+
+--- Check whether a group's items are kept (Do Not Sell)
+local function IsGroupKept(path)
+  return (Core.FileSystem.IsDNSGroup(path)) -- the first answer only
+end
+
+--- Find the built-in section, box or flag row a job stands for
+local function FindRoleSection(role)
+  if ROLE_SECTION[role] then
+    return ROLE_SECTION[role]
+  end
+
+  if Flags.Has(role) then
+    return role
+  end
+
+  return nil
+end
+
+--- Get the built-in box a group's job stands for ("gear", "all"), or nil for one of the player's own groups
+local function GetPathRoleSection(path)
+  local role = Core.FileSystem.GetFolderAttr(path, Core.FileSystem.ROLE_ATTR)
+  if not role then
+    return nil
+  end
+
+  return FindRoleSection(role)
+end
+
+M.GetPathRoleSection = GetPathRoleSection
+
+local SECTION_ROLE = {}
+for role, key in pairs(ROLE_SECTION) do SECTION_ROLE[key] = role end
+
+--- Get the job a built-in box or Suggest part stands for: "suggest" for "actions"
+function M.GetSectionRole(key)
+  if SECTION_ROLE[key] then
+    return SECTION_ROLE[key]
+  end
+
+  if Flags.Has(key) then
+    return key
+  end
+
+  return nil
+end
+
 M.SECTIONS = {}
 
 -- The built-in sections' own names, by key
@@ -80,6 +122,8 @@ Flags.ReserveKeys(OWN_KEYS)
 
 -- What ReadFlagRows fills: the flag keys by priority, the Suggest box's sections, the page's rows, each row's parent
 local flagKeys, suggestSections, sectionRows, CHILD_OF = {}, {}, {}, {}
+-- A parent row turns its children on or off too
+local CHILDREN = { suggest = flagKeys }
 
 --- Add one list's entries to another, and return it
 local function Append(list, moreEntries)
@@ -219,67 +263,69 @@ local function GetGroupLabel(levels)
   return table.concat(levels, " > ", 2)
 end
 
+local function AddSection(section)
+  section.index = #sections + 1
+  sections[section.index] = section
+  sectionByKey[section.key] = section
+  checkOrder[section.index] = section
+end
+
+--- Add the sections of the groups that show, in TSM's order
+local function AddShownGroups(nodes)
+  for _, node in ipairs(nodes) do
+    if not GetPathRoleSection(node.path) and M.IsGroupShown(node.path) then
+      local levels = TSM.GetPlainLevels(node.path)
+      local check = CHECK.groups
+      if IsGroupKept(node.path) then
+        check = CHECK.keptGroups
+      end
+
+      AddSection({
+        key = GROUP_PREFIX .. GetShownKey(node.path),
+        label = GetGroupLabel(levels),
+        path = node.path,
+        check = check,
+        depth = #levels,
+      })
+    end
+
+    AddShownGroups(node.children)
+  end
+end
+
+--- Check whether section a is matched before b: the lower check, then the deeper group (Food > Fruit beats Food)
+local function IsCheckedBefore(a, b)
+  if a.check ~= b.check then
+    return a.check < b.check
+  end
+
+  if (a.depth or 0) ~= (b.depth or 0) then
+    return (a.depth or 0) > (b.depth or 0)
+  end
+
+  return a.index < b.index
+end
+
+--- Make the list of sections again: the built-in ones, then a section for each group that shows
 local function RebuildSections()
   sections, checkOrder = {}, {}
   for key in pairs(sectionByKey) do sectionByKey[key] = nil end
-  local function Add(section)
-    section.index = #sections + 1
-    sections[section.index] = section
-    sectionByKey[section.key] = section
-    checkOrder[section.index] = section
-  end
 
   local hiddenSections = GetHiddenSections()
   for _, section in ipairs(M.SECTIONS) do
     -- One that's off still claims its items, so they land in no other section. It just isn't drawn
     section.off = hiddenSections[section.key] == true
-    Add(section)
-  end
-
-  --- Add the sections of the groups that show, in TSM's order
-  local function AddShownGroups(nodes)
-    for _, node in ipairs(nodes) do
-      if not GetPathRoleSection(node.path) and M.IsGroupShown(node.path) then
-        local levels = TSM.GetPlainLevels(node.path)
-        Add({
-          key = GROUP_PREFIX .. GetShownKey(node.path),
-          label = GetGroupLabel(levels),
-          path = node.path,
-          check = IsGroupKept(node.path) and CHECK.keptGroups or CHECK.groups,
-          depth = #levels,
-        })
-      end
-
-      AddShownGroups(node.children)
-    end
+    AddSection(section)
   end
 
   if GetSaved() then
     AddShownGroups(groupTree)
   end
 
-  -- Lowest check first, then the deeper group, so Food > Fruit beats Food
-  table.sort(checkOrder, function(a, b)
-    if a.check ~= b.check then
-      return a.check < b.check
-    end
-
-    if (a.depth or 0) ~= (b.depth or 0) then
-      return (a.depth or 0) > (b.depth or 0)
-    end
-
-    return a.index < b.index
-  end)
+  table.sort(checkOrder, IsCheckedBefore)
 end
 
 --- Units: the boxes, top to bottom (BoxOrder.lua has their order)
-
--- Saved under "all", whatever it's called on screen
-local ALL_ITEMS = { key = "all", label = "Full Inventory", all = true }
--- Saved under "actions" from the start, so its fold stays
-local SUGGEST = { key = "actions", label = "Suggest" }
--- The job each of these sections has when it's a TSM group
-local ROLE_OF_SECTION = { gear = "equipment", quest = "quest", keys = "key" }
 
 -- A unit: { key, label, parts = { section key, ... }, container = true for a box with a header of its own }
 local units, unitByKey, unitOfSection = {}, {}, {}
@@ -293,44 +339,43 @@ local function GetPathBoxKey(path)
   return GetPathRoleSection(path) or M.GetBoxKey(path)
 end
 
-local function RebuildUnits()
-  units = {}
-  for key in pairs(unitByKey) do unitByKey[key] = nil end
-  for key in pairs(unitOfSection) do unitOfSection[key] = nil end
-  --- Add a box, unless nothing in it is on
-  local function Add(unit)
-    if unitByKey[unit.key] or (unit.parts and #unit.parts == 0) then
-      return
-    end
-
-    units[#units + 1] = unit
-    unitByKey[unit.key] = unit
-    for _, sectionKey in ipairs(unit.parts or {}) do
-      unitOfSection[sectionKey] = unit
-    end
+--- Add a box, unless nothing in it is on
+local function AddUnit(unit)
+  if unitByKey[unit.key] or (unit.parts and #unit.parts == 0) then
+    return
   end
 
-  local function On(key)
-    local section = sectionByKey[key]
-    return section ~= nil and not section.off
+  units[#units + 1] = unit
+  unitByKey[unit.key] = unit
+  for _, sectionKey in ipairs(unit.parts or {}) do
+    unitOfSection[sectionKey] = unit
   end
+end
 
-  -- What the groups put in each top-level group's box
-  local boxes = {}
-  local function PutInBox(path, sectionKey)
-    local boxKey = GetPathBoxKey(path)
-    local box = boxes[boxKey] or { key = boxKey, label = TSM.GetPlainLevels(path)[1], parts = {}, container = true }
-    boxes[boxKey] = box
-    box.parts[#box.parts + 1] = sectionKey
-  end
+local function IsSectionOn(key)
+  local section = sectionByKey[key]
+  return section ~= nil and not section.off
+end
 
-  -- A box of their own, unless the player dragged their group inside another top-level one
-  local standalone = {}
+--- Put a group's section in its top-level group's box
+local function PutInBox(boxes, path, sectionKey)
+  local boxKey = GetPathBoxKey(path)
+  local box = boxes[boxKey] or { key = boxKey, label = TSM.GetPlainLevels(path)[1], parts = {}, container = true }
+  boxes[boxKey] = box
+  box.parts[#box.parts + 1] = sectionKey
+end
+
+--[[
+  Work out what the groups put in each top-level group's box. Also returns the keys of Equipment, Quest and Keys
+  that get a box of their own: all of them, unless the player dragged their group inside another top-level one
+]]
+local function BuildGroupBoxes()
+  local boxes, standalone = {}, {}
   for _, key in ipairs({ "gear", "quest", "keys" }) do
-    if On(key) then
+    if IsSectionOn(key) then
       local path = Core.DNSGroup.GetRolePath(ROLE_OF_SECTION[key])
       if path and Core.FileSystem.GetParent(path) ~= "" then
-        PutInBox(path, key)
+        PutInBox(boxes, path, key)
       else
         standalone[key] = true
       end
@@ -339,45 +384,70 @@ local function RebuildUnits()
 
   for _, section in ipairs(sections) do
     if section.path then
-      PutInBox(section.path, section.key)
+      PutInBox(boxes, section.path, section.key)
     end
   end
 
-  --- Add a built-in box: its own section and what its group holds. In Suggest, No Suggestion goes last
-  local function AddBuiltIn(key)
-    local section, inside = sectionByKey[key], boxes[key] and boxes[key].parts or {}
-    if key == ALL_ITEMS.key then
-      for _, partKey in ipairs(inside) do
-        Add({ key = partKey, label = sectionByKey[partKey].label, parts = { partKey } })
-      end
+  return boxes, standalone
+end
 
-      if not GetHiddenSections()[ALL_ITEMS.key] then
-        Add(ALL_ITEMS)
-      end
-    elseif key == SUGGEST.key then
-      local parts = {}
-      for _, sectionKey in ipairs(suggestSections) do
-        if sectionKey == "other" then
-          Append(parts, inside)
-        end
+--- Add each group's section under Full Inventory as a box of its own, then Full Inventory
+local function AddFullInventoryUnits(inside)
+  for _, partKey in ipairs(inside) do
+    AddUnit({ key = partKey, label = sectionByKey[partKey].label, parts = { partKey } })
+  end
 
-        if On(sectionKey) then
-          parts[#parts + 1] = sectionKey
-        end
-      end
+  if not GetHiddenSections()[ALL_ITEMS.key] then
+    AddUnit(ALL_ITEMS)
+  end
+end
 
-      Add({ key = key, label = SUGGEST.label, parts = parts, container = true })
-    elseif section then
-      local hasOwnSection = standalone[key] or (not ROLE_OF_SECTION[key] and On(key))
-      Add({
-        key = key,
-        label = section.label,
-        parts = Append(hasOwnSection and { key } or {}, inside),
-        container = #inside > 0 or nil,
-      })
+--- Add the Suggest box. What its group holds goes right above No Suggestion, which is last
+local function AddSuggestUnit(inside)
+  local parts = {}
+  for _, sectionKey in ipairs(suggestSections) do
+    if sectionKey == "other" then
+      Append(parts, inside)
+    end
+
+    if IsSectionOn(sectionKey) then
+      parts[#parts + 1] = sectionKey
     end
   end
 
+  AddUnit({ key = SUGGEST.key, label = SUGGEST.label, parts = parts, container = true })
+end
+
+--- Add a built-in box: its own section and what its group holds
+local function AddBuiltInUnit(key, boxes, standalone)
+  local section = sectionByKey[key]
+  local inside = {}
+  if boxes[key] then
+    inside = boxes[key].parts
+  end
+
+  if key == ALL_ITEMS.key then
+    AddFullInventoryUnits(inside)
+  elseif key == SUGGEST.key then
+    AddSuggestUnit(inside)
+  elseif section then
+    local hasOwnSection = standalone[key] or (not ROLE_OF_SECTION[key] and IsSectionOn(key))
+    AddUnit({
+      key = key,
+      label = section.label,
+      parts = Append(hasOwnSection and { key } or {}, inside),
+      container = #inside > 0 or nil,
+    })
+  end
+end
+
+--- Make the list of boxes again, in their order
+local function RebuildUnits()
+  units = {}
+  for key in pairs(unitByKey) do unitByKey[key] = nil end
+  for key in pairs(unitOfSection) do unitOfSection[key] = nil end
+
+  local boxes, standalone = BuildGroupBoxes()
   local groupKeys = {}
   for _, top in ipairs(M.GetTopBoxes()) do
     groupKeys[#groupKeys + 1] = top.key
@@ -385,9 +455,9 @@ local function RebuildUnits()
 
   for _, key in ipairs(M.OrderBoxes(groupKeys)) do
     if boxes[key] and not (sectionByKey[key] or key == SUGGEST.key or key == ALL_ITEMS.key) then
-      Add(boxes[key]) -- one of the player's own groups
+      AddUnit(boxes[key]) -- one of the player's own groups
     else
-      AddBuiltIn(key)
+      AddBuiltInUnit(key, boxes, standalone)
     end
   end
 end
@@ -460,7 +530,12 @@ function M.RebuildGroups()
   for _, path in ipairs(Core.FileSystem.GetFolderPaths()) do -- waiting changes counted
     if type(path) == "string" then
       -- Its job and being kept count too: a job moves after its group does, and Do Not Sell gives a group its box
-      paths[#paths + 1] = path .. "=" .. (GetPathRoleSection(path) or "") .. (IsGroupKept(path) and "=kept" or "")
+      local boxKey, keptMark = GetPathRoleSection(path) or "", ""
+      if IsGroupKept(path) then
+        keptMark = "=kept"
+      end
+
+      paths[#paths + 1] = path .. "=" .. boxKey .. keptMark
       folders[#folders + 1] = path
     end
   end
@@ -493,49 +568,50 @@ function M.GetGroupRows()
 end
 
 --- Save a group's eye, unless it's the group's default (on for a kept group, off for the rest)
-local function SaveGroupShown(path, on)
+local function SaveGroupShown(path, isShown)
   local roleKey = GetPathRoleSection(path)
   if roleKey == SUGGEST.key then
     for _, key in ipairs(flagKeys) do
-      GetHiddenSections()[key] = (not on) or nil
+      GetHiddenSections()[key] = (not isShown) or nil
     end
     return
   end
 
   if roleKey then
-    GetHiddenSections()[roleKey] = (not on) or nil
+    GetHiddenSections()[roleKey] = (not isShown) or nil
     return
   end
 
-  if on == IsGroupKept(path) then
+  if isShown == IsGroupKept(path) then
     GetShownGroups()[GetShownKey(path)] = nil
   else
-    GetShownGroups()[GetShownKey(path)] = on
+    GetShownGroups()[GetShownKey(path)] = isShown
   end
 end
 
-function M.SetGroupShown(path, on)
+--- Flip a group's eye, and work the boxes out again
+function M.SetGroupShown(path, isShown)
   if type(path) ~= "string" then
     return
   end
 
-  SaveGroupShown(path, on and true or false)
+  SaveGroupShown(path, isShown and true or false)
   if not M.RebuildGroups() then
     M.Rebuild()
   end
 end
 
 --- Flip a group's eye, and the eye of every group under it
-function M.SetGroupBranchShown(path, on)
+function M.SetGroupBranchShown(path, isShown)
   if type(path) ~= "string" then
     return
   end
 
-  on = on and true or false
-  SaveGroupShown(path, on)
+  isShown = isShown and true or false
+  SaveGroupShown(path, isShown)
   for _, otherPath in ipairs(Core.FileSystem.GetFolderPaths()) do
     if otherPath ~= path and Core.FileSystem.IsUnder(otherPath, path) then
-      SaveGroupShown(otherPath, on)
+      SaveGroupShown(otherPath, isShown)
     end
   end
 
@@ -548,9 +624,6 @@ end
 function M.OnSectionsChanged() end
 
 --- The built-in rows: what in the window isn't one of the player's own groups, each with a switch, a name and a tip
-
--- A parent row turns its children on or off too
-local CHILDREN = { suggest = flagKeys }
 
 --- Check whether a row is on. Suggest is when any of its parts is
 function M.IsRowShown(key)
@@ -567,20 +640,7 @@ function M.IsRowShown(key)
   return not GetHiddenSections()[key]
 end
 
--- What each section holds, for its checkbox's tip
-local SECTION_TIPS = {
-  dns = "Items RoboTools keeps (the game won't let you sell or move them, or their group is Do Not Sell) that sit "
-    .. "in no group of yours. They stay in your bags.",
-  other = "Items in a group of yours that no flag has a Suggest for. They show in the Suggest box.",
-  gear = "Items in your equipment sets, and any you mark as Equipment.",
-  quest = "Quest items.",
-  keys = "Keys.",
-  all = "Every slot, each in its real bag spot.\nOff: no Full Inventory box in your bags.",
-  junk = "Grey (junk) items: a Blizzard attribute, so they never get a group. On: a Junk box, and they show in "
-    .. "Full Inventory too.\nOff: they show nowhere in the bags. Their Suggest stays Vendor. Either way they never "
-    .. "show in the Group Picker, and RT Mail has its own Show junk items box.",
-}
-
+--- Write what a row holds, the first part of its tip
 local function GetHoldsTip(key)
   if Flags.Has(key) then
     return Flags.GetHoldsText(key) or ("Items your %s flag suggests."):format(Flags.GetLabel(key))
@@ -595,8 +655,12 @@ local function GetHoldsTip(key)
     labels[index] = Flags.GetLabel(flagKey)
   end
 
-  local last = table.remove(labels) or ""
-  return "The Suggest box: " .. (#labels > 0 and table.concat(labels, ", ") .. " and " or "") .. last .. "."
+  local flagNames = table.remove(labels) or ""
+  if #labels > 0 then
+    flagNames = table.concat(labels, ", ") .. " and " .. flagNames
+  end
+
+  return "The Suggest box: " .. flagNames .. "."
 end
 
 ---@param key string a section row's key
@@ -616,13 +680,13 @@ function M.GetSectionTip(key)
 end
 
 --- Turn a row on or off, its children too
-function M.SetRowShown(key, on)
+function M.SetRowShown(key, isShown)
   if key ~= "suggest" then
-    GetHiddenSections()[key] = not on or nil
+    GetHiddenSections()[key] = not isShown or nil
   end
 
   for _, child in ipairs(CHILDREN[key] or {}) do
-    GetHiddenSections()[child] = not on or nil
+    GetHiddenSections()[child] = not isShown or nil
   end
 
   M.Rebuild()
