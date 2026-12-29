@@ -463,8 +463,13 @@ function M.Refresh()
   M.RefreshFromLastScan()
 end
 
+local ANSWER_SECONDS = 1
+local ANSWER_CONTEXT = "updating after the game asked about a mail"
+local question -- the game's question about our mail: { isOpen }, nil once we know what became of the mail
+
 --- Turn the Send button off while a mail is on its way
 function M.ShowSending()
+  question = nil
   if sendButton then
     sendButton:SetEnabled(false)
   end
@@ -610,31 +615,49 @@ end
 
 --- Show the bags again once a mail was sent or failed
 local function MailDone()
+  -- Ours can't be done while the game still asks, so this is another mail
+  if question and question.isOpen then
+    return
+  end
+
   M.pending = false
   M.Refresh()
 end
 
 local ASKED_EVENT = "SECURE_TRANSFER_CONFIRM_SEND_MAIL" -- the game asks if you know who gets the mail
-local isAsking = false -- while it asks about a mail of ours
 
+--- Note that the game asks about a mail of ours
 local function MailAsked()
-  isAsking = M.pending
+  question = M.pending and { isOpen = true } or nil
 end
 
---- Get ready for the next click if the game's question was closed with Cancel, which has no event of its own
+--- Wait a moment after the game's question closed. No word of the mail by then means Cancel, which has no event
+local function WaitForMail(answered)
+  C_Timer.After(
+    ANSWER_SECONDS,
+    Core.Guard(M, ANSWER_CONTEXT, function()
+      if question ~= answered then
+        return
+      end
+
+      -- The game is still busy with a mail, maybe ours
+      if C_Mail.IsCommandPending() then
+        WaitForMail(answered)
+        return
+      end
+
+      question = nil
+      M.TakeBack()
+      M.RefreshFromLastScan()
+    end)
+  )
+end
+
 local function MailAnswered()
-  if not isAsking then
-    return
+  if question and question.isOpen then
+    question.isOpen = false
+    WaitForMail(question)
   end
-  isAsking = false
-
-  -- Accept put the mail on its way
-  if C_Mail.IsCommandPending() then
-    return
-  end
-
-  M.TakeBack()
-  M.RefreshFromLastScan()
 end
 
 --- Listen for the mailbox
@@ -657,7 +680,7 @@ function M.EnablePanel()
 
   M:RegisterEvent("MAIL_CLOSED", function()
     mailOpen, M.pending, mailShownAt, stuckSince, stuckSaid = false, false, nil, nil, nil
-    isAsking = false
+    question = nil
     M.Invalidate()
     drawn = {} -- the next mailbox draws both lists
     UI.StopWatchingDockWindow(DOCK_NAME) -- this hides the panel too
@@ -681,6 +704,7 @@ function M.EnablePanel()
   Core.AccountSync.OnArrived(RefreshOrWait)
 
   M:RegisterEvent("MAIL_SEND_SUCCESS", function()
+    question = nil
     M.SaySent()
     MailDone()
   end, "updating after a mail was sent")
@@ -694,9 +718,6 @@ function M.EnablePanel()
   local canAsk = C_EventUtils and C_EventUtils.IsEventValid and C_EventUtils.IsEventValid(ASKED_EVENT)
   if canAsk and SendMailFrame_EnableSendMailButton then
     M:RegisterEvent(ASKED_EVENT, MailAsked, "noticing the game ask about a mail")
-    hooksecurefunc(
-      "SendMailFrame_EnableSendMailButton",
-      Core.Guard(M, "updating after the game asked about a mail", MailAnswered)
-    )
+    hooksecurefunc("SendMailFrame_EnableSendMailButton", Core.Guard(M, ANSWER_CONTEXT, MailAnswered))
   end
 end
