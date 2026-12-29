@@ -455,6 +455,7 @@ function View:Button(area, bag, slot)
   button:SetSize(SLOT_SIZE, SLOT_SIZE)
   button.bag, button.slot, button.key, button.slotKey, button.area = bag, slot, key, slotKey, area
   button.rtBank = self.spec.bank or false
+  button.rtMadeInFight = InCombatLockdown and InCombatLockdown() or false
   AddSlotSquare(button)
   button.rtBagIcon = AddHintIcon(button)
   AddSearchOutline(button)
@@ -512,9 +513,26 @@ function View:Button(area, bag, slot)
   return button
 end
 
+-- A button made in combat can't use items for the rest of the session: the game blocks it
+
+--- Put new buttons in place of the ones made in combat. Call it once the fight is over
+function View:ReplaceFightButtons()
+  local replaced = false
+  for key, button in pairs(self.buttons) do
+    if button.rtMadeInFight then
+      button:Hide()
+      self.buttons[key], self.holders[button.bag] = nil, nil
+      replaced = true
+    end
+  end
+
+  if replaced then
+    self:Refresh(false)
+  end
+end
+
 --- Make every slot's buttons ahead of time, a batch each frame. Returns false in combat
 function View:CreateAllButtons()
-  -- A button made in combat can't use items for the rest of the session: the game blocks it
   if InCombatLockdown and InCombatLockdown() then
     return false
   end

@@ -14,6 +14,7 @@ Keybinds.HEADER_KEY = "ROBOTOOLS" -- header="ROBOTOOLS" in Bindings.xml. BINDING
 local onChange, owners = {}, {} -- action -> what to run on a press or a release, and the module it's from
 local rowTexts = {} -- action -> its row's text in Keybindings
 local heldSince = {} -- action -> when its key went down, while it's held
+local isOnKeyboard = {} -- action -> true when that was a keyboard key, which can be checked again
 
 -- A second copy of the Suite leaves the bindings alone
 local frame
@@ -47,11 +48,54 @@ function Keybinds.RowText(action)
   return rowTexts[action] or action
 end
 
+local MODIFIERS = { "ALT", "CTRL", "SHIFT", "META" }
+
+--- Get a binding's key without its modifiers ("SHIFT-F" -> "F"). nil for the mouse, which IsKeyDown can't see
+---@param binding string
+---@return string|nil
+local function PlainKey(binding)
+  local key, stripped = binding, true
+  while stripped do
+    stripped = false
+    for _, modifier in ipairs(MODIFIERS) do
+      local rest = key:match("^" .. modifier .. "%-(.+)$")
+      if rest then
+        key, stripped = rest, true
+      end
+    end
+  end
+
+  if key:find("^BUTTON%d") or key:find("^MOUSEWHEEL") then
+    return nil
+  end
+
+  return key
+end
+
+--- Check whether a keyboard key bound to an action is down now
+---@param action string
+---@return boolean
+local function IsKeyboardKeyDown(action)
+  if not (IsKeyDown and GetBindingKey) then
+    return false
+  end
+
+  for _, binding in ipairs({ GetBindingKey(action) }) do
+    local key = PlainKey(binding)
+    if key and IsKeyDown(key) then
+      return true
+    end
+  end
+
+  return false
+end
+
 --- Take a key press or release from Bindings.xml. state = "down" or "up"
 ---@param action string
 ---@param state string
 function Keybinds.Press(action, state)
   heldSince[action] = state == "down" and Core.Now() or nil
+  isOnKeyboard[action] = state == "down" and IsKeyboardKeyDown(action)
   if onChange[action] then
     Core.SafeCall(owners[action], "using a key binding", onChange[action])
   end
@@ -161,30 +205,6 @@ function Keybinds.SameKey(choice, ownLabel)
   return nil
 end
 
-local MODIFIERS = { "ALT", "CTRL", "SHIFT", "META" }
-
---- Get a binding's key without its modifiers ("SHIFT-F" -> "F"). nil for the mouse, which IsKeyDown can't see
----@param binding string
----@return string|nil
-local function PlainKey(binding)
-  local key, stripped = binding, true
-  while stripped do
-    stripped = false
-    for _, modifier in ipairs(MODIFIERS) do
-      local rest = key:match("^" .. modifier .. "%-(.+)$")
-      if rest then
-        key, stripped = rest, true
-      end
-    end
-  end
-
-  if key:find("^BUTTON%d") or key:find("^MOUSEWHEEL") then
-    return nil
-  end
-
-  return key
-end
-
 --- Check whether an action's key is held down now
 ---@param action string
 ---@return boolean
@@ -194,22 +214,9 @@ function Keybinds.IsHeld(action)
   end
 
   -- A release can get lost (a loading screen, the window losing focus), so the keys are checked too. The mouse can't be
-  if IsKeyDown and GetBindingKey then
-    local checked, anyDown = false, false
-    for _, binding in ipairs({ GetBindingKey(action) }) do
-      local key = PlainKey(binding)
-      if key then
-        checked = true
-        if IsKeyDown(key) then
-          anyDown = true
-        end
-      end
-    end
-
-    if checked and not anyDown then
-      heldSince[action] = nil
-      return false
-    end
+  if isOnKeyboard[action] and not IsKeyboardKeyDown(action) then
+    heldSince[action] = nil
+    return false
   end
 
   return true

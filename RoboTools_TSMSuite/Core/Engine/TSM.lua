@@ -628,7 +628,7 @@ end
 --- Have TSM call fn(shown, frame) when one of its windows opens or closes. The frame is nil on a close
 ---@param tsmWindow string TSM's name for the window ("CRAFTING")
 ---@param name string a name for this callback
----@param fn fun(frame: Frame)
+---@param fn fun(shown: boolean, frame: Frame|nil)
 ---@return boolean ok, string|nil err
 function TSM.RegisterUICallback(tsmWindow, name, fn)
   return Call("RegisterUICallback", tsmWindow, name, fn)

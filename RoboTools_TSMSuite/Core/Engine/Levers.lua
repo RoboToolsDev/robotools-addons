@@ -396,9 +396,9 @@ function Levers.Set(name, value)
     saved[name] = value
   end
 
-  -- Which levers are in use has to be worked out again
-  if Core.Prices then
-    Core.Prices.Clear()
+  -- The Suggests kept so far came from the old value
+  if Core.Suggest then
+    Core.Suggest.Refresh()
   end
 
   return true

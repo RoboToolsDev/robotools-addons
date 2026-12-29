@@ -16,7 +16,7 @@ local PREFIX = "RTQS"
 local CHECK_MARK = "~" -- never in a D payload
 local NOT_VALID = "That isn't a valid setup string."
 local DAMAGED = "That setup string is damaged. Copy the whole string and try again."
-local MAX_STRING = 4 * 1024 * 1024 -- characters
+local MAX_STRING = 4 * 1024 * 1024 -- characters, as pasted and once unpacked
 -- TSM's modules whose operations are shared. Not Mailing: those name the player's characters
 M.OPERATION_MODULES = {
   Auctioning = true,
@@ -210,6 +210,11 @@ function M.Decode(text)
     payload = compressed and deflate:DecompressDeflate(compressed)
     if type(payload) ~= "string" then
       return nil, DAMAGED
+    end
+
+    -- A short string can unpack into a huge one
+    if #payload > MAX_STRING then
+      return nil, NOT_VALID
     end
   end
 

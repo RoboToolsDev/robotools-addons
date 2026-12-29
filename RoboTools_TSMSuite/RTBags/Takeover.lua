@@ -262,6 +262,15 @@ local function CreateBagButtons()
   M.bags:CreateAllButtons()
 end
 
+--- Make the buttons a fight held up, and replace the ones a window opened in it had to make
+local function CreateHeldUpButtons()
+  for _, view in pairs(M.views) do view:ReplaceFightButtons() end
+  CreateBagButtons()
+  if M.bank:IsOpen() then
+    M.bank:CreateAllButtons()
+  end
+end
+
 --- Open our bank and bags together at the banker, and shut them together
 local function ListenForBank()
   M:RegisterEvent("BANKFRAME_OPENED", function()
@@ -410,7 +419,7 @@ function M.EnableBags()
   OfferSections()
   TakeOverBagKeys()
   M:RegisterEvent("PLAYER_ENTERING_WORLD", CreateBagButtons, "getting your bag slots ready")
-  M:RegisterEvent("PLAYER_REGEN_ENABLED", CreateBagButtons, "getting your bag slots ready after combat")
+  M:RegisterEvent("PLAYER_REGEN_ENABLED", CreateHeldUpButtons, "getting your bag slots ready after combat")
   ListenForBank()
   ListenForBags()
   ListenForCharacter()
