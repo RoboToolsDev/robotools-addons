@@ -41,6 +41,17 @@ end
 
 --- How a line reads on the page
 
+--- Check whether a line has the pick with this ID
+local function HasPick(line, pickID)
+  for _, pick in ipairs(line.picks or {}) do
+    if Core.MailTargets.GetPickID(pick) == pickID then
+      return true
+    end
+  end
+
+  return false
+end
+
 --- Check whether another line already has a pick, since a group sits on one line only
 ---@param lines table[] the lines (saved or a draft)
 ---@param slot integer the line asking
@@ -49,44 +60,50 @@ end
 function M.IsPickOnOtherLine(lines, slot, pick)
   local wantedID = Core.MailTargets.GetPickID(pick)
   for index, line in ipairs(lines or {}) do
-    if index ~= slot then
-      for _, otherPick in ipairs(line.picks or {}) do
-        if Core.MailTargets.GetPickID(otherPick) == wantedID then
-          return true
-        end
-      end
+    if index ~= slot and HasPick(line, wantedID) then
+      return true
     end
   end
 
   return false
 end
 
+--- List the labels of the picked groups TSM doesn't have
+local function ListBadGroups(picks)
+  local badGroups = {}
+
+  -- No groups at all means TSM isn't there yet, so there's nothing to call bad
+  local groupChoices = M.GetGroupChoices()
+  if #groupChoices == 0 then
+    return badGroups
+  end
+
+  -- By GetGroupKey, since a group TSM numbered after it was picked still mails
+  local knownGroups = {}
+  for _, choice in ipairs(groupChoices) do
+    knownGroups[Core.MailTargets.GetGroupKey(choice.path)] = true
+  end
+
+  for _, pick in ipairs(picks) do
+    -- A Suggest group's pick is never bad: it's saved by its job, and works before RoboTools' groups are built
+    if
+      pick.group
+      and not Core.MailTargets.GetPickRole(pick)
+      and not knownGroups[Core.MailTargets.GetGroupKey(pick.group)]
+    then
+      badGroups[#badGroups + 1] = Core.MailTargets.GetPickLabel(pick)
+    end
+  end
+
+  return badGroups
+end
+
 --- Work out how each side of a line reads: "good", "bad", or nil when it's half filled in or TSM can't say
 ---@param line table|nil { name, picks }
 ---@return table
 function M.GetLineState(line)
-  local state, picks = { badGroups = {} }, line and line.picks or {}
-
-  -- No groups at all means TSM isn't there yet, so there's nothing to call bad
-  local paths = M.GetGroupChoices()
-  if #paths > 0 then
-    -- By GetGroupKey, since a group TSM numbered after it was picked still mails
-    local knownGroups = {}
-    for _, choice in ipairs(paths) do
-      knownGroups[Core.MailTargets.GetGroupKey(choice.path)] = true
-    end
-
-    for _, pick in ipairs(picks) do
-      -- A Suggest group's pick is never bad: it's saved by its job, and works before RoboTools' groups are built
-      if
-        pick.group
-        and not Core.MailTargets.GetPickRole(pick)
-        and not knownGroups[Core.MailTargets.GetGroupKey(pick.group)]
-      then
-        state.badGroups[#state.badGroups + 1] = Core.MailTargets.GetPickLabel(pick)
-      end
-    end
-  end
+  local picks = line and line.picks or {}
+  local state = { badGroups = ListBadGroups(picks) }
 
   local name = strtrim(line and line.name or "")
   local isOwn = nil -- nil when there's no name or TSM can't say
@@ -95,18 +112,14 @@ function M.GetLineState(line)
   end
 
   if isOwn == false then
-    state.characterWhy = "notSeen"
+    state.characterWhy, state.character = "notSeen", "bad"
   end
 
   if #state.badGroups > 0 then
     state.picks = "bad"
   end
 
-  if state.characterWhy then
-    state.character = "bad"
-  end
-
-  if #picks > 0 and not state.picks and isOwn == true and not state.characterWhy then
+  if #picks > 0 and not state.picks and isOwn == true then
     state.picks, state.character = "good", "good"
   end
 
