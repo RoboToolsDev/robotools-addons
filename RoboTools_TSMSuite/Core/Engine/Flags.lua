@@ -39,28 +39,77 @@ local CHANGEABLE = { label = true, suggestion = true, priority = true, color = t
 -- What doing a flag is. Compare with these, never with a flag's key
 Flags.MOVE = { vendor = "vendor", disenchant = "disenchant", auction = "auction" }
 
+-- The keys the default decider answers under
+local DEFAULT_ANSWERS = { "vendor", "de", "ah" }
+
+-- RoboTools' own rows. Priority only breaks a tie between custom formulas: the default ones flag one action by gold
+local DEFAULT_ROWS = {
+  {
+    key = "vendor",
+    label = "Vendor",
+    suggestion = "Vendor Item",
+    source = "rtvendor",
+    oldSource = "zvendornow",
+    groupName = "Vendor",
+    priority = 10,
+    takesJunk = true,
+    move = Flags.MOVE.vendor,
+    color = Config.LINE_COLORS.vendorSell, -- green, like Vendor Sell
+    meaning = "Flag: selling to a vendor pays the most.",
+    holds = "Items your vendor flag says to sell to a vendor.",
+  },
+  {
+    key = "de",
+    label = "Disenchant",
+    suggestion = "Disenchant",
+    source = "rtdisenchant",
+    oldSource = "zdenow",
+    groupName = "Disenchant",
+    priority = 20,
+    move = Flags.MOVE.disenchant,
+    color = { 0.459, 0.016, 0.494 }, -- purple
+    meaning = "Flag: disenchanting pays more than the AH or vendor.",
+    holds = "Items your disenchant flag says to disenchant.",
+  },
+  {
+    key = "ah",
+    label = "AH",
+    suggestion = "Post Auction",
+    source = "rtauction",
+    oldSource = "zpostaucnow",
+    groupName = "AH",
+    priority = 30,
+    move = Flags.MOVE.auction,
+    color = { 0.969, 0.388, 0 }, -- orange
+    meaning = "Flag: posting on the AH pays the most.",
+    holds = "Items your auction flag says to post on the auction house.",
+  },
+}
+
 local rows = {} -- key -> row
 local deciders = {} -- id -> { id, answers, inputs, decide }
-local order = {} -- the row keys by priority, then by key so a tie always goes the same way
-local bySource = {} -- a flag's formula name, new or old, in lowercase -> its key
+local keysByPriority = {} -- the row keys by priority, then by key so a tie always goes the same way
+local keysBySource = {} -- a flag's formula name, new or old, in lowercase -> its key
+local reservedKeys = { keep = true } -- what a new flag can't have, with the group types: Keep, and what modules reserve
 
 -- Told after a row is added, changed or removed
 local changedListeners = Core.Listeners.NewList(Flags, "asking again after the flag rows changed")
 
-local function Rebuild()
-  order, bySource = {}, {}
+--- Work the key order and the formula names out again from the rows
+local function RebuildLookups()
+  keysByPriority, keysBySource = {}, {}
   for key, row in pairs(rows) do
-    order[#order + 1] = key
+    keysByPriority[#keysByPriority + 1] = key
     if row.source then
-      bySource[row.source:lower()] = key
+      keysBySource[row.source:lower()] = key
     end
 
     if row.oldSource then
-      bySource[row.oldSource:lower()] = key
+      keysBySource[row.oldSource:lower()] = key
     end
   end
 
-  table.sort(order, function(a, b)
+  table.sort(keysByPriority, function(a, b)
     if rows[a].priority ~= rows[b].priority then
       return rows[a].priority < rows[b].priority
     end
@@ -82,17 +131,18 @@ function Flags.DecideByNets(inputs, canBeDisenchanted, isBound)
   -- TSM's destroy value also counts transforming, so an essence could get a flag until the game loads its stack size
   local deNet = canBeDisenchanted and inputs.deNet or 0
   local bar = math.max(inputs.vendorFloor, deNet) -- what the AH has to beat
-  local postToAH = inputs.ahNet > 1 and inputs.ahNet >= bar
-  local disenchant = deNet > inputs.vendorNet and bar > inputs.ahNet
-  local sellToVendor = inputs.vendorSell >= 1
+  local shouldPost = inputs.ahNet > 1 and inputs.ahNet >= bar
+  local shouldDisenchant = deNet > inputs.vendorNet and bar > inputs.ahNet
+  local shouldVendor = inputs.vendorSell >= 1
     and inputs.vendorNet >= deNet
     and (inputs.vendorFloor > inputs.ahNet or inputs.ahNet <= 1)
+
   -- Soulbound, can't be disenchanted, and the AH would pay the most: it can't be posted, so it's vendored if it can be
-  if isBound and not canBeDisenchanted and postToAH and inputs.vendorSell >= 1 then
-    sellToVendor = true
+  if isBound and not canBeDisenchanted and shouldPost and inputs.vendorSell >= 1 then
+    shouldVendor = true
   end
 
-  return { ah = postToAH, de = disenchant, vendor = sellToVendor }
+  return { ah = shouldPost, de = shouldDisenchant, vendor = shouldVendor }
 end
 
 --[[
@@ -105,28 +155,26 @@ end
 ---@return { ah: boolean, de: boolean, vendor: boolean }
 function Flags.ApplyBlizzardLimits(flaggedKeys, item, isBound)
   local Item = Core.Item
-  local post, disenchant = flaggedKeys.ah and true or false, flaggedKeys.de and true or false
-  local sell = flaggedKeys.vendor and true or false
-  if disenchant and not Item.CanBeDisenchanted(item) then
-    disenchant = false
+  local shouldPost, shouldDisenchant = flaggedKeys.ah and true or false, flaggedKeys.de and true or false
+  local shouldVendor = flaggedKeys.vendor and true or false
+  if shouldDisenchant and not Item.CanBeDisenchanted(item) then
+    shouldDisenchant = false
     if isBound then
-      sell = true
+      shouldVendor = true
     else
-      post = true
+      shouldPost = true
     end
-  elseif disenchant and Item.ShouldVendorInsteadOfDisenchant(isBound) then
-    disenchant, sell = false, true
+  elseif shouldDisenchant and Item.ShouldVendorInsteadOfDisenchant(isBound) then
+    shouldDisenchant, shouldVendor = false, true
   end
 
   -- A soulbound item can't be posted
   if isBound then
-    post = false
+    shouldPost = false
   end
 
-  return { ah = post, de = disenchant, vendor = sell }
+  return { ah = shouldPost, de = shouldDisenchant, vendor = shouldVendor }
 end
-
-local DEFAULT_ANSWERS = { "vendor", "de", "ah" }
 
 --- Read the nets for an item, or nil when one has no value. A missing vendor price counts as 0
 local function ReadNetInputs(read)
@@ -155,40 +203,47 @@ local function ReadFormulaAnswers(read)
   return flaggedKeys
 end
 
+--- Answer RoboTools' three rows for an item: what was ruled, then what Blizzard's limits leave of it
 local function DecideByDefault(ask)
-  local Item = Core.Item
   local inputs = ReadNetInputs(ask.read)
-  local flaggedKeys = inputs and Flags.DecideByNets(inputs, Item.CanBeDisenchanted(ask.item), ask.isBound)
-    or ReadFormulaAnswers(ask.read)
+  local flaggedKeys
+  if inputs then
+    flaggedKeys = Flags.DecideByNets(inputs, Core.Item.CanBeDisenchanted(ask.item), ask.isBound)
+  else
+    flaggedKeys = ReadFormulaAnswers(ask.read)
+  end
+
   return flaggedKeys, Flags.ApplyBlizzardLimits(flaggedKeys, ask.item, ask.isBound)
 end
 
-local function GetDefaultInputs()
-  local inputs = {}
-  for _, name in pairs(Config.NET_SOURCES) do inputs[#inputs + 1] = name end
-  table.sort(inputs)
-  return inputs
+local function GetNetSourceNames()
+  local names = {}
+  for _, name in pairs(Config.NET_SOURCES) do names[#names + 1] = name end
+  table.sort(names)
+  return names
 end
 
 --- The deciders
 
+local function IsValidDecider(decider)
+  return type(decider) == "table"
+    and type(decider.id) == "string"
+    and type(decider.answers) == "table"
+    and type(decider.decide) == "function"
+end
+
 --[[
   Add a decider, which answers one or more rows
   answers: the keys it answers under. inputs: the names of the prices it reads
-  decide: callback(ask) -> flagged, says. What it says before and after Blizzard's limits, each { [answer key] = boolean
-    }
+  decide: callback(ask) -> flagged, says. What it says before and after Blizzard's limits, each a table of
+    { [answer key] = boolean }
     ask = { itemString, item = the item ID or else the item string, isBound, read = Core.Prices.CreateReader's }
 ]]
 ---@param decider { id: string, answers: string[], inputs: string[]|nil, decide: fun(ask: table): table, table }
 ---@return boolean ok
 ---@return string|nil reason
 function Flags.AddDecider(decider)
-  if
-    type(decider) ~= "table"
-    or type(decider.id) ~= "string"
-    or type(decider.answers) ~= "table"
-    or type(decider.decide) ~= "function"
-  then
+  if not IsValidDecider(decider) then
     return false, Flags.WHY_BAD_DECIDER
   end
 
@@ -232,21 +287,22 @@ end
 function Flags.GetInputs(key)
   local row = rows[key]
   local decider = row and deciders[row.decider]
-  return decider and Core.Copy(decider.inputs) or {}
+  if not decider then
+    return {}
+  end
+  return Core.Copy(decider.inputs)
 end
 
 --- The rows
 
--- Keys a new flag can't have: a group type's, Keep, and what a module reserved
-local reserved = { keep = true }
-local function IsReserved(key)
-  return Config.GROUP_TYPES[key] ~= nil or reserved[key] == true
+local function IsReservedKey(key)
+  return Config.GROUP_TYPES[key] ~= nil or reservedKeys[key] == true
 end
 
 --- Keep the names a module uses beside the flag keys, like RT Bags' boxes, from ever being a new flag's
 ---@param keys string[]
 function Flags.ReserveKeys(keys)
-  for _, key in ipairs(keys) do reserved[key] = true end
+  for _, key in ipairs(keys) do reservedKeys[key] = true end
 end
 
 --- Check a row's fields. A key is letters, digits and _, so it never reads like RT Bags' "group:<path>"
@@ -260,15 +316,25 @@ local function IsValidRow(row)
     and deciders[row.decider] ~= nil
 end
 
+--- Keep a row, new or changed, and tell whoever listens
 local function PutRow(row)
   rows[row.key] = row
-  Rebuild()
+  RebuildLookups()
   changedListeners.Tell()
 end
 
 --- Check whether a formula name is already another row's, new or old
 local function IsSourceTaken(name)
-  return type(name) == "string" and bySource[name:lower()] ~= nil
+  return type(name) == "string" and keysBySource[name:lower()] ~= nil
+end
+
+--- Put the fields a player can change into a row, skipping the others
+local function ApplyChangeableFields(row, fields)
+  for field, value in pairs(fields or {}) do
+    if CHANGEABLE[field] then
+      row[field] = value
+    end
+  end
 end
 
 --- Add a player's row. It's never the junk row and never gets a group in TSM, so those fields don't count
@@ -280,7 +346,7 @@ function Flags.Add(row)
     return false, Flags.WHY_BAD_ROW
   end
 
-  if rows[row.key] or IsReserved(row.key) then
+  if rows[row.key] or IsReservedKey(row.key) then
     return false, Flags.WHY_KEY_TAKEN
   end
 
@@ -310,11 +376,7 @@ function Flags.ChangeRow(key, fields)
   end
 
   local changedRow = Core.Copy(row)
-  for field, value in pairs(fields or {}) do
-    if CHANGEABLE[field] then
-      changedRow[field] = value
-    end
-  end
+  ApplyChangeableFields(changedRow, fields)
 
   if not IsValidRow(changedRow) then
     return false, Flags.WHY_BAD_ROW
@@ -339,7 +401,7 @@ function Flags.Remove(key)
   end
 
   rows[key] = nil
-  Rebuild()
+  RebuildLookups()
   changedListeners.Tell()
   return true
 end
@@ -360,11 +422,7 @@ function Flags.Copy(key, newKey, fields)
   copy.key, copy.answersAs = newKey, row.answersAs or row.key
   copy.source, copy.oldSource, copy.takesJunk, copy.shape, copy.groupName = nil, nil, nil, nil, nil
   copy.holds = nil -- its words name the original
-  for field, value in pairs(fields or {}) do
-    if CHANGEABLE[field] then
-      copy[field] = value
-    end
-  end
+  ApplyChangeableFields(copy, fields)
 
   return Flags.Add(copy)
 end
@@ -373,20 +431,23 @@ end
 ---@param key string
 ---@return table|nil
 function Flags.GetRow(key)
-  return rows[key] and Core.Copy(rows[key]) or nil
+  if not rows[key] then
+    return nil
+  end
+  return Core.Copy(rows[key])
 end
 
 --- List the row keys by priority, the one order every list shows them in
 ---@return string[]
 function Flags.GetKeys()
-  return Core.Copy(order)
+  return Core.Copy(keysByPriority)
 end
 
 --- List the keys of the rows with a group in TSM, by priority. The same from the moment this file has loaded
 ---@return string[]
 function Flags.GetShapeKeys()
   local keys = {}
-  for _, key in ipairs(order) do
+  for _, key in ipairs(keysByPriority) do
     if rows[key].shape then
       keys[#keys + 1] = key
     end
@@ -444,7 +505,7 @@ function Flags.GetSourceKey(source)
   if type(source) ~= "string" then
     return nil
   end
-  return bySource[strtrim(source):lower()]
+  return keysBySource[strtrim(source):lower()]
 end
 
 --- Get a row's formula name in TSM
@@ -485,9 +546,9 @@ function Flags.GetSuggestion(key)
 end
 
 --- Get the row a grey item says
----@return string
+---@return string|nil
 function Flags.GetJunkKey()
-  for _, key in ipairs(order) do
+  for _, key in ipairs(keysByPriority) do
     if rows[key].takesJunk then
       return key
     end
@@ -500,53 +561,12 @@ function Flags.OnChanged(callback)
   changedListeners.Add(callback)
 end
 
--- RoboTools' own rows. Priority only breaks a tie between custom formulas: the default ones flag one action by gold
+--- Start-up
 
-Flags.AddDecider({ id = "default", answers = DEFAULT_ANSWERS, inputs = GetDefaultInputs(), decide = DecideByDefault })
-for _, row in ipairs({
-  {
-    key = "vendor",
-    label = "Vendor",
-    suggestion = "Vendor Item",
-    source = "rtvendor",
-    oldSource = "zvendornow",
-    groupName = "Vendor",
-    priority = 10,
-    takesJunk = true,
-    move = Flags.MOVE.vendor,
-    color = Config.LINE_COLORS.vendorSell, -- green, like Vendor Sell
-    meaning = "Flag: selling to a vendor pays the most.",
-    holds = "Items your vendor flag says to sell to a vendor.",
-  },
-  {
-    key = "de",
-    label = "Disenchant",
-    suggestion = "Disenchant",
-    source = "rtdisenchant",
-    oldSource = "zdenow",
-    groupName = "Disenchant",
-    priority = 20,
-    move = Flags.MOVE.disenchant,
-    color = { 0.459, 0.016, 0.494 }, -- purple
-    meaning = "Flag: disenchanting pays more than the AH or vendor.",
-    holds = "Items your disenchant flag says to disenchant.",
-  },
-  {
-    key = "ah",
-    label = "AH",
-    suggestion = "Post Auction",
-    source = "rtauction",
-    oldSource = "zpostaucnow",
-    groupName = "AH",
-    priority = 30,
-    move = Flags.MOVE.auction,
-    color = { 0.969, 0.388, 0 }, -- orange
-    meaning = "Flag: posting on the AH pays the most.",
-    holds = "Items your auction flag says to post on the auction house.",
-  },
-}) do
+Flags.AddDecider({ id = "default", answers = DEFAULT_ANSWERS, inputs = GetNetSourceNames(), decide = DecideByDefault })
+for _, row in ipairs(DEFAULT_ROWS) do
   row.decider, row.readOnly, row.shape, row.icon = "default", true, true, Config.SUGGEST_ICON
   rows[row.key] = row
 end
 
-Rebuild()
+RebuildLookups()
