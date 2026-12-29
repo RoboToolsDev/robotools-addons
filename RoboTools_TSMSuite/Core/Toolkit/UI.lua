@@ -7,12 +7,47 @@ local _, ns = ...
 local Core = ns.Core
 local Theme = Core.Theme
 
---- UI widgets
-
 local UI = {}
 Core.UI = UI
 UI.BACKDROP_TEMPLATE = BackdropTemplateMixin and "BackdropTemplate" or nil
 local SIZE = Theme.SIZE
+
+--- Settings
+
+-- A rounded rectangle is 4 quarter circles and 3 bands. They never overlap, so a see-through color stays even
+local CIRCLE = "Interface\\CharacterFrame\\TempPortraitAlphaMask" -- a white circle, part of the game
+-- Each corner: the quarter of the circle it shows, and which way x and y run from it into the frame
+local CORNERS = {
+  { point = "TOPLEFT", left = 0, right = 0.5, top = 0, bottom = 0.5, intoX = 1, intoY = -1 },
+  { point = "TOPRIGHT", left = 0.5, right = 1, top = 0, bottom = 0.5, intoX = -1, intoY = -1 },
+  { point = "BOTTOMLEFT", left = 0, right = 0.5, top = 0.5, bottom = 1, intoX = 1, intoY = 1 },
+  { point = "BOTTOMRIGHT", left = 0.5, right = 1, top = 0.5, bottom = 1, intoX = -1, intoY = 1 },
+}
+local OUTER_SUBLEVEL, INNER_SUBLEVEL = -8, -7 -- both on the BACKGROUND layer, the outline under the fill
+local SECTION_BOX_ALPHA = 0.35 -- how solid a section's box is over the window behind it
+
+UI.FOLD_HEADER_HEIGHT = 22 -- a fold header's row
+local FOLD_HEADER_EDGE, FOLD_HEADER_GAP = 6, 4 -- the arrow in from the left, and from the arrow to the name
+UI.WINDOW_TITLE_MIDDLE = SIZE.windowTitle / 2 + 1 -- 1 under the strip's middle, since Montserrat sits high
+
+-- TSM's icon sheet, used from TSM's folder, never copied. Each icon is { left, right, top, bottom } in pixels
+UI.ICON_FILE = Theme.MEDIA .. "IconPack.tga"
+UI.ICONS = {
+  caretDown = { 40, 54, 160, 174 },
+  caretRight = { 40, 54, 176, 190 },
+  caretLeft = { 54, 40, 176, 190 }, -- caretRight, mirrored
+  check = { 40, 54, 208, 222 },
+  search = { 236, 250, 72, 86 },
+  close = { 56, 70, 144, 158 },
+  configure = { 56, 70, 160, 174 },
+  delete = { 56, 70, 176, 190 }, -- TSM's trash can
+  resize = { 188, 202, 60, 74 }, -- the corner grip on TSM's windows
+  visible = { 204, 218, 76, 90 }, -- TSM's eye: a group tree's switch to show it
+  sync = { 172, 186, 60, 74 }, -- TSM's circle arrow: a group tree's synced-with-TSM mark
+}
+UI.ICON_SHEET_SIZE = 256 -- UI.SetIcon counts in it
+
+--- Widget helpers
 
 --- Get a list's width inside a window, less the padding on its left and the scrollbar's room on its right
 ---@param width number
@@ -29,6 +64,8 @@ function UI.AddMethods(widget, methods)
   for name, method in pairs(methods) do widget[name] = method end
   return widget
 end
+
+--- Esc and clicks elsewhere
 
 --- Let Esc close this window the game's own way: one Esc closes every open one
 ---@param name string the window's global name
@@ -53,11 +90,11 @@ end
 ]]
 local escapeAlone = {} -- the frames that do
 
-local keyboardsOn = true -- false from PLAYER_REGEN_DISABLED to PLAYER_REGEN_ENABLED
+local areKeyboardsOn = true -- false from PLAYER_REGEN_DISABLED to PLAYER_REGEN_ENABLED
 
 --- Give those frames the keyboard, or take it away
 local function SetKeyboards(isOn)
-  keyboardsOn = isOn
+  areKeyboardsOn = isOn
   for frame in pairs(escapeAlone) do frame:EnableKeyboard(isOn) end
 end
 
@@ -78,7 +115,7 @@ end
 function UI.CloseOnEscapeAlone(frame, onEscape)
   escapeAlone[frame] = true
   -- A frame made in combat, or as it starts, waits for combat's end
-  if keyboardsOn and not (InCombatLockdown and InCombatLockdown()) then
+  if areKeyboardsOn and not (InCombatLockdown and InCombatLockdown()) then
     frame:EnableKeyboard(true)
   end
 
@@ -101,20 +138,23 @@ local lists = {} -- every frame UI.HideOnClickAway was asked for: the dropdowns'
 ---@param context string what it does, for error messages ("closing a dropdown")
 function UI.HideOnClickAway(frame, opener, context)
   lists[#lists + 1] = frame
+
+  local function OnMouseDownElsewhere()
+    local openedBy = opener
+    if type(opener) == "function" then
+      openedBy = opener()
+    end
+
+    if frame:IsMouseOver() or (openedBy and openedBy:IsMouseOver()) then
+      return
+    end
+
+    frame:Hide()
+  end
+
   frame:SetScript("OnShow", function()
     -- The click that opened it was already down, so only the next one counts
-    Core.RegisterEvent(frame, "GLOBAL_MOUSE_DOWN", function()
-      local openedBy = opener
-      if type(opener) == "function" then
-        openedBy = opener()
-      end
-
-      if frame:IsMouseOver() or (openedBy and openedBy:IsMouseOver()) then
-        return
-      end
-
-      frame:Hide()
-    end, context)
+    Core.RegisterEvent(frame, "GLOBAL_MOUSE_DOWN", OnMouseDownElsewhere, context)
   end)
 
   frame:SetScript("OnHide", function()
@@ -134,6 +174,8 @@ function UI.IsListOpen()
   return false
 end
 
+--- Window opacity
+
 --- Turn the Background Opacity slider's number into the fill's alpha
 ---@param value number|nil 0 to 1, as the slider shows it
 ---@return number alpha 0 to 1
@@ -148,22 +190,13 @@ function UI.GetOpacity()
   return UI.CalculateOpacityAlpha(Core.Config.PANEL_OPACITY)
 end
 
--- A rounded rectangle is 4 quarter circles and 3 bands. They never overlap, so a see-through color stays even
-local CIRCLE = "Interface\\CharacterFrame\\TempPortraitAlphaMask" -- a white circle, part of the game
--- Each corner: the quarter of the circle it shows, and which way x and y run from it into the frame
-local CORNERS = {
-  { point = "TOPLEFT", left = 0, right = 0.5, top = 0, bottom = 0.5, intoX = 1, intoY = -1 },
-  { point = "TOPRIGHT", left = 0.5, right = 1, top = 0, bottom = 0.5, intoX = -1, intoY = -1 },
-  { point = "BOTTOMLEFT", left = 0, right = 0.5, top = 0.5, bottom = 1, intoX = 1, intoY = 1 },
-  { point = "BOTTOMRIGHT", left = 0.5, right = 1, top = 0.5, bottom = 1, intoX = -1, intoY = 1 },
-}
-local OUTER_SUBLEVEL, INNER_SUBLEVEL = -8, -7 -- both on the BACKGROUND layer, the outline under the fill
+--- Rounded boxes
 
 local RoundRect = {}
 RoundRect.__index = RoundRect
 
 --- Make a rounded rectangle, inset this far from the frame's edges
-local function NewRoundRect(frame, sublevel, inset)
+local function CreateRoundRect(frame, sublevel, inset)
   local roundRect = setmetatable({ frame = frame, inset = inset, corners = {}, bands = {} }, RoundRect)
   for index, corner in ipairs(CORNERS) do
     local texture = frame:CreateTexture(nil, "BACKGROUND", nil, sublevel)
@@ -232,39 +265,59 @@ function RoundRect:SetShown(isShown)
   for _, band in ipairs(self.bands) do band:SetShown(isShown) end
 end
 
+--- Get a box's square corners, with those another box is docked on right now (UI.JoinCorners)
+local function GetSquareCorners(frame, box)
+  if not frame.rtJoined then
+    return box.square
+  end
+
+  local square = Core.Copy(box.square or {})
+  for point in pairs(frame.rtJoined) do square[point] = true end
+  return square
+end
+
 --- Draw or redraw a frame's box. An outline is the edge color with the fill 1px inside it
 local function ApplyBox(frame, box)
   local rounded = frame.rtRound
   if not rounded then
-    rounded = { outer = NewRoundRect(frame, OUTER_SUBLEVEL, 0), inner = NewRoundRect(frame, INNER_SUBLEVEL, 1) }
+    rounded = { outer = CreateRoundRect(frame, OUTER_SUBLEVEL, 0), inner = CreateRoundRect(frame, INNER_SUBLEVEL, 1) }
     frame.rtRound = rounded
   end
 
   local r, g, b = Theme.GetColor(box.fill)
-  local square = box.square
-  -- Corners another box is docked on right now (UI.JoinCorners)
-  if frame.rtJoined then
-    square = Core.Copy(box.square or {})
-    for point in pairs(frame.rtJoined) do square[point] = true end
-  end
-
+  local square = GetSquareCorners(frame, box)
   rounded.outer.square, rounded.inner.square = square, square
   rounded.outer:SetRadius(box.radius)
   rounded.outer:SetShown(true)
-  if box.edge then
-    -- A state's color wins (UI.SetEdgeRole)
-    if frame.rtEdgeRole then
-      rounded.outer:SetColor(Theme.GetRGB(frame.rtEdgeRole))
-    else
-      rounded.outer:SetColor(Theme.GetColor(box.edge))
+
+  if not box.edge then
+    local alpha = box.alpha
+    if box.followsOpacity then
+      alpha = UI.GetOpacity()
     end
 
-    rounded.inner:SetRadius(box.radius - 1)
-    rounded.inner:SetColor(r, g, b, 1) -- opaque, or the outline color would show through
-    rounded.inner:SetShown(true)
-  else
-    rounded.outer:SetColor(r, g, b, box.followsOpacity and UI.GetOpacity() or box.alpha)
+    rounded.outer:SetColor(r, g, b, alpha)
     rounded.inner:SetShown(false)
+    return
+  end
+
+  -- A state's color wins (UI.SetEdgeRole)
+  if frame.rtEdgeRole then
+    rounded.outer:SetColor(Theme.GetRGB(frame.rtEdgeRole))
+  else
+    rounded.outer:SetColor(Theme.GetColor(box.edge))
+  end
+
+  rounded.inner:SetRadius(box.radius - 1)
+  rounded.inner:SetColor(r, g, b, 1) -- opaque, or the outline color would show through
+  rounded.inner:SetShown(true)
+end
+
+--- Draw a frame's box again, when it has one
+local function ApplyKeptBox(frame)
+  local box = Theme.boxes[frame]
+  if box then
+    ApplyBox(frame, box)
   end
 end
 
@@ -319,11 +372,12 @@ function UI.JoinCorners(frame, corners)
     return
   end
 
-  frame.rtJoined = corners and next(corners) and corners or nil
-  local box = Theme.boxes[frame]
-  if box then
-    ApplyBox(frame, box)
+  frame.rtJoined = nil
+  if corners and next(corners) then
+    frame.rtJoined = corners
   end
+
+  ApplyKeptBox(frame)
 end
 
 --- Color a box's outline by a state, or its own color again with nil. It holds through every redraw
@@ -335,10 +389,42 @@ function UI.SetEdgeRole(frame, role)
   end
 
   frame.rtEdgeRole = role
-  local box = Theme.boxes[frame]
-  if box then
-    ApplyBox(frame, box)
+  ApplyKeptBox(frame)
+end
+
+--- Make a box's pulse: a frame that moves its outline's color while it shows
+local function CreateEdgePulse(frame)
+  -- A child of the box, so it runs only while the box shows
+  local pulse = { driver = CreateFrame("Frame", nil, frame), clock = 0 }
+  pulse.driver:SetScript("OnUpdate", function(_, elapsed)
+    local box, rounded = Theme.boxes[frame], frame.rtRound
+    if not (box and box.edge and rounded) then
+      return
+    end
+
+    pulse.clock = (pulse.clock + (tonumber(elapsed) or 0)) % (2 * pulse.seconds)
+    local share = pulse.clock / pulse.seconds -- 0 to 2: up to the role's color, then back down
+    if share > 1 then
+      share = 2 - share
+    end
+
+    local r, g, b = Theme.GetColor(box.edge)
+    local toR, toG, toB = Theme.GetRGB(pulse.role)
+    rounded.outer:SetColor(r + (toR - r) * share, g + (toG - g) * share, b + (toB - b) * share)
+  end)
+
+  return pulse
+end
+
+--- Stop a box's pulse and give its outline its own color back
+local function StopEdgePulse(frame)
+  local pulse = frame.rtEdgePulse
+  if not pulse then
+    return
   end
+
+  pulse.driver:Hide()
+  ApplyKeptBox(frame)
 end
 
 --- Pulse a box's outline from its own color to a role's and back, or stop with nil
@@ -350,41 +436,15 @@ function UI.PulseEdge(frame, role, seconds)
     return
   end
 
-  local pulse = frame.rtEdgePulse
   if not role then
-    if not pulse then
-      return
-    end
-
-    pulse.driver:Hide()
-    local box = Theme.boxes[frame]
-    if box then
-      ApplyBox(frame, box)
-    end
-
+    StopEdgePulse(frame)
     return
   end
 
+  local pulse = frame.rtEdgePulse
   if not pulse then
-    -- A child of the box, so it runs only while the box shows
-    pulse = { driver = CreateFrame("Frame", nil, frame), clock = 0 }
+    pulse = CreateEdgePulse(frame)
     frame.rtEdgePulse = pulse
-    pulse.driver:SetScript("OnUpdate", function(_, elapsed)
-      local box, rounded = Theme.boxes[frame], frame.rtRound
-      if not (box and box.edge and rounded) then
-        return
-      end
-
-      pulse.clock = (pulse.clock + (tonumber(elapsed) or 0)) % (2 * pulse.seconds)
-      local share = pulse.clock / pulse.seconds -- 0 to 2: up to the role's color, then back down
-      if share > 1 then
-        share = 2 - share
-      end
-
-      local r, g, b = Theme.GetColor(box.edge)
-      local toR, toG, toB = Theme.GetRGB(pulse.role)
-      rounded.outer:SetColor(r + (toR - r) * share, g + (toG - g) * share, b + (toB - b) * share)
-    end)
   end
 
   pulse.role, pulse.seconds = role, seconds or 1
@@ -418,25 +478,33 @@ function UI.AddPulse(region, low, high, seconds, smoothing)
   return pulse
 end
 
+--- Make one side of a glow edge, along "TOP", "BOTTOM", "LEFT" or "RIGHT"
+local function CreateGlowLine(frame, side)
+  local line = frame:CreateTexture(nil, "OVERLAY")
+  local isFlat = side == "TOP" or side == "BOTTOM"
+  local startPoint, endPoint = "TOP" .. side, "BOTTOM" .. side
+  if isFlat then
+    startPoint, endPoint = side .. "LEFT", side .. "RIGHT"
+  end
+
+  line:SetPoint(startPoint, frame, startPoint)
+  line:SetPoint(endPoint, frame, endPoint)
+  if isFlat then
+    line:SetHeight(Theme.GLOW.line)
+  else
+    line:SetWidth(Theme.GLOW.line)
+  end
+
+  return line
+end
+
 --- Add a gold edge to a frame of its own (the pulse fades all of it). As it shows, PaintEdge it and play frame.pulse
 ---@param frame Frame
 function UI.AddGlowEdge(frame)
   frame.lines = {}
 
   for _, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
-    local line = frame:CreateTexture(nil, "OVERLAY")
-    local isFlat = side == "TOP" or side == "BOTTOM"
-    local from, to = isFlat and (side .. "LEFT") or ("TOP" .. side), isFlat and (side .. "RIGHT") or ("BOTTOM" .. side)
-    line:SetPoint(from, frame, from)
-    line:SetPoint(to, frame, to)
-
-    if isFlat then
-      line:SetHeight(Theme.GLOW.line)
-    else
-      line:SetWidth(Theme.GLOW.line)
-    end
-
-    frame.lines[#frame.lines + 1] = line
+    frame.lines[#frame.lines + 1] = CreateGlowLine(frame, side)
   end
 
   frame.pulse = UI.AddPulse(frame, Theme.GLOW.alphaLow, Theme.GLOW.alphaHigh, Theme.GLOW.seconds)
@@ -461,7 +529,7 @@ function UI.SetTextRole(frame, role)
   end
 end
 
-local SECTION_BOX_ALPHA = 0.35 -- how solid a section's box is over the window behind it
+--- Named looks
 
 --- Give a frame a section's box. It has to be made with UI.BACKDROP_TEMPLATE
 ---@param frame Frame
@@ -488,8 +556,7 @@ function UI.AddInputBox(frame)
   UI.AddBox(frame, 1, "box", "border", SIZE.radius)
 end
 
-UI.FOLD_HEADER_HEIGHT = 22 -- a fold header's row
-local FOLD_HEADER_EDGE, FOLD_HEADER_GAP = 6, 4 -- the arrow in from the left, and from the arrow to the name
+--- Fold headers, rows and buttons
 
 --[[
   Make a section's header with an arrow. A click folds the section or opens it
@@ -528,6 +595,7 @@ function UI.CreateFoldHeader(parent, options)
       end
     end)
   )
+
   header:SetScript("OnEnter", function()
     header.caret:SetVertexColor(Theme.GetColor("text"))
   end)
@@ -592,10 +660,18 @@ function UI.CreateButton(parent, width, height, template)
   button.label = label
 
   local function Paint(isHovered)
-    local enabled = button:IsEnabled()
-    UI.AddBox(button, 1, isHovered and enabled and "boxHigh" or "box", "border")
-    label:SetTextColor(Theme.GetRGB(enabled and (button.rtTextRole or "text") or "textDim"))
-    button:SetAlpha(enabled and 1 or Theme.DISABLED_ALPHA)
+    local isEnabled = button:IsEnabled()
+    local fill, textRole, alpha = "box", "textDim", Theme.DISABLED_ALPHA
+    if isEnabled then
+      textRole, alpha = button.rtTextRole or "text", 1
+      if isHovered then
+        fill = "boxHigh"
+      end
+    end
+
+    UI.AddBox(button, 1, fill, "border")
+    label:SetTextColor(Theme.GetRGB(textRole))
+    button:SetAlpha(alpha)
   end
 
   button.rtRepaint = function() Paint(false) end
@@ -609,7 +685,6 @@ function UI.CreateButton(parent, width, height, template)
   return button
 end
 
-UI.WINDOW_TITLE_MIDDLE = SIZE.windowTitle / 2 + 1 -- 1 under the strip's middle, since Montserrat sits high
 --- Place a window's name in its title strip. It gets no reveal, whose hover frame could take the window's drag
 ---@param text FontString
 ---@param frame Frame
@@ -622,20 +697,3 @@ function UI.PlaceWindowTitle(text, frame, leftRoom, rightRoom)
   text:SetJustifyH("CENTER")
   text:SetWordWrap(false)
 end
-
--- TSM's icon sheet, used from TSM's folder, never copied. Each icon is { left, right, top, bottom } in pixels
-UI.ICON_FILE = Theme.MEDIA .. "IconPack.tga"
-UI.ICONS = {
-  caretDown = { 40, 54, 160, 174 },
-  caretRight = { 40, 54, 176, 190 },
-  caretLeft = { 54, 40, 176, 190 }, -- caretRight, mirrored
-  check = { 40, 54, 208, 222 },
-  search = { 236, 250, 72, 86 },
-  close = { 56, 70, 144, 158 },
-  configure = { 56, 70, 160, 174 },
-  delete = { 56, 70, 176, 190 }, -- TSM's trash can
-  resize = { 188, 202, 60, 74 }, -- the corner grip on TSM's windows
-  visible = { 204, 218, 76, 90 }, -- TSM's eye: a group tree's switch to show it
-  sync = { 172, 186, 60, 74 }, -- TSM's circle arrow: a group tree's synced-with-TSM mark
-}
-UI.ICON_SHEET_SIZE = 256 -- UI.SetIcon counts in it

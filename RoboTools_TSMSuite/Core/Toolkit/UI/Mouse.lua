@@ -4,6 +4,17 @@ local _, ns = ...
 local Core = ns.Core
 local UI = Core.UI
 
+--- Settings
+
+-- A key binding on a mouse button only fires when no frame took the click, so the windows let these through
+local SIDE_BUTTONS = { "MiddleButton", "Button4", "Button5" }
+-- A right-click that reaches the world cancels a waiting spell. An addon can't: SpellStopTargeting is blocked
+local SIDE_AND_RIGHT_BUTTONS = { "MiddleButton", "Button4", "Button5", "RightButton" }
+-- Seconds between looks while the right button goes through. With the spell gone, a right-click hits what's behind
+local WATCH_SECONDS = 0.1
+
+--- Set-up that waits for combat to end
+
 -- The game blocks SetPropagateMouseClicks, SetPropagateMouseMotion and SetPassThroughButtons on any frame in combat
 local waitingForCombatEnd = {} -- each frame made in combat as { frame, setUp }, for when the fight ends
 
@@ -50,16 +61,15 @@ function UI.PassMouseThrough(frame)
   end
 end
 
--- A key binding on a mouse button only fires when no frame took the click, so the windows let these through
-local SIDE_BUTTONS = { "MiddleButton", "Button4", "Button5" }
--- A right-click that reaches the world cancels a waiting spell. An addon can't: SpellStopTargeting is blocked
-local SIDE_AND_RIGHT_BUTTONS = { "MiddleButton", "Button4", "Button5", "RightButton" }
-local windowFrames = {} -- every frame set up by UI.AddWindowMouse
-local rightPasses = false -- true while the windows let the right button through, never in combat
+--- A window's background
 
+local windowFrames = {} -- every frame set up by UI.AddWindowMouse
+local isRightPassing = false -- true while the windows let the right button through, never in combat
+
+--- Let the side buttons through a window, and the right one too while a spell waits
 local function PassButtons(frame)
   if frame.SetPassThroughButtons then
-    frame:SetPassThroughButtons(unpack(rightPasses and SIDE_AND_RIGHT_BUTTONS or SIDE_BUTTONS))
+    frame:SetPassThroughButtons(unpack(isRightPassing and SIDE_AND_RIGHT_BUTTONS or SIDE_BUTTONS))
   end
 end
 
@@ -75,9 +85,6 @@ local RefreshRightPass -- set below
 function UI.IsSpellWaiting()
   return SpellIsTargeting ~= nil and SpellIsTargeting() and true or false
 end
-
--- Seconds between looks while the right button goes through. With the spell gone, a right-click hits what's behind
-local WATCH_SECONDS = 0.1
 
 --- Start or stop looking for a waiting spell
 local function SetWatching(isOn)
@@ -96,21 +103,21 @@ local function SetWatching(isOn)
 end
 
 --- Let the right button through the windows while a spell waits. As combat starts, it's always taken back
----@param combatStarts boolean|nil
-function RefreshRightPass(combatStarts)
-  local passes = not combatStarts and UI.IsSpellWaiting()
-  if passes == rightPasses then
+---@param isCombatStarting boolean|nil
+function RefreshRightPass(isCombatStarting)
+  local shouldPass = not isCombatStarting and UI.IsSpellWaiting()
+  if shouldPass == isRightPassing then
     return
   end
 
   -- The game blocks a change in combat
-  if not combatStarts and InCombatLockdown and InCombatLockdown() then
+  if not isCombatStarting and InCombatLockdown and InCombatLockdown() then
     return
   end
 
-  rightPasses = passes
+  isRightPassing = shouldPass
   for index = 1, #windowFrames do PassButtons(windowFrames[index]) end
-  SetWatching(passes)
+  SetWatching(shouldPass)
 end
 
 -- A window also looks for itself as the mouse comes onto it, in case the game told nothing
@@ -128,6 +135,7 @@ if not Core.otherCopy then
   end, "letting a right-click through the windows after combat")
 end
 
+--- Put a held item back on a right-click
 local function DropCursor(_, mouseButton)
   if mouseButton == "RightButton" then
     Core.Item.ClearCursor()
@@ -151,6 +159,8 @@ function UI.AddWindowMouse(frame, module)
   )
   SetUpOutOfCombat(frame, SetUpWindow)
 end
+
+--- The player's hands
 
 local waitingForMouseUp = 0 -- how many UI.RunAfterMouseUp calls still have to run
 

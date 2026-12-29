@@ -5,9 +5,24 @@ local Core = ns.Core
 local Theme = Core.Theme
 local UI = Core.UI
 local SIZE = Theme.SIZE
+
+--- Settings
+
 local DEV_TEXT_MAX = 60 -- how much of a box's typed text the dev tooltip shows
+UI.CHECKBOX_SIZE = SIZE.icon + 4 -- TSM's check mark sits in it
+local SLIDER_HEIGHT, SLIDER_TRACK_HEIGHT = 16, 4 -- the click area, and the line drawn in it
+local SLIDER_THUMB_WIDTH, SLIDER_THUMB_HEIGHT = 8, 14
+local BOX_TEXT_MARGIN = 6 -- from a box's side to its text, icon or x
+local SEARCH_TEXT_START = SIZE.icon + 10 -- the text starts right of the icon and ends left of the x
+local SCROLLBAR_WIDTH, SCROLL_STEP = 4, 40 -- px: a thin thumb like TSM's, and one notch of the mouse wheel
+local MIN_THUMB_HEIGHT = 20 -- so a long list's thumb is still big enough to grab
+local SCROLLBAR_GRAB_MARGIN = 6 -- px either side of the thumb that still take the mouse
+local ROW_ICON_SIZE, ROW_ACTION_SIZE = 16, 18 -- a list row's item icon, and its + / - button
+
+--- Icons
 
 local iconRoles = setmetatable({}, { __mode = "k" }) -- texture -> the role it's tinted in
+
 --- Put one of TSM's icons on a texture, tinted in a theme role that follows theme changes
 ---@param texture Texture
 ---@param name string a UI.ICONS name
@@ -58,7 +73,7 @@ function UI.CreateTextBox(parent, width, height, module)
   Theme.OnRefresh(Paint)
   Paint()
   box.rtRepaint = Paint
-  box:SetTextInsets(6, 6, 0, 0)
+  box:SetTextInsets(BOX_TEXT_MARGIN, BOX_TEXT_MARGIN, 0, 0)
   UI.AddDevInfo(box, "text box", module, function()
     local typedText = tostring(box:GetText() or "")
     return { { "Typed", typedText:sub(1, DEV_TEXT_MAX) }, { "Has focus", tostring(box:HasFocus() and true or false) } }
@@ -83,12 +98,10 @@ function UI.SetHint(box, text, inset)
   end
 
   box.hint:ClearAllPoints()
-  box.hint:SetPoint("LEFT", box, "LEFT", inset or 6, 0)
+  box.hint:SetPoint("LEFT", box, "LEFT", inset or BOX_TEXT_MARGIN, 0)
   box.hint:SetText(text)
   box.RefreshHint()
 end
-
-UI.CHECKBOX_SIZE = SIZE.icon + 4 -- TSM's check mark sits in it
 
 --- Make a checkbox with TSM's check mark. A click toggles it before OnClick runs
 ---@param parent Frame
@@ -104,7 +117,12 @@ function UI.CreateCheckbox(parent, size, module)
   checkbox:SetCheckedTexture(mark) -- the game shows it only while the box is checked
   checkbox.mark = mark
   local function Paint(isHovered)
-    UI.AddBox(checkbox, 1, isHovered and checkbox:IsEnabled() and "boxHigh" or "box", "border")
+    local fill = "box"
+    if isHovered and checkbox:IsEnabled() then
+      fill = "boxHigh"
+    end
+
+    UI.AddBox(checkbox, 1, fill, "border")
   end
 
   checkbox:SetScript("OnEnter", function() Paint(true) end)
@@ -119,9 +137,6 @@ function UI.CreateCheckbox(parent, size, module)
 
   return checkbox
 end
-
-local SLIDER_HEIGHT, SLIDER_TRACK_HEIGHT = 16, 4 -- the click area, and the line drawn in it
-local SLIDER_THUMB_WIDTH, SLIDER_THUMB_HEIGHT = 8, 14
 
 --- Make a slider in the theme's colors. Values snap to step, on a drag and on the mouse wheel
 ---@param parent Frame
@@ -175,7 +190,20 @@ function UI.CreateSlider(parent, width, minValue, maxValue, step, module)
   return slider
 end
 
-local SEARCH_INSET = SIZE.icon + 10 -- the text starts right of the icon and ends left of the x
+--- Add the x that clears a search box, hidden until there's something to clear
+local function CreateClearButton(box)
+  local clear = CreateFrame("Button", nil, box)
+  clear:SetSize(SIZE.icon + 2, SIZE.icon + 2)
+  clear:SetPoint("RIGHT", box, "RIGHT", -BOX_TEXT_MARGIN, 0)
+
+  clear.texture = clear:CreateTexture(nil, "ARTWORK")
+  clear.texture:SetPoint("CENTER")
+  UI.SetIcon(clear.texture, "close", "textDim")
+  clear:Hide()
+  box.clear = clear
+  return clear
+end
+
 --[[
   Make a search box: TSM's icon, a hint while it's empty, and an x that clears it
   options.hint: "Search" unless given
@@ -189,27 +217,18 @@ local SEARCH_INSET = SIZE.icon + 10 -- the text starts right of the icon and end
 function UI.CreateSearchBox(parent, options)
   options = options or {}
   local box = UI.CreateTextBox(parent, nil, SIZE.tsmRow, options.module)
-  box:SetTextInsets(SEARCH_INSET, SEARCH_INSET, 0, 0)
+  box:SetTextInsets(SEARCH_TEXT_START, SEARCH_TEXT_START, 0, 0)
 
   box.icon = box:CreateTexture(nil, "ARTWORK")
-  box.icon:SetPoint("LEFT", box, "LEFT", 6, 0)
+  box.icon:SetPoint("LEFT", box, "LEFT", BOX_TEXT_MARGIN, 0)
   UI.SetIcon(box.icon, "search", "textDim")
-
-  local clear = CreateFrame("Button", nil, box)
-  clear:SetSize(SIZE.icon + 2, SIZE.icon + 2)
-  clear:SetPoint("RIGHT", box, "RIGHT", -6, 0)
-
-  clear.texture = clear:CreateTexture(nil, "ARTWORK")
-  clear.texture:SetPoint("CENTER")
-  UI.SetIcon(clear.texture, "close", "textDim")
-  clear:Hide()
-  box.clear = clear
+  local clear = CreateClearButton(box)
 
   --- Show the hint while the box is empty, and the x while it isn't
   local function ShowHintOrClear()
-    local empty = (box:GetText() or "") == ""
-    box.hint:SetShown(empty)
-    clear:SetShown(not empty)
+    local isEmpty = (box:GetText() or "") == ""
+    box.hint:SetShown(isEmpty)
+    clear:SetShown(not isEmpty)
   end
 
   local function OnTextChanged()
@@ -231,7 +250,7 @@ function UI.CreateSearchBox(parent, options)
     end
   end)
 
-  UI.SetHint(box, options.hint or "Search", SEARCH_INSET) -- after the script above, which would replace the hint's
+  UI.SetHint(box, options.hint or "Search", SEARCH_TEXT_START) -- after the script above, which would replace the hint's
   box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
   clear:SetScript("OnClick", function()
     box:SetSearch("")
@@ -245,10 +264,6 @@ function UI.CreateSearchBox(parent, options)
   UI.AddDevInfo(clear, "search clear button", options.module, nil, "Clear search")
   return box
 end
-
-local SCROLLBAR_WIDTH, SCROLL_STEP = 4, 40 -- px: a thin thumb like TSM's, and one notch of the mouse wheel
-local MIN_THUMB_HEIGHT = 20 -- so a long list's thumb is still big enough to grab
-local SCROLLBAR_GRAB_MARGIN = 6 -- px either side of the thumb that still take the mouse
 
 --- Set the bar's value from the cursor, keeping the spot where the thumb was grabbed under it
 ---@param bar Slider
@@ -347,17 +362,8 @@ function UI.FitScrollBar(scroll)
   end
 end
 
---- Make a scroll frame and its child for the rows. Leave Theme.SIZE.gutter on its right for the scrollbar
----@param parent Frame
----@param width number
----@param module RoboTools.Module|nil its owner, for the dev tooltip
----@return ScrollFrame scroll, Frame child
-function UI.CreateScrollList(parent, width, module)
-  local scroll = CreateFrame("ScrollFrame", nil, parent)
-  local child = CreateFrame("Frame", nil, scroll)
-  child:SetSize(width, 1)
-  scroll:SetScrollChild(child)
-
+--- Make a list's scrollbar, hidden until it's needed. paintThumb(isHovered) colors its thumb
+local function CreateScrollBar(scroll)
   local bar = CreateFrame("Slider", nil, scroll)
   bar:SetOrientation("VERTICAL")
   bar:SetWidth(SCROLLBAR_WIDTH)
@@ -370,7 +376,7 @@ function UI.CreateScrollList(parent, width, module)
   bar:SetThumbTexture(thumb)
   bar.thumb = thumb
 
-  local function Paint(isHovered)
+  local function PaintThumb(isHovered)
     thumb:SetColorTexture(Theme.GetColor(isHovered and "textDim" or "outline"))
   end
 
@@ -385,12 +391,16 @@ function UI.CreateScrollList(parent, width, module)
     end
   end)
 
-  Theme.OnRefresh(function() Paint(false) end)
-  Paint(false)
+  Theme.OnRefresh(function() PaintThumb(false) end)
+  PaintThumb(false)
   bar:Hide()
   scroll.ScrollBar = bar
+  return bar, PaintThumb
+end
 
-  -- Our own frame takes the mouse and drags the thumb, since the game's own drag moved the list backwards
+--- Make the frame over the bar that takes the mouse and drags the thumb
+local function CreateThumbGrab(bar, paintThumb)
+  -- The game's own drag moved the list backwards
   bar:EnableMouse(false)
 
   local grab = CreateFrame("Frame", nil, bar)
@@ -403,10 +413,10 @@ function UI.CreateScrollList(parent, width, module)
     onMove = function(grabOffset) FollowCursor(bar, grabOffset) end,
   })
 
-  grab:SetScript("OnEnter", function() Paint(true) end)
+  grab:SetScript("OnEnter", function() paintThumb(true) end)
   grab:SetScript("OnLeave", function()
     if not grab.dragging then
-      Paint(false)
+      paintThumb(false)
     end
   end)
 
@@ -417,11 +427,18 @@ function UI.CreateScrollList(parent, width, module)
   end)
 
   grab:SetScript("OnMouseUp", function()
-    UI.StopScrollDrag(grab, bar, Paint)
+    UI.StopScrollDrag(grab, bar, paintThumb)
   end)
 
-  grab:SetScript("OnHide", function() UI.StopScrollDrag(grab, bar, Paint) end)
+  grab:SetScript("OnHide", function()
+    UI.StopScrollDrag(grab, bar, paintThumb)
+  end)
 
+  return grab
+end
+
+--- Let the mouse wheel over the list move its scrollbar, while that shows
+local function AddWheelScroll(scroll, bar)
   scroll:EnableMouseWheel(true)
   scroll:SetScript("OnMouseWheel", function(_, wheelDirection) -- 1 = wheel up, -1 = wheel down
     if not bar:IsShown() then
@@ -432,9 +449,25 @@ function UI.CreateScrollList(parent, width, module)
     local target = bar:GetValue() - wheelDirection * SCROLL_STEP
     bar:SetValue(math.min(math.max(target, 0), scrollRange or 0))
   end)
+end
 
+--- Make a scroll frame and its child for the rows. Leave Theme.SIZE.gutter on its right for the scrollbar
+---@param parent Frame
+---@param width number
+---@param module RoboTools.Module|nil its owner, for the dev tooltip
+---@return ScrollFrame scroll, Frame child
+function UI.CreateScrollList(parent, width, module)
+  local scroll = CreateFrame("ScrollFrame", nil, parent)
+  local child = CreateFrame("Frame", nil, scroll)
+  child:SetSize(width, 1)
+  scroll:SetScrollChild(child)
+
+  local bar, PaintThumb = CreateScrollBar(scroll)
+  local grab = CreateThumbGrab(bar, PaintThumb)
+  AddWheelScroll(scroll, bar)
   scroll:HookScript("OnSizeChanged", UI.FitScrollBar)
   scroll:HookScript("OnShow", UI.FitScrollBar)
+
   UI.AddDevInfo(scroll, "scroll list", module, function()
     return {
       { "Scrolled", tostring(scroll:GetVerticalScroll()) },
@@ -457,7 +490,53 @@ function UI.SetListHeight(scroll, child, height)
   UI.FitScrollBar(scroll)
 end
 
-local ROW_ICON_SIZE, ROW_ACTION_SIZE = 16, 18 -- a list row's item icon, and its + / - button
+--- Fill a list row on hover and tell its row.onEnter
+local function OnListRowEnter(row)
+  if row.hoverFill then
+    UI.SetHover(row, true)
+  end
+
+  if row.onEnter then
+    row.onEnter(row)
+  end
+end
+
+--- Drop a list row's hover fill and tell its row.onLeave
+local function OnListRowLeave(row)
+  if row.hoverFill then
+    UI.SetHover(row, false)
+  end
+
+  if row.onLeave then
+    row.onLeave(row)
+  end
+end
+
+--- Add a list row's icon, after its + / - button when it has one
+local function AddRowIcon(row, options)
+  row.icon = row:CreateTexture(nil, "ARTWORK")
+  row.icon:SetSize(ROW_ICON_SIZE, ROW_ICON_SIZE)
+  if not options.action then
+    row.icon:SetPoint("LEFT", options.inset or 0, 0)
+    return
+  end
+
+  row.action = UI.CreateGlyphButton(row, ROW_ACTION_SIZE, options.actionTip, options.module)
+  row.action.row = row
+  row.action:SetPoint("LEFT", 0, 0)
+  row.icon:SetPoint("LEFT", row.action, "RIGHT", 2, 0)
+end
+
+--- Add a list row's count on the right, and its text between the icon and the count
+local function AddRowTexts(row, inset)
+  row.count = Theme.StyleText(row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "number")
+  row.count:SetPoint("RIGHT", row, "RIGHT", -inset, 0)
+  row.text = Theme.StyleText(row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
+  row.text:SetPoint("LEFT", row.icon, "RIGHT", 4, 0)
+  row.text:SetPoint("RIGHT", row.count, "LEFT", -4, 0)
+  row.text:SetJustifyH("LEFT")
+  row.text:SetWordWrap(false)
+end
 
 --[[
   Make a list row: an icon, a text cut to fit, and a count on the right
@@ -474,51 +553,17 @@ local ROW_ICON_SIZE, ROW_ACTION_SIZE = 16, 18 -- a list row's item icon, and its
 ---@return Button
 function UI.CreateListRow(parent, width, height, options)
   options = options or {}
-  local inset = options.inset or 0
   local row = CreateFrame("Button", nil, parent)
   row:SetSize(width, height)
   if options.highlight then
     UI.AddHoverFill(row)
   end
 
-  row:SetScript("OnEnter", function(self)
-    if self.hoverFill then
-      UI.SetHover(self, true)
-    end
+  row:SetScript("OnEnter", OnListRowEnter)
+  row:SetScript("OnLeave", OnListRowLeave)
+  AddRowIcon(row, options)
+  AddRowTexts(row, options.inset or 0)
 
-    if self.onEnter then
-      self.onEnter(self)
-    end
-  end)
-
-  row:SetScript("OnLeave", function(self)
-    if self.hoverFill then
-      UI.SetHover(self, false)
-    end
-
-    if self.onLeave then
-      self.onLeave(self)
-    end
-  end)
-
-  row.icon = row:CreateTexture(nil, "ARTWORK")
-  row.icon:SetSize(ROW_ICON_SIZE, ROW_ICON_SIZE)
-  if options.action then
-    row.action = UI.CreateGlyphButton(row, ROW_ACTION_SIZE, options.actionTip, options.module)
-    row.action.row = row
-    row.action:SetPoint("LEFT", 0, 0)
-    row.icon:SetPoint("LEFT", row.action, "RIGHT", 2, 0)
-  else
-    row.icon:SetPoint("LEFT", inset, 0)
-  end
-
-  row.count = Theme.StyleText(row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "number")
-  row.count:SetPoint("RIGHT", row, "RIGHT", -inset, 0)
-  row.text = Theme.StyleText(row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
-  row.text:SetPoint("LEFT", row.icon, "RIGHT", 4, 0)
-  row.text:SetPoint("RIGHT", row.count, "LEFT", -4, 0)
-  row.text:SetJustifyH("LEFT")
-  row.text:SetWordWrap(false)
   UI.AddTip(
     row,
     { kind = "reveal", reveals = row.text, module = options.module, context = "showing a row's full text" }

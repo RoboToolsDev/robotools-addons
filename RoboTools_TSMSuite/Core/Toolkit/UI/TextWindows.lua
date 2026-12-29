@@ -6,10 +6,93 @@ local Theme = Core.Theme
 local UI = Core.UI
 local SIZE = Theme.SIZE
 
---- Text popup: asks for one line of text, like a name
+--- Settings
 
 local TEXT_POPUP_WIDTH, TEXT_POPUP_HEIGHT = SIZE.windows.textPopup.width, SIZE.windows.textPopup.height
 local TEXT_POPUP_EDGE = SIZE.edge -- to what's in it
+local TEXT_WINDOW = SIZE.windows.textWindow -- unless options gives its own
+local TEXT_WINDOW_WIDTH, TEXT_WINDOW_HEIGHT = TEXT_WINDOW.width, TEXT_WINDOW.height
+local TEXT_WINDOW_MIN_WIDTH, TEXT_WINDOW_MIN_HEIGHT = TEXT_WINDOW.minWidth, TEXT_WINDOW.minHeight
+local TEXT_EDGE = SIZE.edge -- to everything in it
+local TEXT_HINT_HEIGHT = 14 -- the first row under the title strip
+local TEXT_BOX_TOP = UI.WINDOW_BODY_TOP + TEXT_HINT_HEIGHT + SIZE.pad -- under the hint line
+
+--- Text popup: asks for one line of text, like a name
+
+--- Put the cursor in a box with its text selected
+local function SelectBoxText(box)
+  box:SetFocus()
+  box:HighlightText()
+end
+
+--- Add the popup's title and its text box
+local function AddPopupBody(dialog, options)
+  dialog.title = Theme.StyleText(dialog:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "popupTitle")
+  dialog.title:SetPoint("TOPLEFT", dialog, "TOPLEFT", TEXT_POPUP_EDGE, -TEXT_POPUP_EDGE)
+  dialog.title:SetPoint("RIGHT", dialog.close, "LEFT", -SIZE.pad, 0)
+  dialog.title:SetJustifyH("LEFT")
+
+  local box = UI.CreateTextBox(dialog, nil, SIZE.tsmRow, options.module)
+  box:SetTextInsets(8, 8, 0, 0)
+  box:SetPoint("BOTTOMLEFT", dialog, "BOTTOMLEFT", TEXT_POPUP_EDGE, TEXT_POPUP_EDGE + SIZE.button + 8)
+  box:SetPoint("RIGHT", dialog, "RIGHT", -TEXT_POPUP_EDGE, 0)
+  dialog.box = box
+end
+
+--- Add the OK and Cancel buttons, and let Enter and Esc in the box do the same
+local function AddPopupButtons(dialog, options)
+  local box = dialog.box
+
+  local function Accept()
+    local text, onAccept = box:GetText() or "", dialog.onAccept
+    dialog:Hide()
+    if onAccept then
+      Core.RunSafely(options.module, options.context or "answering a popup", onAccept, text)
+    end
+  end
+
+  local buttonWidth = UI.GetFooterButtonWidth(TEXT_POPUP_WIDTH)
+  dialog.accept = UI.CreateButton(dialog, buttonWidth)
+  dialog.accept:SetText(options.accept or "OK")
+  dialog.accept:SetScript("OnClick", Accept)
+
+  dialog.cancel = UI.CreateButton(dialog, buttonWidth)
+  dialog.cancel:SetText(CANCEL or "Cancel")
+  dialog.cancel:SetScript("OnClick", function() dialog:Hide() end)
+  UI.PlaceFooterRow(dialog, dialog.accept, dialog.cancel)
+
+  box:SetScript("OnEnterPressed", Accept)
+  box:SetScript("OnEscapePressed", function() dialog:Hide() end)
+end
+
+--- Give a text popup its dialog:Ask, which shows it
+local function AddAsk(dialog, options)
+  local box = dialog.box
+
+  --- Ask for a text. Enter or the first button hands it to onAccept, and Esc or Cancel just closes it
+  ---@param title string
+  ---@param text string|nil what the box starts with
+  ---@param onAccept fun(text: string)
+  function dialog:Ask(title, text, onAccept)
+    Theme.Refresh() -- for a theme switched in TSM since the last time
+    self.onAccept = onAccept
+    self.title:SetText(title)
+    box:SetText(text or "")
+    UI.PlaceOn(self, options.window)
+    self:Show()
+    self:Raise()
+    SelectBoxText(box)
+
+    -- Again a frame later: the click that opened this can hand the focus back to what it was on
+    if C_Timer and C_Timer.After then
+      C_Timer.After(0, function()
+        if self:IsShown() and not box:HasFocus() then
+          SelectBoxText(box)
+        end
+      end)
+    end
+  end
+end
 
 --[[
   Make a text popup. dialog:Ask() shows it
@@ -41,72 +124,13 @@ function UI.CreateTextPopup(name, options)
     dialog:Hide()
   end, options.module, "closing a popup")
 
-  dialog.title = Theme.StyleText(dialog:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "popupTitle")
-  dialog.title:SetPoint("TOPLEFT", dialog, "TOPLEFT", TEXT_POPUP_EDGE, -TEXT_POPUP_EDGE)
-  dialog.title:SetPoint("RIGHT", dialog.close, "LEFT", -SIZE.pad, 0)
-  dialog.title:SetJustifyH("LEFT")
-
-  local box = UI.CreateTextBox(dialog, nil, SIZE.tsmRow, options.module)
-  box:SetTextInsets(8, 8, 0, 0)
-  box:SetPoint("BOTTOMLEFT", dialog, "BOTTOMLEFT", TEXT_POPUP_EDGE, TEXT_POPUP_EDGE + SIZE.button + 8)
-  box:SetPoint("RIGHT", dialog, "RIGHT", -TEXT_POPUP_EDGE, 0)
-  dialog.box = box
-
-  local function Accept()
-    local text, onAccept = box:GetText() or "", dialog.onAccept
-    dialog:Hide()
-    if onAccept then
-      Core.RunSafely(options.module, options.context or "answering a popup", onAccept, text)
-    end
-  end
-
-  local buttonWidth = UI.GetFooterButtonWidth(TEXT_POPUP_WIDTH)
-  dialog.accept = UI.CreateButton(dialog, buttonWidth)
-  dialog.accept:SetText(options.accept or "OK")
-  dialog.accept:SetScript("OnClick", Accept)
-  dialog.cancel = UI.CreateButton(dialog, buttonWidth)
-  dialog.cancel:SetText(CANCEL or "Cancel")
-  dialog.cancel:SetScript("OnClick", function() dialog:Hide() end)
-  UI.PlaceFooterRow(dialog, dialog.accept, dialog.cancel)
-  box:SetScript("OnEnterPressed", Accept)
-  box:SetScript("OnEscapePressed", function() dialog:Hide() end)
-
-  --- Ask for a text. Enter or the first button hands it to onAccept, and Esc or Cancel just closes it
-  ---@param title string
-  ---@param text string|nil what the box starts with
-  ---@param onAccept fun(text: string)
-  function dialog:Ask(title, text, onAccept)
-    Theme.Refresh() -- for a theme switched in TSM since the last time
-    self.onAccept = onAccept
-    self.title:SetText(title)
-    box:SetText(text or "")
-    UI.PlaceOn(self, options.window)
-    self:Show()
-    self:Raise()
-    box:SetFocus()
-    box:HighlightText()
-    -- Again a frame later: the click that opened this can hand the focus back to what it was on
-    if C_Timer and C_Timer.After then
-      C_Timer.After(0, function()
-        if self:IsShown() and not box:HasFocus() then
-          box:SetFocus()
-          box:HighlightText()
-        end
-      end)
-    end
-  end
-
+  AddPopupBody(dialog, options)
+  AddPopupButtons(dialog, options)
+  AddAsk(dialog, options)
   return dialog
 end
 
 --- Text window: a movable window with a hint line and a big text box
-
-local TEXT_WINDOW = SIZE.windows.textWindow -- unless options gives its own
-local TEXT_WINDOW_WIDTH, TEXT_WINDOW_HEIGHT = TEXT_WINDOW.width, TEXT_WINDOW.height
-local TEXT_WINDOW_MIN_WIDTH, TEXT_WINDOW_MIN_HEIGHT = TEXT_WINDOW.minWidth, TEXT_WINDOW.minHeight
-local TEXT_EDGE = SIZE.edge -- to everything in it
-local TEXT_HINT_HEIGHT = 14 -- the first row under the title strip
-local TEXT_BOX_TOP = UI.WINDOW_BODY_TOP + TEXT_HINT_HEIGHT + SIZE.pad -- under the hint line
 
 --- Keep the cursor in view while typing. cursorY is its top edge, counted down from 0 at the top of the text
 local function ScrollToCursor(scroll, cursorY, cursorHeight)
@@ -124,32 +148,8 @@ local function ScrollToCursor(scroll, cursorY, cursorHeight)
   end
 end
 
---- Add the window's big text box
-local function AddTextBox(window, options, width)
-  local textFrame = CreateFrame("Frame", nil, window, UI.BACKDROP_TEMPLATE)
-  textFrame:SetPoint("TOPLEFT", window, "TOPLEFT", TEXT_EDGE, -(options.hint and TEXT_BOX_TOP or UI.WINDOW_BODY_TOP))
-  textFrame:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -TEXT_EDGE, options.bottom or TEXT_EDGE)
-  UI.AddInputBox(textFrame)
-  local textWidth = UI.GetListWidth(width - 2 * TEXT_EDGE) -- without the padding and the scrollbar
-  local scroll = UI.CreateScrollList(textFrame, textWidth)
-  scroll:SetPoint("TOPLEFT", textFrame, "TOPLEFT", SIZE.pad, -6)
-  scroll:SetPoint("BOTTOMRIGHT", textFrame, "BOTTOMRIGHT", -SIZE.gutter, 6)
-  -- A multi-line box only draws its text as the scroll frame's own child. In a holder frame it stays blank
-  local box = CreateFrame("EditBox", nil, scroll)
-  box:SetMultiLine(true)
-  box:SetAutoFocus(false)
-  box:SetMaxLetters(0)
-  box:SetWidth(textWidth)
-  scroll:SetScrollChild(box)
-
-  local font = Theme.GetFont("text")
-  if font then
-    box:SetFontObject(font)
-  end
-
-  local function Paint() box:SetTextColor(Theme.GetColor("text")) end
-  Theme.OnRefresh(Paint)
-  Paint()
+--- Set what the text box does as the player types, moves the cursor or presses Esc
+local function AddBoxScripts(window, box, scroll, options)
   -- The box sets its own height as its text grows, and only the scrollbar follows
   box:SetScript("OnSizeChanged", function(self)
     scroll.contentHeight = self:GetHeight() or 0
@@ -168,6 +168,42 @@ local function AddTextBox(window, options, width)
       end
     end)
   end
+end
+
+--- Add the window's big text box
+local function AddTextBox(window, options, width)
+  local textFrame = CreateFrame("Frame", nil, window, UI.BACKDROP_TEMPLATE)
+  local boxTop = UI.WINDOW_BODY_TOP
+  if options.hint then
+    boxTop = TEXT_BOX_TOP
+  end
+
+  textFrame:SetPoint("TOPLEFT", window, "TOPLEFT", TEXT_EDGE, -boxTop)
+  textFrame:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -TEXT_EDGE, options.bottom or TEXT_EDGE)
+  UI.AddInputBox(textFrame)
+
+  local textWidth = UI.GetListWidth(width - 2 * TEXT_EDGE) -- without the padding and the scrollbar
+  local scroll = UI.CreateScrollList(textFrame, textWidth)
+  scroll:SetPoint("TOPLEFT", textFrame, "TOPLEFT", SIZE.pad, -6)
+  scroll:SetPoint("BOTTOMRIGHT", textFrame, "BOTTOMRIGHT", -SIZE.gutter, 6)
+
+  -- A multi-line box only draws its text as the scroll frame's own child. In a holder frame it stays blank
+  local box = CreateFrame("EditBox", nil, scroll)
+  box:SetMultiLine(true)
+  box:SetAutoFocus(false)
+  box:SetMaxLetters(0)
+  box:SetWidth(textWidth)
+  scroll:SetScrollChild(box)
+
+  local font = Theme.GetFont("text")
+  if font then
+    box:SetFontObject(font)
+  end
+
+  local function Paint() box:SetTextColor(Theme.GetColor("text")) end
+  Theme.OnRefresh(Paint)
+  Paint()
+  AddBoxScripts(window, box, scroll, options)
 
   -- A click anywhere in the frame puts the cursor in the box
   textFrame:EnableMouse(true)
@@ -216,6 +252,7 @@ end
 function UI.CreateTextWindow(name, options)
   local width, height = options.width or TEXT_WINDOW_WIDTH, options.height or TEXT_WINDOW_HEIGHT
   local window
+
   --- Size the window and its text box
   local function ApplySize(newWidth, newHeight)
     window:SetSize(newWidth, newHeight)
@@ -246,15 +283,18 @@ function UI.CreateTextWindow(name, options)
       apply = ApplySize,
     },
   })
+
   window:HookScript("OnShow", function()
     ApplySize(window.grip:GetSavedSize())
   end)
+
   -- And now, since a new frame counts as shown already and its first Show() runs no OnShow
   ApplySize(window.grip:GetSavedSize())
   return window
 end
 
 local copyWindow
+
 --- Open a window with a text to copy, like the error report
 ---@param title string
 ---@param text string
@@ -269,7 +309,6 @@ function UI.OpenCopyWindow(title, text)
   copyWindow.box:SetText(text)
   copyWindow:Show()
   copyWindow:Raise()
-  copyWindow.box:SetFocus()
-  copyWindow.box:HighlightText()
+  SelectBoxText(copyWindow.box)
   return copyWindow
 end

@@ -11,6 +11,14 @@ local UI = Core.UI
 local Keybinds = Core.Keybinds
 local TIP = Theme.TIP
 
+--- Settings
+
+local KIND_ANCHOR = { preview = "preview" } -- control and item sit beside the owner
+-- The help setting's choices, in the dropdown's order (keys of Keybinds.CHOICES)
+UI.HELP_TIP_OFFERS = { "off", "always", "shift", "ctrl", "alt" }
+local HELP_OFFERED = {}
+for _, choice in ipairs(UI.HELP_TIP_OFFERS) do HELP_OFFERED[choice] = true end
+
 --- The engine: draws the game's GameTooltip for a frame, and draws it again when a key or item info changes it
 
 local Tooltip = {}
@@ -49,7 +57,10 @@ local function PlaceBeside(tooltip, target)
   local left, right, top = GetScreenEdges(target)
   local _, screenRight = GetScreenEdges(UIParent)
   local onLeft = left and screenRight and right + gap + width > screenRight and left - gap - width >= 0
-  local side = (top and top - height < 0) and "BOTTOM" or "TOP"
+  local side = "TOP"
+  if top and top - height < 0 then
+    side = "BOTTOM"
+  end
 
   tooltip:ClearAllPoints()
   if onLeft then
@@ -114,18 +125,26 @@ local function PlacePreview(tooltip, owner)
 end
 
 --- Place the tip by options.anchor: outside the window for "preview", beside a given frame, or beside its owner
-local function Place(tooltip, owner, anchor)
+local function PlaceTooltip(tooltip, owner, anchor)
   if anchor == "preview" then
-    return PlacePreview(tooltip, owner)
+    PlacePreview(tooltip, owner)
+  elseif type(anchor) == "table" then
+    PlaceBeside(tooltip, anchor)
+  else
+    PlaceBeside(tooltip, owner)
   end
-  PlaceBeside(tooltip, type(anchor) == "table" and anchor or owner)
 end
 
 --- Draw the tip that's up. Returns false when it has no lines, and then nothing shows
 local function DrawTooltip()
   local module, context = shownOptions.module, shownOptions.context or "showing a tooltip"
   local atCursor = shownOptions.anchor == "cursor"
-  GameTooltip:SetOwner(shownOwner, atCursor and "ANCHOR_CURSOR" or "ANCHOR_NONE")
+  local gameAnchor = "ANCHOR_NONE"
+  if atCursor then
+    gameAnchor = "ANCHOR_CURSOR"
+  end
+
+  GameTooltip:SetOwner(shownOwner, gameAnchor)
   Core.RunSafely(module, context, shownBuild, GameTooltip)
   if tonumber(GameTooltip:NumLines()) == 0 then
     GameTooltip:Hide()
@@ -135,7 +154,7 @@ local function DrawTooltip()
   GameTooltip:Show()
   -- Only after Show does the game know how big it is
   if not atCursor then
-    Core.RunSafely(module, context, Place, GameTooltip, shownOwner, shownOptions.anchor)
+    Core.RunSafely(module, context, PlaceTooltip, GameTooltip, shownOwner, shownOptions.anchor)
   end
 
   return true
@@ -171,6 +190,7 @@ local function EndHelpWatch(owner)
   if not helpWatch.owner or (owner and helpWatch.owner ~= owner) then
     return
   end
+
   helpWatch.owner, helpWatch.under = nil, nil
   Core.UnregisterEvent(helpWatch, "MODIFIER_STATE_CHANGED")
 end
@@ -197,6 +217,7 @@ local function HideOnClick()
   Core.RegisterEvent(Tooltip, "GLOBAL_MOUSE_DOWN", OnClickWhileUp, "hiding a tooltip on a click")
 end
 
+--- Draw the tip again after a key or item info changed, unless the game handed GameTooltip to someone else
 local function OnTooltipEvent()
   if not shownOwner then
     return
@@ -282,6 +303,7 @@ end
 local restyled = {}
 local fontsHooked = false
 
+--- Give the restyled texts the game's own fonts back
 local function PutFontsBack()
   for fontString, font in pairs(restyled) do
     if font then
@@ -292,6 +314,7 @@ local function PutFontsBack()
   end
 end
 
+--- Put a theme font and color on one of GameTooltip's texts, until the tooltip clears or hides
 local function RestyleText(fontString, role, r, g, b)
   local font = Theme.GetFont(role)
   if not (font and fontString and fontString.SetFontObject and fontString.GetFontObject) then
@@ -323,13 +346,14 @@ function Tooltip.AddColumnLine(tooltip, label, value, labelRole)
   local labelR, labelG, labelB = Theme.GetColor(labelRole or "text")
   local valueR, valueG, valueB = Theme.GetColor("text")
   tooltip:AddDoubleLine(label, value, labelR, labelG, labelB, valueR, valueG, valueB)
-  local name, line = tooltip.GetName and tooltip:GetName(), tonumber(tooltip:NumLines())
-  if not (name and line) then
+
+  local tooltipName, lineNumber = tooltip.GetName and tooltip:GetName(), tonumber(tooltip:NumLines())
+  if not (tooltipName and lineNumber) then
     return
   end
 
-  RestyleText(_G[name .. "TextLeft" .. line], "text", labelR, labelG, labelB)
-  RestyleText(_G[name .. "TextRight" .. line], "number", valueR, valueG, valueB)
+  RestyleText(_G[tooltipName .. "TextLeft" .. lineNumber], "text", labelR, labelG, labelB)
+  RestyleText(_G[tooltipName .. "TextRight" .. lineNumber], "number", valueR, valueG, valueB)
 end
 
 --- The reveal: a cut line's full text, in our own box right over it
@@ -343,10 +367,11 @@ function UI.IsCut(text)
   end
 
   local neededWidth = tonumber(text.GetUnboundedStringWidth and text:GetUnboundedStringWidth())
-  local has = tonumber(text:GetWidth())
-  return neededWidth ~= nil and has ~= nil and neededWidth > has + 0.5
+  local shownWidth = tonumber(text:GetWidth())
+  return neededWidth ~= nil and shownWidth ~= nil and neededWidth > shownWidth + 0.5
 end
 
+--- Get the reveal's one box, made at the first reveal
 local function GetRevealFrame()
   if revealFrame then
     return revealFrame
@@ -364,10 +389,8 @@ local function GetRevealFrame()
   return frame
 end
 
---- Show a text's full words over it, in its own font and color, and at its own size on screen
-local function ShowReveal(text)
-  local frame = GetRevealFrame()
-  local label = frame.text
+--- Give the reveal's label the text's font, color, side and words. Returns the side
+local function CopyTextLook(label, text)
   local font, size, flags = text:GetFont()
   if type(font) == "string" then
     label:SetFont(font, size, flags)
@@ -381,8 +404,17 @@ local function ShowReveal(text)
 
   label:SetJustifyH(justify)
   label:SetText(text:GetText())
-  local width =
-    math.min(tonumber(text.GetUnboundedStringWidth and text:GetUnboundedStringWidth()) or TIP.maxWidth, TIP.maxWidth)
+  return justify
+end
+
+--- Show a text's full words over it, in its own font and color, and at its own size on screen
+local function ShowReveal(text)
+  local frame = GetRevealFrame()
+  local label = frame.text
+  local justify = CopyTextLook(label, text)
+
+  local fullWidth = tonumber(text.GetUnboundedStringWidth and text:GetUnboundedStringWidth())
+  local width = math.min(fullWidth or TIP.maxWidth, TIP.maxWidth)
   label:SetWidth(width)
   local height = tonumber(label:GetStringHeight()) or tonumber(text:GetHeight()) or 0
   frame:SetSize(width + 2 * TIP.pad, height + 2 * TIP.pad)
@@ -393,8 +425,14 @@ local function ShowReveal(text)
     frame:SetScale(textScale / parentScale)
   end
 
-  local point = "TOP" .. (justify == "CENTER" and "" or justify)
-  local offset = (justify == "LEFT" and -TIP.pad) or (justify == "RIGHT" and TIP.pad) or 0
+  -- The box's words land right on the text's, so it hangs out by its pad
+  local point, offset = "TOP", 0
+  if justify == "LEFT" then
+    point, offset = "TOPLEFT", -TIP.pad
+  elseif justify == "RIGHT" then
+    point, offset = "TOPRIGHT", TIP.pad
+  end
+
   frame:ClearAllPoints()
   frame:SetPoint(point, text, point, offset, TIP.pad)
   frame:Show()
@@ -403,13 +441,12 @@ end
 
 --- UI.AddTip: the one way to give something a hover tip
 
-local KIND_ANCHOR = { preview = "preview" } -- control and item sit beside the owner
-
 --- Read a value that may be a function of the hovered frame
-local function Read(value, owner)
+local function ReadValue(value, owner)
   if type(value) == "function" then
     return value(owner)
   end
+
   return value
 end
 
@@ -419,13 +456,14 @@ local function GetOwnText(frame)
   return type(ownText) == "string" and ownText or nil
 end
 
+--- Add a tip's lines: title, text, the spec's own and the hint
 local function BuildLines(tooltip, spec, owner)
-  local title = Read(spec.title, owner)
+  local title = ReadValue(spec.title, owner)
   if title and title ~= "" and title ~= GetOwnText(owner) then
     tooltip:AddLine(title, Theme.GetColor("accent"))
   end
 
-  local text = Read(spec.text, owner)
+  local text = ReadValue(spec.text, owner)
   if text and text ~= "" then
     Tooltip.AddWrapped(tooltip, text)
   end
@@ -434,7 +472,7 @@ local function BuildLines(tooltip, spec, owner)
     spec.lines(tooltip, owner)
   end
 
-  local hint = Read(spec.hint, owner)
+  local hint = ReadValue(spec.hint, owner)
   if hint and hint ~= "" then
     Tooltip.AddWrapped(tooltip, hint, "textDim")
   end
@@ -443,10 +481,10 @@ end
 --- Draw a control, preview or item tip for the hovered frame
 local function DrawTip(owner, spec)
   local kind = spec.kind or "control"
-  Tooltip.Show(Read(spec.owner, owner) or owner, function(tooltip)
+  Tooltip.Show(ReadValue(spec.owner, owner) or owner, function(tooltip)
     BuildLines(tooltip, spec, owner)
   end, {
-    module = Read(spec.module, owner),
+    module = ReadValue(spec.module, owner),
     context = spec.context,
     anchor = spec.anchor or KIND_ANCHOR[kind],
     modifier = spec.modifier ~= false,
@@ -461,15 +499,10 @@ end
 
 --- Check if the tip that's up is this frame's
 local function IsTipOf(owner, spec)
-  return IsTipUp() and (shownOwner == owner or shownOwner == Read(spec.owner, owner))
+  return IsTipUp() and (shownOwner == owner or shownOwner == ReadValue(spec.owner, owner))
 end
 
 --- Help tips: shown always, never, or while a key is held ("Show help tooltips")
-
--- The setting's choices, in the dropdown's order (keys of Keybinds.CHOICES)
-UI.HELP_TIP_OFFERS = { "off", "always", "shift", "ctrl", "alt" }
-local HELP_OFFERED = {}
-for _, choice in ipairs(UI.HELP_TIP_OFFERS) do HELP_OFFERED[choice] = true end
 
 --- Get the saved choice. Suite.lua puts its own function in place of this
 ---@return string|nil
@@ -477,6 +510,7 @@ function UI.GetSavedHelpTipChoice()
   return nil
 end
 
+--- Get the help setting's choice that's in effect
 ---@return string choice one of UI.HELP_TIP_OFFERS (nothing saved, or a value this version doesn't know = always)
 function UI.GetHelpTipChoice()
   local choice = UI.GetSavedHelpTipChoice()
@@ -497,16 +531,31 @@ local function IsHelp(owner, spec)
     return not spec.data
   end
 
-  return not Core.RunSafely(Read(spec.module, owner), spec.context or "showing a tooltip", spec.data, owner)
+  return not Core.RunSafely(ReadValue(spec.module, owner), spec.context or "showing a tooltip", spec.data, owner)
 end
 
 --- Ask spec.when if the tip may show. Never kept, since it can change while the mouse rests there
 local function CanShow(owner, spec)
   return not spec.when
-    or Core.RunSafely(Read(spec.module, owner), spec.context or "showing a tooltip", spec.when, owner)
+    or Core.RunSafely(ReadValue(spec.module, owner), spec.context or "showing a tooltip", spec.when, owner)
 end
 
 local ShowTip -- set below
+
+--- Take down help whose key was let go, and bring back the row's tip or the reveal it covered
+local function RestoreCoveredTip(owner)
+  Tooltip.Hide()
+
+  local frameUnder = helpWatch.under
+  if frameUnder and IsUnderMouse(frameUnder) then
+    local specUnder = frameUnder.rtTip
+    if specUnder and not IsHelp(frameUnder, specUnder) and CanShow(frameUnder, specUnder) then
+      return DrawTip(frameUnder, specUnder)
+    end
+  end
+
+  RevealAgain(owner)
+end
 
 --- Show the hovered frame's help as the key goes down. As it comes up, bring back what the help covered
 local function OnHelpKey()
@@ -528,14 +577,7 @@ local function OnHelpKey()
       ShowTip(owner, spec)
     end
   elseif IsTipOf(owner, spec) and IsHelp(owner, spec) then
-    Tooltip.Hide()
-    local frameUnder = helpWatch.under
-    local row = frameUnder and IsUnderMouse(frameUnder) and frameUnder.rtTip
-    if row and not IsHelp(frameUnder, row) and CanShow(frameUnder, row) then
-      return DrawTip(frameUnder, row)
-    end
-
-    RevealAgain(owner)
+    RestoreCoveredTip(owner)
   end
 end
 
@@ -553,7 +595,11 @@ function ShowTip(owner, spec)
   end
 
   local choice = UI.GetHelpTipChoice()
-  local frameUnder = IsTipUp() and shownOwner ~= owner and shownOwner.rtTip and shownOwner or nil
+  local frameUnder = nil
+  if IsTipUp() and shownOwner ~= owner and shownOwner.rtTip then
+    frameUnder = shownOwner
+  end
+
   if IsHelpKeyHeld() then
     DrawTip(owner, spec)
   end
@@ -591,6 +637,7 @@ local function RevealIfCut(spec, module, context)
   end
 end
 
+--- Show the hovered frame's tip or reveal, after its pause
 local function OnTipEnter(owner)
   local spec = owner.rtTip
   if not spec then
@@ -601,7 +648,7 @@ local function OnTipEnter(owner)
     return
   end
 
-  local module, context = Read(spec.module, owner), spec.context or "showing a tooltip"
+  local module, context = ReadValue(spec.module, owner), spec.context or "showing a tooltip"
   local isReveal = spec.kind == "reveal"
   RunAfterPause(owner, spec.delay or (isReveal and TIP.revealDelay) or 0, function()
     if isReveal then
@@ -619,17 +666,19 @@ local function OnTipEnter(owner)
 end
 
 --- Show the hovered frame's cut text in full after a new pause, if the mouse is still on it
-RevealAgain = function(owner)
+---@param owner Frame
+function RevealAgain(owner)
   local spec = owner.rtTip
   if not (spec and spec.reveals and owner.IsMouseOver) then
     return
   end
 
-  local module, context = Read(spec.module, owner), spec.context or "showing a tooltip"
+  local module, context = ReadValue(spec.module, owner), spec.context or "showing a tooltip"
   RunAfterPause(owner, TIP.revealDelay, function()
     if not (IsUnderMouse(owner) and CanShow(owner, spec)) then
       return
     end
+
     RevealIfCut(spec, module, context)
   end)
 end
@@ -666,7 +715,7 @@ local function OnTipHide(owner)
   end
 
   EndHelpWatch(owner)
-  local tipOwner = spec and Read(spec.owner, owner) or owner
+  local tipOwner = spec and ReadValue(spec.owner, owner) or owner
   if shownOwner and (shownOwner == owner or shownOwner == tipOwner) then
     Tooltip.Hide()
   end
@@ -682,6 +731,34 @@ local function GetHoverFrame(text)
   hover:SetAllPoints(text)
   text.rtTipHover = hover
   return hover, true
+end
+
+--- Put a reveal and the frame's other tip together. False when the other tip stays and this one is left out
+local function MergeReveal(owner, spec)
+  -- The frame's other tip wins: the reveal only shows while that one has nothing to say
+  if spec.kind == "reveal" and owner.rtTip and owner.rtTip.kind ~= "reveal" then
+    owner.rtTip.reveals = owner.rtTip.reveals or spec.reveals
+    return false
+  end
+
+  -- A tip set over a reveal keeps that cut text's reveal
+  if owner.rtTip and spec.reveals == nil then
+    spec.reveals = owner.rtTip.reveals
+  end
+
+  return true
+end
+
+--- Hook a frame's tip to the mouse, once. A bare text's hover frame hands clicks on
+local function HookTip(owner, isText)
+  owner:HookScript("OnEnter", OnTipEnter)
+  owner:HookScript("OnLeave", OnTipLeave)
+  owner:HookScript("OnHide", OnTipHide)
+  if isText then
+    UI.PassMouseThrough(owner)
+  elseif owner.EnableMouse and owner:GetObjectType() == "Frame" then
+    owner:EnableMouse(true)
+  end
 end
 
 --- Draw a frame's tip again while it's up, for when what it says changed
@@ -718,8 +795,8 @@ function UI.AddTip(frame, spec)
   end
 
   local isText = frame.GetObjectType and frame:GetObjectType() == "FontString"
-  if spec.kind == "reveal" then
-    spec.reveals = spec.reveals or (isText and frame) or nil
+  if spec.kind == "reveal" and isText and not spec.reveals then
+    spec.reveals = frame
   end
 
   local owner, isNew = frame, frame.rtTip == nil
@@ -727,32 +804,12 @@ function UI.AddTip(frame, spec)
     owner, isNew = GetHoverFrame(frame)
   end
 
-  if not owner.HookScript then
+  if not owner.HookScript or not MergeReveal(owner, spec) then
     return
-  end
-
-  -- The frame's other tip wins: the reveal only shows while that one has nothing to say
-  if spec.kind == "reveal" and owner.rtTip and owner.rtTip.kind ~= "reveal" then
-    owner.rtTip.reveals = owner.rtTip.reveals or spec.reveals
-    return
-  end
-
-  -- A tip set over a reveal keeps that cut text's reveal
-  if owner.rtTip and spec.reveals == nil then
-    spec.reveals = owner.rtTip.reveals
   end
 
   owner.rtTip = spec
-  if not isNew then
-    return
-  end
-
-  owner:HookScript("OnEnter", OnTipEnter)
-  owner:HookScript("OnLeave", OnTipLeave)
-  owner:HookScript("OnHide", OnTipHide)
-  if isText then
-    UI.PassMouseThrough(owner)
-  elseif owner.EnableMouse and owner:GetObjectType() == "Frame" then
-    owner:EnableMouse(true)
+  if isNew then
+    HookTip(owner, isText)
   end
 end

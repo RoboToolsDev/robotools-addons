@@ -6,7 +6,7 @@ local Theme = Core.Theme
 local UI = Core.UI
 local SIZE = Theme.SIZE
 
---- Tabs
+--- Settings
 
 local TAB_GAP = 2 -- between two tabs
 local TAB_TEXT_INSET = 4 -- a tab's name, from each edge
@@ -15,6 +15,12 @@ local LIST_TAB_HEIGHT, LIST_TAB_GAP = math.floor(SIZE.button * 1.15 + 0.5), 8
 local LIST_TEXT_INSET = 12 -- from the tab's left edge
 local LIST_HEADING_HEIGHT, LIST_HEADING_GAP = 18, 6 -- a group's heading, and the air above it
 local OPEN_TAB_ALPHA, CLOSED_TAB_ALPHA = 0.9, 0.35 -- how solid a tab's box is
+local SECTION_HEADER_HEIGHT = 16 -- a section's title
+local SECTION_GAP = 4 -- under a section's last row
+local EMPTY_LIST_HEIGHT = 20 -- the line when every section is empty
+local FOOTER_HEIGHT = 24 -- two lines, if it wraps
+
+--- Tabs
 
 --- Check if a tab is locked
 local function IsLocked(bar, button)
@@ -199,17 +205,19 @@ end
 function TabBarMethods:Select(key)
   PlaceTabs(self) -- in case the bar had its width before OnSizeChanged was set
   self.selected = key
+
   for _, button in ipairs(self.buttons) do
-    local open = button.key == key
-    button.selected = open
+    local isOpen = button.key == key
+    button.selected = isOpen
+
     -- The open one is brighter and gold, and the others dim
     UI.AddBox(
       button,
-      open and OPEN_TAB_ALPHA or CLOSED_TAB_ALPHA,
-      open and "boxHigh" or "box",
-      open and "accent" or "border"
+      isOpen and OPEN_TAB_ALPHA or CLOSED_TAB_ALPHA,
+      isOpen and "boxHigh" or "box",
+      isOpen and "accent" or "border"
     )
-    button.text:SetTextColor(Theme.GetColor(open and "accent" or "textDim"))
+    button.text:SetTextColor(Theme.GetColor(isOpen and "accent" or "textDim"))
     button:SetAlpha(IsLocked(self, button) and Theme.DISABLED_ALPHA or 1)
   end
 end
@@ -251,10 +259,99 @@ function UI.CreateTabBar(parent, tabs, onSelect, module, vertical)
 end
 
 --- Sectioned list
-local SECTION_HEADER_HEIGHT = 16 -- a section's title
-local SECTION_GAP = 4 -- under a section's last row
-local EMPTY_LIST_HEIGHT = 20 -- the line when every section is empty
-local FOOTER_HEIGHT = 24 -- two lines, if it wraps
+
+--- Get a section's title line, made the first time
+local function GetHeader(list, index)
+  local header = list.headers[index]
+  if not header then
+    header = Theme.StyleText(list.child:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"), "header")
+    header:SetJustifyH("LEFT")
+    list.headers[index] = header
+  end
+
+  return header
+end
+
+--- Show a section's rows from y down, one per item, and get how far down they end
+local function ShowSectionRows(list, section, usedRows, y)
+  local rowType = section.rowType
+  local pool = list.pools[rowType] or {}
+  list.pools[rowType] = pool
+
+  for _, item in ipairs(section.items) do
+    local poolIndex = (usedRows[rowType] or 0) + 1
+    usedRows[rowType] = poolIndex
+    local row = pool[poolIndex]
+    if not row then
+      row = list.createRow(rowType, list.child)
+      pool[poolIndex] = row
+    end
+
+    row.data, row.section = item, section
+    row:ClearAllPoints()
+    row:SetPoint("TOPLEFT", list.child, "TOPLEFT", 0, -y)
+    section.fill(row, item)
+    row:Show()
+    list.shown[#list.shown + 1] = row
+    y = y + section.rowHeight
+  end
+
+  return y
+end
+
+--- Hide the titles and rows the last Set used and this one didn't
+local function HideSpareRows(list, sectionCount, usedRows)
+  for index = sectionCount + 1, #list.headers do list.headers[index]:Hide() end
+  for rowType, pool in pairs(list.pools) do
+    for index = (usedRows[rowType] or 0) + 1, #pool do pool[index]:Hide() end
+  end
+end
+
+local SectionListMethods = {}
+
+--- Show these sections, and get how many items they hold. An empty list says emptyText
+---@param sections table[] { title, items, rowType, rowHeight, fill(row, item) } each
+---@param emptyText string|nil
+---@return number total
+function SectionListMethods:Set(sections, emptyText)
+  local usedRows = {} -- rowType -> how many of its rows are in use
+  local y, total = 0, 0 -- how far down, and the items so far
+  self.shown = {}
+
+  for sectionIndex, section in ipairs(sections) do
+    local header = GetHeader(self, sectionIndex)
+    local items = section.items or {}
+    if #items > 0 then
+      header:ClearAllPoints()
+      header:SetPoint("TOPLEFT", self.child, "TOPLEFT", 2, -(y + 2))
+      header:SetText(section.title)
+      header:Show()
+      y = ShowSectionRows(self, section, usedRows, y + SECTION_HEADER_HEIGHT) + SECTION_GAP
+      total = total + #items
+    else
+      header:Hide()
+    end
+  end
+
+  HideSpareRows(self, #sections, usedRows)
+  if total == 0 then
+    self.empty:SetText(emptyText or "")
+    y = EMPTY_LIST_HEIGHT
+  else
+    self.empty:SetText("")
+  end
+
+  if self.footer then
+    self.footer:ClearAllPoints()
+    self.footer:SetPoint("TOPLEFT", self.child, "TOPLEFT", 2, -(y + 2))
+    y = y + FOOTER_HEIGHT
+  end
+
+  UI.SetListHeight(self.scroll, self.child, y)
+  self.count = total
+  return total
+end
+
 --[[
   Make a scroll list in sections, for the caller to place by list.scroll. An empty section's title hides
   createRow(rowType, child): makes a row. Rows are reused per type
@@ -267,85 +364,11 @@ local FOOTER_HEIGHT = 24 -- two lines, if it wraps
 ---@return table list
 function UI.CreateSectionList(parent, width, createRow)
   local scroll, child = UI.CreateScrollList(parent, width)
-  local list = { scroll = scroll, child = child, pools = {}, headers = {}, shown = {} }
+  local list = { scroll = scroll, child = child, createRow = createRow, pools = {}, headers = {}, shown = {} }
+  UI.AddMethods(list, SectionListMethods)
   list.empty = Theme.StyleText(child:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
   list.empty:SetPoint("TOPLEFT", child, "TOPLEFT", 2, -4)
   list.empty:SetWidth(width - 4)
   list.empty:SetJustifyH("LEFT")
-
-  --- Get a section's title line, made the first time
-  local function GetHeader(index)
-    local header = list.headers[index]
-    if not header then
-      header = Theme.StyleText(child:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"), "header")
-      header:SetJustifyH("LEFT")
-      list.headers[index] = header
-    end
-
-    return header
-  end
-
-  function list:Set(sections, emptyText)
-    local usedRows = {} -- rowType -> how many of its rows are in use
-    local y, total = 0, 0 -- how far down, and the items so far
-    self.shown = {}
-    for sectionIndex, section in ipairs(sections) do
-      local header = GetHeader(sectionIndex)
-      local items = section.items or {}
-      if #items > 0 then
-        header:ClearAllPoints()
-        header:SetPoint("TOPLEFT", child, "TOPLEFT", 2, -(y + 2))
-        header:SetText(section.title)
-        header:Show()
-        y = y + SECTION_HEADER_HEIGHT
-
-        local pool = self.pools[section.rowType] or {}
-        self.pools[section.rowType] = pool
-        for _, item in ipairs(items) do
-          local poolIndex = (usedRows[section.rowType] or 0) + 1
-          usedRows[section.rowType] = poolIndex
-          local row = pool[poolIndex]
-          if not row then
-            row = createRow(section.rowType, child)
-            pool[poolIndex] = row
-          end
-
-          row.data, row.section = item, section
-          row:ClearAllPoints()
-          row:SetPoint("TOPLEFT", child, "TOPLEFT", 0, -y)
-          section.fill(row, item)
-          row:Show()
-          self.shown[#self.shown + 1] = row
-          y = y + section.rowHeight
-        end
-
-        total = total + #items
-        y = y + SECTION_GAP
-      else
-        header:Hide()
-      end
-    end
-
-    for index = #sections + 1, #self.headers do self.headers[index]:Hide() end
-    for rowType, pool in pairs(self.pools) do
-      for index = (usedRows[rowType] or 0) + 1, #pool do pool[index]:Hide() end
-    end
-
-    self.empty:SetText(total == 0 and (emptyText or "") or "")
-    if total == 0 then
-      y = EMPTY_LIST_HEIGHT
-    end
-
-    if self.footer then
-      self.footer:ClearAllPoints()
-      self.footer:SetPoint("TOPLEFT", child, "TOPLEFT", 2, -(y + 2))
-      y = y + FOOTER_HEIGHT
-    end
-
-    UI.SetListHeight(scroll, child, y)
-    self.count = total
-    return total
-  end
-
   return list
 end
