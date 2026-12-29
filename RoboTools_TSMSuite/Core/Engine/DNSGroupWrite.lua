@@ -10,10 +10,151 @@ local TSM, FileSystem = Core.TSM, Core.FileSystem
 local DNSGroup = Core.DNSGroup
 local parts = DNSGroup.parts
 
-local function CountItems(map)
+local function CountEntries(map)
   local count = 0
   for _ in pairs(map) do count = count + 1 end
   return count
+end
+
+--- List a profile's saved group paths, sorted
+local function ListSavedPaths(groups)
+  local paths = {}
+  for path in pairs(groups) do
+    if type(path) == "string" and path ~= "" then
+      paths[#paths + 1] = path
+    end
+  end
+
+  table.sort(paths)
+  return paths
+end
+
+--- Get a saved group's job. A waiting move carries the job to the new path at once, while TSM still has the old one
+local function GetSavedRole(path, profile)
+  local shownPath = TSM.GetShownGroupPath(path, profile)
+  if not shownPath then
+    return nil
+  end
+
+  return FileSystem.GetFolderAttr(shownPath, FileSystem.ROLE_ATTR, profile) or nil
+end
+
+--[[
+  Let each group that holds a job keep it. Where the shape isn't marked built, the job can be a leftover, so it has
+  to fit
+]]
+local function KeepHeldJobs(plan, savedGroups)
+  local section = parts.GetSection()
+  local isBuilt = section ~= nil and section.profiles[savedGroups.profile] ~= nil
+
+  for _, path in ipairs(savedGroups.paths) do
+    local role = GetSavedRole(path, savedGroups.profile)
+    if
+      type(role) == "string"
+      and DNSGroup.GetDefaultName(role)
+      and not plan.pathOf[role]
+      and (isBuilt or DNSGroup.CanTakeJob(path, role, nil, savedGroups.profile, true))
+    then
+      plan.pathOf[role] = path
+    end
+  end
+end
+
+--- Create the plan for one parent's groups: the saved ones, and an empty list for the new ones
+local function CreateLevelPlan(savedGroups, parent)
+  local levelPlan = { siblings = {}, existingGroups = {}, addedGroups = {} }
+  for _, path in ipairs(savedGroups.paths) do
+    if TSM.GetParentGroup(path) == parent then
+      levelPlan.siblings[#levelPlan.siblings + 1] = path
+      levelPlan.existingGroups[#levelPlan.existingGroups + 1] =
+        { path = path, level = parts.GetLastLevel(path), role = GetSavedRole(path, savedGroups.profile) }
+    end
+  end
+
+  return levelPlan
+end
+
+--- Plan where one job goes: a group of the player's to take, a new group, or left out
+local function PlanRole(plan, profile, levelPlan, entry)
+  local role = entry.role
+  local spot = DNSGroup.PickSpot(role, levelPlan.siblings, function(path)
+    return DNSGroup.CanTakeJob(path, role, nil, profile)
+  end, true)
+
+  if spot.take then
+    plan.pathOf[role] = spot.take
+    plan.take[#plan.take + 1] = { role = role, path = spot.take, kept = entry.kept }
+    for _, group in ipairs(levelPlan.existingGroups) do
+      if group.path == spot.take then
+        group.role = role
+      end
+    end
+  elseif spot.name then
+    levelPlan.addedGroups[#levelPlan.addedGroups + 1] = { name = spot.name, role = role, kept = entry.kept }
+  else
+    plan.left[#plan.left + 1] = role
+  end
+
+  plan.clash[role] = spot.clash
+end
+
+--- Give a level's new groups their numbered paths, and add them to the plan
+local function AddNewGroups(plan, parent, levelPlan)
+  local levelNames = Core.Order.GetFreeLevels(parent == "", levelPlan.existingGroups, levelPlan.addedGroups)
+  for index, group in ipairs(levelPlan.addedGroups) do
+    local path = parent == "" and levelNames[index] or (parent .. TSM.GROUP_SEPARATOR .. levelNames[index])
+    plan.pathOf[group.role] = path
+    plan.make[#plan.make + 1] = { role = group.role, path = path, kept = group.kept }
+  end
+end
+
+--- Plan the jobs that go right under one parent. "" is the top level
+---@param plan table
+---@param savedGroups { profile: string, paths: string[] }
+---@param parent string
+---@param entries { role: string, kept: boolean|nil }[]
+local function PlanLevel(plan, savedGroups, parent, entries)
+  local levelPlan = CreateLevelPlan(savedGroups, parent)
+  for _, entry in ipairs(entries) do
+    if not plan.pathOf[entry.role] then
+      PlanRole(plan, savedGroups.profile, levelPlan, entry)
+    end
+  end
+
+  AddNewGroups(plan, parent, levelPlan)
+end
+
+--- Plan the groups inside a shape group, or leave them out when it has no group itself
+local function PlanParts(plan, savedGroups, entry)
+  local partEntries = {}
+  for index, role in ipairs(entry.parts) do
+    partEntries[index] = { role = role }
+  end
+
+  if plan.pathOf[entry.role] then
+    PlanLevel(plan, savedGroups, plan.pathOf[entry.role], partEntries)
+    return
+  end
+
+  for _, role in ipairs(entry.parts) do
+    if not plan.pathOf[role] then
+      plan.left[#plan.left + 1] = role
+    end
+  end
+end
+
+--- Plan which group each kept item in your bags goes into
+local function PlanKeptItems(plan, storedItems)
+  --- Check whether an item sits in no group, under the key TSM's own Groups page would use
+  local function IsFree(itemString)
+    return TSM.GetStoredItemKey(itemString, storedItems) == nil
+  end
+
+  for _, entry in ipairs(DNSGroup.GetCandidates(IsFree).items) do
+    if plan.pathOf[entry.role] then
+      plan.items[TSM.GetNewItemKey(entry.itemString)] = plan.pathOf[entry.role]
+    end
+  end
 end
 
 --[[
@@ -38,117 +179,18 @@ function DNSGroup.PlanBuild(profile)
     return nil, whyItems
   end
 
-  local paths = {}
-  for path in pairs(groups) do
-    if type(path) == "string" and path ~= "" then
-      paths[#paths + 1] = path
-    end
-  end
-
-  table.sort(paths)
+  local savedGroups = { profile = profile, paths = ListSavedPaths(groups) }
   local plan = { take = {}, make = {}, clash = {}, left = {}, items = {}, pathOf = {} }
-  local pathOf, ROLE = plan.pathOf, FileSystem.ROLE_ATTR
-  -- A group with a job keeps it. Where the shape isn't marked built, the job can be a leftover, so it has to fit
-  local section = parts.GetSection()
-  local isBuilt = section ~= nil and section.profiles[profile] ~= nil
-  --- Get a saved group's job. A waiting move carries the job to the new path at once, while TSM still has the old one
-  local function GetSavedRole(path)
-    local shownPath = TSM.GetShownGroupPath(path, profile)
-    return shownPath and FileSystem.GetFolderAttr(shownPath, ROLE, profile) or nil
-  end
+  KeepHeldJobs(plan, savedGroups)
 
-  for _, path in ipairs(paths) do
-    local role = GetSavedRole(path)
-    if
-      type(role) == "string"
-      and DNSGroup.GetDefaultName(role)
-      and not pathOf[role]
-      and (isBuilt or DNSGroup.CanTakeJob(path, role, nil, profile, true))
-    then
-      pathOf[role] = path
-    end
-  end
-
-  local function PlanLevel(parent, entries)
-    local siblings, existingGroups = {}, {}
-    for _, path in ipairs(paths) do
-      if TSM.GetParentGroup(path) == parent then
-        siblings[#siblings + 1] = path
-        existingGroups[#existingGroups + 1] =
-          { path = path, level = parts.GetLastLevel(path), role = GetSavedRole(path) }
-      end
-    end
-
-    local addedGroups = {}
-    for _, entry in ipairs(entries) do
-      local role = entry.role
-      if not pathOf[role] then
-        local spot = DNSGroup.PickSpot(role, siblings, function(path)
-          return DNSGroup.CanTakeJob(path, role, nil, profile)
-        end, true)
-
-        if spot.take then
-          pathOf[role] = spot.take
-          plan.take[#plan.take + 1] = { role = role, path = spot.take, kept = entry.kept }
-          for _, group in ipairs(existingGroups) do
-            if group.path == spot.take then
-              group.role = role
-            end
-          end
-        elseif spot.name then
-          addedGroups[#addedGroups + 1] = { name = spot.name, role = role, kept = entry.kept }
-        else
-          plan.left[#plan.left + 1] = role
-        end
-
-        plan.clash[role] = spot.clash
-      end
-    end
-
-    local levels = Core.Order.GetFreeLevels(parent == "", existingGroups, addedGroups)
-    for index, group in ipairs(addedGroups) do
-      local path = parent == "" and levels[index] or (parent .. TSM.GROUP_SEPARATOR .. levels[index])
-      pathOf[group.role] = path
-      plan.make[#plan.make + 1] = { role = group.role, path = path, kept = group.kept }
-    end
-  end
-
-  local top = {}
-  for index, entry in ipairs(DNSGroup.SHAPE) do
-    top[index] = { role = entry.role, kept = entry.kept }
-  end
-
-  PlanLevel("", top)
+  PlanLevel(plan, savedGroups, "", DNSGroup.SHAPE)
   for _, entry in ipairs(DNSGroup.SHAPE) do
     if entry.parts then
-      local groupsUnder = {}
-      for index, role in ipairs(entry.parts) do
-        groupsUnder[index] = { role = role }
-      end
-
-      if pathOf[entry.role] then
-        PlanLevel(pathOf[entry.role], groupsUnder)
-      else
-        for _, part in ipairs(groupsUnder) do
-          if not pathOf[part.role] then
-            plan.left[#plan.left + 1] = part.role
-          end
-        end
-      end
+      PlanParts(plan, savedGroups, entry)
     end
   end
 
-  -- The items go under the key TSM's own Groups page would use
-  local isFree = function(itemString)
-    return TSM.GetStoredItemKey(itemString, items) == nil
-  end
-
-  for _, entry in ipairs(DNSGroup.GetCandidates(isFree).items) do
-    if pathOf[entry.role] then
-      plan.items[TSM.GetNewItemKey(entry.itemString)] = pathOf[entry.role]
-    end
-  end
-
+  PlanKeptItems(plan, items)
   return plan
 end
 
@@ -179,6 +221,54 @@ function DNSGroup.CopyProfile(from, to)
   return true
 end
 
+--- Create the plan's new groups. A kept one can't be given operations
+local function CreatePlannedGroups(plan, profile)
+  for _, group in ipairs(plan.make) do
+    local isMade, refusal =
+      TSM.CreateGroup(group.path, { profile = profile, blockOperations = group.kept and TSM.OPERATION_KINDS or nil })
+    if not isMade then
+      return false, refusal
+    end
+  end
+
+  return true
+end
+
+--[[
+  A kept group with no operations sets every kind to none itself, or TSM copies the group above's down at its next
+  load and it could sell. One that lists operations is left alone.
+]]
+local function BlockKeptGroups(plan, profile)
+  local blockedPaths = {}
+  for _, entry in ipairs(DNSGroup.SHAPE) do
+    local path = entry.kept and plan.pathOf[entry.role]
+    if path and TSM.HasOperations(path, profile) == false then
+      blockedPaths[#blockedPaths + 1] = path
+    end
+  end
+
+  return TSM.SetNoOperations(blockedPaths, profile)
+end
+
+--- Get what a written plan did, as counts, with the groups made under the (RT) tag
+local function CountBuild(plan)
+  local renamed = {}
+  for _, group in ipairs(plan.make) do
+    if plan.clash[group.role] then
+      renamed[#renamed + 1] = group.path
+    end
+  end
+
+  return {
+    groups = #plan.make,
+    taken = #plan.take,
+    clashes = CountEntries(plan.clash),
+    left = #plan.left,
+    items = CountEntries(plan.items),
+    renamed = renamed,
+  }
+end
+
 --[[
   Write the shape into a TSM profile. The caller asks the player, backs up and cancels the waiting changes first, and
   reloads right after. Gives counts, or nil + why. renamed lists the groups made with the (RT) tag.
@@ -196,27 +286,12 @@ function DNSGroup.BuildInto(profile)
     return nil, reason
   end
 
-  for _, group in ipairs(plan.make) do
-    local isMade, refusal =
-      TSM.CreateGroup(group.path, { profile = profile, blockOperations = group.kept and TSM.OPERATION_KINDS or nil })
-    if not isMade then
-      return nil, refusal
-    end
+  local isCreated, whyNotCreated = CreatePlannedGroups(plan, profile)
+  if not isCreated then
+    return nil, whyNotCreated
   end
 
-  --[[
-    A kept group with no operations sets every kind to none itself, or TSM copies the group above's down at its next
-    load and it could sell. One that lists operations is left alone.
-  ]]
-  local blockedPaths = {}
-  for _, entry in ipairs(DNSGroup.SHAPE) do
-    local path = entry.kept and plan.pathOf[entry.role]
-    if path and TSM.HasOperations(path, profile) == false then
-      blockedPaths[#blockedPaths + 1] = path
-    end
-  end
-
-  local isSet, whyNotSet = TSM.SetNoOperations(blockedPaths, profile)
+  local isSet, whyNotSet = BlockKeptGroups(plan, profile)
   if not isSet then
     return nil, whyNotSet
   end
@@ -232,19 +307,5 @@ function DNSGroup.BuildInto(profile)
   end
 
   section.profiles[profile] = "built"
-  local renamed = {}
-  for _, group in ipairs(plan.make) do
-    if plan.clash[group.role] then
-      renamed[#renamed + 1] = group.path
-    end
-  end
-
-  return {
-    groups = #plan.make,
-    taken = #plan.take,
-    clashes = CountItems(plan.clash),
-    left = #plan.left,
-    items = CountItems(plan.items),
-    renamed = renamed,
-  }
+  return CountBuild(plan)
 end
