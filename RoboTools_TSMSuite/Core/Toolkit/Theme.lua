@@ -20,7 +20,7 @@ Core.Theme = Theme
 -- A color goes from OKLCH (lightness, chroma, hue) to OKLab, to linear RGB, to the sRGB a screen shows
 
 local DEGREES_TO_RADIANS = math.pi / 180
--- FindMaxChroma halves its range GAMUT_ITERATIONS times. A channel may miss 0 to 1 by GAMUT_EPSILON and still count
+-- CalculateMaxChroma halves its range GAMUT_ITERATIONS times. A channel may miss 0 to 1 by GAMUT_EPSILON
 local GAMUT_EPSILON, GAMUT_ITERATIONS, MAX_CHROMA = 0.0001, 24, 0.5
 
 --- Turn a linear channel into the sRGB value a screen takes, both 0 to 1 (the standard gamma curve)
@@ -57,8 +57,8 @@ local function IsInGamut(r, g, b)
     and b <= 1 + GAMUT_EPSILON
 end
 
---- Find the most chroma a lightness (0 to 100) and a hue can have and still be a real RGB color
-local function FindMaxChroma(lightness, hue)
+--- Calculate the most chroma a lightness (0 to 100) and a hue can have and still be a real RGB color
+local function CalculateMaxChroma(lightness, hue)
   if lightness <= 0 or lightness >= 100 then
     return 0
   end
@@ -95,7 +95,7 @@ function Theme.ConvertToRGB(lightness, chroma, hue)
     return 255, 255, 255
   end
 
-  chroma = math.min(chroma, FindMaxChroma(lightness, hue))
+  chroma = math.min(chroma, CalculateMaxChroma(lightness, hue))
   local r, g, b = ConvertLCHToLinearRGB(lightness / 100, chroma, hue)
   return ConvertLinearToByte(r), ConvertLinearToByte(g), ConvertLinearToByte(b)
 end

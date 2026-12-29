@@ -187,7 +187,7 @@ Options.EnableRow = function(page)
   )
   -- The tip is titled Enable or Disable, with the module's one line under it
   Options.AddTip(checkbox, function()
-    return Options.ToggleTitle(M.title, ShownOn(M))
+    return Options.BuildToggleTitle(M.title, ShownOn(M))
   end, function()
     return Options.GetModuleLine(M)
   end, S)

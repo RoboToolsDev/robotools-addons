@@ -24,12 +24,12 @@ local function GetOtherVersionLine(save)
     return "", {}
   end
 
-  local names = M.GetWontFit(save)
+  local names = M.GetSkippedParts(save)
   if #names == 0 then
     return "", names
   end
 
-  return ("Other TSM version (%s): %s skipped."):format(tostring(save.tsmVersion), M.GetSkippedNames(names)), names
+  return ("Other TSM version (%s): %s skipped."):format(tostring(save.tsmVersion), M.BuildSkippedText(names)), names
 end
 
 local function GetSaves()
@@ -47,7 +47,7 @@ local RESTORE_GONE_PROFILE = '\n\nMade on TSM profile "%s", which TSM doesn\'t h
 
 --- Write what Restore's ask says: what goes back, into which profile, and how many group moves it cancels
 local function GetRestoreNote(save)
-  local otherProfile, isThere = M.GetBackupFromOtherProfile(save)
+  local otherProfile, isThere = M.FindOtherBackupProfile(save)
   local otherLine = otherProfile
       and (isThere and RESTORE_OTHER_PROFILE or RESTORE_GONE_PROFILE):format(otherProfile, tostring(M.GetProfile()))
     or ""

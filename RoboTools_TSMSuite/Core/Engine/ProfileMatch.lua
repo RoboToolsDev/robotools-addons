@@ -57,9 +57,9 @@ local function GetSavedList()
   return store and type(store.profilesSeen) == "table" and store.profilesSeen or nil
 end
 
---- Mark a profile RoboTools made itself, so it's never matched to another
+--- Note a profile RoboTools made itself, so it's never matched to another
 ---@param name string
-function ProfileMatch.NoteMade(name)
+function ProfileMatch.NoteMadeProfile(name)
   local list = GetSavedList()
   if list then
     list[name] = true
@@ -80,13 +80,13 @@ end
 local MARKS = { "paths", "own", "none", "signature" }
 
 --- Check whether two readings of a profile's groups match. One from an older build, without every mark, never does
-local function IsSameReading(currentSnapshot, lastSnapshot)
-  if type(currentSnapshot) ~= "table" or type(lastSnapshot) ~= "table" then
+local function IsSameReading(currentSnapshot, base)
+  if type(currentSnapshot) ~= "table" or type(base) ~= "table" then
     return false
   end
 
   for _, mark in ipairs(MARKS) do
-    if type(lastSnapshot[mark]) ~= "table" or not Core.IsSame(currentSnapshot[mark], lastSnapshot[mark]) then
+    if type(base[mark]) ~= "table" or not Core.IsSame(currentSnapshot[mark], base[mark]) then
       return false
     end
   end
@@ -164,7 +164,7 @@ local function IsSameNow(newProfile, listedProfile)
 end
 
 --- Check whether two profiles have the same operations in every group both have
-local function IsSameWhereBoth(newProfile, listedProfile)
+local function HasSameOperationsInShared(newProfile, listedProfile)
   local groups, otherGroups = TSM.GetProfileTable("groups", newProfile), TSM.GetProfileTable("groups", listedProfile)
   if not (groups and otherGroups) then
     return false
@@ -223,7 +223,7 @@ local function NewMatch(names)
     renamed = {},
   }, Match)
   if list then
-    for name, lastSnapshot in pairs(list) do self.seen[name] = lastSnapshot end
+    for name, base in pairs(list) do self.seen[name] = base end
   else
     -- The first run ever: what has jobs or a snapshot was there before
     for _, name in ipairs(FileSystem.GetProfilesWithJobs()) do
@@ -257,8 +257,8 @@ end
 ---@param profile string
 ---@return table|nil base
 function Match:GetBase(profile)
-  local lastSnapshot = self.seen[profile]
-  return type(lastSnapshot) == "table" and lastSnapshot or Sync.GetSnapshot(profile)
+  local base = self.seen[profile]
+  return type(base) == "table" and base or Sync.GetSnapshot(profile)
 end
 
 --- Check whether a profile's groups are exactly what another's were
@@ -266,8 +266,8 @@ end
 ---@param source string
 ---@return boolean
 function Match:IsExact(target, source)
-  local lastSnapshot = self:GetBase(source)
-  return lastSnapshot ~= nil and IsSameReading(Sync.Capture(target, source), lastSnapshot)
+  local base = self:GetBase(source)
+  return base ~= nil and IsSameReading(Sync.Capture(target, source), base)
 end
 
 --- Get the one profile this one was, and whether any matched. Of several, the only one with something saved, else nil
@@ -304,9 +304,9 @@ end
 function Match:GetReusedNames()
   local reusedNames = {}
   for _, name in ipairs(self.names) do
-    local lastSnapshot = self.seen[name]
-    local isOurs = Sync.IsSyncing(name) and not (type(lastSnapshot) == "table" and lastSnapshot.isWritten)
-    if lastSnapshot and not isOurs and self:GetBase(name) and not self:IsExact(name, name) then
+    local base = self.seen[name]
+    local isOurs = Sync.IsSyncing(name) and not (type(base) == "table" and base.isWritten)
+    if base and not isOurs and self:GetBase(name) and not self:IsExact(name, name) then
       reusedNames[#reusedNames + 1] = name
     end
   end
@@ -361,7 +361,7 @@ end
 ---@param profile string
 ---@return table<string, boolean>
 function Match:GetKeptGroups(profile)
-  local saved, lastSnapshot, groups = GetSavedForProfile(profile), self:GetBase(profile), {}
+  local saved, base, groups = GetSavedForProfile(profile), self:GetBase(profile), {}
   if not saved then
     return groups
   end
@@ -374,7 +374,7 @@ function Match:GetKeptGroups(profile)
     saved.kept.dnsGiven or {},
   }) do
     for path in pairs(byPath) do
-      if not lastSnapshot or type(lastSnapshot.paths) ~= "table" or lastSnapshot.paths[path] then
+      if not base or type(base.paths) ~= "table" or base.paths[path] then
         groups[path] = true
       end
     end
@@ -462,7 +462,7 @@ end
 
 --- Get the listed profile a new one is a copy of, and whether any matched. Those with something saved have to agree
 ---@param newProfile string
----@param isSame fun(newProfile: string, listed: string): boolean
+---@param isSame fun(newProfile: string, listedProfile: string): boolean
 ---@return string|nil original
 ---@return boolean anySame
 function Match:FindOriginal(newProfile, isSame)
@@ -489,7 +489,7 @@ end
 function Match:CarryDuplicates()
   --- For an original that was edited since. Its base has no operation names, so those are compared as they are now
   local function WasSame(newProfile, listedProfile)
-    return self:IsExact(newProfile, listedProfile) and IsSameWhereBoth(newProfile, listedProfile)
+    return self:IsExact(newProfile, listedProfile) and HasSameOperationsInShared(newProfile, listedProfile)
   end
 
   --- The listed one was renamed and its name reused, so the new one is it: a move, not a copy. Ask before WasSame
@@ -602,18 +602,18 @@ end
 function Match:RememberProfiles()
   local list = {}
   for _, name in ipairs(self.names) do
-    local lastSnapshot = self.seen[name]
+    local base = self.seen[name]
     local _, isWritten = Sync.IsSyncing(name)
-    if isWritten and not (type(lastSnapshot) == "table" and lastSnapshot.isWritten) then
-      lastSnapshot = Sync.Capture(name) or lastSnapshot
-      if type(lastSnapshot) == "table" then
-        lastSnapshot.isWritten = true
+    if isWritten and not (type(base) == "table" and base.isWritten) then
+      base = Sync.Capture(name) or base
+      if type(base) == "table" then
+        base.isWritten = true
       end
-    elseif lastSnapshot == nil or (lastSnapshot == true and not Sync.GetSnapshot(name)) then
-      lastSnapshot = Sync.Capture(name) or lastSnapshot
+    elseif base == nil or (base == true and not Sync.GetSnapshot(name)) then
+      base = Sync.Capture(name) or base
     end
 
-    list[name] = lastSnapshot
+    list[name] = base
   end
 
   FileSystem.parts.GetStore().profilesSeen = list

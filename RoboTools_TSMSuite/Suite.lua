@@ -29,7 +29,7 @@ UI.GetSavedSizes = function()
   return S.db and S.db.global.windowSizes
 end
 
-UI.GetHelpTips = function()
+UI.GetSavedHelpTipChoice = function()
   return S.db and S.db.global.helpTips
 end
 

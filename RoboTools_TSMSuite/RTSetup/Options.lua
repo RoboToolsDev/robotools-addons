@@ -66,10 +66,10 @@ function M.GetInfoNote(mode)
     and preferred.tsmDBVersion
     and installedDBVersion ~= preferred.tsmDBVersion
   then
-    local names = M.GetPreferredWontFit(mode)
+    local names = M.GetPreferredSkippedParts(mode)
     if #names > 0 then
       lines[#lines + 1] = ("%s skipped (made with TSM %s)."):format(
-        M.GetSkippedNames(names),
+        M.BuildSkippedText(names),
         tostring(preferred.tsmVersion)
       )
     end
@@ -96,17 +96,17 @@ local function GetReplacedNote()
     return ""
   end
 
-  local sourceKinds, replacedKinds = {}, {}
+  local sameNamedKinds, replacedKinds = {}, {}
   if #changes.sources.replaced > 0 then
-    sourceKinds[1] = "custom sources"
+    sameNamedKinds[1] = "custom sources"
   end
 
   if M.IsSharedPart("operations") and #changes.operations.replaced > 0 then
-    sourceKinds[#sourceKinds + 1] = "operations"
+    sameNamedKinds[#sameNamedKinds + 1] = "operations"
   end
 
-  if #sourceKinds > 0 then
-    replacedKinds[1] = "same-named " .. table.concat(sourceKinds, " and ")
+  if #sameNamedKinds > 0 then
+    replacedKinds[1] = "same-named " .. table.concat(sameNamedKinds, " and ")
   end
 
   -- A brand-new TSM still has its own settings, so nothing of the player's is lost
@@ -211,7 +211,7 @@ local function CreatePopups()
       window = function() return M.importWin end,
     }
   )
-  -- The second %s is RestoreNote (Backups.lua)
+  -- The second %s is GetRestoreNote (Backups.lua)
   CreateConfirm(
     "ROBOTOOLS_RTSETUP_RESTORE",
     'Restore "%s"?\n\n%s\n\nYour UI will reload.',
@@ -312,7 +312,7 @@ function M.OpenImportWindow()
             GetDimCode(),
             tostring(importedSetup.date),
             tostring(importedSetup.tsmVersion)
-          ) .. M.WritePreview(importedSetup)
+          ) .. M.BuildPreviewText(importedSetup)
         )
         window.apply:Show()
         window.apply:SetEnabled(M.HasChanges(importedSetup)) -- greyed out when there's nothing to change
@@ -517,7 +517,7 @@ local function AddPreferredSection(page, anchor)
     if reason then
       preview:Set(reason, "bad")
     else
-      preview:Set(M.WriteAppliedLine(true, (M.GetPreferredPreview(page.pick))), "good")
+      preview:Set(M.BuildAppliedLine(true, (M.GetPreferredPreview(page.pick))), "good")
     end
 
     preview:SetShown(not isGuided and not isOffered)
@@ -531,10 +531,10 @@ local function AddPreferredSection(page, anchor)
     local can = M.HasChanges(nil, page.pick)
     applyButton:SetEnabled(can)
     -- An older version's setup in another profile is done, so Apply doesn't glow until a newer version is out
-    local isAlreadyApplied = M.WasAppliedElsewhere() and not M.IsNewerThanApplied()
+    local isAppliedElsewhere = M.WasAppliedElsewhere() and not M.IsNewerThanApplied()
     Options.SetGlow(
       applyButton,
-      can and page.pick == M.GetChoice() and not isAlreadyApplied and not M.DoOnlyOwnSettingsChange(page.pick)
+      can and page.pick == M.GetChoice() and not isAppliedElsewhere and not M.HasOnlyOwnSettingsLeft(page.pick)
     )
     profileLabel:ClearAllPoints()
     if isOffered then

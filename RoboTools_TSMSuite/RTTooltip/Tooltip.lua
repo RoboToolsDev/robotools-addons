@@ -201,15 +201,15 @@ function M.BuildSuggestRow(line, suggest, hasValue)
 end
 
 --- Get a line's value for the copy in a bag slot: with used charges the game pays less than TSM's Vendor Sell says
-local function GetValueForCopy(pricedLine, entry, data)
+local function GetValueForCopy(lineEntry, entry, data)
   -- One item only: the game's price is for the whole stack
-  local isVendorSell = pricedLine.source:lower() == Core.Config.NET_SOURCES.vendorSell
-  if not (isVendorSell and pricedLine.value and entry and entry.count == 1) then
-    return pricedLine.value
+  local isVendorSell = lineEntry.source:lower() == Core.Config.NET_SOURCES.vendorSell
+  if not (isVendorSell and lineEntry.value and entry and entry.count == 1) then
+    return lineEntry.value
   end
 
   local gamePrice = Core.Item.GetTooltipSellPrice(data)
-  return gamePrice and math.min(gamePrice, pricedLine.value) or pricedLine.value
+  return gamePrice and math.min(gamePrice, lineEntry.value) or lineEntry.value
 end
 
 --- Work out the rows for the item on a tooltip, and draw them
@@ -250,7 +250,7 @@ local function AddBlock(tooltip, data)
 
   -- The Suggest's row goes in last, since what it says needs hasValue
   local suggestLine, suggestAt = nil, nil
-  local pricedLines = M.BuildLines(itemString)
+  local lineEntries = M.BuildLines(itemString)
 
   -- The Suggest for a copy in a bag slot is asked through the core's entry for it, so the bags and mail say the same
   local location = Core.Item.GetTooltipBagLocation(data)
@@ -272,20 +272,20 @@ local function AddBlock(tooltip, data)
     not entry and Core.Item.IsTooltipWorn(data)
   )
 
-  for _, pricedLine in ipairs(pricedLines) do
-    local line = pricedLine.line
-    local text = pricedLine.text
-      or M.FormatValue(line, GetValueForCopy(pricedLine, entry, data), quantity, pricedLine.reference)
-    if pricedLine.isSuggest then
+  for _, lineEntry in ipairs(lineEntries) do
+    local line = lineEntry.line
+    local text = lineEntry.text
+      or M.FormatValue(line, GetValueForCopy(lineEntry, entry, data), quantity, lineEntry.reference)
+    if lineEntry.isSuggest then
       suggestLine, suggestAt = line, #rows + 1
-    elseif pricedLine.section then
-      local label = line.label ~= "" and line.label or M.GetSourceSection(pricedLine.source).label
+    elseif lineEntry.section then
+      local label = line.label ~= "" and line.label or M.GetSourceSection(lineEntry.source).label
       rows[#rows + 1] =
-        { section = pricedLine.section, label = label, color = M.GetLineColor(line), format = line.format }
-    elseif pricedLine.block then
-      rows[#rows + 1] = M.BuildTableRow(pricedLine, quantity)
+        { section = lineEntry.section, label = label, color = M.GetLineColor(line), format = line.format }
+    elseif lineEntry.block then
+      rows[#rows + 1] = M.BuildTableRow(lineEntry, quantity)
     elseif text then
-      local label = line.label ~= "" and line.label or pricedLine.source
+      local label = line.label ~= "" and line.label or lineEntry.source
       local isGold = line.format == "gold" or line.format == "trend"
       if quantity > 1 and isGold then
         label = label .. " x" .. quantity
@@ -294,7 +294,7 @@ local function AddBlock(tooltip, data)
       rows[#rows + 1] = { label = label, text = text, flag = line.format == "flag", color = M.GetLineColor(line) }
     end
 
-    hasValue = hasValue or not pricedLine.section and (pricedLine.block or text) ~= nil
+    hasValue = hasValue or not lineEntry.section and (lineEntry.block or text) ~= nil
   end
 
   local suggestRow = suggestLine and M.BuildSuggestRow(suggestLine, suggest, hasValue)

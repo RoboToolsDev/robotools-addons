@@ -217,7 +217,7 @@ end
 --- Check a switch, false until it's turned on and saved
 ---@param key string "debug" or "devTooltip"
 ---@return boolean
-function Core.GetDebugSetting(key)
+function Core.IsDebugSettingOn(key)
   local saved = debugStore and debugStore()
   return type(saved) == "table" and saved[key] == true
 end
@@ -225,7 +225,7 @@ end
 --- Check whether debug mode is on
 ---@return boolean
 function Core.IsDebugOn()
-  return Core.GetDebugSetting("debug")
+  return Core.IsDebugSettingOn("debug")
 end
 
 --- Set a switch and save it, or return false when it can't be. The dev tooltip needs debug mode, and goes off with it
@@ -338,8 +338,8 @@ local function AddWrittenFields(names, label, fields)
   end
 end
 
---- List everything on the click path that an addon wrote, for a blocked action's log entry. "" for nothing
-local function FindWrittenByAddons()
+--- Build the list of everything on the click path that an addon wrote, for a blocked action's log entry. "" for nothing
+local function BuildWrittenByAddons()
   if not issecurevariable then
     return ""
   end
@@ -399,12 +399,12 @@ local function OnBlocked(event, addon, blockedFunction)
   blockedFunction = tostring(blockedFunction or "?")
   local stack = debugstack and debugstack(2, BLOCKED_STACK_DEPTH, 4) or ""
   -- The list only helps the report: the blocked action is logged even if making it fails
-  local isListed, writtenList = pcall(FindWrittenByAddons)
+  local isListed, writtenText = pcall(BuildWrittenByAddons)
   Errors.RecordError(
     nil,
     ("calling %s, which the game blocked"):format(blockedFunction),
     event .. ": " .. blockedFunction,
-    stack .. (isListed and writtenList or "")
+    stack .. (isListed and writtenText or "")
   )
 end
 

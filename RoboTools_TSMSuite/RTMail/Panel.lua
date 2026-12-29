@@ -304,7 +304,7 @@ local function GetBoxLeast()
   return (select(2, GetBoxRoom())) + UI.SPLIT_MIN_ROWS * ROW_HEIGHT
 end
 
---- Lay out the two boxes: half and half, or by M.GetPanel().split. A folded one is only its header
+--- Lay out the two boxes: half and half, or by M.GetPanelSettings().split. A folded one is only its header
 local function PlaceBoxes()
   if not (body and sendBox) then
     return
@@ -319,7 +319,7 @@ local function PlaceBoxes()
   elseif foldedBoxes.held then
     sendHeight, heldHeight = space - foldedHeight, foldedHeight
   else
-    sendHeight = UI.CalculateSplitTop(M.GetPanel().split, space, GetBoxLeast(), GetBoxLeast())
+    sendHeight = UI.CalculateSplitTop(M.GetPanelSettings().split, space, GetBoxLeast(), GetBoxLeast())
     heldHeight = space - sendHeight
   end
 
@@ -381,7 +381,7 @@ local function GetTabList()
           return NOBODY_TIP
         end
 
-        local row = M.GetKindRow(kind)
+        local row = M.FindKindRow(kind)
         local picks = {}
 
         for _, pick in ipairs(row and row.picks or {}) do
@@ -483,16 +483,16 @@ local function CreateWindow()
     frameName = "RoboTools_RTMailPanel",
     module = M,
     width = PANEL_WIDTH,
-    collapsed = function() return M.GetPanel().collapsed end,
+    collapsed = function() return M.GetPanelSettings().collapsed end,
     setCollapsed = function(isCollapsed)
-      M.GetPanel().collapsed = isCollapsed
+      M.GetPanelSettings().collapsed = isCollapsed
     end,
     openOptions = function() M.OpenOptions() end,
   })
   window, body = panel.window, panel.body
 
   tabs = UI.CreateTabBar(body, GetTabList(), function(key)
-    M.GetPanel().tab = key
+    M.GetPanelSettings().tab = key
     M.RefreshFromLastScan()
   end, M)
 
@@ -525,11 +525,11 @@ local function CreateWindow()
   splitHandle = UI.CreateSplitHandle(body, {
     module = M,
     context = "resizing the Grouped Items and Ungrouped Items boxes",
-    share = function() return M.GetPanel().split end,
+    share = function() return M.GetPanelSettings().split end,
     space = function() return (GetBoxRoom()) end,
     minTop = GetBoxLeast,
     minBottom = GetBoxLeast,
-    save = function(share) M.GetPanel().split = share end,
+    save = function(share) M.GetPanelSettings().split = share end,
     apply = PlaceBoxes,
   })
   PlaceBoxes()

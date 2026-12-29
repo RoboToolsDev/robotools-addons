@@ -379,7 +379,7 @@ local function RebuildUnits()
   end
 
   local groupKeys = {}
-  for _, top in ipairs(M.GetTopBoxKeys()) do
+  for _, top in ipairs(M.GetTopBoxes()) do
     groupKeys[#groupKeys + 1] = top.key
   end
 
@@ -411,7 +411,7 @@ end
 
 --- List every top-level TSM group as a box, in TSM's order: { key, path }
 ---@return table[]
-function M.GetTopBoxKeys()
+function M.GetTopBoxes()
   local tops = {}
   for _, node in ipairs(groupTree) do
     tops[#tops + 1] = { key = GetPathRoleSection(node.path) or M.GetBoxKey(node.path), path = node.path }
@@ -455,7 +455,7 @@ end
 function M.OnGroupsMoved() end
 
 --- Read TSM's groups again, and return whether anything changed. Never at login: TSM is still loading them then
-function M.RefreshGroups()
+function M.RebuildGroups()
   local paths, folders = {}, {}
   for _, path in ipairs(Core.FileSystem.GetFolderPaths()) do -- waiting changes counted
     if type(path) == "string" then
@@ -481,7 +481,7 @@ end
 --- List the player's own top-level groups in TSM's order, after reading TSM's groups again
 ---@return table[] rows { path, label }
 function M.GetGroupRows()
-  M.RefreshGroups()
+  M.RebuildGroups()
   local rows = {}
   for _, node in ipairs(groupTree) do
     if not GetPathRoleSection(node.path) then
@@ -520,7 +520,7 @@ function M.SetGroupShown(path, on)
   end
 
   SaveGroupShown(path, on and true or false)
-  if not M.RefreshGroups() then
+  if not M.RebuildGroups() then
     M.Rebuild()
   end
 end
@@ -539,7 +539,7 @@ function M.SetGroupBranchShown(path, on)
     end
   end
 
-  if not M.RefreshGroups() then
+  if not M.RebuildGroups() then
     M.Rebuild()
   end
 end

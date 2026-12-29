@@ -500,31 +500,31 @@ function M.BuildLines(itemString)
     return lastRead.lines
   end
 
-  local pricedLines = {}
+  local lineEntries = {}
   for _, line in ipairs(M.GetLines()) do
     local source = strtrim(line.source or "")
     local isSuggest = M.IsSuggest(source)
     if isSuggest and line.on then
-      pricedLines[#pricedLines + 1] = { line = line, source = source, isSuggest = true }
+      lineEntries[#lineEntries + 1] = { line = line, source = source, isSuggest = true }
     end
 
     local info = M.INFO_SOURCES[source:lower()]
     if info and line.on then
       local text = info.text(itemString)
       if text then
-        pricedLines[#pricedLines + 1] = { line = line, source = source, text = text }
+        lineEntries[#lineEntries + 1] = { line = line, source = source, text = text }
       end
     end
 
     local kind = M.GetSourceBlock(source)
     local block = kind and line.on and M.ReadBlock(kind, itemString)
     if block then
-      pricedLines[#pricedLines + 1] = { line = line, source = source, block = block }
+      lineEntries[#lineEntries + 1] = { line = line, source = source, block = block }
     end
 
     local section = M.GetSourceSection(source)
     if section and line.on then
-      pricedLines[#pricedLines + 1] = { line = line, source = source, section = section.kind }
+      lineEntries[#lineEntries + 1] = { line = line, source = source, section = section.kind }
     end
 
     -- The default logic's names always work, since the Suite has a value for the ones TSM doesn't
@@ -538,13 +538,13 @@ function M.BuildLines(itemString)
       end
 
       if type(value) == "number" then
-        pricedLines[#pricedLines + 1] = { line = line, source = source, value = value, reference = reference }
+        lineEntries[#lineEntries + 1] = { line = line, source = source, value = value, reference = reference }
       end
     end
   end
 
-  lastRead.item, lastRead.time, lastRead.lines = itemString, now, pricedLines
-  return pricedLines
+  lastRead.item, lastRead.time, lastRead.lines = itemString, now, lineEntries
+  return lineEntries
 end
 
 --- Get the core's Suggest for the copy being hovered. A bag copy is asked through its slot, so the bags say the same

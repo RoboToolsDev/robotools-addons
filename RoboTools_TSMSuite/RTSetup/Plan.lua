@@ -156,9 +156,9 @@ local function PlanMergedPart(plan, field, value, key, shippedOperations)
 end
 
 --- Plan the setup's parts, in M.FIELDS order
-local function PlanParts(plan, theirFields, shippedOperations)
+local function PlanParts(plan, setupFields, shippedOperations)
   for _, field in ipairs(M.FIELDS) do
-    local value, name = theirFields[field], M.FIELD_NAMES[field]
+    local value, name = setupFields[field], M.FIELD_NAMES[field]
     local key, whyNoKey = GetSetupKey(field, plan.profile)
     if value == nil then
       -- Not in this setup, so there's nothing to do
@@ -182,7 +182,7 @@ local function PlanParts(plan, theirFields, shippedOperations)
 
   -- The player's groups that list no operation stay Do Not Sell (GetAddedFields)
   local paths = {}
-  for path in pairs(plan.merge and theirFields.doNotSell or {}) do
+  for path in pairs(plan.merge and setupFields.doNotSell or {}) do
     paths[#paths + 1] = path
   end
 
@@ -194,9 +194,9 @@ local function PlanParts(plan, theirFields, shippedOperations)
 end
 
 --- Plan the TSM settings. Only the allow-listed ones are ever written, whatever the setup holds
-local function PlanSettings(plan, theirFields)
+local function PlanSettings(plan, setupFields)
   local settings = {}
-  for setting in pairs(theirFields.settings or {}) do
+  for setting in pairs(setupFields.settings or {}) do
     if M.SETTING_NAMES[setting] then
       settings[#settings + 1] = setting
     end
@@ -204,7 +204,7 @@ local function PlanSettings(plan, theirFields)
 
   table.sort(settings)
   for _, setting in ipairs(settings) do
-    local value, key, name = theirFields.settings[setting], GetSetupKey(setting), M.GetSettingName(setting)
+    local value, key, name = setupFields.settings[setting], GetSetupKey(setting), M.GetSettingName(setting)
     local currentPart = key and TSM.GetSetupPart(setting)
     local reason = key and GetWriteRefusal(currentPart, value, false)
     if not key then
@@ -222,7 +222,7 @@ local function PlanSettings(plan, theirFields)
 end
 
 --- Count what a merge does beyond its writes: groups made or taken, old sources taken out, the player's kept
-local function PlanMergeExtras(plan, snapshot, theirFields, isAdd)
+local function PlanMergeExtras(plan, snapshot, setupFields, isAdd)
   local changes = plan.changes
   local shape = isAdd and Core.DNSGroup.PlanBuild(plan.profile)
   if shape then
@@ -239,11 +239,11 @@ local function PlanMergeExtras(plan, snapshot, theirFields, isAdd)
   end
 
   if M.IsPreferred(snapshot) then
-    plan.removed = GetSourcesToRemove(theirFields, plan.profile)
+    plan.removed = GetSourcesToRemove(setupFields, plan.profile)
   end
 
   changes.sources.removed = plan.removed
-  changes.sources.kept = theirFields.keptSources or {}
+  changes.sources.kept = setupFields.keptSources or {}
 end
 
 --[[
@@ -256,17 +256,17 @@ end
 ---@return table
 function M.PlanWrite(snapshot, merge, profile, mode)
   local isAdd = mode == M.MODE_ADD
-  local theirFields = isAdd and GetAddedFields(snapshot.fields, profile) or snapshot.fields
+  local setupFields = isAdd and GetAddedFields(snapshot.fields, profile) or snapshot.fields
   local plan =
     { merge = merge and true or false, profile = profile, steps = {}, changes = CreateNoChanges(), removed = {} }
-  PlanParts(plan, theirFields, snapshot.fields.operations or {})
-  PlanSettings(plan, theirFields)
+  PlanParts(plan, setupFields, snapshot.fields.operations or {})
+  PlanSettings(plan, setupFields)
   if merge then
-    PlanMergeExtras(plan, snapshot, theirFields, isAdd)
+    PlanMergeExtras(plan, snapshot, setupFields, isAdd)
   end
 
   local changes = plan.changes
-  changes.blocksOff = TSM.FindBlocksTurnedOff(changes.settings.changed)
+  changes.blocksOff = TSM.GetBlocksTurnedOff(changes.settings.changed)
   table.sort(changes.sources.replaced)
   table.sort(changes.operations.replaced)
   -- Not shape.items: a new quest item in the bags is no reason to apply again
@@ -333,7 +333,7 @@ end
 
 --- List what a Restore of this backup would skip, without writing
 ---@return string[]
-function M.GetWontFit(save)
+function M.GetSkippedParts(save)
   local snapshot = M.UpgradeSnapshot(save)
   if not (snapshot and TSM.HasSavedData()) then
     return {}
@@ -344,7 +344,7 @@ end
 --- List what applying the Preferred settings by a choice would skip, without writing
 ---@param mode string|nil
 ---@return string[]
-function M.GetPreferredWontFit(mode)
+function M.GetPreferredSkippedParts(mode)
   local snapshot = M.UpgradeSnapshot(M.GetPreferred())
   if not (snapshot and M.Check()) then
     return {}

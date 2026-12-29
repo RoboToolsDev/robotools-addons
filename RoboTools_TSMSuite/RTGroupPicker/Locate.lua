@@ -10,8 +10,8 @@ local IsPanelOpen = M.pickerParts.IsPanelOpen
 
 local REST_SECONDS = 0.5 -- how long the mouse rests on an item before its row glows
 
---- Find where an item is in the tree, nearest first: its group, then the groups above that
-local function FindSpot(itemString, boxPaths)
+--- List where to look for an item in the tree, nearest first: its group, then the groups above that
+local function BuildSpot(itemString, boxPaths)
   local group = M.GetCurrentGroup(itemString)
   local paths
   if group then
@@ -26,7 +26,7 @@ end
 ---@param itemString string
 function M.LocateMoved(itemString)
   local tree = M.panel.tree
-  tree:Locate(function() return FindSpot(itemString) end)
+  tree:Locate(function() return BuildSpot(itemString) end)
   tree:LetGoSoon()
 end
 
@@ -58,7 +58,7 @@ local function OnHover(item)
       end
 
       tree:Locate(function()
-        return FindSpot(item.itemString, item.boxPaths)
+        return BuildSpot(item.itemString, item.boxPaths)
       end)
     end)
   )

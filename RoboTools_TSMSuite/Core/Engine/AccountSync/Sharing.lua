@@ -372,7 +372,7 @@ local function OnState(link, id, data)
 end
 
 local function OnLines(link, id, data)
-  local modules = Settings.GetStamps(link, data)
+  local modules = Settings.ListDifferingStamps(link, data)
   if not modules then
     return
   end

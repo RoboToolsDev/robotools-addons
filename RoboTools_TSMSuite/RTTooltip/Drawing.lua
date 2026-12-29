@@ -88,8 +88,8 @@ local function GetOverlay(tooltip)
   return overlays[tooltip]
 end
 
---- Get the next free one of our parts
-local function GetNextPart(parts, create)
+--- Take the next free one of our parts
+local function TakeNextPart(parts, create)
   parts.used = parts.used + 1
   parts[parts.used] = parts[parts.used] or create()
   return parts[parts.used]
@@ -115,7 +115,7 @@ local function AddDivider(tooltip, format)
     return
   end
 
-  local thinLine = GetNextPart(GetOverlay(tooltip).thinLines, function()
+  local thinLine = TakeNextPart(GetOverlay(tooltip).thinLines, function()
     local texture = tooltip:CreateTexture(nil, "ARTWORK")
     texture:SetHeight(1)
     return texture
@@ -154,13 +154,13 @@ local function WriteAmount(copper)
 end
 
 --- Make a block's line one row to draw: { table, label, color }. quantity never multiplies the price of one or a chance
----@param pricedLine table a block's entry in M.BuildLines' list
+---@param lineEntry table a block's entry in M.BuildLines' list
 ---@param quantity number
 ---@return table
-function M.BuildTableRow(pricedLine, quantity)
-  local line, block, lines = pricedLine.line, pricedLine.block, {}
+function M.BuildTableRow(lineEntry, quantity)
+  local line, block, lines = lineEntry.line, lineEntry.block, {}
   local textColor, dimColor = M.GetDefaultTextColor(), { Theme.GetColor("textDim") }
-  local label = line.label ~= "" and line.label or M.BLOCK_LABELS[pricedLine.source:lower()]
+  local label = line.label ~= "" and line.label or M.BLOCK_LABELS[lineEntry.source:lower()]
   if quantity > 1 then
     label = label .. " x" .. quantity
   end
@@ -180,15 +180,15 @@ function M.BuildTableRow(pricedLine, quantity)
 
   for _, mat in ipairs(block.mats) do
     local count = block.isCrafting and mat.quantity * quantity
-    local worthPrice = mat.worth and mat.worth * quantity
+    local totalWorth = mat.worth and mat.worth * quantity
     if count then
-      worthPrice = mat.price and mat.price * count
+      totalWorth = mat.price and mat.price * count
     end
 
     local row = {
       left = mat.name,
       perItem = mat.price and "(" .. WriteAmount(mat.price) .. ")",
-      right = WriteAmount(worthPrice),
+      right = WriteAmount(totalWorth),
       color = textColor,
     }
 
@@ -201,7 +201,7 @@ function M.BuildTableRow(pricedLine, quantity)
     lines[#lines + 1] = row
   end
 
-  Add(block.isCrafting and "Total Cost" or "Total Value", WriteAmount(M.GetBlockTotal(block, quantity)))
+  Add(block.isCrafting and "Total Cost" or "Total Value", WriteAmount(M.CalculateBlockTotal(block, quantity)))
   if block.profit then
     local code = Theme.GetCode(block.profit >= 0 and "positive" or "negative")
     Add("Profit", code .. WriteAmount(block.profit * quantity) .. "|r")
@@ -212,7 +212,7 @@ end
 
 --- Add one of our texts in a column of the tooltip's last line
 local function AddCell(tooltip, lineText, text, color, isSmall)
-  local cell = GetNextPart(GetOverlay(tooltip).cells, function()
+  local cell = TakeNextPart(GetOverlay(tooltip).cells, function()
     return tooltip:CreateFontString(nil, "ARTWORK")
   end)
 

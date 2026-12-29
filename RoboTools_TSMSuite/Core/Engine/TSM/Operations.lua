@@ -124,7 +124,7 @@ end
 ---@param path string
 ---@param profile string|nil
 ---@return boolean|nil hasOperations, string|nil reason
-function TSM.HasBranchOperations(path, profile)
+function TSM.DoesBranchHaveOperations(path, profile)
   local groups, reason = TSM.GetProfileTable("groups", profile)
   if not groups then
     return nil, reason

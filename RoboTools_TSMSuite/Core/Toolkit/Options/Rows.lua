@@ -5,7 +5,7 @@ local Core = ns.Core
 local UI, Options = Core.UI, Core.Options
 local Page, RunSafely = Options.Page, Options.RunSafely
 local SECTION, GROUP = Options.SECTION, Options.GROUP
-local CreateSectionBox, PickArrow = Options.CreateSectionBox, Options.PickArrow
+local CreateSectionBox, AddPickArrow = Options.CreateSectionBox, Options.AddPickArrow
 
 local TEXT_WIDTH = 600 -- a paragraph's, unless its caller says otherwise
 local BUTTON_TEXT_PAD = 12 -- each side of a fitted button's text
@@ -364,7 +364,7 @@ function Page:AddEditRow(anchor, label, getter, setter, check, tip, choices, sav
 
   -- The pick arrow sits inside the box, so the player can type too
   if choices then
-    local arrow = PickArrow(box, choices, function(choice)
+    local arrow = AddPickArrow(box, choices, function(choice)
       box:SetText(choice)
       row.SaveTyped()
     end, page.M, layout and layout.pickHint)
@@ -539,7 +539,7 @@ function Page:AddCheckRow(anchor, label, getter, setter, after, tip, savedKey)
 
   if type(tip) == "table" then
     local function GetTitle()
-      return Options.ToggleTitle(tip.toggles, getter())
+      return Options.BuildToggleTitle(tip.toggles, getter())
     end
     local labelArea = CreateFrame("Frame", nil, panel)
     labelArea:SetAllPoints(text)

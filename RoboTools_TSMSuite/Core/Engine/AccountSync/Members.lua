@@ -190,7 +190,7 @@ local function MarkRemoved(link, id, removedAt)
 end
 
 --- Check whether two members were seen with the same character
-local function DoShareCharacter(record, otherRecord)
+local function HasSharedCharacter(record, otherRecord)
   for _, name in ipairs(record.characters) do
     if Members.HasCharacter(otherRecord, name) then
       return true
@@ -212,7 +212,7 @@ local function GetRemovedAt(link, id, record)
   -- A character is on one account only, so the older entry with it is what is left of a link that is gone
   for otherID, otherRecord in pairs(link.members) do
     local isLater = otherRecord.joined > record.joined or (otherRecord.joined == record.joined and otherID > id)
-    if otherID ~= id and isLater and DoShareCharacter(record, otherRecord) then
+    if otherID ~= id and isLater and HasSharedCharacter(record, otherRecord) then
       removedAt = math.min(removedAt or otherRecord.joined, otherRecord.joined)
     end
   end

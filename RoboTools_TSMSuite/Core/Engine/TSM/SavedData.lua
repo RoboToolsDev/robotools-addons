@@ -153,7 +153,7 @@ function TSM.CreateProfile(name)
 
   profiles[#profiles + 1] = name
   -- So it's never read as one the player renamed
-  Core.ProfileMatch.NoteMade(name)
+  Core.ProfileMatch.NoteMadeProfile(name)
   return true
 end
 

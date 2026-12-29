@@ -165,8 +165,8 @@ local function IsOperator(token, firstOperator, secondOperator)
   return token ~= nil and token.kind == "op" and (token.value == firstOperator or token.value == secondOperator)
 end
 
---- Find the TSM name that a name in the cell stands for
-local function FindSourceName(parser, token)
+--- Read the TSM name that a name in the cell stands for
+local function ReadSourceName(parser, token)
   local tsmName, reason = Lang.ConvertToTSMName(token.value)
   if not tsmName then
     RaiseError(parser, reason, token)
@@ -243,7 +243,7 @@ local function Call(parser, nameToken)
       nameToken
     )
   elseif not allowedCounts then
-    local source = FindSourceName(parser, nameToken)
+    local source = ReadSourceName(parser, nameToken)
     if argumentCount ~= 1 then
       RaiseError(parser, ('%s() takes one item, like %s("i:123")'):format(nameToken.value, nameToken.value), nameToken)
     end
@@ -274,7 +274,7 @@ local function ReadAtom(parser)
       return Call(parser, token)
     end
 
-    return { kind = "var", value = FindSourceName(parser, token), raw = token.value }
+    return { kind = "var", value = ReadSourceName(parser, token), raw = token.value }
   elseif token.kind == "None" then
     RaiseError(parser, "None only works as the else of a condition: x if a >= b else None", token)
   end
@@ -323,7 +323,7 @@ local function ReadSum(parser)
   return left
 end
 
---- Check whether a token compares two things. TSM has no !=, so Condition writes it as == with the results swapped
+--- Check whether a token compares two things. TSM has no !=, so ReadCondition writes it as == with the results swapped
 local function IsComparison(token)
   return token ~= nil and token.kind == "op" and (PYTHON_COMPARE[token.value] ~= nil or token.value == "!=")
 end
@@ -394,7 +394,7 @@ local function ReadAssignment(parser, result, nameToken)
     end
   end
 
-  if Lang.FindNames(tree)[uvar] then
+  if Lang.CollectNames(tree)[uvar] then
     RaiseError(parser, ("%s can't use itself"):format(nameToken.value), nameToken)
   end
 

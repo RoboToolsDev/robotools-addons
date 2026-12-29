@@ -49,7 +49,7 @@ local function ReadRecipe(spell, saved)
   }
 end
 
-local function CountRecipe(crafts)
+local function CountRecipes(crafts)
   local count = 0
   for _ in pairs(crafts) do count = count + 1 end
   return count
@@ -64,7 +64,7 @@ local function RefreshIndex(crafts)
   end
 
   index.checkedAt = now
-  local count = CountRecipe(crafts)
+  local count = CountRecipes(crafts)
   if isSame and index.count == count then
     return
   end

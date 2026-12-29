@@ -50,9 +50,9 @@ function FlagList.NewList(description)
     return saved ~= nil and key ~= nil and saved[key] ~= nil
   end
 
-  --- Put an item on the list, and say whether it's new there. quiet = tell nobody: call list.Refresh after the batch
+  --- Put an item on the list, and say whether it's new there. isQuiet = tell nobody: call list.Refresh after the batch
   ---@param itemString string
-  ---@param quiet boolean|nil
+  ---@param isQuiet boolean|nil
   ---@return boolean
   function list.Add(itemString, isQuiet)
     local saved, key = GetStore(), list.GetKey(itemString)

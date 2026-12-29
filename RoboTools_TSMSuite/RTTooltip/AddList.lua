@@ -117,7 +117,7 @@ local function BuildEntries(lines, sources)
         source = source,
         name = source.name or givenName[source.key] or M.GetSourceName(source),
         variable = source.variable or M.GetVariableName(source.key),
-        dataSource = (M.FindSourceOrigin(source.key, source.label, source.custom)),
+        dataSource = (M.GetSourceOrigin(source.key, source.label, source.custom)),
       }
 
       local searched = table.concat({ entry.name, entry.variable, entry.dataSource }, "\n"):lower()

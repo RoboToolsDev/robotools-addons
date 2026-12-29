@@ -105,11 +105,11 @@ function M.ParseTree(text)
 end
 
 --- List the sources that read this one directly
-function M.GetUsersOf(name)
+function M.GetSourceReaders(name)
   local users = {}
   for otherName, text in pairs(M.GetSources()) do
     local entry = M.ParseTree(text)
-    if otherName ~= name and entry.tree and Lang.FindNames(entry.tree)[name] then
+    if otherName ~= name and entry.tree and Lang.CollectNames(entry.tree)[name] then
       users[#users + 1] = otherName
     end
   end
@@ -139,7 +139,7 @@ function M.GetDefaults()
   while queue[index] do
     local entry = M.ParseTree(sources[queue[index]])
     if entry.tree then
-      for dependency in pairs(Lang.FindNames(entry.tree)) do
+      for dependency in pairs(Lang.CollectNames(entry.tree)) do
         if sources[dependency] and not defaults[dependency] then
           defaults[dependency] = "helper"
           queue[#queue + 1] = dependency
@@ -229,7 +229,7 @@ function M.CreateSubstitute(extraSources)
     if pendingSources[name] then
       result = entry.tree and Lang.WriteTSM(entry.tree, GetSourceText) or sourceText
     elseif entry.tree then
-      for dependency in pairs(Lang.FindNames(entry.tree)) do
+      for dependency in pairs(Lang.CollectNames(entry.tree)) do
         if (pendingSources[dependency] or sources[dependency]) and GetSourceText(dependency) then
           result = Lang.WriteTSM(entry.tree, GetSourceText)
           break
@@ -410,10 +410,10 @@ function M.BuildView(text, itemString, extraSources, rename, extraFormats)
     return values[node] or nil
   end
 
-  local takenKeys = {}
-  local function GetTakenValue(owner)
-    if takenKeys[owner] ~= nil then
-      return takenKeys[owner]
+  local takenBranches = {}
+  local function GetTakenBranch(owner)
+    if takenBranches[owner] ~= nil then
+      return takenBranches[owner]
     end
 
     -- 0 means nothing taken, so TSM gives no value
@@ -442,13 +442,13 @@ function M.BuildView(text, itemString, extraSources, rename, extraFormats)
       end
     end
 
-    takenKeys[owner] = result
+    takenBranches[owner] = result
     return result
   end
 
   for _, line in ipairs(lines) do
     for _, guard in ipairs(line.guards or {}) do
-      if GetTakenValue(guard.node) ~= guard.branch then
+      if GetTakenBranch(guard.node) ~= guard.branch then
         line.dim = true
         break
       end

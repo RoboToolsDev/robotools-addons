@@ -473,17 +473,17 @@ for _, choice in ipairs(UI.HELP_TIP_OFFERS) do HELP_OFFERED[choice] = true end
 
 --- Get the saved choice. Suite.lua puts its own function in place of this
 ---@return string|nil
-function UI.GetHelpTips()
+function UI.GetSavedHelpTipChoice()
   return nil
 end
 
 ---@return string choice one of UI.HELP_TIP_OFFERS (nothing saved, or a value this version doesn't know = always)
 function UI.GetHelpTipChoice()
-  local choice = UI.GetHelpTips()
+  local choice = UI.GetSavedHelpTipChoice()
   return HELP_OFFERED[choice or ""] and choice or "always"
 end
 
-local function IsHelpShown()
+local function IsHelpKeyHeld()
   return Keybinds.IsChoiceHeld(UI.GetHelpTipChoice())
 end
 
@@ -510,7 +510,7 @@ local ShowTip -- set below
 
 --- Show the hovered frame's help as the key goes down. As it comes up, bring back what the help covered
 local function OnHelpKey()
-  local owner, isHeld = helpWatch.owner, IsHelpShown()
+  local owner, isHeld = helpWatch.owner, IsHelpKeyHeld()
   -- A second Shift key changes nothing
   if not owner or isHeld == helpWatch.isHeld then
     return
@@ -540,7 +540,7 @@ local function OnHelpKey()
 end
 
 local function WatchHelpKey(owner, frameUnder)
-  helpWatch.owner, helpWatch.isHeld, helpWatch.under = owner, IsHelpShown(), frameUnder
+  helpWatch.owner, helpWatch.isHeld, helpWatch.under = owner, IsHelpKeyHeld(), frameUnder
   Core.RegisterEvent(helpWatch, "MODIFIER_STATE_CHANGED", OnHelpKey, "showing help on a held key")
 end
 
@@ -554,7 +554,7 @@ function ShowTip(owner, spec)
 
   local choice = UI.GetHelpTipChoice()
   local frameUnder = IsTipUp() and shownOwner ~= owner and shownOwner.rtTip and shownOwner or nil
-  if IsHelpShown() then
+  if IsHelpKeyHeld() then
     DrawTip(owner, spec)
   end
 
@@ -647,7 +647,7 @@ local function OnTipLeave(owner)
 
   EndHelpWatch(owner)
   -- Help that isn't up leaves alone what is: the tip of the row under it, or another add-on's
-  if spec and not IsHelpShown() and not IsTipOf(owner, spec) and IsHelp(owner, spec) then
+  if spec and not IsHelpKeyHeld() and not IsTipOf(owner, spec) and IsHelp(owner, spec) then
     if pendingTip.owner == owner then
       CancelPending()
     end

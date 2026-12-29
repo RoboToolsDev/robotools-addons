@@ -53,19 +53,19 @@ function TSM.BuildGroupTree(paths)
 
   --- Sort a level. A new group with no number goes last, in the order made, where Sync's reload will number it
   local function Sort(node)
-    local madeNodes = {}
+    local madePlaces = {}
     for _, child in ipairs(node.children) do
-      madeNodes[child] = not Core.Order.GetNumber(child.level) and TSM.GetWaitingGroupPlace(child.path) or nil
+      madePlaces[child] = not Core.Order.GetNumber(child.level) and TSM.GetWaitingGroupPlace(child.path) or nil
     end
 
     table.sort(node.children, function(a, b)
-      local madeA, madeB = madeNodes[a], madeNodes[b]
-      if (madeA ~= nil) ~= (madeB ~= nil) then
-        return madeB ~= nil
+      local placeA, placeB = madePlaces[a], madePlaces[b]
+      if (placeA ~= nil) ~= (placeB ~= nil) then
+        return placeB ~= nil
       end
 
-      if madeA and madeA ~= madeB then
-        return madeA < madeB
+      if placeA and placeA ~= placeB then
+        return placeA < placeB
       end
 
       return Core.Order.Compare(a.level, b.level)

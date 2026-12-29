@@ -258,7 +258,7 @@ end
 
 --- Check whether the bags hold other items than when the tree was built
 ---@return boolean
-function M.HasCarriedChanged()
+function M.HaveCarriedItemsChanged()
   return GetCarriedText() ~= lastCarried
 end
 

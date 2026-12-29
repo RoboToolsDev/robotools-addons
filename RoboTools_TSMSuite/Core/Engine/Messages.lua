@@ -226,7 +226,7 @@ function SendRound(message, parts, ask)
         line = LINE_FORMAT:format(ASK, message.id, message.round, message.total, "")
       end
 
-      -- One that goes at once comes back here before Whisper returns: the loop takes the next, so calls don't pile up
+      -- One that goes at once is back here before SendWhisper returns: the loop takes the next, so calls don't pile up
       local isInside, isSent = true, false
       SendWhisper(message.character, line, function(result)
         isSent = true
@@ -261,8 +261,8 @@ function SendRound(message, parts, ask)
 end
 
 --- Send the parts the other side says it misses again ("3:4,7,9")
-local function OnMissing(message, round, messageText)
-  local count, list = messageText:match("^(%d+):([%d,%*]+)$")
+local function OnMissing(message, round, partText)
+  local count, list = partText:match("^(%d+):([%d,%*]+)$")
   count = tonumber(count)
   -- Only the answer to the last question counts, and only once: an old one says nothing new
   if message.sending or round ~= message.round or not count then
@@ -453,7 +453,7 @@ local function ReadWhole(character, id, record)
   Answer(character, record.answer, id, 0, record.total)
 end
 
-local function OnPart(character, records, id, part, total, messageText)
+local function OnPart(character, records, id, part, total, partText)
   if part < 1 or part > total then
     return
   end
@@ -469,7 +469,7 @@ local function OnPart(character, records, id, part, total, messageText)
     return
   end
 
-  record.parts[part], record.count = messageText, record.count + 1
+  record.parts[part], record.count = partText, record.count + 1
   if record.count == total then
     ReadWhole(character, id, record)
   end
@@ -493,7 +493,7 @@ local function OnWhisper(_, prefix, text, channel, sender)
     return
   end
 
-  local line, id, number, total, messageText = text:match(LINE_PATTERN)
+  local line, id, number, total, partText = text:match(LINE_PATTERN)
   if not line or #id > MAX_ID then
     return
   end
@@ -508,7 +508,7 @@ local function OnWhisper(_, prefix, text, channel, sender)
   if line == PART or line == ASK then
     if not accepts(character) then
       -- From a stranger only a kind of one part that a reader takes, and no answer when it doesn't
-      if line == PART and total == 1 and ReadText(messageText, strangerReaders, character) then
+      if line == PART and total == 1 and ReadText(partText, strangerReaders, character) then
         NoteHeard(key)
         Answer(character, TAKEN, id, 0, total)
       end
@@ -519,7 +519,7 @@ local function OnWhisper(_, prefix, text, channel, sender)
     NoteHeard(key)
     incomingRecords[key] = incomingRecords[key] or {}
     if line == PART then
-      OnPart(character, incomingRecords[key], id, number, total, messageText)
+      OnPart(character, incomingRecords[key], id, number, total, partText)
     else
       OnAsk(character, incomingRecords[key], id, number, total)
     end
@@ -539,7 +539,7 @@ local function OnWhisper(_, prefix, text, channel, sender)
   elseif line == REFUSED then
     Finish(message, false, Messages.REFUSED)
   elseif line == MISSING then
-    OnMissing(message, number, messageText)
+    OnMissing(message, number, partText)
   end
 end
 

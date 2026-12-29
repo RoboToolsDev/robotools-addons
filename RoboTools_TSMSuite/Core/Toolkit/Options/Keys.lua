@@ -64,13 +64,11 @@ local function RefreshInfo(holder)
     holder.keyLine:SetText(Keybinds.GetKeyText(options.action) or "No key bound yet")
   end
 
-  local sameKeyChoice = not isCustom and Keybinds.FindSameKey(choice, options.usedAs) or nil
-  holder.sameKeyNote:SetShown(sameKeyChoice ~= nil)
+  local otherSetting = not isCustom and Keybinds.FindSameKey(choice, options.usedAs) or nil
+  holder.sameKeyNote:SetShown(otherSetting ~= nil)
   -- Red, since two settings on one key was easy to miss in grey
-  holder.sameKeyNote:SetText(
-    sameKeyChoice and (Options.GetCode("bad") .. "Same key as " .. sameKeyChoice .. "|r") or ""
-  )
-  holder:SetHeight(GetRowHeight(options.label ~= nil, isCustom or sameKeyChoice ~= nil))
+  holder.sameKeyNote:SetText(otherSetting and (Options.GetCode("bad") .. "Same key as " .. otherSetting .. "|r") or "")
+  holder:SetHeight(GetRowHeight(options.label ~= nil, isCustom or otherSetting ~= nil))
 end
 
 --- Redraw every key row on a page, since a pick in one changes the others' notes

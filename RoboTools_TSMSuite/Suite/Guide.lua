@@ -92,8 +92,8 @@ local function FindIndex(list, value)
   end
 end
 
---- Get a module's place in the tour's order, by its name
-local function GetModuleRank(order, name)
+--- Find a module's place in the tour's order, by its name
+local function FindModuleRank(order, name)
   for index, M in ipairs(order) do
     if M.name == name then
       return index
@@ -102,7 +102,7 @@ local function GetModuleRank(order, name)
 end
 
 --- Get a section's place in its step. One the page hides now moves on to the next it shows
-local function FindSectionIndex(step, name)
+local function GetSectionIndex(step, name)
   local index = FindIndex(step.sections, name)
   if index then
     return index
@@ -129,19 +129,19 @@ local function FindTourPlace()
 
   for index, step in ipairs(flow) do
     if step.module.name == tour.module then
-      return index, FindSectionIndex(step, tour.section), flow
+      return index, GetSectionIndex(step, tour.section), flow
     end
   end
 
   -- Its module left the flow, so go on to the next step still in it. Nil for a name another version saved
   local order = GetSetupOrder()
-  local rank = GetModuleRank(order, tour.module)
+  local rank = FindModuleRank(order, tour.module)
   if not rank then
     return nil, nil, flow
   end
 
   for index, step in ipairs(flow) do
-    if (GetModuleRank(order, step.module.name) or 0) > rank then
+    if (FindModuleRank(order, step.module.name) or 0) > rank then
       return index, 1, flow
     end
   end
@@ -210,7 +210,7 @@ end
 
 --- Check whether Continue is the last one, so it reads Finish
 ---@return boolean
-function S.IsGuideLast()
+function S.IsLastGuideSection()
   local stepIndex, sectionIndex, flow = FindTourPlace()
   if not stepIndex then
     return true
@@ -257,7 +257,7 @@ local guide = {
     return S.GetGuideSectionState(page, name)
   end,
   GetCurrentPage = function() return S.GetGuidePage() end,
-  IsLast = function() return S.IsGuideLast() end,
+  IsLast = function() return S.IsLastGuideSection() end,
   GetText = function() return S.GetGuideText() end,
   Continue = function() S.ContinueGuide() end,
   Skip = function() S.SkipTour() end,

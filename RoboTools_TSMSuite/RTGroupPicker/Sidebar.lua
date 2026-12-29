@@ -539,7 +539,7 @@ local function CreatePanel()
   end)
 
   Core.Bags.OnChanged(function()
-    if IsPanelOpen() and M.HasCarriedChanged() then
+    if IsPanelOpen() and M.HaveCarriedItemsChanged() then
       panel.RefreshTree()
     end
   end)

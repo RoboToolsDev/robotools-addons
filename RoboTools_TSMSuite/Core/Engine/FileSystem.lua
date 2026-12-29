@@ -28,7 +28,7 @@ local NOT_AN_ATTR = "Do Not Sell isn't a saved group setting." -- for the old na
 local NO_PROFILE = "TSM can't say which profile is in use. Nothing was changed." -- a job is saved per TSM profile
 FileSystem.DNS_ATTR = "dns" -- Do Not Sell's old name as an attribute. It's never saved
 FileSystem.ROLE_ATTR = "dnsRole" -- a group's job, one of the shape's roles (DNSGroup.SHAPE)
-FileSystem.DNS_BLIZZARD = "blizzard" -- FileSystem.GetDNSSource's answer for an item that Blizzard leaves no way out
+FileSystem.DNS_BLIZZARD = "blizzard" -- FileSystem.CheckDNS's answer for an item that Blizzard leaves no way out
 
 local getStore -- gives the saved table above, or nil
 local listeners = Core.Listeners.NewList(FileSystem, "redrawing after your groups changed")
@@ -261,7 +261,7 @@ local NAME_LOADING = "Loading..."
 ---@param withFiles boolean|nil
 ---@return table[] nodes the top-level groups
 function FileSystem.BuildTree(withFiles)
-  local tree, counts, left = TSM.BuildGroupTree(), TSM.CountGroupItems(), TSM.GetWaitingLeftParents()
+  local tree, counts, left = TSM.BuildGroupTree(), TSM.CountGroupItems(), TSM.GetParentsLeftByMoves()
   local files, loadingItems = {}, {} -- the item nodes by group path
   if withFiles then
     for itemString, link in pairs(GetTreeItems()) do
@@ -276,7 +276,7 @@ function FileSystem.BuildTree(withFiles)
 
         local list = files[folder] or {}
         files[folder] = list
-        local isDNS, dnsFrom = FileSystem.GetDNSSource(itemString)
+        local isDNS, dnsFrom = FileSystem.CheckDNS(itemString)
         list[#list + 1] = {
           isFile = true,
           itemString = itemString,
@@ -347,7 +347,7 @@ end
 ---@param path string
 ---@return boolean
 function FileSystem.IsSynced(path)
-  return not TSM.HasGroupWaiting(path)
+  return not TSM.HasWaitingChange(path)
 end
 
 --- Make a group, waiting for Sync. "Food > Fish" makes one inside the other. Gives its path, or nil + why
@@ -615,7 +615,7 @@ end
 function FileSystem.GetItemRecord(itemString, facts)
   facts = facts or {}
   local folder = FileSystem.GetItemFolder(itemString)
-  local isDNS, dnsFrom = FileSystem.GetDNSSource(itemString, facts.isBound)
+  local isDNS, dnsFrom = FileSystem.CheckDNS(itemString, facts.isBound)
   local record = {
     key = Item.GetKey(itemString),
     itemString = itemString,

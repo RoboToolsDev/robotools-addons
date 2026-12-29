@@ -318,7 +318,7 @@ end
 function Eval.BindLevers(tree, levers)
   local kind = tree.kind
   if kind == "var" then
-    local lever = Levers.GetPlaceholderLever(tree.value)
+    local lever = Levers.FindPlaceholderLeverName(tree.value)
     if not lever then
       return tree
     end

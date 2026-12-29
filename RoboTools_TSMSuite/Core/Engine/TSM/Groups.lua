@@ -49,7 +49,7 @@ end
 --- Get the group an item waits to move to: false for no group, nil when no move of its own waits
 ---@param itemString string
 ---@return string|false|nil
-function TSM.GetWaitingGroup(itemString)
+function TSM.GetItemWaitingGroup(itemString)
   if not IsOverlayOn() then
     return nil
   end

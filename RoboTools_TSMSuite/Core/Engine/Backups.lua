@@ -268,13 +268,13 @@ function Backups.RunWithBackup(name, kind, options, write)
   end
 
   local spec = shelves[name]
-  local isRun, ok, refusal = Core.RunSafely(
+  local hasRun, ok, refusal = Core.RunSafely(
     spec.owner,
     options and options.context or "writing after a backup",
     function() return true, write(entry) end
   )
 
-  if not isRun then
+  if not hasRun then
     Backups.CommitBackup(name, entry)
     return false, Backups.WHY_STOPPED
   end

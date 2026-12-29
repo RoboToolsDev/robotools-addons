@@ -37,7 +37,7 @@ local function IsCheckbox(tree)
   return tree.options.toggleStyle == "checkbox"
 end
 
-local function ToggleSize(tree)
+local function GetToggleSize(tree)
   return IsCheckbox(tree) and UI.CHECKBOX_SIZE or UI.EYE_SIZE
 end
 
@@ -51,13 +51,13 @@ local function GetGroupToggle(tree)
 end
 
 --- Get the room the switch column takes on the left
-local function ToggleRoom(tree)
-  return GetGroupToggle(tree) and (ToggleSize(tree) + TREE_TOGGLE_GAP) or 0
+local function GetToggleRoom(tree)
+  return GetGroupToggle(tree) and (GetToggleSize(tree) + TREE_TOGGLE_GAP) or 0
 end
 
 --- Get where a top-level row's name starts
 local function GetNameLeft(tree)
-  return TREE_EDGE + ToggleRoom(tree) + TREE_EXPANDER_WIDTH + 2
+  return TREE_EDGE + GetToggleRoom(tree) + TREE_EXPANDER_WIDTH + 2
 end
 
 --- Check if a group's switch is on, nil when there's no switch
@@ -82,7 +82,7 @@ local function FlipGroupEye(tree, path)
 end
 
 --- Get a row's switch tip: its title, its lines and the module it's from
-local function ToggleTip(tree, node)
+local function GetToggleTip(tree, node)
   if node.isView then
     return UI.GetViewTip(node)
   end
@@ -119,7 +119,7 @@ local function AddToggleTip(tree, toggleButton)
         return
       end
 
-      local title, lines = ToggleTip(tree, self.row.node)
+      local title, lines = GetToggleTip(tree, self.row.node)
       if title and title ~= "" then
         tooltip:AddLine(title, Theme.GetColor("accent"))
       end
@@ -163,7 +163,7 @@ end
 
 --- Add a row's switch, an eye or a checkbox
 local function AddToggle(tree, row)
-  local module, isCheckbox, toggleSize = tree.options.module, IsCheckbox(tree), ToggleSize(tree)
+  local module, isCheckbox, toggleSize = tree.options.module, IsCheckbox(tree), GetToggleSize(tree)
   if isCheckbox then
     row.toggle = UI.CreateCheckbox(row, toggleSize, module)
   else
@@ -598,7 +598,7 @@ local function PaintRow(tree, row, shownRow, isSearching)
   local options, node = tree.options, shownRow.node
   local isTopLevelRow, isFile = node.isTopLevel, node.isFile
   -- The tree starts right of the switch column
-  local indent = TREE_EDGE + (row.toggle and ToggleRoom(tree) or 0) + shownRow.depth * TREE_INDENT
+  local indent = TREE_EDGE + (row.toggle and GetToggleRoom(tree) or 0) + shownRow.depth * TREE_INDENT
   local hasSubgroups = #node.children > 0 and not isSearching
   row.expander:ClearAllPoints()
   row.expander:SetPoint("LEFT", row, "LEFT", indent, 0)
@@ -636,7 +636,7 @@ local function PaintRow(tree, row, shownRow, isSearching)
   row.text:SetPoint("LEFT", row, "LEFT", indent + TREE_EXPANDER_WIDTH + 2, 0)
   row.text:SetPoint("RIGHT", row.isRTDefault and row.rtTag or rightOf, "LEFT", -4, 0)
   -- The tag says "(RT)" already
-  row.text:SetText(row.isRTDefault and UI.GetTaggedName(shownRow.label) or shownRow.label)
+  row.text:SetText(row.isRTDefault and UI.GetNameWithoutTag(shownRow.label) or shownRow.label)
   -- Gold for the current group, the ones above it and the picked item
   local role = "text"
   if isTopLevelRow or node.isView then

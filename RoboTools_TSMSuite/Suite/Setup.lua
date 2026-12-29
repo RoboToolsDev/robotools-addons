@@ -290,12 +290,12 @@ end
 local function SayModuleLines(isQuiet)
   for _, entry in ipairs(S.loginLines) do
     if not (isQuiet and entry.skipWhenQuiet) then
-      local loginLine = Core.RunSafely(entry.module, entry.context, entry.say)
-      if type(loginLine) == "string" then
-        loginLine = { loginLine }
+      local saidLines = Core.RunSafely(entry.module, entry.context, entry.say)
+      if type(saidLines) == "string" then
+        saidLines = { saidLines }
       end
 
-      for _, line in ipairs(type(loginLine) == "table" and loginLine or {}) do
+      for _, line in ipairs(type(saidLines) == "table" and saidLines or {}) do
         if type(line) == "string" and line ~= "" then
           entry.module:Print(line)
         end

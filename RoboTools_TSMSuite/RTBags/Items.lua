@@ -144,7 +144,7 @@ function M.GetItemDevFields(scan, button)
 
   Add("Flags say", #flagKeys > 0 and table.concat(flagKeys, ", ") or "none")
   Add("DNS", suggest.isDNS)
-  local waitingGroup = item.itemString and TSM.GetWaitingGroup(item.itemString)
+  local waitingGroup = item.itemString and TSM.GetItemWaitingGroup(item.itemString)
   Add(
     "Waiting move",
     waitingGroup ~= nil and (waitingGroup and TSM.FormatGroup(waitingGroup) or "out of its group") or "none"
@@ -301,7 +301,7 @@ end
 --- Read what's in the bags or the bank right now
 function M.Scan(bank)
   local scan = { items = {}, byKey = {}, all = {}, free = 0, reagentFree = 0, slots = 0, special = {} }
-  local setSlots = Item.FindEquipmentSetSlots()
+  local setSlots = Item.GetEquipmentSetSlots()
   local read = Bags.Read(bank and "bank" or "bags")
   local entryAt = {} -- [bag][slot]
   for _, entry in ipairs(read.entries) do
@@ -350,7 +350,7 @@ end
 
 --- The order of the squares
 
-local function GetKeyBag(slotKey)
+local function GetSlotKeyBag(slotKey)
   return (M.SplitSlotKey(slotKey))
 end
 
@@ -373,13 +373,13 @@ local function ArrangeAll(state, scan, sort)
     -- Then the empty slots, normal bags first
     local isSpecialBag = scan.special or {}
     for _, slotKey in ipairs(scan.all) do
-      if not scan.byKey[slotKey] and not isSpecialBag[GetKeyBag(slotKey)] then
+      if not scan.byKey[slotKey] and not isSpecialBag[GetSlotKeyBag(slotKey)] then
         allOrder[#allOrder + 1] = slotKey
       end
     end
 
     for _, slotKey in ipairs(scan.all) do
-      if not scan.byKey[slotKey] and isSpecialBag[GetKeyBag(slotKey)] then
+      if not scan.byKey[slotKey] and isSpecialBag[GetSlotKeyBag(slotKey)] then
         allOrder[#allOrder + 1] = slotKey
       end
     end

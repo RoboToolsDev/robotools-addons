@@ -178,18 +178,18 @@ function AccountSync.GetSeen(M, setting)
   return lastLook and not skipped[setting] and lastLook[M.name] and lastLook[M.name][setting.path] or nil
 end
 
---- Get the saved stamps of a line of crosses, made when there are none yet
+--- Get the saved stamps of a line of crosses, and make them when there are none yet
 ---@param link table
 ---@param M RoboTools.Module
 ---@param setting table
 ---@return table
-function AccountSync.GetStamps(link, M, setting)
+function AccountSync.EnsureStamps(link, M, setting)
   return EnsureTable(EnsureTable(EnsureTable(link, "stamps"), M.name), setting.path)
 end
 
 --- Stamp a setting as changed now, by this account
 local function StampSetting(link, M, setting, key, isGone)
-  local stamps = AccountSync.GetStamps(link, M, setting)
+  local stamps = AccountSync.EnsureStamps(link, M, setting)
   local before = type(stamps[key]) == "table" and tonumber(stamps[key].at) or 0
   -- Always later than the stamp it had, so two changes in one second keep their order, also with one that just came in
   stamps[key] = { at = math.max(GetServerTime(), before + 1), account = link.id, gone = isGone or nil }
@@ -218,11 +218,11 @@ local function LookAt(link, M, setting, changes)
     end
   end
 
-  return true -- Look takes anything else for a failure
+  return true -- StampChanges takes anything else for a failure
 end
 
---- List what changed in every setting that crosses, and stamp it. Without a link it's only remembered
-local function FindChanges(link)
+--- Stamp what changed in every setting that crosses, and list it. Without a link it's only remembered
+local function StampChanges(link)
   local changes = {}
   for _, M in ipairs(Core.GetModulesOnOwnSettings()) do
     for _, setting in ipairs(AccountSync.GetSettings(M)) do
@@ -256,7 +256,7 @@ function AccountSync.NoteChanges()
     return AccountSync.StopWatching()
   end
 
-  local changes = FindChanges(link)
+  local changes = StampChanges(link)
   if #changes == 0 then
     return
   end
@@ -295,7 +295,7 @@ function AccountSync.Watch()
 
   -- Only remembered: what an upgrade or the login changed is no change of the player's
   lastLook = {}
-  FindChanges(nil)
+  StampChanges(nil)
   if link.isNew and not link.stamps then
     AccountSync.Settings.GiveUpAll(link)
   end
@@ -320,11 +320,11 @@ end
   write after login has to go through here, or it counts as the player's change and can win on every linked account
 ]]
 ---@param write fun()
-function AccountSync.RunByItself(write)
+function AccountSync.RunUnstamped(write)
   -- What the player changed just before this still gets one
   AccountSync.NoteChanges()
   write()
-  if lastLook and #FindChanges(nil) > 0 then
+  if lastLook and #StampChanges(nil) > 0 then
     AccountSync.Sharing.PassOn()
   end
 end

@@ -83,7 +83,7 @@ function DNSGroup.PlanBuild(profile)
     for _, entry in ipairs(entries) do
       local role = entry.role
       if not pathOf[role] then
-        local spot = DNSGroup.FindSpot(role, siblings, function(path)
+        local spot = DNSGroup.PickSpot(role, siblings, function(path)
           return DNSGroup.CanTakeJob(path, role, nil, profile)
         end, true)
 
@@ -216,9 +216,9 @@ function DNSGroup.BuildInto(profile)
     end
   end
 
-  local isHeld, whyNotHeld = TSM.SetNoOperations(blockedPaths, profile)
-  if not isHeld then
-    return nil, whyNotHeld
+  local isSet, whyNotSet = TSM.SetNoOperations(blockedPaths, profile)
+  if not isSet then
+    return nil, whyNotSet
   end
 
   -- Saved directly, not queued, since TSM has the groups after the reload

@@ -31,7 +31,7 @@ function M.Scan(isFresh)
   local showJunk = M.db.global.showJunk == true
 
   -- By slot, since a spare of the same ring that's in no set isn't equipment
-  local setSlots = Item.FindEquipmentSetSlots()
+  local setSlots = Item.GetEquipmentSetSlots()
 
   -- The entries share these label lists, so never change one
   local rows, labelsOf = Core.MailTargets.GetRows(), {}
@@ -183,7 +183,7 @@ end
 
 --- Write a mail's subject: "RT Mail" and what its line picks first
 local function BuildSubject(kind)
-  local row = M.GetKindRow(kind)
+  local row = M.FindKindRow(kind)
   local first = row and row.picks and row.picks[1]
   return first and (M.title .. " " .. Core.MailTargets.GetPickLabel(first)) or M.title
 end

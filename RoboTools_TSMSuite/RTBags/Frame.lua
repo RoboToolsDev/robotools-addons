@@ -78,8 +78,8 @@ function View:GetLeastHeight()
   return math.max(math.min(groupPanel.minHeight, GetMaxHeight()), ownLeast)
 end
 
---- Add the open bag row to a height, but never past the screen or under the least height
-function View:AddRowHeight(height)
+--- Calculate a height with the open bag row in it, but never past the screen or under the least height
+function View:CalculateHeightWithBagRow(height)
   local withRow = height + self:GetBagRowRoom()
   return math.max(math.min(withRow, GetScreenHeight() or withRow), self:GetLeastHeight())
 end
@@ -133,7 +133,7 @@ function View:Refresh(sort, fit)
 
   -- A group made, renamed or moved in TSM shows up now
   if sort or fit then
-    M.RefreshGroups()
+    M.RebuildGroups()
   end
 
   local scan = M.Scan(self.spec.bank)
@@ -149,14 +149,16 @@ function View:Refresh(sort, fit)
   if fit and not savedSize then
     local view = self
     --- Planned, not drawn: drawing every width made the bags hitch for about 200 ms as they opened
-    local function CalculateHeight(plannedBlocks)
+    local function CreateHeightCalculator(plannedBlocks)
       return function(columns)
         view:SetColumns(columns)
         return TOP_BAND + view:PlanLayout(plannedBlocks).height + BOTTOM_BAND
       end
     end
 
-    self:SetWindowColumns(M.PickColumns(#scan.all, CalculateHeight(blocks), GetMaxHeight() - self:GetBagRowRoom()))
+    self:SetWindowColumns(
+      M.PickColumns(#scan.all, CreateHeightCalculator(blocks), GetMaxHeight() - self:GetBagRowRoom())
+    )
   end
 
   self:LayoutBagRow()
@@ -166,7 +168,7 @@ function View:Refresh(sort, fit)
     -- The top edge stays where it is
     self:KeepTop()
     if savedSize then
-      window:SetHeight(self:AddRowHeight(savedSize.height))
+      window:SetHeight(self:CalculateHeightWithBagRow(savedSize.height))
     else
       self:FitHeight(blocks)
     end

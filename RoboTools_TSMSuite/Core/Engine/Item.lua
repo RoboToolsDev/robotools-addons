@@ -524,9 +524,9 @@ end
 local NOT_AN_ITEM = { [-1] = true, [0] = true, [1] = true }
 local setItemIDs -- { [item ID] = true } for every item in a set, worked out once until the sets change
 
---- Find the bag slots that hold an item of an equipment set, not the bank or worn: { [bag] = { [slot] = true } }
+--- Get the bag slots that hold an item of an equipment set, not the bank or worn: { [bag] = { [slot] = true } }
 ---@return table<number, table<number, boolean>>
-function Item.FindEquipmentSetSlots()
+function Item.GetEquipmentSetSlots()
   local setSlots = {}
   local equipmentSets = C_EquipmentSet
   if not (equipmentSets and equipmentSets.GetEquipmentSetIDs and equipmentSets.GetItemLocations) then
@@ -559,7 +559,7 @@ function Item.FindEquipmentSetSlots()
   return setSlots
 end
 
---- Check whether an item is in one of your equipment sets. For one of two same rings, use Item.FindEquipmentSetSlots
+--- Check whether an item is in one of your equipment sets. For one of two same rings, use Item.GetEquipmentSetSlots
 ---@param itemID number|nil
 ---@return boolean
 function Item.IsInEquipmentSet(itemID)
@@ -672,7 +672,7 @@ end
 ---@param bag number|nil
 ---@param slot number|nil
 ---@param isBound boolean|nil whether this copy is soulbound
----@param setSlots table<number, table<number, boolean>>|nil Item.FindEquipmentSetSlots(), when the caller has it
+---@param setSlots table<number, table<number, boolean>>|nil Item.GetEquipmentSetSlots(), when the caller has it
 ---@param entry table|nil Core.Bags.GetSlot's entry for bag, slot
 ---@param isWorn boolean|nil whether this copy is in use (Item.IsTooltipWorn; Core.Bags.GetFacts for the bank's bags)
 ---@return table facts
@@ -682,7 +682,7 @@ function Item.GetSlotFacts(link, bag, slot, isBound, setSlots, entry, isWorn)
   local classID, subclassID = Item.GetClassID(link)
   local inSet
   if bag and slot then
-    setSlots = setSlots or Item.FindEquipmentSetSlots()
+    setSlots = setSlots or Item.GetEquipmentSetSlots()
     inSet = setSlots[bag] ~= nil and setSlots[bag][slot] == true
   else
     inSet = Item.IsInEquipmentSet(itemID)

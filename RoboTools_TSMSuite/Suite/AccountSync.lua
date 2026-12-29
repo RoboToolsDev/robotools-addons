@@ -328,15 +328,15 @@ function S.AddLinkedAccounts(page, anchor)
   anchor = AddAccounts(page, anchor)
   anchor = AddLinking(page, anchor)
 
-  local shownNow -- what it showed last, since it's only laid out again when that changes
+  local lastShown -- what it showed last, since it's only laid out again when that changes
   local wasAsking = false
   local function Refresh()
     local now = page.RefreshAccounts() .. "\n" .. page.RefreshLinking()
-    if now ~= shownNow then
+    if now ~= lastShown then
       page:LayoutAgain()
     end
 
-    shownNow = now
+    lastShown = now
     local isAsking = page.thisButton:IsShown()
 
     -- Only scroll once it has its new layout

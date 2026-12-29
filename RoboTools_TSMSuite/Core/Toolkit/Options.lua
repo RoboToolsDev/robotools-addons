@@ -29,11 +29,11 @@ Options.LOOK_AND_FEEL = "Look and Feel" -- the look section, on the Suite's page
 Options.HOW_TO_USE = "How to use:" -- a module page's how-to title
 
 --- Name a checkbox's tip by what a click would do now
----@param whatName string
----@param on boolean|nil
+---@param thingName string
+---@param isOn boolean|nil
 ---@return string
-function Options.ToggleTitle(whatName, on)
-  return (on and "Disable " or "Enable ") .. whatName
+function Options.BuildToggleTitle(thingName, isOn)
+  return (isOn and "Disable " or "Enable ") .. thingName
 end
 
 --- Get the first line of a module's description, or "" when it has none
@@ -165,7 +165,7 @@ end
 
 --- Open the game's color picker. onPick runs at each change, and with the first color and true on cancel
 ---@param color number[] { r, g, b }, each 0 to 1
----@param onPick fun(color: number[], cancelled: boolean|nil)
+---@param onPick fun(color: number[], isCancelled: boolean|nil)
 function Options.PickColor(color, onPick)
   local picker = ColorPickerFrame
   if not picker then
@@ -306,7 +306,7 @@ local PICK_HINT_GAP, PICK_HINT_INSET = 4, 6 -- above the list's hint line; its t
 ---@param module RoboTools.Module
 ---@param hint string|nil
 ---@return Button arrow
-function Options.PickArrow(box, choices, onPick, module, hint)
+function Options.AddPickArrow(box, choices, onPick, module, hint)
   local arrow = CreateFrame("Button", nil, box)
   arrow:SetSize(PICK_ARROW_SIZE, PICK_ARROW_SIZE)
   arrow:SetPoint("RIGHT", box, "RIGHT", -2, 0)
@@ -381,7 +381,7 @@ function Options.PickArrow(box, choices, onPick, module, hint)
     end
 
     for index = shownCount + 1, #menu.rows do menu.rows[index]:Hide() end
-    UI.PlaceFloatList(menu, box)
+    UI.FitFloatList(menu, box)
     local height = shownCount * PICK_ROW_HEIGHT + 2 * PICK_EDGE
     if menu.hint then
       -- Its width is set by hand: a hint measured before the list was laid out got cut off with dots
@@ -636,7 +636,7 @@ function Page:LayoutSections(panelTop, lowest)
   end)
 
   --- Get where the box before this section has to stop
-  local function GetSectionBottom(section)
+  local function GetBottomAbove(section)
     return section.top + SECTION.pad + SECTION.between
   end
 
@@ -652,10 +652,10 @@ function Page:LayoutSections(panelTop, lowest)
         end
       end
 
-      bottom = firstAfterGroup and GetSectionBottom(firstAfterGroup) or (lowest - SECTION.pad - GROUP.pad)
+      bottom = firstAfterGroup and GetBottomAbove(firstAfterGroup) or (lowest - SECTION.pad - GROUP.pad)
     else
       local nextSection = shownSections[index + 1]
-      bottom = nextSection and GetSectionBottom(nextSection) or (lowest - SECTION.pad)
+      bottom = nextSection and GetBottomAbove(nextSection) or (lowest - SECTION.pad)
       -- A group's last section stops short of the group's bottom edge
       if section.group and nextSection and nextSection.group ~= section.group then
         bottom = bottom + GROUP.pad

@@ -46,7 +46,7 @@ local function WriteNames(names)
 end
 
 --- Name TSM's own tooltip blocks an Apply turns off, and say whether TSM's other values on that switch go too
-local function GetBlocksOff(changes)
+local function BuildBlocksOffText(changes)
   local blocksOff = changes.blocksOff
   if not (blocksOff.crafting or blocksOff.disenchant) then
     return nil, false
@@ -62,7 +62,7 @@ local SHARED_SWITCH = "Mill, Prospect, Transform and Vendor Trade hide too" -- T
 
 --- Write the preview's line about the tooltip blocks that go off, or nil when none does
 local function GetBlocksOffLine(changes, scopeText)
-  local blocksText, isShared = GetBlocksOff(changes)
+  local blocksText, isShared = BuildBlocksOffText(changes)
   if not blocksText then
     return nil
   end
@@ -92,7 +92,7 @@ function M.GetBlocksOffNote(mode)
     return ""
   end
 
-  local blocksText, isShared = GetBlocksOff(changes)
+  local blocksText, isShared = BuildBlocksOffText(changes)
   if not blocksText then
     return ""
   end
@@ -147,7 +147,7 @@ local WONT_FIT_SHOWN = 2 -- names shown before "and N more"
 --- List the parts a write skips, for a one-line note
 ---@param names string[]
 ---@return string
-function M.GetSkippedNames(names)
+function M.BuildSkippedText(names)
   local shownNames = {}
   for index = 1, math.min(#names, WONT_FIT_SHOWN) do
     shownNames[index] = names[index]
@@ -165,7 +165,7 @@ end
 ---@param isPreferred boolean|nil
 ---@param changes table|nil M.PreviewChanges's, for the items that wait
 ---@return string
-function M.WriteAppliedLine(isPreferred, changes)
+function M.BuildAppliedLine(isPreferred, changes)
   if isPreferred and (M.GetAccountProfile() or M.GetProfile()) ~= M.GetTargetProfile() then
     return ('Already applied: TSM profile "%s" has them. To use it, pick it in "Every character uses".'):format(
       M.GetTargetProfile()
@@ -187,7 +187,7 @@ end
 local function WritePlainPreview(changes, isPreferred, plan, mode)
   -- A Keep that adds nothing still makes the copy, so it's never "Already applied"
   if changes.total == 0 and not plan.copyFrom then
-    return GetGoodCode() .. M.WriteAppliedLine(isPreferred, changes) .. "|r"
+    return GetGoodCode() .. M.BuildAppliedLine(isPreferred, changes) .. "|r"
   end
 
   if isPreferred and M.IsCleanTSM() then
@@ -246,7 +246,7 @@ local function AddClosingLines(lines, closingLines, isPreferred, plan, isShort, 
 end
 
 --- Write what applying a setup changes, as a list. No snapshot means the Preferred settings, by the choice in mode
-function M.WritePreview(snapshot, isShort, mode)
+function M.BuildPreviewText(snapshot, isShort, mode)
   local reason = M.GetCantApplyReason(snapshot)
   if reason then
     return GetErrorCode() .. reason .. "|r"
@@ -304,7 +304,7 @@ function M.WritePreview(snapshot, isShort, mode)
   local sources, groups, items, operations = changes.sources, changes.groups, changes.items, changes.operations
   -- Custom sources and TSM settings are one set for every profile, and the setup's box says so
   local scopeText = isShort and " for every profile" or ""
-  local function GetSharedLine(count, singular, detail)
+  local function AddSharedLine(count, singular, detail)
     if count == 0 then
       return
     end
@@ -314,7 +314,7 @@ function M.WritePreview(snapshot, isShort, mode)
       .. (detail and (GetDimCode() .. " (" .. detail .. ")|r") or "")
   end
 
-  GetSharedLine(sources.new + sources.updated + #sources.replaced, "custom source", GetReplacedDetail(sources.replaced))
+  AddSharedLine(sources.new + sources.updated + #sources.replaced, "custom source", GetReplacedDetail(sources.replaced))
   -- Our old sources that nothing reads go. A same-named one of the player's stays, and TSM reads it
   if #sources.removed > 0 then
     lines[#lines + 1] = "- "
@@ -370,8 +370,8 @@ function M.WritePreview(snapshot, isShort, mode)
   end
 
   -- Operations are one set for every profile too, when TSM stores them globally
-  local OperationsLine = isShort and M.IsSharedPart("operations") and GetSharedLine or AddLine
-  OperationsLine(operations.new + #operations.replaced, "operation", GetReplacedDetail(operations.replaced))
+  local AddOperationsLine = isShort and M.IsSharedPart("operations") and AddSharedLine or AddLine
+  AddOperationsLine(operations.new + #operations.replaced, "operation", GetReplacedDetail(operations.replaced))
   if isAdd then
     -- The player-wins rules write only these settings
     lines[#lines + 1] = GetBlocksOffLine(changes, scopeText)
@@ -382,11 +382,11 @@ function M.WritePreview(snapshot, isShort, mode)
     AddLine(changes.gathering and 1 or 0, "setting", "gathering order")
     -- The formats of our sources go with the sources, so they're listed only when nothing else changes
     local isOnlyFormats = changes.formats > 0 and changes.formats == changes.total
-    GetSharedLine(isOnlyFormats and 1 or 0, "setting", "custom source formats")
+    AddSharedLine(isOnlyFormats and 1 or 0, "setting", "custom source formats")
   elseif isShort then
     -- The gathering order gets its own line, since TSM keeps it per profile
     local settingNames = M.GetSettingNames(changes)
-    GetSharedLine(#settingNames, "setting", #settingNames > 0 and WriteNames(settingNames) or nil)
+    AddSharedLine(#settingNames, "setting", #settingNames > 0 and WriteNames(settingNames) or nil)
     AddLine(changes.gathering and 1 or 0, "setting", "gathering order")
   else
     -- The gathering order and the source formats each count as one setting

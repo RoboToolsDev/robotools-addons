@@ -82,8 +82,8 @@ end
 --- Get the footer as one text, for the tests
 ---@return string|nil
 function S.GetSyncLine()
-  local footerWords = GetSyncFooter()
-  return footerWords and (footerWords.title .. "\n" .. table.concat(footerWords.lines, "\n")) or nil
+  local footer = GetSyncFooter()
+  return footer and (footer.title .. "\n" .. table.concat(footer.lines, "\n")) or nil
 end
 
 --[[
@@ -194,7 +194,7 @@ function S.CheckSync(reason)
     return
   end
 
-  local changes = Core.Sync.FindDifferences(profile)
+  local changes = Core.Sync.ListDifferences(profile)
   for _, change in ipairs(changes) do
     if change.what == "renamed" or change.what == "renumbered" then
       Core.FileSystem.CarryAttrs(change.from, change.to)

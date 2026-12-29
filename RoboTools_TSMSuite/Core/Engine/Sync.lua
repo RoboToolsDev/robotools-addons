@@ -1,6 +1,6 @@
 --[[
   Keeps RoboTools and TSM in step. TSM's groups are the truth and RoboTools' windows show them. An edit made in TSM just
-  counts: a snapshot of the groups is compared with TSM's now (Sync.FindDifferences), so a renamed group keeps its job
+  counts: a snapshot of the groups is compared with TSM's now (Sync.ListDifferences), so a renamed group keeps its job
   and settings. Only RoboTools' own edits wait, for the player's Sync (written with a backup, one reload) or Cancel.
 ]]
 
@@ -164,11 +164,11 @@ function Sync.CalculateFingerprint(profile)
     return nil
   end
 
-  local pathHash, count, sum, emptyHash = {}, 0, 0, 0
+  local pathHash, count, sum, noOperationsHash = {}, 0, 0, 0
   for index, path in ipairs(paths) do
     pathHash[path] = index + 1
     if TSM.HasOperations(path, profile) == false then
-      emptyHash = (emptyHash + (index + 1) * 31) % 2147483647
+      noOperationsHash = (noOperationsHash + (index + 1) * 31) % 2147483647
     end
   end
 
@@ -181,7 +181,7 @@ function Sync.CalculateFingerprint(profile)
     return nil
   end
 
-  return table.concat(paths, "/") .. "|" .. count .. "|" .. sum .. "|" .. emptyHash
+  return table.concat(paths, "/") .. "|" .. count .. "|" .. sum .. "|" .. noOperationsHash
 end
 
 --- Get the snapshot saved for a TSM profile
@@ -192,7 +192,7 @@ function Sync.GetSnapshot(profile)
   return store and store[GetProfileName(profile)] or nil
 end
 
---- Save what TSM's groups are now as the snapshot. Call Sync.FindDifferences before: this throws the old one away
+--- Save what TSM's groups are now as the snapshot. Call Sync.ListDifferences before: this throws the old one away
 ---@param profile string|nil
 ---@return boolean saved, string|nil reason
 function Sync.Save(profile)
@@ -480,7 +480,7 @@ local function Split(path)
 end
 
 --- Get a path without its numbers, so a new number alone is still the same path
-local function GetPlainPath(path)
+local function GetComparePath(path)
   return Order.GetPlainPath(path):lower()
 end
 
@@ -499,7 +499,7 @@ local function FindPathBefore(oldSnapshot, renamed, path)
 end
 
 --- List the groups whose own operations came or went, or that went from some operation to none or back
-local function FindOperationChanges(oldSnapshot, currentSnapshot, renamed)
+local function ListOperationChanges(oldSnapshot, currentSnapshot, renamed)
   local oldOwn = type(oldSnapshot.own) == "table" and oldSnapshot.own or {}
   -- nil = an older build's snapshot: not compared
   local oldNone = type(oldSnapshot.none) == "table" and oldSnapshot.none or nil
@@ -522,7 +522,7 @@ local function FindOperationChanges(oldSnapshot, currentSnapshot, renamed)
 end
 
 --- List the groups whose own items changed, or none when an older build saved the snapshot without signatures
-local function FindItemChanges(oldSnapshot, currentSnapshot, renamed)
+local function ListItemChanges(oldSnapshot, currentSnapshot, renamed)
   local changedItems = {}
   if type(oldSnapshot.signature) ~= "table" then
     return changedItems
@@ -551,7 +551,7 @@ end
 ---@param profile string|nil
 ---@return table[] changes
 ---@return string|nil reason
-function Sync.FindDifferences(profile)
+function Sync.ListDifferences(profile)
   local oldSnapshot = Sync.GetSnapshot(profile)
   local now, reason = Sync.Capture(profile)
   if not now then
@@ -611,7 +611,7 @@ function Sync.FindDifferences(profile)
       local number = Order.GetNumber(last)
       local changeWord = "renumbered"
       local to = FindMatch(function(candidate)
-        return GetPlainPath(candidate) == GetPlainPath(from)
+        return GetComparePath(candidate) == GetComparePath(from)
       end)
 
       if not to and number then
@@ -645,11 +645,11 @@ function Sync.FindDifferences(profile)
     end
   end
 
-  for _, path in ipairs(FindOperationChanges(oldSnapshot, now, renamed)) do
+  for _, path in ipairs(ListOperationChanges(oldSnapshot, now, renamed)) do
     changes[#changes + 1] = { side = Sync.TSM_SOURCE, what = "operations", from = path, gained = now.own[path] == true }
   end
 
-  for _, path in ipairs(FindItemChanges(oldSnapshot, now, renamed)) do
+  for _, path in ipairs(ListItemChanges(oldSnapshot, now, renamed)) do
     changes[#changes + 1] = { side = Sync.TSM_SOURCE, what = "items", from = path }
   end
 

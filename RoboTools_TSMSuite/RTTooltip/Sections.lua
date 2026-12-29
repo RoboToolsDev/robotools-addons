@@ -99,7 +99,7 @@ end
 ---@param line table
 ---@param slot number
 ---@return number
-function M.FindLandingSlot(shownLines, line, slot)
+function M.CalculateLandingSlot(shownLines, line, slot)
   if not M.IsHeader(line) or #M.GetLinesToMove(shownLines, line) < 2 then
     return slot
   end

@@ -120,8 +120,8 @@ function View:ReleaseFolds()
   self.heldFolds, self.openSizes = {}, {}
 end
 
---- Get the room a folded section had when last drawn open, and hold on to it so nothing below jumps
-function View:GetHeldRoom(key)
+--- Hold on to the room a folded section had when last drawn open, and return it so nothing below jumps
+function View:HoldRoom(key)
   self.heldFolds = self.heldFolds or {}
   local heldRoom = self.heldFolds[key] or (self.openSizes and self.openSizes[key])
   self.heldFolds[key] = heldRoom
@@ -139,7 +139,7 @@ function View:BuildBlocks(order)
     local isFolded = M.IsCollapsed(unit.key, self.key)
     local rtDefault = M.IsDefaultBox(unit.key)
     -- The tag says "(RT)", so the name drops its own
-    local unitLabel = rtDefault and UI.GetTaggedName(unit.label) or unit.label
+    local unitLabel = rtDefault and UI.GetNameWithoutTag(unit.label) or unit.label
     if unit.all then
       blocks[#blocks + 1] = {
         label = unitLabel,
@@ -199,13 +199,13 @@ function View:BuildBlocks(order)
 
           for index, section in ipairs(shownSections) do
             local isTagged = rtDefault and not asBox
-            local label = isTagged and UI.GetTaggedName(section.label) or section.label
+            local label = isTagged and UI.GetNameWithoutTag(section.label) or section.label
             -- A subgroup or a Suggest part folds on its own, and the box's own items fold with the box
             local isOwn = section.depth == 1 or section.key == unit.key
             local foldKey = (not asBox and unit.key) or (not isOwn and section.key) or nil
             if asBox and section.path and M.FindFoldedGroupAbove(section.path, self.key) then
               -- Inside a folded subgroup nothing shows, but its room may still be held
-              local heldRoom = self:GetHeldRoom(section.key)
+              local heldRoom = self:HoldRoom(section.key)
               if heldRoom then
                 blocks[#blocks + 1] = { keys = {}, area = "top", unit = unit, spacer = true, held = heldRoom }
               end
@@ -219,7 +219,7 @@ function View:BuildBlocks(order)
                 folded = true,
                 foldKey = foldKey,
                 inBox = true,
-                held = self:GetHeldRoom(section.key),
+                held = self:HoldRoom(section.key),
               }
             else
               if asBox and foldKey and self.heldFolds then
@@ -403,7 +403,7 @@ function View:LayoutBlocks(scan, blocks)
   end
 
   local boxCount = #plan.boxes
-  -- What each open section inside a box takes up, for View:GetHeldRoom if it folds
+  -- What each open section inside a box takes up, for View:HoldRoom if it folds
   local openSizes = {}
   self.openSizes = openSizes
   for blockIndex, block in ipairs(blocks) do

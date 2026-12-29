@@ -422,7 +422,7 @@ local function LookLater()
 end
 
 --- Check whether the moves that were sent are all done: landed, or refused and left out
-local function IsSentDone(state)
+local function AreSentMovesDone(state)
   local stillWaiting, now = false, GetNow()
   for _, move in ipairs(run.sent) do
     if not move.done then
@@ -458,7 +458,7 @@ local function Look()
 
   local state = M.ReadTidyState(run.where)
   if run.sent then
-    if not IsSentDone(state) then
+    if not AreSentMovesDone(state) then
       if GetNow() - run.sentAt > LOCK_TIMEOUT_SECONDS then
         return Finish("locked")
       end

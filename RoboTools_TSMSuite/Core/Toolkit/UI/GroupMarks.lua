@@ -13,7 +13,7 @@ local RT_TAG_END = " " .. UI.RT_TAG -- ends a default group's name when the play
 --- Cut the " (RT)" off a default group's name, since the tag beside it says it
 ---@param name string
 ---@return string
-function UI.GetTaggedName(name)
+function UI.GetNameWithoutTag(name)
   if type(name) == "string" and #name > #RT_TAG_END and name:sub(-#RT_TAG_END) == RT_TAG_END then
     return name:sub(1, -#RT_TAG_END - 1)
   end

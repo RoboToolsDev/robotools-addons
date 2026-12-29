@@ -66,7 +66,7 @@ end
 ---@param maxHeight number
 ---@return number columns
 function M.PickColumns(slotCount, heightFor, maxHeight)
-  local bestButton
+  local best
   for columns = AUTO_MIN_COLUMNS, AUTO_MAX_COLUMNS do
     local height = heightFor(columns)
     local width, shownHeight = WIDTH_BASE + columns * CELL, math.min(height, maxHeight)
@@ -81,26 +81,26 @@ function M.PickColumns(slotCount, heightFor, maxHeight)
       openSpots = (columns - slotCount % columns) % columns,
     }
     local isBetter
-    if not bestButton then
+    if not best then
       isBetter = true
-    elseif candidate.fits ~= bestButton.fits then
+    elseif candidate.fits ~= best.fits then
       isBetter = candidate.fits
     elseif not candidate.fits then -- neither fits, so the one that scrolls least
-      isBetter = candidate.height < bestButton.height
-    elseif candidate.inRange ~= bestButton.inRange then
+      isBetter = candidate.height < best.height
+    elseif candidate.inRange ~= best.inRange then
       isBetter = candidate.inRange
-    elseif candidate.inRange and candidate.openSpots ~= bestButton.openSpots then
-      isBetter = candidate.openSpots < bestButton.openSpots
+    elseif candidate.inRange and candidate.openSpots ~= best.openSpots then
+      isBetter = candidate.openSpots < best.openSpots
     else
-      isBetter = candidate.miss < bestButton.miss
+      isBetter = candidate.miss < best.miss
     end
 
     if isBetter then
-      bestButton = candidate
+      best = candidate
     end
   end
 
-  return bestButton.columns
+  return best.columns
 end
 
 --- Call an item button's method, or below a global function, only where this client has it
@@ -160,7 +160,7 @@ local function AddHintIcon(frame)
   return icon
 end
 
--- Keyed like "top", so a lock change finds it too (EachButton). Its container is no bag, so no key clashes
+-- Keyed like "top", so a lock change finds it too (ForEachButton). Its container is no bag, so no key clashes
 local BAG_SLOT_AREA = "bagslot"
 local BUTTON_AREAS = { "top", "all" } -- a bag slot can have a button in each
 
@@ -323,7 +323,7 @@ local GetMoneyColumns, AddColumnLine = Core.Item.GetMoneyColumns, Core.Tooltip.A
 
 --- List every character's gold in the tooltip, yours in gold, then the total
 local function FillGoldTooltip(tooltip)
-  local realmFaction, characters, total = M.GetCharacterGold()
+  local realmFaction, characters, total = M.GetAllCharacterGold()
   tooltip:AddLine("Gold on " .. realmFaction, Theme.GetColor("accent"))
   for _, character in ipairs(characters) do
     AddColumnLine(tooltip, character.name, GetMoneyColumns(character.copper), character.isPlayer and "accent" or nil)

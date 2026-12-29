@@ -45,10 +45,10 @@ local function ReadKnobValue(text)
   return rawValue and Eval.RoundResult(rawValue)
 end
 
---- Find the old TSM knobs (each lever's `old`) in a set of custom sources. notRead = the ones a lever can't take
+--- Read the old TSM knobs (each lever's `old`) in a set of custom sources. notRead = the ones a lever can't take
 ---@param texts table<string, string> custom source name -> text
 ---@return { values: table<string, number>, notRead: string[], any: boolean }
-function Prices.FindOldLevers(texts)
+function Prices.ReadOldLevers(texts)
   local foundLevers = { values = {}, notRead = {}, any = false }
   for _, lever in ipairs(Levers.LIST) do
     local text = lever.old and texts[lever.old]
@@ -68,13 +68,13 @@ function Prices.FindOldLevers(texts)
 end
 
 --- Check whether TSM still holds a write of ours: every name of it that TSM still has, at least one, has the same text
-local function IsWriteStillThere(lastWrite, texts)
-  if type(lastWrite) ~= "table" or type(lastWrite.sources) ~= "table" or type(lastWrite.levers) ~= "table" then
+local function IsWriteStillThere(savedWrite, texts)
+  if type(savedWrite) ~= "table" or type(savedWrite.sources) ~= "table" or type(savedWrite.levers) ~= "table" then
     return false
   end
 
   local hasAny = false
-  for name, text in pairs(lastWrite.sources) do
+  for name, text in pairs(savedWrite.sources) do
     if texts[name] ~= nil then
       if texts[name] ~= text then
         return false
@@ -106,19 +106,19 @@ local function WorkOutLevers(texts, saved)
     writes[#writes + 1] = earlierWrite
   end
 
-  for _, lastWrite in ipairs(writes) do
-    if IsWriteStillThere(lastWrite, texts) then
+  for _, savedWrite in ipairs(writes) do
+    if IsWriteStillThere(savedWrite, texts) then
       local values = {}
       for _, lever in ipairs(Levers.LIST) do
-        local value = lastWrite.levers[lever.name]
+        local value = savedWrite.levers[lever.name]
         values[lever.name] = Levers.Check(lever.name, value) and value or lever.default
       end
 
-      return values, "written", lastWrite
+      return values, "written", savedWrite
     end
   end
 
-  local oldLevers = Prices.FindOldLevers(texts)
+  local oldLevers = Prices.ReadOldLevers(texts)
   if oldLevers.any then
     local values = Levers.GetShippedValues()
     for name, value in pairs(oldLevers.values) do values[name] = value end
@@ -260,8 +260,8 @@ function Prices.DidWriteText(name, text)
     writes[#writes + 1] = earlierWrite
   end
 
-  for _, lastWrite in ipairs(writes) do
-    if type(lastWrite) == "table" and type(lastWrite.sources) == "table" and lastWrite.sources[name] == text then
+  for _, savedWrite in ipairs(writes) do
+    if type(savedWrite) == "table" and type(savedWrite.sources) == "table" and savedWrite.sources[name] == text then
       return true
     end
   end
@@ -281,14 +281,14 @@ function Prices.ImportOldLevers()
     return nil
   end
 
-  local oldLevers, record = Prices.FindOldLevers(texts), { at = time and time() or 0, imported = {} }
+  local oldLevers, record = Prices.ReadOldLevers(texts), { at = time and time() or 0, imported = {} }
   local wantedLevers = type(saved.levers) == "table" and saved.levers or {}
   --[[
-    RunByItself: the player changed nothing here, so a linked account's own change stays the later one. A lever that was
-    changed or put back on any linked account isn't read again
+    RunUnstamped: the player changed nothing here, so a linked account's own change stays the later one. A lever that
+    was changed or put back on any linked account isn't read again
   ]]
   local AccountSync = Core.AccountSync
-  AccountSync.RunByItself(function()
+  AccountSync.RunUnstamped(function()
     for name, value in pairs(oldLevers.values) do
       if
         wantedLevers[name] == nil
@@ -346,7 +346,7 @@ function Prices.TakeImportLine()
 end
 
 -- The formulas with the levers typed in, kept for these lever values: one parse per formula, not one per item
-local boundItem = { key = nil, trees = nil }
+local boundFormulas = { key = nil, trees = nil }
 
 local function GetTrees(levers)
   local parts = {}
@@ -355,11 +355,11 @@ local function GetTrees(levers)
   end
 
   local key = table.concat(parts, ",")
-  if boundItem.key ~= key then
-    boundItem.key, boundItem.trees = key, {}
+  if boundFormulas.key ~= key then
+    boundFormulas.key, boundFormulas.trees = key, {}
   end
 
-  return boundItem.trees
+  return boundFormulas.trees
 end
 
 -- One tooltip asks for several names of the same item on every redraw, so the last item's read is kept for a second

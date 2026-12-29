@@ -24,7 +24,7 @@ end
 local ReleaseEsc -- set below
 
 --- Get an entry's tip: why it's off, else its own
-local function GetOffReason(row)
+local function GetEntryTip(row)
   if row.disabled then
     return row.reason
   end
@@ -150,7 +150,7 @@ local function GetMenuRow(index)
   -- A grayed entry says why it's off, and a cut one shows in full on a pause
   UI.AddTip(
     row,
-    { text = GetOffReason, reveals = row.text, module = GetMenuModule, context = "showing a menu entry's tip" }
+    { text = GetEntryTip, reveals = row.text, module = GetMenuModule, context = "showing a menu entry's tip" }
   )
   row:SetScript("OnClick", function(self)
     if self.disabled then

@@ -250,7 +250,7 @@ end
 local UNDER_SHARE = 0.5
 
 --- Copy a row with its price and what it adds on average. The rows can miss TSM's total by a little: they hold ranges
-local function AddMatPrice(mat, method)
+local function BuildPricedMat(mat, method)
   local pricedMat = Core.Copy(mat)
   pricedMat.price = not mat.orItemID and Prices.GetProvidedValue(method, Item.GetKey(mat.itemID)) or nil
   if pricedMat.price then
@@ -309,7 +309,7 @@ function Disenchant.GetItemDisenchant(itemString)
   end
 
   for index, mat in ipairs(mats or {}) do
-    mats[index] = AddMatPrice(mat, method)
+    mats[index] = BuildPricedMat(mat, method)
   end
 
   return { total = total, mats = mats }

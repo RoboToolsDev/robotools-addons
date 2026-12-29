@@ -75,11 +75,11 @@ local function GetDisenchantBlock(itemString)
   return block
 end
 
---- Get what a block's total row says for this many of the item. A disenchant's rows are rounded first, so they add up
+--- Calculate a block's total row for this many of the item. A disenchant's rows are rounded first, so they add up
 ---@param block table what M.ReadBlock gives
 ---@param quantity number
 ---@return number|nil
-function M.GetBlockTotal(block, quantity)
+function M.CalculateBlockTotal(block, quantity)
   if not block.isSum then
     return block.total and block.total * quantity
   end
@@ -140,7 +140,7 @@ end
 ---@param block table one of M.BLOCKS
 ---@return boolean
 function M.IsBlockShownByTSM(block)
-  return TSM.DoesShowTooltips() and TSM.GetOwnBlocksShown()[block.tsm]
+  return TSM.DoesShowTooltips() and TSM.GetTSMBlocksShown()[block.tsm]
 end
 
 --- Read what a block's line shows for an item

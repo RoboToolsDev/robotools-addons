@@ -132,8 +132,9 @@ function Python.WriteLines(root)
 
   local function AddGuard(guards, guard)
     local extended = {}
-    for guardIndex, guard in ipairs(guards) do extended[guardIndex] = guard end
-
+    for guardIndex, existingGuard in ipairs(guards) do
+      extended[guardIndex] = existingGuard
+    end
     extended[#extended + 1] = guard
     return extended
   end

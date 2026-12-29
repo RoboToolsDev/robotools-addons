@@ -408,7 +408,7 @@ end
 ---@param node table a tree
 ---@param names table<string, boolean>|nil a set to add to
 ---@return table<string, boolean>
-function Lang.FindNames(node, names)
+function Lang.CollectNames(node, names)
   names = names or {}
   local kind = node.kind
   if kind == "var" and not IsItemParam(node.value) then
@@ -416,12 +416,12 @@ function Lang.FindNames(node, names)
   end
 
   if kind == "op" then
-    Lang.FindNames(node.left, names)
-    Lang.FindNames(node.right, names)
+    Lang.CollectNames(node.left, names)
+    Lang.CollectNames(node.right, names)
   end
 
   if kind == "neg" then
-    Lang.FindNames(node.arg, names)
+    Lang.CollectNames(node.arg, names)
   end
 
   if kind == "call" then
@@ -433,7 +433,7 @@ function Lang.FindNames(node, names)
     for argIndex, argument in ipairs(node.args) do
       -- convert's second argument is an item, not a source
       if not (node.value == "convert" and argIndex == 2) then
-        Lang.FindNames(argument, names)
+        Lang.CollectNames(argument, names)
       end
     end
   end

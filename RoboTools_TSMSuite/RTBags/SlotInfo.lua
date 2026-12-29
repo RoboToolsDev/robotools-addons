@@ -104,7 +104,7 @@ M.SET_ICON = Core.Config.KIND_ICONS.equipment
 --- The bags you wear
 
 --- List the bag slots you wear bags in, open ones too, the reagent bag's last
-function M.GetEquippedBags()
+function M.GetBagSlotIDs()
   local bags = {}
   for _, bag in ipairs(Core.Bags.GetBagIDs()) do
     if M.GetBagInventorySlot(bag) then
@@ -120,7 +120,7 @@ M.BACKPACK_ICON = "Interface\\Buttons\\Button-Backpack-Up" -- the game's own pic
 
 --- List the bag row's squares in the order of the game's own bag bar, the backpack last
 function M.GetBagBarOrder()
-  local bags, order = M.GetEquippedBags(), {}
+  local bags, order = M.GetBagSlotIDs(), {}
   for index = #bags, 1, -1 do order[#order + 1] = bags[index] end
   order[#order + 1] = M.BACKPACK
   return order
@@ -223,7 +223,7 @@ function M.GetMoneyText()
 end
 
 --- List the gold of every character on this realm and faction, richest first, and the total
-function M.GetCharacterGold()
+function M.GetAllCharacterGold()
   local realmFaction, myName = Core.GetRealmFaction(), Core.GetPlayerFullName()
   local myCopperNow = GetMoney and GetMoney() or nil
   local characters, foundMe = {}, false

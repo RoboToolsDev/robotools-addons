@@ -105,7 +105,7 @@ function M.AddOriginTip(fontString, sourceOf)
     if not key or (isMissing and not M.SOURCE_ORIGINS[key]) then
       return
     end
-    return M.FindSourceOrigin(key, tsmLabel, isCustom)
+    return M.GetSourceOrigin(key, tsmLabel, isCustom)
   end
 
   UI.AddTip(fontString, {

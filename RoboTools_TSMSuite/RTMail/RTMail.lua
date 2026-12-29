@@ -386,8 +386,8 @@ local function GetFilledLines(rows)
   return #filledRows > 0 and filledRows or nil
 end
 
---- Turn that list back into what's saved
-local function AddBlankLine(filledRows)
+--- Copy that list with its blank line back, which is what's saved
+local function CopyWithBlankLine(filledRows)
   local rows = Core.Copy(filledRows)
   rows[#rows + 1] = CreateDefaultTargets()[1]
   return rows
@@ -445,7 +445,7 @@ local M = Core:NewModule("RTMail", {
   -- The page's Reset button says this when it asks
   resetNote = "That clears who gets your mail, on every realm.",
   -- What linked accounts share
-  crosses = { { "profiles.*.targets", check = AreMailLines, counts = GetFilledLines, saves = AddBlankLine } },
+  crosses = { { "profiles.*.targets", check = AreMailLines, counts = GetFilledLines, saves = CopyWithBlankLine } },
 })
 ns.RTMail = M
 
@@ -486,8 +486,8 @@ function M.NormalizeTargets()
   return rows
 end
 
---- Get the row a kind is for
-function M.GetKindRow(kind)
+--- Find the row a kind is for
+function M.FindKindRow(kind)
   for _, row in ipairs(Core.MailTargets.GetRows()) do
     if row.key == kind.key then
       return row
@@ -497,7 +497,7 @@ end
 
 --- Get the character a kind's mail goes to
 function M.GetAlt(kind)
-  local row = M.GetKindRow(kind)
+  local row = M.FindKindRow(kind)
   local alt = row and row.name
   if alt and alt ~= "" then
     return alt
@@ -507,7 +507,7 @@ end
 --- Set the character a kind's mail goes to. Only the tests use this
 function M.SetAlt(kind, name)
   name = strtrim(name or "")
-  local row = M.GetKindRow(kind)
+  local row = M.FindKindRow(kind)
   if not row then
     -- The row is gone, so it comes back, picking the Suggest group its key names
     local rows = Core.MailTargets.GetRows()
@@ -570,7 +570,7 @@ function M.ShouldConfirmRecipient(kind)
   return alt ~= nil and M.IsOwnCharacter(alt) == false
 end
 
-function M.GetPanel()
+function M.GetPanelSettings()
   return M.db.global.panel
 end
 
@@ -616,7 +616,7 @@ end
 
 --- Get a tab's text
 function M.GetTabLabel(kind)
-  local row = M.GetKindRow(kind)
+  local row = M.FindKindRow(kind)
   if row and row.name ~= "" then
     return Core.MailTargets.GetTabLabel(row)
   end

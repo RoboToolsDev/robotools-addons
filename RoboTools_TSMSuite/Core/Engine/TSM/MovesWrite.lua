@@ -243,7 +243,7 @@ function TSM.CancelWaiting(keep)
 
   TSM.PutBackDropped()
 
-  -- Read now, since Changed() below clears the profile of an emptied batch
+  -- Read now, since TellWaitingChanged() below clears the profile of an emptied batch
   local profile = store.profile or TSM.GetProfile()
   local items = TSM.GetProfileTable("groupItems", store.profile)
   local groups = TSM.GetProfileTable("groups", store.profile)

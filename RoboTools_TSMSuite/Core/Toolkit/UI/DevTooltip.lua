@@ -24,7 +24,7 @@ local shownFor, shownText -- the frame the box shows, and its text
 --- Check if debug mode and the dev tooltip are both on
 ---@return boolean
 function UI.IsDevTooltipOn()
-  return Core.IsDebugOn() and Core.GetDebugSetting("devTooltip")
+  return Core.IsDebugOn() and Core.IsDebugSettingOn("devTooltip")
 end
 
 --- Turn the dev tooltip on or off. It only goes on in debug mode

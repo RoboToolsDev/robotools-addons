@@ -247,7 +247,7 @@ local PLACES = {
   Get each of those tables. One never saved is left out, or made when `neededTables` has something for it. An older
   build's attrs aren't in here until they're handed out.
 ]]
-local function GetProfileTables(neededTables)
+local function EnsureProfileTables(neededTables)
   local tables = {}
   for name, keys in pairs(PLACES) do
     local place = GetStore()
@@ -292,7 +292,7 @@ end
 ---@return table
 function FileSystem.CopySavedForProfile(profile)
   local saved = {}
-  for name, byProfile in pairs(GetProfileTables()) do
+  for name, byProfile in pairs(EnsureProfileTables()) do
     local ownState = byProfile[profile]
     if name == "state" then
       saved.state = ownState == "built" and ownState or nil
@@ -308,7 +308,7 @@ end
 --- List the TSM profiles with jobs saved, or a held share
 ---@return string[]
 function FileSystem.GetProfilesWithJobs()
-  local names, tables = {}, GetProfileTables()
+  local names, tables = {}, EnsureProfileTables()
   for _, byProfile in ipairs({ tables.jobs or {}, tables.held or {} }) do
     for name in pairs(byProfile) do names[#names + 1] = name end
   end
@@ -326,7 +326,7 @@ end
 ---@param profile string
 ---@param saved table
 function FileSystem.PutForProfile(profile, saved)
-  for name, byProfile in pairs(GetProfileTables(saved)) do
+  for name, byProfile in pairs(EnsureProfileTables(saved)) do
     local value = saved[name]
     byProfile[profile] = type(value) == "table" and Core.Copy(value) or value
   end
@@ -337,7 +337,7 @@ end
 ---@param to string
 ---@param withoutWaiting boolean|nil
 function FileSystem.MoveProfile(from, to, withoutWaiting)
-  for name, byProfile in pairs(GetProfileTables()) do
+  for name, byProfile in pairs(EnsureProfileTables()) do
     local ownTable = byProfile[from]
     if name == "jobs" and withoutWaiting and type(ownTable) == "table" then
       ownTable = GetJobsInTSM(ownTable, from)

@@ -248,7 +248,7 @@ local function AddSectionsTree(page, anchor)
       .. "TSM group yet: Sync makes it."
   )
   local isReading = false -- the page itself is reading the groups, so it needs no reload for them
-  local isOpened = false -- the first load opens the tree shut, later ones keep what's open
+  local hasLoaded = false -- the first load opens the tree shut, later ones keep what's open
   local tree
   tree = Core.UI.CreateGroupTree(page.panel, {
     width = SECTIONS_WIDTH,
@@ -279,13 +279,13 @@ local function AddSectionsTree(page, anchor)
   page.sectionsTree = tree
   page:AddLoader(function()
     isReading = true
-    if isOpened then
+    if hasLoaded then
       tree:Reload()
     else
       tree:Open(nil)
     end
 
-    isOpened = true
+    hasLoaded = true
     isReading = false
   end)
 

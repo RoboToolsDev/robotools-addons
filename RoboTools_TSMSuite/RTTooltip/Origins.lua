@@ -114,10 +114,10 @@ end
 
 M.SOURCE_ORIGINS = SOURCE_ORIGINS
 
---- Find where a source comes from: who, and a short line about it
+--- Get where a source comes from: who, and a short line about it
 ---@return string from
 ---@return string line
-function M.FindSourceOrigin(source, tsmLabel, isCustom)
+function M.GetSourceOrigin(source, tsmLabel, isCustom)
   local origin = SOURCE_ORIGINS[strtrim(source or ""):lower()]
   if origin then
     return origin[1], origin[2]

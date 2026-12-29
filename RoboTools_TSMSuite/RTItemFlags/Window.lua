@@ -235,13 +235,13 @@ local function GetRunText(run)
       status = GetDimCode() .. "unchanged|r"
     end
 
-    local isShared = (#uvar.usedBy > 0 and uvar.status ~= "same")
+    local sharedText = (#uvar.usedBy > 0 and uvar.status ~= "same")
         and (GetBadCode() .. "  also changes " .. table.concat(uvar.usedBy, ", ") .. "|r")
       or ""
     local value = itemString
         and ("  = " .. M.FormatValue(uvar.value, uvar.format or M.GetValueKind(uvar.tree, formats)))
       or ""
-    textParts[#textParts + 1] = ("%s = %s  %s%s%s"):format(uvar.name, uvar.text, status, value, isShared)
+    textParts[#textParts + 1] = ("%s = %s  %s%s%s"):format(uvar.name, uvar.text, status, value, sharedText)
   end
 
   if not run.valid then
@@ -456,15 +456,15 @@ function M.IsOpen()
   return editor ~= nil and editor:IsShown()
 end
 
-local isOffered = false
+local isFollowing = false
 
 --- Follow the item picked in RT Group Picker's sidebar as the test item
 function M.FollowPickedItem()
-  if isOffered then
+  if isFollowing then
     return
   end
 
-  isOffered = true
+  isFollowing = true
   UI.OnPickedItem(Core.Guard(M, "following the item picked in the sidebar", function(link)
     M.SetTestItem(link)
   end))

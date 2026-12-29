@@ -25,15 +25,15 @@ function M.GetLinesTop()
   return M.GetDraft().top.on and LAYOUT.linesTop or LAYOUT.headingTop
 end
 
---- Find where a drop this far down lands: a slot in the player's lines, or "add" for the add list
-function M.FindDropTarget(down, line)
+--- Get where a drop this far down lands: a slot in the player's lines, or "add" for the add list
+function M.GetDropTarget(down, line)
   if down >= editor.addTop - ADD_DROP_MARGIN then
     return "add"
   end
 
   local slot = math.floor((down - M.GetLinesTop()) / LAYOUT.lineRowHeight + 0.5) + 1
   slot = math.max(1, math.min(slot, editor.count + 1))
-  return line and M.FindLandingSlot(M.GetShownLines(M.GetDraft().lines), line, slot) or slot
+  return line and M.CalculateLandingSlot(M.GetShownLines(M.GetDraft().lines), line, slot) or slot
 end
 
 --- Stop a drag without dropping it
@@ -48,7 +48,7 @@ end
 --- Mark where a drag would land
 local function MarkLanding(item)
   local down = UI.GetCursorBelowTop(editor)
-  local target = down and M.FindDropTarget(down, item.line)
+  local target = down and M.GetDropTarget(down, item.line)
   if type(target) == "number" then
     -- The block's own heading always goes on top
     if item.source and item.source.key == M.HEADING_SOURCE then

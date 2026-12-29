@@ -575,12 +575,12 @@ end
   options.onToggle(): runs after the toggle's click
   options.flush: true for no gap, on one of our own windows
   options.minHeight: the least height its content needs, kept on a shorter window
-  options.hideToggle: true for no toggle or gear. Whatever shuts it calls Dock(nil), or an empty strip stays
+  options.hideToggle: true for no toggle or gear. Whatever shuts it calls DockPanel(nil), or an empty strip stays
   options.openOptions(): opens its settings, for a gear under the toggle
   options.module: for error messages
 ]]
 ---@param options table
----@return table panel { window, body, toggle, grip, gear (with options.openOptions), Layout, Dock, Restack }
+---@return table panel { window, body, toggle, grip, gear (with options.openOptions) } and its methods above
 function UI.CreateSidePanel(options)
   -- watchedTargets: the targets that fit the panel again when their size changes
   local panel = { options = options, watchedTargets = setmetatable({}, { __mode = "k" }) }

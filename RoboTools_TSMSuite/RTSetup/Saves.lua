@@ -405,9 +405,9 @@ function M.Apply(snapshot, mode)
       if isPreferred then
         WriteShortListAfter(snapshot, report, writeResult.removed)
         -- Our own groups go in with the same reload
-        local isBuilt, refusal = Core.DNSGroup.BuildInto(profile)
-        if isBuilt then
-          report.renamed = isBuilt.renamed
+        local buildResult, refusal = Core.DNSGroup.BuildInto(profile)
+        if buildResult then
+          report.renamed = buildResult.renamed
         else
           Skip(report, "RoboTools' groups", refusal)
         end
@@ -504,10 +504,10 @@ function M.Restore(index)
   end)
 end
 
---- Get the TSM profile a backup was made on, when this character is on another one now
+--- Find the TSM profile a backup was made on, when this character is on another one now
 ---@return string|nil profile
 ---@return boolean|nil isThere whether TSM still has it
-function M.GetBackupFromOtherProfile(save)
+function M.FindOtherBackupProfile(save)
   local profile, currentProfile = type(save) == "table" and save.profile, M.GetProfile()
   if type(profile) == "string" and currentProfile and profile ~= currentProfile then
     return profile, TSM.HasProfile(profile)

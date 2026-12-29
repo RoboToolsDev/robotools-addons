@@ -282,7 +282,7 @@ end
 --- Check whether a group has a change TSM doesn't have yet: its own, or an item moving in or out
 ---@param path string
 ---@return boolean
-function TSM.HasGroupWaiting(path)
+function TSM.HasWaitingChange(path)
   local store = GetShownStore()
   if not store or type(path) ~= "string" then
     return false
@@ -313,7 +313,7 @@ end
 
 --- List the groups a group was moved, renamed or deleted out of, so their branch can still show that a change waits
 ---@return table<string, boolean>
-function TSM.GetWaitingLeftParents()
+function TSM.GetParentsLeftByMoves()
   local store, left = GetShownStore(), {}
   for index, move in ipairs(store and store.groupMoves or {}) do
     -- A move's own path has the names from the moves before it. The ones after it give today's

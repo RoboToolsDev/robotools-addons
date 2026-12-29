@@ -51,7 +51,7 @@ function Settings.ForgetEntries()
 end
 
 --- Get the stamps of a line of crosses
-local function GetStamps(link, moduleName, path)
+local function ReadStamps(link, moduleName, path)
   local lines = type(link.stamps) == "table" and link.stamps[moduleName]
   local stamps = type(lines) == "table" and lines[path]
   return type(stamps) == "table" and stamps or nil
@@ -71,7 +71,7 @@ local function ReadStamp(stamps, key)
 end
 
 local function SetStamp(link, M, setting, key, entry)
-  local stamps = AccountSync.GetStamps(link, M, setting)
+  local stamps = AccountSync.EnsureStamps(link, M, setting)
   if entry.at == UNCHANGED or (entry.at < UNCHANGED and entry.value == nil) then
     stamps[key] = nil
   else
@@ -89,7 +89,7 @@ local function GetEntries(link, M, setting)
     return entriesOf[setting]
   end
 
-  local seenValues, stamps, entries = AccountSync.GetSeen(M, setting) or {}, GetStamps(link, M.name, setting.path), {}
+  local seenValues, stamps, entries = AccountSync.GetSeen(M, setting) or {}, ReadStamps(link, M.name, setting.path), {}
   local function Add(key)
     local stamp = ReadStamp(stamps, key)
     local value = seenValues[key]
@@ -206,13 +206,13 @@ end
 
 --- List our entries, without values, where another account's Settings.GetLines differ from ours. nil: it can't be read
 ---@param link table
----@param theirStamps any the other account's Settings.GetLines
+---@param theirLines any the other account's Settings.GetLines
 ---@return table|nil modules
-function Settings.GetStamps(link, theirStamps)
+function Settings.ListDifferingStamps(link, theirLines)
   local ownLines, modules = Settings.GetLines(link), {}
   -- Every module is in it, also with nothing to say: its schema tells the other side who is behind
   ForEachLine(function(M) GetModulePart(modules, M) end)
-  local isRead = ForEachShared(theirStamps, function(M, setting, line)
+  local isRead = ForEachShared(theirLines, function(M, setting, line)
     if line == ownLines[M.name].lines[setting.path] then
       return
     end
@@ -228,7 +228,7 @@ function Settings.GetStamps(link, theirStamps)
   return isRead and modules or nil
 end
 
---- Compare another account's Settings.GetStamps with ours: what we have later, and what they have. nil: unreadable
+--- Compare another account's ListDifferingStamps with ours: what we have later, and what they have. nil: unreadable
 ---@param link table
 ---@param theirStamps any
 ---@param theirNew number|nil how new that account says it is (its link's isNew)
@@ -442,7 +442,7 @@ function Settings.Take(link, messages, isLeaving)
     return false
   end
 
-  AccountSync.RunByItself(function()
+  AccountSync.RunUnstamped(function()
     local isWritten = false
     local function WriteEntry(M, setting, values, key, value)
       return Core.IsSame(values[key], value)
@@ -484,7 +484,7 @@ function Settings.GiveUpAll(link)
   link.stamps = {}
   ForEachLine(function(M, setting)
     for key in pairs(AccountSync.GetSeen(M, setting)) do
-      AccountSync.GetStamps(link, M, setting)[key] = { at = -link.isNew, account = NOBODY }
+      AccountSync.EnsureStamps(link, M, setting)[key] = { at = -link.isNew, account = NOBODY }
     end
   end)
 
@@ -523,7 +523,7 @@ end
 function Settings.WasChanged(path, key)
   local link = AccountSync.GetSavedLink()
   for moduleName in pairs(link and type(link.stamps) == "table" and link.stamps or {}) do
-    local stamp = ReadStamp(GetStamps(link, moduleName, path), key)
+    local stamp = ReadStamp(ReadStamps(link, moduleName, path), key)
     if stamp and stamp.at > UNCHANGED then
       return true
     end

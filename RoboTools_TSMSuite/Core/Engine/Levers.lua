@@ -316,10 +316,10 @@ function Levers.GetPlaceholder(name)
   return Levers.PREFIX .. name
 end
 
---- Get the lever a formula's source name stands for, or nil when it isn't one
+--- Find the lever a formula's source name stands for, or nil when it isn't one
 ---@param sourceName string
 ---@return string|nil
-function Levers.GetPlaceholderLever(sourceName)
+function Levers.FindPlaceholderLeverName(sourceName)
   if type(sourceName) ~= "string" or sourceName:sub(1, #Levers.PREFIX) ~= Levers.PREFIX then
     return nil
   end

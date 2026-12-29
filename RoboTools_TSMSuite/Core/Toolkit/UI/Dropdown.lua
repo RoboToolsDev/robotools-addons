@@ -13,7 +13,7 @@ local SIZE = Theme.SIZE
 ---@param list Frame
 ---@param owner Frame the control it opens under
 ---@return number|nil room
-function UI.PlaceFloatList(list, owner)
+function UI.FitFloatList(list, owner)
   local ownerScale = tonumber(owner.GetEffectiveScale and owner:GetEffectiveScale())
   local parentScale = tonumber(UIParent.GetEffectiveScale and UIParent:GetEffectiveScale())
   if ownerScale and parentScale and parentScale > 0 then
@@ -74,12 +74,12 @@ end
 
 --- Get how tall the list may be before it scrolls
 local function GetMaxHeight(dropdown)
-  local isBelow = UI.PlaceFloatList(dropdown.menu, dropdown)
-  if not isBelow then
+  local roomBelow = UI.FitFloatList(dropdown.menu, dropdown)
+  if not roomBelow then
     return DROPDOWN_MAX_HEIGHT
   end
 
-  local fits = isBelow - DROPDOWN_GAP - 2 * MENU_EDGE - SCREEN_MARGIN
+  local fits = roomBelow - DROPDOWN_GAP - 2 * MENU_EDGE - SCREEN_MARGIN
   return math.max(math.min(DROPDOWN_MAX_HEIGHT, fits), DROPDOWN_MIN_ROWS * DROPDOWN_ROW_HEIGHT)
 end
 

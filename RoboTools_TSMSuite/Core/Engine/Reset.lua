@@ -75,10 +75,10 @@ end
 
 --- Check whether a module's settings are a new install's
 local function IsModuleAtDefaults(M)
-  local saved, keptKeys = M.db.saved, GetNotCompared(M)
+  local saved, skippedKeys = M.db.saved, GetNotCompared(M)
   local currentValues, defaults = {}, {}
-  CopyInto(currentValues, saved.global, keptKeys)
-  CopyInto(defaults, CreateNewInstallGlobal(M), keptKeys)
+  CopyInto(currentValues, saved.global, skippedKeys)
+  CopyInto(defaults, CreateNewInstallGlobal(M), skippedKeys)
   if not Core.IsSame(RemoveEmptyTables(currentValues), RemoveEmptyTables(defaults)) then
     return false
   end

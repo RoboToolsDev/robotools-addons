@@ -62,14 +62,14 @@ local function GetPickKey(pick)
 end
 
 --- Turn a list key back into its pick
-local function FindPick(key)
+local function BuildPick(key)
   local kind, value = key:match("^(%a+):(.+)$")
   return kind == "role" and { role = value } or { group = value }
 end
 
 --- List a line's picks with one ticked or unticked. A group an older version let a line pick twice goes in one click
 local function BuildPicks(row, key, on)
-  local untickedID = not on and Core.MailTargets.GetPickID(FindPick(key))
+  local untickedID = not on and Core.MailTargets.GetPickID(BuildPick(key))
   local picks = {}
   for _, pick in ipairs(row and row.picks or {}) do
     local samePick = untickedID and Core.MailTargets.GetPickID(pick) == untickedID
@@ -79,7 +79,7 @@ local function BuildPicks(row, key, on)
   end
 
   if on then
-    picks[#picks + 1] = FindPick(key)
+    picks[#picks + 1] = BuildPick(key)
   end
 
   return picks
@@ -155,7 +155,7 @@ local function CreatePicksList(parent, spec, slot, entry)
       return false
     end,
     set = function(key, on)
-      local pick = FindPick(key)
+      local pick = BuildPick(key)
       if on and M.IsPickOnOtherLine(spec.getLines(), slot, pick) then
         return
       end
@@ -298,7 +298,7 @@ local function CreateLines(parent, spec)
     end
 
     local function GetTypedName() return strtrim(box:GetText() or "") end
-    local pickArrow = Options.PickArrow(box, M.GetTargetChoices, function(choice)
+    local pickArrow = Options.AddPickArrow(box, M.GetTargetChoices, function(choice)
       box:SetText(choice)
       spec.setName(slot, choice)
     end, M, CHARACTER_HINT)

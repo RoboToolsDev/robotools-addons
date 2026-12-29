@@ -250,7 +250,7 @@ function Flags.ReserveKeys(keys)
 end
 
 --- Check a row's fields. A key is letters, digits and _, so it never reads like RT Bags' "group:<path>"
-local function AddCheckRow(row)
+local function IsValidRow(row)
   return type(row) == "table"
     and type(row.key) == "string"
     and row.key:find("^[%w_]+$") ~= nil
@@ -276,7 +276,7 @@ end
 ---@return boolean ok
 ---@return string|nil reason
 function Flags.Add(row)
-  if not AddCheckRow(row) then
+  if not IsValidRow(row) then
     return false, Flags.WHY_BAD_ROW
   end
 
@@ -316,7 +316,7 @@ function Flags.ChangeRow(key, fields)
     end
   end
 
-  if not AddCheckRow(changedRow) then
+  if not IsValidRow(changedRow) then
     return false, Flags.WHY_BAD_ROW
   end
 

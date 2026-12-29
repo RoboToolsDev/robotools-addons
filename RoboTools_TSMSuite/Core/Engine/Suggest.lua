@@ -61,13 +61,13 @@ local NO_FACTS = {} -- for an item with no copy to ask about
 
 --- Get a decider's answer for an item, kept or worked out now
 local function GetDeciderAnswer(id, key, ask)
-  local cachedAnswer = cachedFlags[id]
-  if not cachedAnswer then
-    cachedAnswer = {}
-    cachedFlags[id] = cachedAnswer
+  local deciderAnswers = cachedFlags[id]
+  if not deciderAnswers then
+    deciderAnswers = {}
+    cachedFlags[id] = deciderAnswers
   end
 
-  local answer = cachedAnswer[key]
+  local answer = deciderAnswers[key]
   if not answer then
     if not ask.read then
       ask.read = Core.Prices.CreateReader(ask.itemString)
@@ -75,7 +75,7 @@ local function GetDeciderAnswer(id, key, ask)
 
     local flaggedKeys, says = Core.Flags.RunDecider(id, ask)
     answer = { flagged = flaggedKeys, says = says }
-    cachedAnswer[key] = answer
+    deciderAnswers[key] = answer
   end
 
   return answer

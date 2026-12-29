@@ -94,7 +94,7 @@ function M.GetUvars(name)
       return
     end
 
-    for dependency in pairs(Lang.FindNames(entry.tree)) do
+    for dependency in pairs(Lang.CollectNames(entry.tree)) do
       if Lang.IsUvar(dependency) and sources[dependency] then
         VisitSource(dependency)
       end
@@ -155,7 +155,7 @@ function M.Run(name, cell, itemString)
     local text = Lang.WriteTSM(uvar.tree)
     local oldText = sources[uvar.name]
     local users = {}
-    for _, otherName in ipairs(M.GetUsersOf(uvar.name)) do
+    for _, otherName in ipairs(M.GetSourceReaders(uvar.name)) do
       if otherName ~= name then
         users[#users + 1] = otherName
       end
@@ -317,7 +317,7 @@ local function CanWrite(names)
   return TSM.CanWriteCustomSources(names)
 end
 
-local function GetBackupNames(backup)
+local function GetBackupSourceNames(backup)
   local names = {}
   for name in pairs(backup.sources) do names[#names + 1] = name end
   table.sort(names)
@@ -337,7 +337,8 @@ function M.SavePlan(name, run)
   local sources = M.GetSources()
   local writes = {}
   if sources[name] ~= run.text then
-    writes[1] = { name = name, text = run.text, format = run.format, old = sources[name], usedBy = M.GetUsersOf(name) }
+    writes[1] =
+      { name = name, text = run.text, format = run.format, old = sources[name], usedBy = M.GetSourceReaders(name) }
   end
 
   for _, uvar in ipairs(run.uvars) do
@@ -418,7 +419,7 @@ end
 --- Say which sources would stop working in TSM without this one, or nil for none. The ones in leftOut don't count
 local function GetReadersWarning(name, leftOut)
   local users = {}
-  for _, user in ipairs(M.GetUsersOf(name)) do
+  for _, user in ipairs(M.GetSourceReaders(name)) do
     if not leftOut[user] then
       users[#users + 1] = user
     end
@@ -492,7 +493,7 @@ function M.CanUndo()
     return false, NOTHING_TO_UNDO
   end
 
-  local names = GetBackupNames(backup)
+  local names = GetBackupSourceNames(backup)
   for _, name in ipairs(names) do
     -- The backup's own sources change along with it
     local readBy = backup.sources[name].gone and GetReadersWarning(name, backup.sources)
@@ -512,7 +513,7 @@ function M.GetUndoText()
   end
 
   local lines = {}
-  for _, name in ipairs(GetBackupNames(backup)) do
+  for _, name in ipairs(GetBackupSourceNames(backup)) do
     local keptSource = backup.sources[name]
     lines[#lines + 1] = keptSource.gone and (name .. ": removed (it didn't exist before)")
       or (name .. ": back to " .. keptSource.text)
@@ -529,7 +530,7 @@ function M.Undo()
   end
 
   local backup = M.GetLastBackup()
-  for _, name in ipairs(GetBackupNames(backup)) do
+  for _, name in ipairs(GetBackupSourceNames(backup)) do
     local keptSource, isWritten, refusal = backup.sources[name], nil, nil
     if keptSource.gone then
       isWritten, refusal = TSM.RemoveCustomSource(name)

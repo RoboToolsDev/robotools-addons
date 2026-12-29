@@ -199,7 +199,7 @@ end
 ---@param itemString string|nil
 ---@param isBound boolean|nil
 ---@return boolean isDNS, string|nil from
-function FileSystem.GetDNSSource(itemString, isBound)
+function FileSystem.CheckDNS(itemString, isBound)
   if FileSystem.IsDefaultDNS(itemString, isBound) then
     return true, FileSystem.DNS_BLIZZARD
   end
@@ -212,5 +212,5 @@ end
 ---@param isBound boolean|nil
 ---@return boolean
 function FileSystem.IsDNS(itemString, isBound)
-  return (FileSystem.GetDNSSource(itemString, isBound))
+  return (FileSystem.CheckDNS(itemString, isBound))
 end

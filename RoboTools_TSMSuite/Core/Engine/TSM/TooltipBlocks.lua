@@ -17,7 +17,7 @@ local DEFAULTS = { craftingCost = true, detailedMats = false, destroy = "simple"
 
 --- Get TSM's settings for its two blocks. One it hasn't saved yet reads as its default
 ---@return { craftingCost: boolean, detailedMats: boolean, destroy: string }
-local function GetOwnBlockSettings()
+local function GetTSMBlockSettings()
   local modules, destroy = TSM.GetGlobal("moduleTooltips"), TSM.GetGlobal("destroyTooltip")
   local crafting = type(modules) == "table" and modules[CRAFTING]
   if type(crafting) ~= "table" then
@@ -46,8 +46,8 @@ end
 
 --- Check which of TSM's two blocks are on
 ---@return { crafting: boolean, disenchant: boolean }
-function TSM.GetOwnBlocksShown()
-  local settings = GetOwnBlockSettings()
+function TSM.GetTSMBlocksShown()
+  local settings = GetTSMBlockSettings()
   return { crafting = settings.craftingCost or settings.detailedMats, disenchant = settings.destroy ~= HIDDEN }
 end
 
@@ -67,7 +67,7 @@ function TSM.GetSettingsWithBlocksOff()
     return settings
   end
 
-  local ourBlocks, shownBlocks = standIns(), TSM.GetOwnBlocksShown()
+  local ourBlocks, shownBlocks = standIns(), TSM.GetTSMBlocksShown()
   local modules = TSM.GetGlobal("moduleTooltips")
   if ourBlocks.crafting and shownBlocks.crafting and type(modules) == "table" then
     -- The whole setting gets replaced, so the copy keeps the rest of TSM's lines
@@ -91,8 +91,8 @@ end
 --- Tell which of TSM's blocks writing these settings turns off. isReplaced: ours shows in place of each
 ---@param changedSettings string[]
 ---@return { crafting: boolean, disenchant: boolean, isReplaced: boolean }
-function TSM.FindBlocksTurnedOff(changedSettings)
-  local isChanged, shownBlocks = {}, TSM.GetOwnBlocksShown()
+function TSM.GetBlocksTurnedOff(changedSettings)
+  local isChanged, shownBlocks = {}, TSM.GetTSMBlocksShown()
   for _, setting in ipairs(changedSettings) do isChanged[setting] = true end
   local isShowing, ourBlocks = TSM.DoesShowTooltips(), standIns and standIns() or {}
   local crafting = isShowing and shownBlocks.crafting and isChanged[TSM.KEYS.moduleTooltips] or false

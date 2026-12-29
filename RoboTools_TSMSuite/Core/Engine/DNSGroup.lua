@@ -151,7 +151,7 @@ function DNSGroup.GetCandidates(isFree)
     result.roles[index], result.names[role], result.counts.byRole[role] = role, GetRoleName(role), 0
   end
 
-  local setSlots, seenKeys = Item.FindEquipmentSetSlots(), {}
+  local setSlots, seenKeys = Item.GetEquipmentSetSlots(), {}
   for _, entry in ipairs(Bags.Read("bags").entries) do -- the keyring too
     local itemString = TSM.GetItemString(entry.link)
     local key = itemString and Item.GetKey(itemString)
@@ -219,7 +219,7 @@ function DNSGroup.CanTakeJob(path, role, waitingToo, profile, heldToo)
   end
 
   if IS_ROLE[role] then
-    return saved ~= nil and TSM.HasBranchOperations(saved, profile) == false
+    return saved ~= nil and TSM.DoesBranchHaveOperations(saved, profile) == false
   end
 
   if BLANK_NAMES[role] == nil then
@@ -246,7 +246,7 @@ end
 ---@param canTake fun(path: string): boolean
 ---@param numberedOnly boolean|nil
 ---@return table spot
-function DNSGroup.FindSpot(role, siblings, canTake, numberedOnly)
+function DNSGroup.PickSpot(role, siblings, canTake, numberedOnly)
   local orderedPaths = {}
   for index, path in ipairs(siblings) do orderedPaths[index] = path end
   -- Numbered first
@@ -293,7 +293,7 @@ end
 local function EnsureGroup(role, parent, keptOperations)
   local path = DNSGroup.GetRolePath(role)
   if not path then
-    local spot = DNSGroup.FindSpot(role, GetShownGroups(parent), function(groupPath)
+    local spot = DNSGroup.PickSpot(role, GetShownGroups(parent), function(groupPath)
       return DNSGroup.CanTakeJob(groupPath, role, true)
     end)
 
@@ -394,7 +394,7 @@ function DNSGroup.TakeBack()
       end
     end
 
-    local path = DNSGroup.FindSpot(role, GetShownGroups(parent), function(groupPath)
+    local path = DNSGroup.PickSpot(role, GetShownGroups(parent), function(groupPath)
       return DNSGroup.CanTakeJob(groupPath, role)
     end, true).take
 

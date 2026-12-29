@@ -78,7 +78,7 @@ end
 local linesAtOpen = {}
 
 --- Find the line a source had when the page opened. Every edit saves right away, so the saved list has new ones too
-local function GetLineAtOpen(sourceName)
+local function FindLineAtOpen(sourceName)
   for _, line in ipairs(linesAtOpen) do
     if (line.source or ""):lower() == sourceName:lower() then
       return line
@@ -155,7 +155,7 @@ end
 --- Take a line off. One from before the page opened is remembered. A newer one, a header or a divider is dropped
 local function RemoveLine(line)
   line.on = false
-  if GetLineAtOpen(line.source or "") and not M.GetSourceSection(line.source) then
+  if FindLineAtOpen(line.source or "") and not M.GetSourceSection(line.source) then
     return
   end
   RemoveFromDraft(line)
@@ -194,7 +194,7 @@ function M.Drop(item, down)
     return
   end
 
-  local target = M.FindDropTarget(down, item.line)
+  local target = M.GetDropTarget(down, item.line)
   local row = item.line and FindLineRow(item.line)
   local isNaming = row and row.label:HasFocus()
   if target == "add" then
@@ -218,8 +218,8 @@ end
 
 --- Rows
 
---- Find what a row's hover says about its source
-local function FindSourceInfo(key)
+--- Get what a row's hover says about its source
+local function GetSourceInfo(key)
   key = strtrim(key or ""):lower()
   for _, source in ipairs(sources) do
     if source.key == key then
@@ -232,14 +232,14 @@ end
 
 --- List the formats a line's dropdown offers. Gold + trend is only for price lines and TSM's own trend sources
 local function GetFormatEntries(line)
-  local onlyLine = line
+  local onlyFormat = line
     and (
       M.INFO_SOURCES[(line.source or ""):lower()] and "text"
       or M.IsSuggest(line.source) and M.SUGGEST_FORMAT
       or M.GetSourceBlock(line.source) and M.BLOCK_FORMAT
     )
-  if onlyLine then
-    return { { text = FORMAT_NAMES[onlyLine], value = onlyLine } }
+  if onlyFormat then
+    return { { text = FORMAT_NAMES[onlyFormat], value = onlyFormat } }
   end
 
   local section = line and M.GetSourceSection(line.source)
@@ -334,7 +334,7 @@ local function CreateLineRow(isTop)
   sourceText:SetJustifyH("LEFT")
   sourceText:SetWordWrap(false)
   M.AddOriginTip(sourceText, function()
-    return FindSourceInfo(row.line and row.line.source)
+    return GetSourceInfo(row.line and row.line.source)
   end)
 
   if not isTop then
@@ -376,7 +376,7 @@ local function CreateLineRow(isTop)
   return row
 end
 
-local function GetLineRow(index)
+local function GetRowAt(index)
   lineRows[index] = lineRows[index] or CreateLineRow(false)
   return lineRows[index]
 end
@@ -442,7 +442,7 @@ function Refresh()
   for _, line in ipairs(draft.lines) do
     if line.on then
       shownCount = shownCount + 1
-      FillLineRow(GetLineRow(shownCount), line, y)
+      FillLineRow(GetRowAt(shownCount), line, y)
       y = y - LINE_ROW_HEIGHT
     end
   end

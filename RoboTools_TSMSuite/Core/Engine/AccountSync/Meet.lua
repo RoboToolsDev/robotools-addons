@@ -55,7 +55,7 @@ local NEW_KEY = "new key"
 
 local endedListeners = Core.Listeners.NewList(OWNER, "saying that a link ended")
 
---- Run callback(why) when the link ends by itself. why is one of AccountSync.ENDED
+--- Run callback(reason) when the link ends by itself. reason is one of AccountSync.ENDED
 ---@param callback fun(reason: string)
 function AccountSync.OnEnded(callback)
   endedListeners.Add(callback)
@@ -344,7 +344,7 @@ function Meeting.OnListChanged(link, fromID)
     AccountSync.Sharing.PassOn()
   end
 
-  local charactersToReach = Core.Copy(metCharacters) -- a message that fails at once changes met
+  local charactersToReach = Core.Copy(metCharacters) -- a message that fails at once changes metCharacters
   for id, character in pairs(charactersToReach) do
     if link.removed[id] then
       metCharacters[id] = nil

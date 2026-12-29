@@ -234,12 +234,12 @@ function M.Decode(text)
     return nil, NOT_VALID
   end
 
-  local isUpgraded = M.UpgradeSnapshot(cleanSnapshot)
-  if not isUpgraded then
+  local upgradedSnapshot = M.UpgradeSnapshot(cleanSnapshot)
+  if not upgradedSnapshot then
     return nil, NOT_VALID
   end
 
-  return isUpgraded
+  return upgradedSnapshot
 end
 
 --- Read a pasted string and keep it for the preview and Apply. Returns true, or false and why

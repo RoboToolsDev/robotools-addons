@@ -41,7 +41,7 @@ local function GetSetupChangeText(mode)
       waitingNote
   end
 
-  local text, closingText = M.WritePreview(nil, true, mode)
+  local text, closingText = M.BuildPreviewText(nil, true, mode)
   closingText = closingText or ""
   if waitingNote ~= "" then
     closingText = closingText ~= "" and (closingText .. "\n" .. waitingNote) or waitingNote

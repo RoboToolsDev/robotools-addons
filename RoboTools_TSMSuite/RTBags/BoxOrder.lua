@@ -29,7 +29,7 @@ function M.IsDefaultBox(boxKey)
     return true
   end
 
-  for _, top in ipairs(M.GetTopBoxKeys()) do
+  for _, top in ipairs(M.GetTopBoxes()) do
     if top.key == boxKey or M.GetBoxKey(top.path) == boxKey then
       return Core.DNSGroup.IsDefault(top.path)
     end
@@ -110,13 +110,13 @@ end
 ---@return table[]
 function M.GetPageBoxes()
   local labelOfBox = {}
-  -- Before GetTopBoxKeys: this reads TSM's groups again
+  -- Before GetTopBoxes: this reads TSM's groups again
   for _, row in ipairs(M.GetGroupRows()) do
     labelOfBox[M.GetBoxKey(row.path)] = row.label
   end
 
   local groupKeys, pathOf = {}, {}
-  for _, top in ipairs(M.GetTopBoxKeys()) do
+  for _, top in ipairs(M.GetTopBoxes()) do
     groupKeys[#groupKeys + 1], pathOf[top.key] = top.key, top.path
   end
 
@@ -205,16 +205,16 @@ function M.PlaceBox(key, besideKey, isBelow)
   end
 
   M.db.global.boxOrder = order
-  if not M.RefreshGroups() then
+  if not M.RebuildGroups() then
     M.Rebuild()
   end
 
   return true
 end
 
---- Get a top-level group's box key, or nil for a subgroup
-local function GetTopBoxKey(path)
-  for _, top in ipairs(M.GetTopBoxKeys()) do
+--- Find a top-level group's box key, or nil for a subgroup
+local function FindTopBoxKey(path)
+  for _, top in ipairs(M.GetTopBoxes()) do
     if top.path == path then
       return top.key
     end
@@ -227,8 +227,8 @@ end
 ---@param isBelow boolean|nil
 ---@return boolean
 function M.PlaceGroup(path, besidePath, isBelow)
-  M.RefreshGroups()
-  local key, besideKey = GetTopBoxKey(path), GetTopBoxKey(besidePath)
+  M.RebuildGroups()
+  local key, besideKey = FindTopBoxKey(path), FindTopBoxKey(besidePath)
   if key and besideKey then
     return M.PlaceBox(key, besideKey, isBelow)
   end
@@ -242,7 +242,7 @@ function M.PlaceGroup(path, besidePath, isBelow)
     return false
   end
 
-  if not M.RefreshGroups() then
+  if not M.RebuildGroups() then
     M.Rebuild()
   end
 
@@ -255,7 +255,7 @@ end
 ---@param isBelow boolean|nil
 ---@return boolean
 function M.CanPlaceGroup(path, besidePath, isBelow)
-  if GetTopBoxKey(path) and GetTopBoxKey(besidePath) then
+  if FindTopBoxKey(path) and FindTopBoxKey(besidePath) then
     return true
   end
   return Core.Order.CanMove(path, besidePath, isBelow) and true or false

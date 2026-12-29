@@ -90,7 +90,7 @@ end
 --- Check whether this window has bags to show in a row. A bank with real tabs has none
 function View:HasBagRow()
   if not self.spec.bank then
-    return #M.GetEquippedBags() > 0
+    return #M.GetBagSlotIDs() > 0
   end
   return #M.GetBankBagSlots() > 0 or (self.window.buySlot ~= nil and M.CanBuyBankTab())
 end
@@ -129,7 +129,7 @@ function View:ToggleBagRow()
     self.topBeforeRow = nil
   end
 
-  window:SetHeight(self:AddRowHeight(height))
+  window:SetHeight(self:CalculateHeightWithBagRow(height))
   self:LayoutBagRow()
 end
 
