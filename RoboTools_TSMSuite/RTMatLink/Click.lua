@@ -1,20 +1,16 @@
---[[
-  RT Mat Link's Shift-clicks in TSM's Crafting window.
-  A recipe line: TSM links the recipe as always, then this swaps that link for the recipe's link and its mats.
-  A queue line: a click there would start the craft, so while Shift is held a see-through button takes it instead.
-]]
+--- RT Mat Link: Shift-clicks in TSM's Crafting window, on a recipe or a queue line
 
 local _, ns = ...
 local Core, M, S = ns.Core, ns.RTMatLink, ns.Suite
 local UI = Core.UI
 
--- The see-through button over a queue line
+-- A see-through button over a queue line, since a click on the line itself would start the craft
 local catcher
 
 -- Only TSM's window counts: the game's own profession window keeps its own Shift-click
 local tsmCraftingShown = false
 
--- /rts debug matlink says in chat what a Shift-click sees, and repeats a queue line only when it changes
+-- /rts debug matlink says in chat what a Shift-click sees
 local probing = false
 local lastSeen
 
@@ -24,7 +20,7 @@ local function Probe(text)
   end
 end
 
---- Read the spell ID from a recipe's chat link, or nil from any other link
+--- Read the spell ID from a recipe's chat link
 local function RecipeLinkSpellID(link)
   if type(link) ~= "string" then
     return
@@ -49,7 +45,7 @@ local function OnLinkInserted(link)
   end
 end
 
---- Keep the button on the queue line under the mouse while Shift is held (every frame that TSM's window is open)
+--- Keep the button on the queue line under the mouse while Shift is held
 local function PlaceCatcher(button)
   if not IsShiftKeyDown() then
     button:Hide()
@@ -94,7 +90,7 @@ local function OnCraftingWindow(shown)
   end
 end
 
---- Start watching for Shift-clicks (M:OnEnable calls this)
+--- Start watching for Shift-clicks
 function M.EnableClicks()
   catcher = UI.ClickCatcher(M, "putting a queued craft's mats in the chat box", OnCatcherClick, PlaceCatcher)
   M.catcher = catcher

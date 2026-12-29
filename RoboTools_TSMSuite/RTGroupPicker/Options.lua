@@ -1,4 +1,4 @@
--- RT Group Picker: options page (a child of the Suite's page). Keep the text players read short
+--- RT Group Picker: options page
 
 local _, ns = ...
 local Core, M, S = ns.Core, ns.RTGroupPicker, ns.Suite
@@ -14,7 +14,7 @@ local HOW_TO_USE = {
     .. "The UI will reload when you Sync.",
 }
 
---- Build the settings page (M:OnEnable calls this)
+--- Build the settings page
 function M.CreateOptions()
   local page = Options.NewPage(M, { parent = S.page })
   M.optionsPage = page

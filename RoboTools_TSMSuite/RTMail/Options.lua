@@ -1,14 +1,14 @@
---- RT Mail: its options page, under the Suite's page (/rts mail opens it)
+--- RT Mail: options page
 
 local _, ns = ...
 local Core, M, S = ns.Core, ns.RTMail, ns.Suite
 local Options = Core.Options
-local MAX_TARGET_ROWS = 6 -- how many mail lines the page has room for (a tab each)
+local MAX_TARGET_ROWS = 6 -- how many mail lines the page has room for
 
 -- A line reads like a sentence: Send [Item Groups] > To [Character]
 local GETS_WIDTH = 230 -- a line's picks list
-local TARGET_CHARACTER_WIDTH = 200 -- its character box, with the pick arrow in it
-local LINE_ARROW_GAP = 4 -- the picks list to the arrow between the two boxes, and the arrow to the character box
+local TARGET_CHARACTER_WIDTH = 200 -- its character box
+local LINE_ARROW_GAP = 4 -- on both sides of the arrow between the two boxes
 local LINE_ARROW_SIZE = 14 -- the arrow's room between the two boxes
 local LINE_MINUS_GAP = 6 -- the character box to the line's minus
 local LINE_MINUS_SIZE = 18
@@ -16,11 +16,11 @@ local LINE_HEIGHT = 26 -- one line: its boxes and the gap to the next
 local LINE_HEADER_HEIGHT = 18 -- the "Send" and "To" headers over the first line
 local LINES_GAP = 12 -- the checkbox above to those headers
 
--- Under the character pick list, which has only characters TSM has seen: the game can't list an account's characters
+-- The pick list has only characters TSM has seen: the game can't list an account's characters
 local CHARACTER_HINT = "Only characters you've logged into first show here.\nOr type the name."
 local SEND_HEADER, TO_HEADER = "Send", "To"
 
-local WHO_HEADER = "Mail Routing" -- the page's one section. The tour's RT Mail step lights it
+local WHO_HEADER = "Mail Routing" -- the tour's RT Mail step lights it
 local PICKS_HINT, CHARACTER_BOX_HINT = "Item Groups", "Character" -- the gray words in the two empty boxes
 local PICKS_TIP = "Pick the groups to send."
 local CHARACTER_TIP = "Pick or type a character."
@@ -28,16 +28,16 @@ local BAD_GROUPS = "Invalid group(s):" -- then their names, one a line
 local NOT_SEEN = "This might not be your character. Double check spelling."
 local REMOVE_TIP = "Remove row"
 
--- "Show junk items" (global.showJunk). Its tip's title is "Enable" or "Disable" and these words
+-- "Show junk items": its tip's title is "Enable" or "Disable" and these words
 local JUNK_TOGGLES = "junk items in RT Mail"
 local JUNK_TIP = "Grey items. While off, they never show at the mailbox."
 
--- A side's state (M.LineState) and the color of its words: green once the whole line is good, red where a side is bad
+-- A side's state (M.LineState) and the color of its words
 local STATE_ROLES = { good = "positive", bad = "negative" }
 
 local page
 
--- An optional step of Getting started on the Suite's page, done once someone gets mail on this realm and faction
+-- An optional step of Getting started, done once someone gets mail on this realm and faction
 S.AddGettingStartedStep(M, "Set who gets your mail", function()
   return M.IsSetUp(M.db.profile)
 end, function()
@@ -48,10 +48,7 @@ end, 2, { optional = true })
 
 --- The mail lines
 
---[[
-  A pick's key in the list: "role:ah" for one of the Suggest's groups, saved by its job, and "group:Sell`Mats" for any
-  other. Only these four functions know what a key looks like.
-]]
+--- A pick's key in the list: "role:ah" for a Suggest group, saved by its job, and "group:Sell`Mats" for any other
 local function RolePickKey(role)
   return "role:" .. role
 end
@@ -64,17 +61,13 @@ local function PickKey(pick)
   return pick.role and RolePickKey(pick.role) or GroupPickKey(pick.group)
 end
 
---- Turn a list key back into its pick: { role = "ah" } or { group = "Sell`Mats" }
+--- Turn a list key back into its pick
 local function PickOf(key)
   local kind, value = key:match("^(%a+):(.+)$")
   return kind == "role" and { role = value } or { group = value }
 end
 
---[[
-  List a line's picks with one ticked or unticked, as a new list.
-  Unticking takes off every pick of that group (Core.MailTargets.PickId). An older version let a line pick a group under
-  its old and its new name ("Mats", "010 - Mats"), which show as one row, so one click clears both.
-]]
+--- List a line's picks with one ticked or unticked. A group an older version let a line pick twice goes in one click
 local function PicksWith(row, key, on)
   local unticked = not on and Core.MailTargets.PickId(PickOf(key))
   local picks = {}
@@ -92,7 +85,7 @@ local function PicksWith(row, key, on)
   return picks
 end
 
---- Check whether a line shows: every line above it has a character, so there's one empty line at a time to fill in
+--- Check whether a line shows, so there's one empty line at a time to fill in
 local function LineShown(rows, slot)
   if rows[slot] == nil then
     return false
@@ -107,13 +100,7 @@ local function LineShown(rows, slot)
   return true
 end
 
---[[
-  Make a line's picks list: the player's groups, RoboTools' Suggest groups among them, any number ticked.
-  Left out are a group another line picks, since a group sits on one line only, and one that would mail nothing
-  (M.GroupChoices). What this line already picks always shows, ticked, so it can be taken off.
-  Picks are compared by Core.MailTargets.PickId, so a group TSM numbered since it was picked shows once.
-  entry.state is the line's M.LineState, for the hover.
-]]
+--- Make a line's picks list, without the groups another line picks
 local function CreatePicksList(parent, spec, slot, entry)
   local function Line() return spec.getLines()[slot] end
   local gets = Core.UI.Dropdown(parent, {
@@ -148,10 +135,7 @@ local function CreatePicksList(parent, spec, slot, entry)
         end
       end
 
-      --[[
-        The rest of its picks: a group TSM no longer has, one another line has too (an older version let it), or a
-        Suggest group TSM hasn't got yet.
-      ]]
+      -- The rest of its picks: a group TSM doesn't have, or one another line has too (an older version let it)
       for _, pick in ipairs(Line() and Line().picks or {}) do
         if not offered[Core.MailTargets.PickId(pick)] then
           offered[Core.MailTargets.PickId(pick)] = true
@@ -213,7 +197,7 @@ local function IsNotSeen(entry)
   return entry.state ~= nil and entry.state.characterWhy == "notSeen"
 end
 
---- Add the character box's hover: why it's red, which shows with help tooltips off too, else what it's for
+--- Add the character box's hover: why it's red, else what it's for
 local function AddCharacterTip(frame, entry, anchor)
   Options.AddTip(
     frame,
@@ -225,10 +209,7 @@ local function AddCharacterTip(frame, entry, anchor)
   )
 end
 
---[[
-  Add a line's minus, which takes the line out. Names typed on other lines are saved with the same change, before the
-  lines under this one move up. frame.removing keeps a box from saving on its own as it loses the focus.
-]]
+--- Add a line's minus. Names typed on other lines are saved with the same change, before the lines under it move up
 local function AddMinus(frame, spec, slot, box)
   local minus = Core.UI.GlyphButton(frame, LINE_MINUS_SIZE, function()
     return REMOVE_TIP
@@ -240,7 +221,7 @@ local function AddMinus(frame, spec, slot, box)
     "OnClick",
     Core.Guard(M, "removing a mail line", function()
       local typed = frame.TypedNames()
-      frame.removing = true
+      frame.removing = true -- else losing the focus saves that box by itself, which can move the lines
       for _, other in ipairs(frame.lines) do
         if other.box:HasFocus() then
           other.box:ClearFocus()
@@ -256,18 +237,11 @@ local function AddMinus(frame, spec, slot, box)
 end
 
 --[[
-  Make the mail lines, in a frame of their own: "Send" and "To", then a line per character (the picks list, an arrow,
-  the character box and a minus), and one empty line to add another. A good line's words turn green, and a bad side's
-  turn red, with a hover that says why.
-
+  Make the mail lines: "Send" and "To", then a line per character and one empty line to add another
   spec.getLines(): the lines to show
   spec.setPicks(slot, picks) and spec.setName(slot, name): save one change
-  spec.remove(slot, typed): take a line out. typed is { [slot] = name }, the names typed but not saved yet, which go in
-    with the same change: a click doesn't take the focus from a box, and the lines under it move up
+  spec.remove(slot, typed): take a line out. typed is { [slot] = name }, the names typed but not saved yet
   spec.devName: what the dev tooltip calls a line
-
-  Returns the frame. frame.Refresh() redraws it and sets its height, and frame.TypedNames() gives the names typed but
-  not saved. frame.lines[slot] is { gets, arrow, box, minus, state, Saved, Typed }.
 ]]
 local function CreateLines(parent, spec)
   local frame = CreateFrame("Frame", nil, parent)
@@ -308,7 +282,6 @@ local function CreateLines(parent, spec)
     local gets = CreatePicksList(frame, spec, slot, entry)
     gets:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, top)
 
-    -- The arrow between the two boxes, so a line reads as a sentence
     local arrow = frame:CreateTexture(nil, "ARTWORK")
     Core.UI.SetIcon(arrow, "caretRight", "textDim")
     arrow:SetPoint("LEFT", gets, "RIGHT", LINE_ARROW_GAP, 0)
@@ -342,8 +315,8 @@ local function CreateLines(parent, spec)
     end)
 
     --[[
-      Saving redraws, and can add a line. So it waits until the click that took the focus is let go, or the button under
-      the mouse would move away before its release. It checks again then, since a minus may have saved the name already.
+      Saving can add a line, which would move the button under the mouse away before its release. So it waits until the
+      click that took the focus is let go, and checks again, since a minus may have saved the name already.
     ]]
     local function SaveTyped()
       if not frame.removing and Typed() ~= Saved() then
@@ -397,14 +370,10 @@ end
 
 --- Options page
 
---[[
-  Add the top of the page's section under anchor: its header, which realm and faction the lines are for, and "Show junk
-  items". Returns that checkbox's row, which the mail lines go under.
-]]
+--- Add the top of the page's section: its header, whose lines these are, and "Show junk items"
 local function AddWhoHeader(anchor)
   anchor = page:Header(anchor, WHO_HEADER)
 
-  -- Every realm and faction has its own lines, and this says whose these are
   local realmLine = page:Text(anchor, "", "header", -8)
   page:Loader(function()
     realmLine:SetText(("For: %s%s|r"):format(Options.Code("value"), Core.RealmFaction()))
@@ -429,19 +398,19 @@ local function AddWhoHeader(anchor)
   return anchor
 end
 
---- Get the saved row a line of the page shows, or nil past the last one
+--- Get the saved row a line of the page shows
 local function RowAt(slot)
   return Core.MailTargets.Rows()[slot]
 end
 
---- Save a change to the lines: one blank line at the end, then the mailbox panel and the page redrawn
+--- Save a change to the lines, and redraw the mailbox panel and the page
 local function LinesChanged()
   M.NormalizeTargets()
   M.Refresh()
   page:Reload()
 end
 
---- Add the mail lines under anchor. Each change is saved right away
+--- Add the mail lines under anchor
 local function AddPageLines(anchor)
   local lines = CreateLines(page.panel, {
     devName = "Mail line",
@@ -480,7 +449,7 @@ local function AddPageLines(anchor)
   page:Loader(function() lines.Refresh() end)
 end
 
---- Build the settings page (M:OnEnable calls this)
+--- Build the settings page
 function M.CreateOptions()
   page = Options.NewPage(M, {
     parent = S.page,

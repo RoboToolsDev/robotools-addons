@@ -5,19 +5,14 @@ local Core, M = ns.Core, ns.RTMail
 local TSM, Item = Core.TSM, Core.Item
 local MAX_ATTACH = M.MAX_ATTACH
 
-M.pending = false -- true while a mail is on its way, until it's sent, it fails or the mailbox closes
+M.pending = false -- true while a mail is on its way
 
 --- Bags + TSM
 
--- Newer clients have C_Container, older ones the global. What the slots hold comes from the core (Core.Bags.Read)
+-- Newer clients have C_Container, older ones the global
 local PickupItem = (C_Container and C_Container.PickupContainerItem) or PickupContainerItem
 
---[[
-  What the player moved with + and - in the mailbox panel, every stack of the item at once: [itemString] = where to
-  "ignored": an item a line takes, held back with -
-  a tab's key ("ah", "t3"...): an item no line takes, moved into that tab with +
-  Never saved. A move lasts across mailbox visits until a reload, and goes when a full scan finds the item gone.
-]]
+-- What + and - moved in the panel: [itemString] = "ignored", or the key of the tab it goes to. Never saved
 local moves = {}
 
 function M.GetMove(itemString)
@@ -30,22 +25,7 @@ end
 
 local NO_KINDS = {} -- the kinds of an entry no line takes
 
---[[
-  List every stack in the bags that can be mailed: not bound, not locked, and not grey while "Show junk items" is off
-  (global.showJunk). Only the lines' picks decide what mails: nothing the Suggest says (Keep, Vendor, Do Not Sell) holds
-  a picked item back.
-
-  An entry is one stack: { bag, slot, link, count, item, flagged, kinds, why, group, boe }
-  item: its TSM item string
-  flagged: { [the line's key] = true } for the one line that takes it, empty when none does
-  kinds: { that line's label }
-  why: nil when a line takes it, else "unpicked", or "ungrouped" when it's in no group
-  group: an unpicked item's group, as players read it
-  boe: whether it's Bind on Equip, for what a disenchant-only tab holds back
-
-  Also returns seen: [itemString] = true for every item that isn't bound, locked ones too.
-  fresh walks the bags now, for Send. Without it the core's last walk is used, and only what changed is read again.
-]]
+--- List every stack in the bags that can be mailed. fresh walks the bags now, for Send
 function M.Scan(fresh)
   local entries, seen = {}, {}
   local showJunk = M.db.global.showJunk == true
@@ -53,7 +33,7 @@ function M.Scan(fresh)
   -- By slot, since a spare of the same ring that's in no set isn't equipment
   local setSlots = Item.EquipmentSetSlots()
 
-  -- The lines, and each one's label by its key, read once. The entries share these label lists, so never change one
+  -- The entries share these label lists, so never change one
   local rows, labelsOf = Core.MailTargets.Rows(), {}
   for _, kind in ipairs(M.Kinds()) do
     local labels = labelsOf[kind.key] or {}
@@ -61,7 +41,7 @@ function M.Scan(fresh)
     labelsOf[kind.key] = labels
   end
 
-  -- The core's walk has the reagent bag, like TSM's own scan, and the keyring, which is left out
+  -- The core's walk has the keyring too, which is left out
   for _, slotEntry in ipairs(Core.Bags.Read("bags", fresh).entries) do
     if not slotEntry.isKeyring then
       local bag, slot, link, locked, count =
@@ -71,27 +51,15 @@ function M.Scan(fresh)
         if itemString then
           seen[itemString] = true
           if not locked then
-            --[[
-              The item's record, read once: its folder and its Suggest, with this slot's facts (Core.Bags.FactsOf, the
-              one way a bag copy is asked). Its flags are the ones the session kept, as in every window. The mailbox
-              opening and Send get fresh prices first (M.FreshPrices).
-            ]]
+            -- Asked the one way a bag copy is (Core.Bags.FactsOf), so the mail says what the bags say
             local facts = Core.Bags.FactsOf(slotEntry, setSlots)
             local record = Core.FileSystem.Stat(itemString, facts)
             local info = Item.Info(itemString)
 
-            --[[
-              An item that binds as you get it can never be mailed, even where the slot doesn't say it's bound.
-              Grey goes by quality, not by the Suggest: the switch is about every grey item, and to the Suggest a grey
-              item the player keeps isn't junk.
-            ]]
+            -- An item that binds as you get it can't be mailed, even where the slot doesn't say it's bound
             local mailable = not (info and Item.BindsOnPickup(info.bindType))
             if mailable and (showJunk or not Item.IsJunk(itemString, facts.quality)) then
-              --[[
-                One line per item, the one with the more specific pick (Core.MailTargets). An item the player keeps goes
-                only to a line that picks its group. A line with no character mails nothing, since it has no tab, but
-                no other line gets its items.
-              ]]
+              -- A line with no character mails nothing, but no other line gets its items
               local rowIndex = Core.MailTargets.ForRecord(record)
               local row = rowIndex and rows[rowIndex]
               local flagged, kinds, why, group = {}, NO_KINDS, nil, nil
@@ -127,11 +95,7 @@ function M.Scan(fresh)
   return entries, seen
 end
 
---[[
-  Sort the entries into what the panel shows, with the player's + and - moves applied. Every list is in bag order.
-  view.send[key]: a tab's { grouped, additional, all }. additional is what + moved in, and all is both together
-  view.ignored: { grouped, unpicked, ungrouped }. grouped is what - held back, the others go by an entry's why.
-]]
+--- Sort the entries into what the panel shows, with the player's + and - moves applied
 function M.Sort(entries)
   local view = { send = {}, ignored = { grouped = {}, unpicked = {}, ungrouped = {} } }
   for _, kind in ipairs(M.Kinds()) do
@@ -165,31 +129,21 @@ function M.Sort(entries)
   return view
 end
 
---[[
-  Get fresh prices, for the mailbox opening and Send. The core reads the flags again for every window, so what RT Mail
-  lists and mails agrees with the bags and the tooltip. A rescan in between uses the flags the session kept.
-]]
+--- Get fresh prices, so what RT Mail lists and mails agrees with the bags and the tooltip
 function M.FreshPrices()
   Core.Suggest.Refresh()
 end
 
---[[
-  List what this kind's Send button has to mail, over as many clicks as it takes: its tab's items, or none for a kind
-  with no row (M.NOBODY).
-  It always walks the bags now, never the kept scan.
-]]
+--- List what this kind's Send button has to mail. It always walks the bags now, never the kept scan
 function M.Collect(kind)
   local tab = M.Sort((M.Scan(true))).send[kind.key]
   return tab and tab.all or {}
 end
 
---[[
-  The last full scan, kept for redraws that change neither the bags nor the settings, like + and - or switching tabs
-  (M.RefreshFromLastScan). Sending never uses it.
-]]
+-- The last full scan, kept for redraws like + and - or switching tabs. Sending never uses it
 local cached
 
---- Drop the kept scan, so the next look at the bags is a new one
+--- Drop the kept scan
 function M.Invalidate()
   cached = nil
 end
@@ -216,7 +170,7 @@ end
 
 --- Sending
 
---- Open the Send Mail tab, the second one, of the game's own mail window
+--- Open the Send Mail tab of the game's own mail window
 local function ShowSendTab()
   if MailFrameTab_OnClick then
     MailFrameTab_OnClick(nil, 2)
@@ -225,7 +179,7 @@ local function ShowSendTab()
   end
 end
 
---- Write a mail's subject: "RT Mail" and what its line picks first ("RT Mail AH"), so whoever gets it sees what it is
+--- Write a mail's subject: "RT Mail" and what its line picks first
 local function Subject(kind)
   local row = M.RowOf(kind)
   local first = row and row.picks and row.picks[1]
@@ -249,7 +203,7 @@ function M.SendBatch(kind)
     return
   end
 
-  -- Only the game's own window needs its Send tab open. TSM's doesn't
+  -- TSM's window doesn't need its Send tab open
   if MailFrame:IsShown() then
     ShowSendTab()
   end
@@ -261,7 +215,6 @@ function M.SendBatch(kind)
     end
   end
 
-  -- What it mails goes by fresh prices
   M.FreshPrices()
 
   local toSend = M.Collect(kind)
@@ -292,10 +245,10 @@ function M.SendBatch(kind)
 
   M.pending = true
 
-  -- Only the Send button changes now. The lists are drawn again once the mail is sent or fails
+  -- The lists are drawn again once the mail is sent or fails
   M.ShowSending()
 
-  -- Gold or COD left in the window must never go along (TSM clears them before it sends too)
+  -- Gold or COD left in the window must never go along
   SetSendMailMoney(0)
   SetSendMailCOD(0)
 
@@ -307,10 +260,7 @@ function M.SendBatch(kind)
   )
 end
 
---[[
-  List what the next click mails, one line per item in bag order: { { link, count, stacks }, ... }. count is all its
-  stacks added up, stacks how many there are. Also returns how many stacks wait for a later click.
-]]
+--- List what the next click mails, one line per item, and how many stacks wait for a later click
 function M.NextBatch(toSend)
   local batchSize = math.min(#toSend, MAX_ATTACH)
   local lines, lineByLink = {}, {}

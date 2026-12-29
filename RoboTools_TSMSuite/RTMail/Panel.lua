@@ -1,11 +1,6 @@
 --[[
   RT Mail: the panel beside the mailbox, docked to the right of whichever mail window shows, the game's or TSM's.
-  It has a tab per character that gets mail (M.ShownKinds), and two boxes over the Send button. Grouped Items is what
-  the tab mails. Ungrouped Items is every item that could be mailed but no tab mails: held back with -, not on any line,
-  or in no group.
-  - on a row holds the item back. + sends it with the open tab, or puts one that - held back in its own tab again.
-  Each box folds and gives its room to the other. While both are open they share it half and half, or where the player
-  dragged the line between them.
+  Grouped Items is what the open tab mails, Ungrouped Items what could be mailed but no tab mails.
 ]]
 
 local _, ns = ...
@@ -14,66 +9,52 @@ local UI, Item, Tooltip, Theme = Core.UI, Core.Item, Core.Tooltip, Core.Theme
 
 local SIZE = Theme.SIZE
 local PANEL_WIDTH, ROW_HEIGHT = SIZE.windows.mailPanel.width, SIZE.row
-local BOX_INSET = SIZE.pad -- a box's edge to what's in it, the same as a docked panel's
-local BOX_GAP = 10 -- between the two boxes, where the strip to drag is, and between the lower one and the Send button
+local BOX_INSET = SIZE.pad -- a box's edge to what's in it
+local BOX_GAP = 10 -- between the two boxes, and between the lower one and the Send button
 local BOX_WIDTH = PANEL_WIDTH - 2 * SIZE.pad
-local LIST_WIDTH = BOX_WIDTH - 2 * BOX_INSET - SIZE.gutter -- leaves the scrollbar's gutter on the right
-local BOXES_TOP = 34 -- the window's top to the first box, with the tabs between
-local PANEL_DEFAULT_HEIGHT = SIZE.windows.mailPanel.height -- its height until the window it's docked on says its own
+local LIST_WIDTH = BOX_WIDTH - 2 * BOX_INSET - SIZE.gutter -- leaves room for the scrollbar
+local BOXES_TOP = 34 -- the window's top to the first box
+local PANEL_DEFAULT_HEIGHT = SIZE.windows.mailPanel.height -- until the window it's docked on says its own
 
---[[
-  The name the core watches the mail window under, for the panel to dock on. The core looks for that window the whole
-  time the mailbox is open (UI.WatchDockWindow), since neither the game nor TSM says when one of them shows.
-]]
+-- The core keeps looking for this window, since neither the game nor TSM says when it shows (UI.WatchDockWindow)
 local DOCK_NAME = "mail"
 local DOCK_CONTEXT = "docking its window to the mailbox"
 
-local panel, win, body -- the side panel (UI.SidePanel), its window, and the body everything sits in
+local panel, win, body
 local tabs, sendButton, sendList, heldList
 local sendBox, heldBox, sendHeader, heldHeader
-local splitHandle -- the strip between the two boxes, dragged to give one more room
-local folded = { send = false, held = false } -- which boxes are folded, until a reload
+local splitHandle -- dragged to give one box more room
+local folded = { send = false, held = false } -- which boxes are folded, kept until a reload
 local mailOpen = false
 
 -- TSM's own mail window takes over a frame or two after the mailbox opens. Past this, it isn't coming
 local TSM_STUCK_AFTER_SECONDS = 1.5
 
---[[
-  How long it has to look stuck before chat says so, since a normal close hides the window a moment before the game says
-  the mailbox closed.
-]]
+-- A normal close hides the window a moment before the game says the mailbox closed, so it has to look stuck this long
 local TSM_STUCK_FOR_SECONDS = 1
 
-local mailShownAt -- when the mailbox opened (Core.Now)
-local stuckSince -- a new table each time it starts to look stuck, nil while it doesn't. The timer checks it's the same
+local mailShownAt
+local stuckSince -- a new table each time it starts to look stuck, so the timer can check it's the same
 local stuckSaid -- what chat said this visit: nil, "said", or "saidAgain" once the stuck inbox was closed
 
---[[
-  Chat says it, never a popup: once while the game's inbox is up, and again once it's closed, when only a reload helps.
-  The first one says "if the mailbox doesn't open", since a stuck one has also been seen to open no window at all.
-]]
+-- Never a popup. The second one is for once that inbox is closed, when only a reload helps
 local STUCK_LINE = "TSM's mail window might be stuck. Type /reload if the mailbox doesn't open."
 local STUCK_AGAIN_LINE = "TSM's mail is still stuck, so this mailbox won't open again until you type /reload."
 
---[[
-  The one tab while nobody gets mail on this realm and faction (M.NOBODY): the upper box says so, and the button opens
-  the page.
-]]
+-- The one tab while nobody gets mail on this realm and faction (M.NOBODY)
 local NOBODY_LINE = "Nobody gets mail on this realm yet."
 local SET_WHO_BUTTON = "Set who gets mail"
 local NOBODY_TIP = "Pick who gets which groups of items on RT Mail's page."
 local EMPTY_TAB = { grouped = {}, additional = {}, all = {} } -- for a tab with no row. Never change it
 
--- What each list last drew, as one string (ListSignature), so a refresh that changes nothing doesn't redraw it
+-- What each list last drew, so a refresh that changes nothing doesn't redraw it
 local drawn = {}
 
 --[[
-  Check whether TSM's mail window looks stuck, a bug of TSM's (seen in 4.15.11). One Esc that closes the game's Options
-  and TSM's mail window together leaves TSM thinking the mail is still open. At the next mailbox it shows nothing, and
-  the game's inbox stays on screen without TSM's switch button. Once that's closed, the mailbox opens nothing at all
-  until a reload.
-  Only that inbox counts. No mail window at all also happens for a moment on a normal close.
-  TSM shows its switch button when the player picked the game's window on purpose, so with the button it isn't stuck.
+  Check whether TSM's mail window looks stuck, a bug of TSM's (seen in 4.15.11): one Esc that closes the game's Options
+  and TSM's mail window together leaves TSM thinking the mail is still open. The next mailbox shows the game's inbox
+  without TSM's switch button, and once that's closed nothing opens until a reload. Only that inbox counts, since a
+  normal close has no mail window for a moment too.
 ]]
 local function TSMMailStuckLook()
   if not (mailShownAt and Core.Now() - mailShownAt >= TSM_STUCK_AFTER_SECONDS and M.TSMLoaded()) then
@@ -84,7 +65,7 @@ end
 
 M.frames = {}
 
--- Asks before mailing a character that isn't yours (M.ShouldConfirmRecipient). Accept is that mail's one click
+-- Asks before mailing a character that isn't yours. Accept is that mail's one click
 local NOT_YOURS_POPUP = "ROBOTOOLS_RTMAIL_NOT_YOURS"
 UI.Confirm(
   NOT_YOURS_POPUP,
@@ -104,10 +85,7 @@ UI.Confirm(
   }
 )
 
---[[
-  Make one line per item from the scan's one entry per stack, in bag order:
-  { { item, link, count, stacks, why, group, kinds }, ... }. count is every stack added up, stacks how many there are.
-]]
+--- Make one line per item from the scan's one entry per stack
 local function GroupByItem(entries)
   local lines, lineByItem = {}, {}
   for _, entry in ipairs(entries) do
@@ -132,15 +110,12 @@ local function GroupByItem(entries)
   return lines
 end
 
---- Write a line's count ("x27"). It has a text of its own on the right, so a long name can't push it out of view
+--- Write a line's count, a text of its own so a long name can't push it out of view
 local function CountText(line)
   return "x" .. line.count
 end
 
---[[
-  Ungrouped Items' sections, top to bottom, and their titles. A section's key is its entries' why, except "grouped",
-  what the player held back with -, which has no why.
-]]
+-- Ungrouped Items' sections, top to bottom. "grouped" is what the player held back with -
 local HELD_SECTIONS = { "grouped", "unpicked", "ungrouped" }
 local SECTION_NAMES = { grouped = "Grouped items ignored", unpicked = "Not on any line", ungrouped = "Ungrouped" }
 
@@ -162,11 +137,7 @@ local function ReasonText(line)
   return reason
 end
 
---[[
-  Say what a row's + or - does, for its tooltip.
-  A row's section says where it is. section.list is "send" (Grouped Items) or "held" (Ungrouped Items). section.key is
-  the part of it: "grouped" or "additional" in the first, one of HELD_SECTIONS in the second.
-]]
+--- Say what a row's + or - does, for its tooltip
 local function ActionTip(button)
   local row = button.row
   local line, section = row.data, row.section
@@ -193,7 +164,7 @@ local function ActionTip(button)
   return ("Send with %s: move to Additional Items in this tab."):format(M.OpenKind().label)
 end
 
---- Move every stack of the item as its + or - is clicked, then show the last scan again, with no rescan
+--- Move every stack of the item as its + or - is clicked
 local function OnAction(button)
   local row = button.row
   local line, section = row.data, row.section
@@ -206,7 +177,7 @@ local function OnAction(button)
   elseif section.key == "grouped" then
     M.SetMove(line.item, nil) -- back to its own tab
   elseif not M.OpenKind().nobody then
-    -- Into the open tab. With nobody set there's none to send it with
+    -- With nobody set there's no tab to send it with
     M.SetMove(line.item, M.OpenKind().key)
   end
 
@@ -214,7 +185,7 @@ local function OnAction(button)
   M.RefreshFromLastScan()
 end
 
---- Fill a row's item tooltip: the item's own lines, then why it isn't mailed or where + moved it in from
+--- Fill a row's item tooltip
 local function RowItemLines(tooltip, row)
   local line, section = row.data, row.section
   if not (line and section) then
@@ -269,7 +240,7 @@ local function FillRow(row, line)
   row.count:SetText(CountText(line))
 end
 
---- Make one section of a list, for UI.SectionList (ActionTip says what list and key are)
+--- Make one section of a list, for UI.SectionList
 local function Section(list, key, title, entries, rowType)
   return {
     list = list,
@@ -302,7 +273,7 @@ local function ListSignature(sections, emptyText)
   return table.concat(parts, "\30")
 end
 
---- Draw a list only when what it shows changed since it last drew
+--- Draw a list only when what it shows changed
 local function DrawList(list, name, sections, emptyText)
   local signature = ListSignature(sections, emptyText)
   if drawn[name] == signature then
@@ -313,26 +284,23 @@ local function DrawList(list, name, sections, emptyText)
   list:Set(sections, emptyText)
 end
 
---- Get the room the two boxes share, between the tabs and the Send button, and a folded box's height
+--- Get the room the two boxes share, and a folded box's height
 local function BoxRoom()
   local bodyHeight = tonumber(body:GetHeight())
   if not bodyHeight or bodyHeight <= 0 then
     bodyHeight = PANEL_DEFAULT_HEIGHT
   end
 
-  local sendRoom = SIZE.pad + SIZE.button + BOX_GAP -- the Send button's row, at the bottom
+  local sendRoom = SIZE.pad + SIZE.button + BOX_GAP -- the Send button's row
   return bodyHeight - BOXES_TOP - sendRoom - BOX_GAP, UI.FOLD_HEADER_HEIGHT + BOX_INSET
 end
 
---- Get the least height a box keeps while the line between them is dragged: its header and a couple of rows
+--- Get the least height a box keeps while the line between them is dragged
 local function BoxLeast()
   return (select(2, BoxRoom())) + UI.SPLIT_MIN_ROWS * ROW_HEIGHT
 end
 
---[[
-  Lay out the two boxes. Both open, they share the room half and half, or by M.Panel().split, the upper one's share.
-  A folded box is only its header, and the other gets the rest.
-]]
+--- Lay out the two boxes: half and half, or by M.Panel().split. A folded one is only its header
 local function PlaceBoxes()
   if not (body and sendBox) then
     return
@@ -396,10 +364,7 @@ local function CreateBox(title, key)
   return box, header, list
 end
 
---[[
-  List the mailbox tabs: one per character that gets mail (M.ShownKinds), or one that says nobody is set.
-  A tab's hover is the character in gold, then the groups that go to them, one a line.
-]]
+--- List the mailbox tabs: one per character that gets mail, or one that says nobody is set
 local function TabList()
   local list = {}
   for _, kind in ipairs(M.ShownKinds()) do
@@ -430,7 +395,7 @@ local function TabList()
   return list
 end
 
---- Show the last bag scan again (+ and -, switching tabs). It only scans when none is kept
+--- Show the last bag scan again (+ and -, switching tabs)
 function M.RefreshFromLastScan()
   if not mailOpen or not panel then
     return
@@ -458,7 +423,7 @@ function M.RefreshFromLastScan()
     Section("send", "additional", "Additional Items", tab.additional, "send"),
   }, alt and "Nothing to send in this tab." or NOBODY_LINE)
 
-  --- List the held back entries this tab shows: all of them, or only Bind on Equip gear on a disenchant-only tab
+  --- List the held back entries this tab shows: only Bind on Equip gear on a disenchant-only tab
   local function ShownHeld(entries)
     if not kind.heldBoEOnly then
       return entries
@@ -494,7 +459,7 @@ function M.Refresh()
   M.RefreshFromLastScan()
 end
 
---- Turn the Send button off while a mail is on its way. The lists wait until it's sent or fails, and draw once
+--- Turn the Send button off while a mail is on its way
 function M.ShowSending()
   if sendButton then
     sendButton:SetEnabled(false)
@@ -543,7 +508,6 @@ local function CreateWindow()
     end)
   )
 
-  -- The two boxes, and the strip between them
   sendBox, sendHeader, sendList = CreateBox("Grouped Items", "send")
   heldBox, heldHeader, heldList = CreateBox("Ungrouped Items", "held")
   splitHandle = UI.SplitHandle(body, {
@@ -576,11 +540,7 @@ local function CreateWindow()
   }
 end
 
---[[
-  Find the mail window the player sees: TSM's while it's up, else the game's while it's really on screen.
-  TSM's goes first and the game's has to be visible, since a mailbox broken by that Esc (TSMMailStuckLook) can leave the
-  game's flagged as shown when it isn't. Docked to that, the panel would be gone at every mailbox until a reload.
-]]
+--- Find the mail window the player sees. After a stuck TSM mail the game's can say it's shown when it isn't
 local function VisibleMailWindow()
   local tsmWindow = UI.FindTSMWindow(M.TSMMailOpen())
   if tsmWindow then
@@ -602,10 +562,7 @@ local function SayIfStillStuck(mark)
   end
 end
 
---[[
-  Check for a stuck TSM mail, whenever the mail window changes and once the mailbox has been open a moment.
-  It has to look stuck for TSM_STUCK_FOR_SECONDS before chat says so. Closing that inbox says it once more.
-]]
+--- Check for a stuck TSM mail
 local function CheckStuck()
   if not mailOpen then
     return
@@ -634,7 +591,7 @@ local function CheckStuck()
   end
 end
 
---- Dock the panel to the mail window, as tall as it is. The core calls this each time that window changes
+--- Dock the panel to the mail window, as tall as it is
 local function OnMailWindow(target)
   panel:Dock(target)
   CheckStuck()
@@ -645,7 +602,7 @@ local function CreatePanel()
   UI.OnDockWindow(DOCK_NAME, Core.Guard(M, DOCK_CONTEXT, OnMailWindow))
 end
 
---- Mailbox events (registered by M:OnEnable, so a turned-off module listens to nothing)
+--- Mailbox events
 
 --- Show the bags again once a mail was sent or failed
 local function MailDone()
@@ -653,7 +610,7 @@ local function MailDone()
   M.Refresh()
 end
 
---- Listen for the mailbox (M:OnEnable calls this, so a module that's off listens to nothing)
+--- Listen for the mailbox
 function M.EnablePanel()
   M:RegisterEvent("MAIL_SHOW", function()
     if not panel then
@@ -667,7 +624,6 @@ function M.EnablePanel()
     UI.WatchDockWindow(DOCK_NAME, VisibleMailWindow, M, DOCK_CONTEXT)
     C_Timer.After(TSM_STUCK_AFTER_SECONDS, Core.Guard(M, STUCK_CONTEXT, CheckStuck))
 
-    -- What the list shows goes by fresh prices
     M.FreshPrices()
     M.Refresh()
   end, "opening the mailbox window")
@@ -675,14 +631,11 @@ function M.EnablePanel()
   M:RegisterEvent("MAIL_CLOSED", function()
     mailOpen, M.pending, mailShownAt, stuckSince, stuckSaid = false, false, nil, nil, nil
     M.Invalidate()
-    drawn = {} -- the next mailbox draws both lists, whatever they showed
+    drawn = {} -- the next mailbox draws both lists
     UI.StopWatchingDockWindow(DOCK_NAME) -- this hides the panel too
   end, "closing the mailbox window")
 
-  --[[
-    Show a change, only while the mailbox is open. While a mail is on its way its items are leaving the bags, so that
-    waits and draws once, when it's done.
-  ]]
+  --- While a mail is on its way its items are leaving the bags, so a change waits and draws once, when it's done
   local function RefreshOrWait()
     if not mailOpen then
       return

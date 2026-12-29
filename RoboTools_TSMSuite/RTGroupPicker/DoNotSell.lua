@@ -1,15 +1,13 @@
 --[[
-  RT Group Picker: Do Not Sell. An item gets it from Blizzard or from its group (Core.FileSystem.DNSFrom), never from
-  here, and M.SetFolderDNS sets a group's.
-  This file knows the waiting moves into a Do Not Sell group. Closing the bags or a plain reload doesn't cancel those,
-  since that would leave TSM free to post the item. Opening the auction house while some wait says so.
+  RT Group Picker: the waiting moves into a Do Not Sell group. Closing the bags or a plain reload doesn't cancel them,
+  since that would leave TSM free to post the item.
 ]]
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTGroupPicker
 local TSM, FileSystem = Core.TSM, Core.FileSystem
 
---- Check whether a waiting move takes an item into a Do Not Sell group (by the group itself or one above it)
+--- Check whether a waiting move takes an item into a Do Not Sell group
 ---@param key string the item's key in TSM's items table
 ---@param move table the waiting move ({ to, from, ... })
 ---@return boolean
@@ -17,7 +15,7 @@ function M.IsDNSMove(key, move)
   return type(move.to) == "string" and (FileSystem.IsDNSGroup(move.to))
 end
 
---- Count the items on their way into a DNS group. TSM has them in their old group until the reload, and could post them
+--- Count the items on their way into a Do Not Sell group. TSM could still post them until the reload
 ---@return integer
 function M.DNSWaiting()
   local count = 0
@@ -30,7 +28,7 @@ function M.DNSWaiting()
   return count
 end
 
---- Say in chat, at the auction house, how many DNS items aren't in their group yet. Nothing is blocked
+--- Say in chat, at the auction house, how many Do Not Sell items aren't in their group yet
 function M.WarnDNSWaiting()
   local count = M.DNSWaiting()
   if count == 0 then
@@ -50,7 +48,7 @@ function M.WarnDNSWaiting()
   )
 end
 
---- Start the auction house warning (M:OnEnable calls this)
+--- Start the auction house warning
 function M.EnableDNS()
   M:RegisterEvent("AUCTION_HOUSE_SHOW", function()
     M.WarnDNSWaiting()

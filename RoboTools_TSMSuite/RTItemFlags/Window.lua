@@ -1,30 +1,26 @@
---[[
-  The Flag Editor's window: what it shows and what a click does.
-  Frame.lua builds it once. The rows of the list and of Run's lines are made here, as they're needed.
-  Every question about TSM goes to the module's logic (RTItemFlags.lua, Edit.lua).
-]]
+--- The Flag Editor: what its window shows and what a click does. Frame.lua builds it
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTItemFlags
 local UI, Theme, Item = Core.UI, Core.Theme, Core.Item
 
 local LIST_ROW_HEIGHT, CODE_ROW_HEIGHT, CODE_INDENT = 20, 17, 14
-local VALUE_WIDTH = 220 -- the room each line's value gets on the right
+local VALUE_WIDTH = 220 -- the room for each line's value
 local DIMMED_ALPHA = 0.4 -- a branch TSM didn't take
 local ANYTHING = "%S" -- a cell with anything but spaces in it
 
--- The window: M.win, which Frame.lua makes the first time it opens
+-- M.win, which Frame.lua makes the first time it opens
 local win
 
--- The name of the source on screen, or nil
+-- The name of the source on screen
 local selected
 
---- Get the name of the source on screen, or nil, for the window's buttons and keys
+--- Get the name of the source on screen
 function M.SelectedSource()
   return selected
 end
 
---- Text colors for the list and Run's output, from the theme
+--- Text colors, from the theme
 
 local function Gold()
   return Theme.Code("accent")
@@ -42,7 +38,7 @@ local function Good()
   return Theme.Code("positive")
 end
 
---- Color Python's if, else and None in a line of the breakdown
+--- Color Python's if, else and None in a line
 local function Paint(text)
   local gold = Gold()
   return (
@@ -98,7 +94,7 @@ local function ListRowFor(index)
   return row
 end
 
---- Draw the list again, with only the names the search text is in. listing: M.Listing()'s answer, if already asked for
+--- Draw the list again, with only the names the search text is in
 function M.RefreshList(listing)
   local filter = (win.search:GetText() or ""):lower()
   listing = listing or M.Listing()
@@ -172,14 +168,13 @@ local function CodeRowFor(index)
   return row
 end
 
--- A comparison's answer, colored
 local VERDICT_TEXT = {
   yes = function() return Good() .. "yes|r" end,
   no = function() return Bad() .. "no|r" end,
   none = function() return Dim() .. "no value|r" end,
 }
 
---- Write a line's value column, colored: a value (dim when TSM has none), or a comparison with its answer
+--- Write a line's value column, colored
 local function ValueText(line)
   if not line.value then
     return ""
@@ -265,7 +260,6 @@ function M.RunCell()
   M.SetCell(selected, cell)
   win.run = nil
   if not cell:find(ANYTHING) then
-    -- Nothing written yet, as in a new source
     win.output:SetText(
       Dim() .. "Write the formula on the last line (name = value lines above it become " .. "variables), then Run.|r"
     )
@@ -288,7 +282,7 @@ function M.RunCell()
   M.RefreshButtons()
 end
 
---- Keep what the player typed for the session, and ask for a Run. A default is read-only, so its own text goes back
+--- Keep what the player typed for the session. A default is read-only, so its own text goes back
 function M.OnCellEdited()
   if M.IsDefault(selected) then
     win.cell:SetText(M.Cell(selected))
@@ -298,7 +292,6 @@ function M.OnCellEdited()
   M.SetCell(selected, win.cell:GetText())
   win.output:SetText(Dim() .. "Edited: Run to see the result.|r")
 
-  -- Save runs it first, and says why when TSM won't take it
   win.save:SetEnabled(true)
 end
 
@@ -324,13 +317,13 @@ local function RefreshSource(name)
   M.RunCell()
 end
 
---- Save, Delete, Undo: each asks in a popup on the window, saying what will change. A yes writes and reloads
+--- Save, Delete, Undo: each asks in a popup first, saying what will change
 
 local SAVE_POPUP, DELETE_POPUP = "ROBOTOOLS_RTITEMFLAGS_SAVE", "ROBOTOOLS_RTITEMFLAGS_DELETE"
 local UNDO_POPUP = "ROBOTOOLS_RTITEMFLAGS_UNDO"
 local KEPT_LINE = "A backup is kept: Undo last save puts it back.\n\nYour UI will reload."
 
---- Make a popup's yes: write, then reload straight away, still inside the click (UI.Reload), or say why it failed
+--- Make a popup's yes: write, then reload, still inside the click, since the game only reloads on one
 local function WriteThen(write)
   return function(_, data)
     local ok, why = write(data)
@@ -342,7 +335,7 @@ local function WriteThen(write)
   end
 end
 
---- Register the popups. That makes no frame: the core makes one when a popup is first shown
+--- Register the popups
 local function RegisterPopups()
   local window = function() return win end
   UI.Confirm(
@@ -365,7 +358,7 @@ local function RegisterPopups()
   )
 end
 
---- Ask to save, with the list of what it writes, or say why it can't
+--- Ask to save, or say why it can't
 function M.AskSave()
   if not selected then
     return
@@ -382,7 +375,7 @@ function M.AskSave()
   UI.ShowConfirm(SAVE_POPUP, M.PlanText(writes), nil, { name = selected, run = win.run })
 end
 
---- Ask to delete a saved source, drop a new one straight away, or say why it can't
+--- Ask to delete a saved source, or drop a new one straight away
 function M.AskDelete()
   if not selected then
     return
@@ -403,7 +396,7 @@ function M.AskDelete()
   UI.ShowConfirm(DELETE_POPUP, selected, nil, { name = selected })
 end
 
---- Ask to undo the last save, with what it puts back, or say why it can't
+--- Ask to undo the last save, or say why it can't
 function M.AskUndo()
   local ok, why = M.CanUndo()
   if not ok then
@@ -414,7 +407,7 @@ function M.AskUndo()
   UI.ShowConfirm(UNDO_POPUP, M.UndoText())
 end
 
---- Turn on the bottom row's buttons that can do something now. Save needs a Run that TSM takes
+--- Turn on the bottom row's buttons that can do something now
 function M.RefreshButtons()
   win.save:SetEnabled(selected ~= nil and M.SavePlan(selected, win.run) ~= nil)
   win.delete:SetEnabled(selected ~= nil and M.CanDelete(selected) == true)
@@ -423,7 +416,7 @@ end
 
 --- Opening the window, picking a source, drawing it again
 
---- Draw the window again for what's picked: the list, then the cell and its run
+--- Draw the window again for what's picked
 function M.Refresh()
   if not (win and win:IsShown()) then
     return
@@ -456,10 +449,9 @@ function M.IsOpen()
   return win ~= nil and win:IsShown()
 end
 
--- One listener a session
 local offered = false
 
---- Follow the item picked in RT Group Picker's sidebar as the test item, through the core so no module calls another
+--- Follow the item picked in RT Group Picker's sidebar as the test item
 function M.OfferToOthers()
   if offered then
     return
@@ -471,7 +463,7 @@ function M.OfferToOthers()
   end))
 end
 
---- Open the window, on the source called name when there's one: a default, a saved one or a new one
+--- Open the window, on the source called name when there's one
 function M.Open(name)
   if not M.win then
     M.CreateWindow()
@@ -485,7 +477,7 @@ function M.Open(name)
   end
 
   if not selected then
-    -- Nothing picked, now or before: the first default flag, else the player's first source
+    -- Nothing picked yet: the first default flag, else the player's first source
     local listing = M.Listing()
     selected = listing.defaults[1] or listing.yours[1]
   end
@@ -494,7 +486,6 @@ function M.Open(name)
   M.Refresh()
 end
 
---- Pick a source (nil for none) and refresh the window
 function M.Select(name)
   selected = name
   if win then
