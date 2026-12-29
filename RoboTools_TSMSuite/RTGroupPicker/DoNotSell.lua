@@ -7,12 +7,13 @@ local _, ns = ...
 local Core, M = ns.Core, ns.RTGroupPicker
 local TSM, FileSystem = Core.TSM, Core.FileSystem
 
---- Check whether a waiting move takes an item into a Do Not Sell group
+--- Check whether a waiting move takes an item into a Do Not Sell group, by the group's path back then or now
 ---@param key string the item's key in TSM's items table
 ---@param move table the waiting move ({ to, from, ... })
 ---@return boolean
 function M.IsDNSMove(key, move)
-  return type(move.to) == "string" and (FileSystem.IsDNSGroup(move.to))
+  local wasDNS = FileSystem.IsDNSGroup(move.to)
+  return wasDNS or (FileSystem.IsDNSGroup(TSM.MoveTarget(move)))
 end
 
 --- Count the items on their way into a Do Not Sell group. TSM could still post them until the reload

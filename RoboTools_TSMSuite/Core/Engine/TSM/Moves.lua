@@ -176,6 +176,14 @@ function TSM.WaitingMoves()
   return store and store.pending or {}
 end
 
+--- Get the group a waiting move takes its item to, under the path it's shown with now. Nil for none or a deleted one
+---@param move table
+---@return string|nil
+function TSM.MoveTarget(move)
+  local store = Store()
+  return move.to and TSM.MovedGroupPath(move.to, store and store.groupMoves or {}, move.rev or 0) or nil
+end
+
 --- Get the waiting move of an item, or nil
 ---@param itemString string
 ---@return table|nil
