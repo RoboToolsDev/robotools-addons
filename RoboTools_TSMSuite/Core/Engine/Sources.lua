@@ -13,8 +13,8 @@ Core.Sources = Sources
 local KIND = "prices" -- what a provider is asked for, in Core.Sync's words
 local FAILS_BEFORE_OFF = 3 -- a provider with this many errors is off until the next login
 
-local providers = {} -- in sign-up order: { id, spec, fails, off }
-local byID = {}
+local providers = {} -- in sign-up order: { id, spec, failCount, off }
+local providersByID = {}
 local pickedProviders = {} -- column -> the provider that answers it, until one signs up or goes off
 local expressionProvider -- the one that works out whole price strings. false = none can
 
@@ -36,13 +36,13 @@ end
 ---@param id string
 ---@param spec table
 function Sources.AddProvider(id, spec)
-  local provider = byID[id]
+  local provider = providersByID[id]
   if provider then
-    provider.spec, provider.fails, provider.off = spec, 0, false
+    provider.spec, provider.failCount, provider.off = spec, 0, false
   else
-    provider = { id = id, spec = spec, fails = 0, off = false }
+    provider = { id = id, spec = spec, failCount = 0, off = false }
     providers[#providers + 1] = provider
-    byID[id] = provider
+    providersByID[id] = provider
   end
 
   if spec.priority then
@@ -53,7 +53,7 @@ function Sources.AddProvider(id, spec)
 end
 
 --- List the providers that are on, in sign-up order
-local function OnProviders()
+local function ListActiveProviders()
   local list = {}
   for _, provider in ipairs(providers) do
     if not provider.off then
@@ -66,22 +66,23 @@ end
 
 --- Count a provider's error. Only its first goes into the error log, and after a few it's off for the session
 local function CountFailure(provider, context, message)
-  provider.fails = provider.fails + 1
-  if provider.fails == 1 then
+  provider.failCount = provider.failCount + 1
+  if provider.failCount == 1 then
     Core.Errors.RecordError(provider.spec.label or provider.id, context, message, nil, true)
   end
 
-  if provider.fails >= FAILS_BEFORE_OFF and not provider.off then
+  if provider.failCount >= FAILS_BEFORE_OFF and not provider.off then
     provider.off = true
     RepickProviders()
   end
 end
 
 --- Call a provider's function, or get nothing when it raised an error
-local function Ask(provider, context, callback, ...)
+local function AskProvider(provider, context, callback, ...)
   local results = { pcall(callback, ...) }
-  if not results[1] then
-    CountFailure(provider, context, results[2])
+  local ok, message = results[1], results[2]
+  if not ok then
+    CountFailure(provider, context, message)
     return
   end
 
@@ -89,49 +90,53 @@ local function Ask(provider, context, callback, ...)
 end
 
 --- Get the one of these providers Sync says wins, or the first when Sync knows none of them
-local function PickWinner(candidates)
+local function PickWinningProvider(candidates)
   if #candidates < 2 then
     return candidates[1]
   end
 
   local ids = {}
-  for i, provider in ipairs(candidates) do ids[i] = provider.id end
+  for index, provider in ipairs(candidates) do ids[index] = provider.id end
   local id = Core.Sync.PickWinner(KIND, ids)
-  return id and byID[id] or candidates[1]
+  return id and providersByID[id] or candidates[1]
 end
 
 --- Get the provider that answers a column. Only a yes is kept: TSM can still be loading, or get a new custom source
-local function FindAnswerer(column)
+local function FindColumnProvider(column)
   local knownProvider = pickedProviders[column]
   if knownProvider then
     return knownProvider
   end
 
   local candidates = {}
-  for _, provider in ipairs(OnProviders()) do
+  for _, provider in ipairs(ListActiveProviders()) do
     local has = provider.spec.has
-    if not has or Ask(provider, "checking which prices it has", has, column) then
+    if not has or AskProvider(provider, "checking which prices it has", has, column) then
       candidates[#candidates + 1] = provider
     end
   end
 
-  local provider = PickWinner(candidates)
+  local provider = PickWinningProvider(candidates)
   pickedProviders[column] = provider
   return provider
 end
 
+local function ReadNothing()
+  return nil
+end
+
 --- Get a read function for one provider's prices of an item, its errors caught
 local function CreateSafeReader(provider, itemString)
-  local read = Ask(provider, "reading an item's prices", provider.spec.read, itemString)
+  local read = AskProvider(provider, "reading an item's prices", provider.spec.read, itemString)
   if type(read) ~= "function" then
-    return function() return nil end
+    return ReadNothing
   end
 
   return function(column)
     if provider.off then
       return nil
     end
-    return Ask(provider, "reading an item's prices", read, column)
+    return AskProvider(provider, "reading an item's prices", read, column)
   end
 end
 
@@ -141,30 +146,30 @@ end
 ---@return fun(column: string): number|nil read
 function Sources.CreateReader(itemString, providerID)
   if providerID then
-    local provider = byID[providerID]
+    local provider = providersByID[providerID]
     if not provider or provider.off then
-      return function() return nil end
+      return ReadNothing
     end
 
     return CreateSafeReader(provider, itemString)
   end
 
-  local on = OnProviders()
-  if #on == 1 then
-    return CreateSafeReader(on[1], itemString)
+  local activeProviders = ListActiveProviders()
+  if #activeProviders == 1 then
+    return CreateSafeReader(activeProviders[1], itemString)
   end
 
-  local rows = {} -- provider -> its read function for this item
+  local readers = {} -- provider -> its read function for this item
   return function(column)
-    local provider = FindAnswerer(column)
+    local provider = FindColumnProvider(column)
     if not provider then
       return nil
     end
 
-    local read = rows[provider]
+    local read = readers[provider]
     if not read then
       read = CreateSafeReader(provider, itemString)
-      rows[provider] = read
+      readers[provider] = read
     end
 
     return read(column)
@@ -178,19 +183,19 @@ local function FindExpressionProvider()
   end
 
   local candidates = {}
-  for _, provider in ipairs(OnProviders()) do
+  for _, provider in ipairs(ListActiveProviders()) do
     if provider.spec.expression then
       candidates[#candidates + 1] = provider
     end
   end
 
-  expressionProvider = PickWinner(candidates) or false
+  expressionProvider = PickWinningProvider(candidates) or false
   return expressionProvider or nil
 end
 
 --- Get the provider of a string that is just a column's name, and the name. nil when it's FindExpressionProvider's own
 local function FindColumnOwner(text)
-  if type(text) ~= "string" or #OnProviders() < 2 then
+  if type(text) ~= "string" or #ListActiveProviders() < 2 then
     return nil
   end
 
@@ -200,7 +205,7 @@ local function FindColumnOwner(text)
   end
 
   column = column:lower()
-  local provider = FindAnswerer(column)
+  local provider = FindColumnProvider(column)
   if provider and provider ~= FindExpressionProvider() then
     return provider, column
   end
@@ -222,7 +227,7 @@ function Sources.CalculateValue(text, itemString)
     return nil
   end
 
-  local value = Ask(provider, "working out a price", provider.spec.expression, text, itemString)
+  local value = AskProvider(provider, "working out a price", provider.spec.expression, text, itemString)
   return type(value) == "number" and value or nil
 end
 
@@ -244,26 +249,36 @@ function Sources.IsValid(text, stringsOnly)
     return true
   end
 
-  local valid, reason = Ask(provider, "checking a price", provider.spec.valid, text)
+  local valid, reason = AskProvider(provider, "checking a price", provider.spec.valid, text)
   return valid and true or false, reason
+end
+
+--- Add one provider's own sources to the list, skipping keys that are on it
+local function AddProviderColumns(list, seenKeys, provider)
+  local ownSources = provider.spec.list and AskProvider(provider, "listing its prices", provider.spec.list)
+  for _, entry in ipairs(type(ownSources) == "table" and ownSources or {}) do
+    if type(entry.key) == "string" and not seenKeys[entry.key] then
+      seenKeys[entry.key] = true
+      list[#list + 1] = { key = entry.key, label = entry.label, provider = provider.id }
+    end
+  end
 end
 
 --- List the columns to pick from, each key once. stringsOnly = only those of the provider that works out strings
 ---@param stringsOnly boolean|nil
 ---@return { key: string, label: string|nil, provider: string }[]
 function Sources.GetColumns(stringsOnly)
-  local list, seenKeys = {}, {}
-  local stringWorker = stringsOnly and FindExpressionProvider()
-  for _, provider in ipairs(stringsOnly and { stringWorker } or OnProviders()) do
-    local ownSources = provider.spec.list and Ask(provider, "listing its prices", provider.spec.list)
-    for _, entry in ipairs(type(ownSources) == "table" and ownSources or {}) do
-      if type(entry.key) == "string" and not seenKeys[entry.key] then
-        seenKeys[entry.key] = true
-        list[#list + 1] = { key = entry.key, label = entry.label, provider = provider.id }
-      end
-    end
+  local askedProviders
+  if stringsOnly then
+    askedProviders = { FindExpressionProvider() } -- empty when none can
+  else
+    askedProviders = ListActiveProviders()
   end
 
+  local list, seenKeys = {}, {}
+  for _, provider in ipairs(askedProviders) do
+    AddProviderColumns(list, seenKeys, provider)
+  end
   return list
 end
 
@@ -271,6 +286,8 @@ end
 ---@return string[]
 function Sources.GetProviders()
   local ids = {}
-  for i, provider in ipairs(OnProviders()) do ids[i] = provider.id end
+  for index, provider in ipairs(ListActiveProviders()) do
+    ids[index] = provider.id
+  end
   return ids
 end
