@@ -1,14 +1,11 @@
--- RT Setup: what an Apply would change, in words (RTSetup.lua is the module; this is part of its UI, split off
--- Options.lua by job). The counts come from Plan.lua's M.Preview; this file only says them: the Suite
--- page's preview and its Start fresh tip, and the setup's short box (Panel.lua). Loads before Options.lua,
--- which takes M.Plural from here. Keep the player-facing text short.
+-- RT Setup: what an Apply would change, in words. The counts are M.Preview's
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTSetup
 local Options, UI = Core.Options, Core.UI
 
--- Color codes for the text (close each with "|r"): gold = the word to notice, dim = less important, good = nothing
--- left to do, error = a problem. Read as each line is written, so a theme switched in TSM shows
+-- Color codes for the text, read as each line is written, so a theme switched in TSM shows
+
 local function Gold()
   return Options.Code("key")
 end
@@ -25,16 +22,16 @@ local function Good()
   return Options.Code("good")
 end
 
-local MAX_NAMES = 3 -- replaced names shown inline before "+N more"
+local MAX_NAMES = 3 -- replaced names shown before "+N more"
 
--- "1 group" / "3 groups" (many = the plural when it isn't just the word + s)
+--- Write "1 group" or "3 groups". many is the plural when it isn't just the word and an s
 local function Plural(count, one, many)
   return ("%d %s"):format(count, count == 1 and one or (many or one .. "s"))
 end
 
-M.Plural = Plural -- (Options.lua says counts the same way)
+M.Plural = Plural -- Options.lua says counts the same way
 
---- The first MAX_NAMES names, then "+N more"
+--- List the first names, then "+N more"
 local function Names(names)
   local shown = {}
   for index = 1, math.min(#names, MAX_NAMES) do shown[index] = names[index] end
@@ -46,8 +43,7 @@ local function Names(names)
   return text
 end
 
--- What an Apply turns off of TSM's own tooltip blocks, by its counts (M.Preview's changes): "Crafting and Disenchant
--- tooltip blocks", or nil when none goes; and whether the switch it shares with TSM's other break-down values goes too
+--- Name TSM's own tooltip blocks an Apply turns off, and say whether TSM's other values on that switch go too
 local function BlocksOff(changes)
   local off = changes.blocksOff
   if not (off.crafting or off.disenchant) then
@@ -60,9 +56,9 @@ local function BlocksOff(changes)
     off.disenchant
 end
 
-local SHARED_SWITCH = "Mill, Prospect, Transform and Vendor Trade hide too" -- (TSM's other values on that switch)
+local SHARED_SWITCH = "Mill, Prospect, Transform and Vendor Trade hide too" -- TSM's other values on that switch
 
---- The same as a line of the preview's list, or nil (shared = what the lines about every profile's settings end on)
+--- Write the preview's line about the tooltip blocks that go off, or nil when none does
 local function BlocksOffLine(changes, shared)
   local what, isShared = BlocksOff(changes)
   if not what then
@@ -85,8 +81,7 @@ local function BlocksOffLine(changes, shared)
     .. (#notes > 0 and Dim() .. " (" .. table.concat(notes, "; ") .. ")|r" or "")
 end
 
--- The same as a sentence or two for a choice's short texts and the tour's ask ("" when none goes): said before it
--- happens
+--- Write the sentence about the tooltip blocks a choice turns off, for its short texts and the tour's ask
 ---@param mode string|nil
 ---@return string
 function M.BlocksOffNote(mode)
@@ -108,11 +103,10 @@ function M.BlocksOffNote(mode)
   )
 end
 
--- What an Apply does to TSM's Destroying window, for the preview's list and the short texts
+-- What an Apply does to TSM's Destroying window
 local DESTROY_FILTER = "TSM's Destroying window follows the Suggest"
 
--- The TSM settings a choice changes, as a few sentences for its short texts and the tour's ask ("" when none): the
--- tooltip blocks that go off, and the Destroying filter for the player-wins rules (Start fresh's text says settings)
+--- Write which TSM settings a choice changes, for its short texts and the tour's ask
 ---@param mode string|nil
 ---@return string
 function M.TSMSettingsNote(mode)
@@ -122,6 +116,7 @@ function M.TSMSettingsNote(mode)
   end
 
   local changes, plan = M.PreferredPreview(mode)
+  -- Start fresh's own text says settings already
   if not (changes and changes.destroyFilter and plan.rules == M.MODE_ADD) then
     return note
   end
@@ -129,8 +124,7 @@ function M.TSMSettingsNote(mode)
   return (note ~= "" and note .. " " or "") .. DESTROY_FILTER .. " for every profile."
 end
 
--- Why a setup can't be applied at all, uncolored (nil when it can): this version can't read the setup (the Preferred
--- settings when snapshot is nil), or TSM's saved data isn't where it expects
+--- Get why a setup can't be applied, or nil when it can. No snapshot means the Preferred settings
 ---@param snapshot table|nil
 ---@return string|nil
 function M.CantApplyWhy(snapshot)
@@ -146,9 +140,9 @@ function M.CantApplyWhy(snapshot)
   return nil
 end
 
--- The parts a write skips, for a one-line note that names them (the Preferred settings' and a backup's, on the Suite
--- page): the first WONT_FIT_SHOWN names, then "and N more"
-local WONT_FIT_SHOWN = 2
+local WONT_FIT_SHOWN = 2 -- names shown before "and N more"
+
+--- List the parts a write skips, for a one-line note
 ---@param names string[]
 ---@return string
 function M.SkippedNames(names)
@@ -165,11 +159,7 @@ function M.SkippedNames(names)
   return text
 end
 
--- What a preview says when there's nothing to change, uncolored (the Suite page shows it as a good note, a preview
--- in green): the settings sit in a profile of their own, so with the account on another one (isPreferred: the
--- Preferred settings, not a shared setup) it's because that profile is already full, not because nothing's wrong,
--- so it says where to switch to it. An item that waits to go into one of our groups is no reason to apply again (any
--- new quest item would be one), but the line names it.
+--- Write what a preview says when there's nothing to change, and where to switch to our profile if it isn't in use
 ---@param isPreferred boolean|nil
 ---@param changes table|nil M.Preview's, for the items that wait
 ---@return string
@@ -190,11 +180,9 @@ function M.AppliedLine(isPreferred, changes)
   return "Already applied. Nothing to change."
 end
 
--- The preview when it has no counts to give (nil when it has): nothing to change, or a brand-new TSM, which has
--- nothing of the player's to replace (just what it does)
--- plan = M.ApplyPlan's for the Preferred settings ({} for an imported setup), mode = the choice it is for
+--- Write the preview when it needs no counts: nothing to change, or a brand-new TSM. Else nil
 local function PlainPreview(changes, isPreferred, plan, mode)
-  -- (a Keep that adds nothing still makes the copy: never "Already applied")
+  -- A Keep that adds nothing still makes the copy, so it's never "Already applied"
   if changes.total == 0 and not plan.copyFrom then
     return Good() .. M.AppliedLine(isPreferred, changes) .. "|r"
   end
@@ -221,14 +209,10 @@ local function PlainPreview(changes, isPreferred, plan, mode)
   end
 end
 
--- The preview's last lines, after the counts: what stays and where it goes (the profile move, the player-wins
--- rules' "nothing of yours goes"), and on the setup's box (short) where to restore. closing = where the closing
--- sentence goes: on the box its own paragraph, else the same list as the counts.
+--- Add the preview's last lines: what stays, whether every character moves, and where to restore
 local function AddClosingLines(lines, closing, isPreferred, plan, short, isSettingChanged)
   local moves = isPreferred and M.AccountProfile() ~= plan.profile
   if plan.rules == M.MODE_ADD then
-    -- (nothing of the player's is deleted, and the profile they are on isn't written: said on both pages, so the
-    -- default choice reads as safe)
     local stays = plan.copyFrom
         and ('Your profile "%s" isn\'t changed, and the copy keeps your groups, items and operations.'):format(
           tostring(plan.copyFrom)
@@ -247,7 +231,6 @@ local function AddClosingLines(lines, closing, isPreferred, plan, short, isSetti
 
     closing[#closing + 1] = Dim() .. "Restore anytime in RoboTools settings.|r"
   elseif isPreferred then
-    -- (its groups and operations go into a TSM profile of their own; the player's stays as it is)
     lines[#lines + 1] = Dim()
       .. (
         'The groups and operations go into a TSM profile of their own, "%s", and '
@@ -259,13 +242,7 @@ local function AddClosingLines(lines, closing, isPreferred, plan, short, isSetti
   end
 end
 
--- What applying a setup changes, as a short list: the Preferred settings (no snapshot given) or an imported
--- one. short (the setup's box): each line names what it changes, the ones every profile shares say so,
--- the profile move is one line (left out when every character is on that profile already), and the closing sentence
--- (what stays, the restore line) comes back as a second value, its own paragraph on the box ("" or nil when none).
--- mode = the Preferred settings' choice, M.MODE_ADD for Keep my TSM groups, else Start fresh; what it
--- says follows that choice's plan (M.ApplyPlan): the copy it makes first, what the player-wins rules add, or what
--- Start fresh's empty profile gets.
+--- Write what applying a setup changes, as a list. No snapshot means the Preferred settings, by the choice in mode
 function M.PreviewText(snapshot, short, mode)
   local why = M.CantApplyWhy(snapshot)
   if why then
@@ -299,7 +276,7 @@ function M.PreviewText(snapshot, short, mode)
   end
 
   local lines = { Gold() .. header .. "|r" }
-  -- "- 3 groups (detail)", left out when the count is 0
+  --- Add a line like "- 3 groups (detail)", unless the count is 0
   local function AddLine(count, what, detail)
     if count == 0 then
       return
@@ -307,7 +284,7 @@ function M.PreviewText(snapshot, short, mode)
     lines[#lines + 1] = "- " .. Plural(count, what) .. (detail and (Dim() .. " (" .. detail .. ")|r") or "")
   end
 
-  -- "2 replace yours: a, b" for a list of replaced names (nil when there are none)
+  --- Write "2 replace yours: a, b", or nil when nothing is replaced
   local function ReplacedDetail(replaced)
     if #replaced == 0 then
       return nil
@@ -316,7 +293,7 @@ function M.PreviewText(snapshot, short, mode)
   end
 
   local sources, groups, items, operations = changes.sources, changes.groups, changes.items, changes.operations
-  -- (short: custom sources and TSM settings are one set for every profile, so their lines say so)
+  -- Custom sources and TSM settings are one set for every profile, and the setup's box says so
   local shared = short and " for every profile" or ""
   local function SharedLine(count, one, detail)
     if count == 0 then
@@ -326,7 +303,7 @@ function M.PreviewText(snapshot, short, mode)
   end
 
   SharedLine(sources.new + sources.updated + #sources.replaced, "custom source", ReplacedDetail(sources.replaced))
-  -- (RoboTools' old sources that nothing reads go; a same-named one of the player's stays, and TSM reads it)
+  -- Our old sources that nothing reads go. A same-named one of the player's stays, and TSM reads it
   if #sources.removed > 0 then
     lines[#lines + 1] = "- "
       .. Plural(#sources.removed, "old RoboTools custom source")
@@ -351,8 +328,7 @@ function M.PreviewText(snapshot, short, mode)
   end
 
   if isAdd then
-    -- (RoboTools' own groups: the ones made, those made beside a group of the player's with the same name, the
-    -- player's empty ones taken for a job, and the kept items that move into them)
+    -- Our own groups: made, made beside one of the player's with that name, or an empty one of theirs taken
     local shape = changes.shape
     local renamed = {}
     for _, path in ipairs(shape.renamed) do
@@ -381,12 +357,11 @@ function M.PreviewText(snapshot, short, mode)
     AddLine(items.new + items.moved, "grouped item", items.moved > 0 and (items.moved .. " move") or nil)
   end
 
-  -- (operations are one set for every profile too when TSM stores them globally)
+  -- Operations are one set for every profile too, when TSM stores them globally
   local OperationsLine = short and M.IsSharedPart("operations") and SharedLine or AddLine
   OperationsLine(operations.new + #operations.replaced, "operation", ReplacedDetail(operations.replaced))
   if isAdd then
-    -- (the player-wins rules write only these TSM settings; the gathering order only while it is still TSM's own; a
-    -- source's format only comes with a new source, counted there)
+    -- The player-wins rules write only these settings
     lines[#lines + 1] = BlocksOffLine(changes, shared)
     if changes.destroyFilter then
       lines[#lines + 1] = "- " .. DESTROY_FILTER .. shared
@@ -394,16 +369,16 @@ function M.PreviewText(snapshot, short, mode)
 
     AddLine(changes.gathering and 1 or 0, "setting", "gathering order")
   elseif short then
-    -- (named: the shared settings, then the gathering order on a line of its own, since TSM keeps it per profile)
+    -- The gathering order gets its own line, since TSM keeps it per profile
     local settingNames = M.SettingNames(changes)
     SharedLine(#settingNames, "setting", #settingNames > 0 and Names(settingNames) or nil)
     AddLine(changes.gathering and 1 or 0, "setting", "gathering order")
   else
-    -- (the gathering order and the source formats each count as one setting)
+    -- The gathering order and the source formats each count as one setting
     AddLine(#changes.settings.changed + (changes.gathering and 1 or 0) + (changes.formats > 0 and 1 or 0), "setting")
   end
 
-  -- (short: the closing sentence comes back apart, the box's own paragraph under the list; else it ends the list)
+  -- The setup's box shows the last lines as a paragraph of their own, so they come back as a second value
   local closing = short and {} or lines
   AddClosingLines(lines, closing, isPreferred, plan, short, #changes.settings.changed > 0)
   if short then

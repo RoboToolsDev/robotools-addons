@@ -1,8 +1,4 @@
--- RT Bags: the windows, part 4 (Window.lua is the first): the free-slots line and the bag row it opens. The line's
--- hover lists every bag's free and total slots; a click opens or shuts a row under it with the bags themselves, to
--- swap: the ones you wear, in the order of the game's own bag bar, the backpack last (the bags window), or the
--- bank's bag slots and the square that buys the next
--- one (the bank window). Both windows work the same way (kitchen T62, N21 / N24 / N25).
+-- RT Bags: the free-slots line, and the row of bags a click on it opens, to swap them or buy a bank slot
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTBags
@@ -16,19 +12,18 @@ local SLOT_SIZE, CELL, SMALL_SCALE, PAD, ROW_HEIGHT, BOTTOM_BAND, BOTTOM_EDGE =
 local BAG_SLOT_AREA = Parts.bagSlotArea
 local AddColumnLine = Core.Tooltip.AddColumnLine
 
-local SQUARES_HEIGHT = math.ceil(SLOT_SIZE * SMALL_SCALE) -- the row's squares: small, like Keys
+local SQUARES_HEIGHT = math.ceil(SLOT_SIZE * SMALL_SCALE) -- small, like Keys
 local BAG_ROW_ROOM = SQUARES_HEIGHT + Theme.SIZE.pad -- what the open row adds to the window's height
 local IN_COMBAT = "Bags can't be swapped in combat."
 
 --- The free-slots line (bottom left)
 
--- "4 / 16": free, then how many there are
+--- Write "4 / 16": the free slots, then all of them
 local function SlotsText(free, size)
   return ("%d / %d"):format(free, size)
 end
 
--- Every bag's free and total slots, then the total, laid out like the gold hover. The bags window adds one line for
--- the whole bank while you're at the bank; the bank window lists the bank's own bags.
+--- List every bag's free and total slots. At the bank, the bags window adds one line for the whole bank
 local function AddSlotLines(tooltip, view)
   tooltip:AddLine("Free slots", Theme.Color("accent"))
   local rows, free, size = M.SlotCounts(view.key)
@@ -45,7 +40,7 @@ local function AddSlotLines(tooltip, view)
   AddColumnLine(tooltip, "Total", SlotsText(free, size), "accent")
 end
 
---- The line's text sits on a button as wide as it is: hover for the table, click for the bag row
+--- Make the free-slots line: hover for the table, click for the bag row
 function View:CreateFreeSlots()
   local win, view = self.win, self
   local foot = win.foot
@@ -55,7 +50,7 @@ function View:CreateFreeSlots()
   win.free:SetPoint("LEFT", foot, "LEFT", 0, 0)
   tile:SetPoint("TOPLEFT", foot, "TOPLEFT", -Theme.SIZE.gap, 0)
   tile:SetPoint("BOTTOMRIGHT", win.free, "RIGHT", Theme.SIZE.gap, -ROW_HEIGHT / 2)
-  UI.AddWindowMouse(tile, M) -- (part of the window's bottom row: a right-click puts a held item back)
+  UI.AddWindowMouse(tile, M) -- a right-click puts a held item back
   UI.HoverFill(tile)
   tile:HookScript("OnEnter", function(hovered)
     UI.SetHover(hovered, view:HasBagRow())
@@ -90,7 +85,7 @@ end
 
 --- Opening and shutting the row
 
---- Whether this window has bags to show in a row (a bank whose tabs are real tabs has none)
+--- Check whether this window has bags to show in a row. A bank with real tabs has none
 function View:HasBagRow()
   if not self.spec.bank then
     return #M.EquippedBags() > 0
@@ -98,20 +93,18 @@ function View:HasBagRow()
   return #M.BankBagSlots() > 0 or (self.win.buySlot ~= nil and M.CanBuyBankTab())
 end
 
---- The height the row takes at the bottom of the window (0 while it's shut)
+--- Get the height the row takes, 0 while it's shut
 function View:BagRowRoom()
   return self.bagRowOpen and self:HasBagRow() and BAG_ROW_ROOM or 0
 end
 
--- The free-slots line's click: the window grows down by the row, or shrinks back, so the boxes and the line under the
--- mouse keep their place. It stays as it is through closing the window, until the next login. Not in combat: the
--- window can't change size then, and the game swaps no bags. Low on the screen the game pushes the taller window up;
--- shutting the row puts its top back (topBeforeRow, forgotten when the window is moved or placed again).
+--- Open or shut the row. The window grows down by it, so the boxes and the line under the mouse stay put
 function View:ToggleBagRow()
   if not self:HasBagRow() then
     return
   end
 
+  -- The window can't change size in combat, and the game swaps no bags then
   if InCombatLockdown and InCombatLockdown() then
     M:Print(IN_COMBAT)
     return
@@ -124,11 +117,12 @@ function View:ToggleBagRow()
     self.topBeforeRow = win:GetTop()
     self:KeepTop()
   else
-    -- (a window as tall as the screen had no room to grow by the whole row: back to the height it was left at)
+    -- A window as tall as the screen couldn't grow by the whole row: back to the height it was left at
     if savedSize then
       height = math.max(height, savedSize.height)
     end
 
+    -- Low on the screen, the game pushed the taller window up, so its top goes back too
     self:KeepTop(self.topBeforeRow)
     self.topBeforeRow = nil
   end
@@ -137,8 +131,7 @@ function View:ToggleBagRow()
   self:LayoutBagRow()
 end
 
--- The row's own frame, at the very bottom, under the free-slots line (View:LayoutBagRow fills and shows it, and
--- lifts the line's row over it)
+--- Make the row's own frame, at the very bottom of the window
 function View:CreateBagRow()
   local win = self.win
   local row = CreateFrame("Frame", nil, win)
@@ -147,19 +140,19 @@ function View:CreateBagRow()
   row:SetHeight(SQUARES_HEIGHT)
   row:Hide()
   win.bagRow = row
-  self.equippedSquares = {} -- [bag] = its square (the bags window)
+  self.equippedSquares = {} -- [bag] = its square, in the bags window
   if self.spec.bank then
     self:CreateBuySlot()
   end
 end
 
---- Puts a square at the index-th spot of the row (a scaled frame's offsets are in its own scale)
+--- Put a square at its spot in the row. A scaled frame's offsets are in its own scale
 local function PlaceSquare(square, row, index)
   square:ClearAllPoints()
   square:SetPoint("TOPLEFT", row, "TOPLEFT", (index - 1) * CELL, 0)
 end
 
---- Draws the row, or puts it away: the free-slots line's row sits right above it, and the boxes end above that
+--- Draw the row, or put it away, and end the line and the boxes right above it
 function View:LayoutBagRow()
   local win = self.win
   local room = self:BagRowRoom()
@@ -178,18 +171,18 @@ function View:LayoutBagRow()
   end
 end
 
---- The row again, when only the bags in it changed (one was picked up, put down or swapped)
+--- Draw the row again after a bag in it was picked up, put down or swapped
 function View:RefreshBagRow()
   if self:IsOpen() and self:BagRowRoom() > 0 then
     self:LayoutBagRow()
   end
 end
 
---- The bags you wear (the bags window): one square per bag slot, the reagent bag's too, and the backpack
+--- The bags you wear
 
---- Shows what's in a bag slot: the bag with its quality border, grey while you hold it; an open slot has a faint bag
+--- Show the bag in a slot: grey while you hold it, a faint bag when it's open
 local function RefreshEquippedSquare(square)
-  if square.bag == M.BACKPACK then -- (always there, never swapped)
+  if square.bag == M.BACKPACK then -- always there, never swapped
     if square.icon then
       square.icon:SetTexture(M.BACKPACK_ICON)
     end
@@ -209,7 +202,7 @@ local function RefreshEquippedSquare(square)
   ShowQuality(square, held and held.quality, held and held.itemID)
 end
 
---- A square's handler for a click, a drag off or a drop (moveBag: the module's part of it), refused in combat
+--- Make a square's handler for a click, a drag off or a drop, refused in combat
 local function SwapScript(moveBag)
   return Core.Guard(M, "swapping a bag", function(square)
     if InCombatLockdown and InCombatLockdown() then
@@ -252,9 +245,10 @@ function View:EquippedSquare(bag)
   square.bag = bag
   square:SetSize(SLOT_SIZE, SLOT_SIZE)
   square:SetScale(SMALL_SCALE)
+  -- Our square is its frame
   if type(square.NormalTexture) == "table" then
     square.NormalTexture:SetAlpha(0)
-  end -- (our square is its frame)
+  end
 
   AddSlotSquare(square)
   square.rtBagIcon = AddHintIcon(square)
@@ -268,7 +262,7 @@ function View:EquippedSquare(bag)
     return { { "Bag", hovered.bag }, { "Inventory slot", tostring(M.BagInventorySlot(hovered.bag)) } }
   end)
 
-  -- (a bag shows the game's own item tip; an open slot says what it's for, which is help)
+  -- An open slot's tip is help, a bag's is data
   UI.AddTip(square, {
     kind = "item",
     module = M,
@@ -277,7 +271,7 @@ function View:EquippedSquare(bag)
     title = SquareTitle,
     text = EmptySlotText,
     lines = function(tooltip, hovered)
-      local inventorySlot = not hovered.rtEmpty and M.BagInventorySlot(hovered.bag) -- (the backpack has none)
+      local inventorySlot = not hovered.rtEmpty and M.BagInventorySlot(hovered.bag) -- the backpack has none
       if inventorySlot then
         tooltip:SetInventoryItem("player", inventorySlot)
       end
@@ -296,10 +290,7 @@ function View:LayoutEquippedBags()
   end
 end
 
--- ============================================================================
--- The bank's bag slots (WoW Forever): the game's own item buttons on the bank's bag container, so a drop and a drag off
--- are the game's, then a + square that buys the next slot
--- ============================================================================
+--- The bank's bag slots: the game's own item buttons, so a drop and a drag off are the game's
 
 function View:LayoutBankBags()
   local row = self.win.bagRow
@@ -319,7 +310,7 @@ function View:LayoutBankBags()
     end
   end
 
-  -- Then the buy square, where the next slot would be, while there's one left to buy
+  -- Then the buy square, where the next slot would be
   local buySlot = self.win.buySlot
   if buySlot then
     buySlot:SetShown(M.CanBuyBankTab())
@@ -327,21 +318,20 @@ function View:LayoutBankBags()
   end
 end
 
--- The buy square looks like the next slot, a greyed bag with a + on it. Only where bank tabs are bag slots (elsewhere
--- the top row has a Buy tab button, View:CreateBuyButton).
+--- Make the square that buys the next bag slot. Where bank tabs are real tabs, the Buy tab button does it
 function View:CreateBuySlot()
   local bankType, row = M.BankType(), self.win.bagRow
   if not (bankType and Core.Bags.BankTabsAreBags()) then
     return
   end
 
-  -- (pcall: a client without Blizzard's purchase template just gets no square)
+  -- pcall: a client without Blizzard's purchase template just gets no square
   local ok, buySlot = pcall(CreateFrame, "Button", nil, row, Parts.purchaseTemplate)
   if not ok or not buySlot then
     return
   end
 
-  buySlot:SetAttribute("overrideBankType", bankType) -- (tells Blizzard's script which bank to buy for)
+  buySlot:SetAttribute("overrideBankType", bankType) -- tells Blizzard's script which bank to buy for
   buySlot:SetSize(SLOT_SIZE, SLOT_SIZE)
   buySlot:SetScale(SMALL_SCALE)
   AddSlotSquare(buySlot)
@@ -350,7 +340,7 @@ function View:CreateBuySlot()
   buySlot.icon:Show()
   buySlot.plus = Theme.Text(buySlot:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge"), "action")
   buySlot.plus:SetPoint("CENTER", 0, 0)
-  -- (a full-size +, though the square is small)
+  -- A full-size +, though the square is small
   if buySlot.plus.SetTextScale then
     buySlot.plus:SetTextScale(1 / SMALL_SCALE)
   end
@@ -369,7 +359,7 @@ function View:CreateBuySlot()
   self.win.buySlot = buySlot
 end
 
---- The row's own squares in the theme's colors again (the theme changed)
+--- Paint the row's own squares again after a theme change
 function View:PaintBagRow()
   for _, square in pairs(self.equippedSquares) do PaintSlot(square) end
   if self.win.buySlot then

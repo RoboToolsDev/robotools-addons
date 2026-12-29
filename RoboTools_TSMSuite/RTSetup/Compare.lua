@@ -1,31 +1,21 @@
--- RT Setup: comparing a setup with the player's TSM (RTSetup.lua is the module; this is part of it, split off it by
--- job). How a setup's group merges with the player's, the player-wins rules (Keep my TSM groups writes by them
--- into a copy of the player's profile), which old sources of ours go, and where each choice lands (M.ApplyPlan).
--- The plan of a write, which the preview counts and the write runs, is Plan.lua's.
+-- RT Setup: comparing a setup with the player's TSM: how groups merge, which old sources go, where a choice lands
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTSetup
 local TSM = Core.TSM
 local SetupKey, SetupPart = TSM.SetupKey, TSM.SetupPart
 
--- What TSM holds for a setup part right now, in a profile ({} when it has none, or holds no table there). TSM's own
--- table: read it, never write into it.
+--- Get what TSM holds for a part of a setup, or an empty table. It's TSM's own table: never write into it
 local function TablePart(field, profile)
   local value = SetupPart(field, profile)
   return type(value) == "table" and value or {}
 end
 
--- Whether two values are the same, tables compared by what's in them (at every depth; the core's)
+-- Compares tables by what's in them
 local Same = Core.Same
 M.Same = Same
 
--- A setup's group as it lands on yours when merging (Apply): its operations for every module it ships
--- operations for; for a module it ships none for (Mailing: those name your own characters), yours stay. So do the
--- modules the shipped group says nothing about: TSM fills in every group's other operation lists itself (a group
--- that doesn't override a kind takes its parent's), and those are TSM's, not a difference to "fix" (the preview
--- kept saying "Will change" after an Apply).
--- A group is { [TSM module] = the operations assigned to it }. shippedOperations = the setup's operations by
--- module.
+--- Merge a setup's group into the player's: ours for each module the setup has operations for, theirs for the rest
 local function MergedGroup(theirs, mine, shippedOperations)
   if type(theirs) ~= "table" then
     return theirs
@@ -34,6 +24,7 @@ local function MergedGroup(theirs, mine, shippedOperations)
   local merged = Core.Copy(theirs)
   if type(mine) == "table" then
     for module, assigned in pairs(mine) do
+      -- TSM fills in the lists a group leaves out, so those are no difference to fix
       if shippedOperations[module] == nil or theirs[module] == nil then
         merged[module] = type(assigned) == "table" and Core.Copy(assigned) or assigned
       end
@@ -43,8 +34,7 @@ local function MergedGroup(theirs, mine, shippedOperations)
   return merged
 end
 
--- Whether a custom source is one of RoboTools' own flags (the Suggest and posting read them, so Add replaces a
--- same-named one of the player's)
+--- Check whether a custom source is one of our flags. Those always go in, since the Suggest and posting read them
 local function IsFlagSource(name)
   for _, key in ipairs(Core.Flags.Keys()) do
     if Core.Flags.IsDefault(key) and Core.Flags.Source(key) == name then
@@ -55,20 +45,12 @@ local function IsFlagSource(name)
   return false
 end
 
--- ============================================================================
--- Which custom sources are RoboTools' own, and which old ones an Apply of the Preferred settings takes out. A
--- source is ours by its text, never its name alone: a text a version of the Preferred settings shipped under that
--- name (Data.lua's `shipped`, every one ever committed), what RoboTools last wrote there (Core.Prices.WroteText), or
--- an old knob holding a plain number (Apply reads those into the levers first: Core.Prices.ImportOldLevers). An old
--- one goes only when it is ours, isn't on the short list, and nothing TSM keeps still names it once the setup's
--- sources are written (TSM.PriceStrings: operations of every profile, settings, TSM's tooltip lines; and every
--- custom source that stays). Backed up first, like the rest of an Apply, and named in the preview.
--- ============================================================================
+--- Which custom sources are RoboTools' own, and which old ones an Apply takes out
 
 local Lang = Core.Logic.Lang
-local shippedTrees = {} -- shipped text -> its tree (false when it doesn't parse), parsed once
+local shippedTrees = {} -- [shipped text] = its tree, or false when it doesn't parse
 
---- Two texts that read the same in TSM (the same tree: TSM may lowercase or space a text it saves again)
+--- Check whether two texts read the same in TSM, which may lowercase or space one it saves again
 local function SameText(shipped, text)
   if shipped == text then
     return true
@@ -84,14 +66,14 @@ local function SameText(shipped, text)
   return other and Lang.Same(tree, other) or false
 end
 
-local oldKnobs = {} -- an old TSM knob's name -> true (the levers' `old` names)
+local oldKnobs = {} -- [an old TSM knob's name] = true
 for _, lever in ipairs(Core.Levers.LIST) do
   if lever.old then
     oldKnobs[lever.old] = true
   end
 end
 
--- Whether TSM's custom source `name`, holding `text`, is RoboTools' own (the rule above)
+--- Check whether a TSM custom source is RoboTools' own, by its text and never by its name alone
 ---@param name string
 ---@param text string|nil
 ---@return boolean
@@ -118,8 +100,7 @@ end
 
 M.IsOurSource = IsOurs
 
--- The source names a text reads (lowercase), or, when it doesn't parse, every word in it that could be one (so a
--- text TSM can't read still keeps what it names)
+--- List the source names a text reads. One that doesn't parse gives every word, so whatever it may name is kept
 local function NamesIn(text)
   local lower = text:lower()
   local tree = Lang.Parse(lower)
@@ -132,9 +113,7 @@ local function NamesIn(text)
   return names
 end
 
--- What TSM will hold, once a setup's parts are written, at the keys the write replaces: each allow-listed setting
--- whole, and the operations with the setup's taking the place of same-named ones (as TSM.MergeOperations writes
--- them). For TSM.PriceStrings, so the removal is worked out on what TSM holds after the write, before it happens.
+--- Get what TSM will hold at the keys a write replaces, so what to take out is known before the write
 local function AfterWrite(theirs, profile)
   local instead = {}
   for setting, value in pairs(theirs.settings or {}) do
@@ -167,10 +146,7 @@ local function AfterWrite(theirs, profile)
   return instead
 end
 
--- The old custom sources of RoboTools' an Apply takes out, sorted, worked out before it writes: `theirs` = what it
--- writes (a snapshot's fields, or Add's part of them: sources, settings, operations), `profile` = where its
--- operations go. Only for the Preferred settings (an imported setup removes nothing). The preview lists exactly
--- these, and Apply takes out no other.
+--- List our old custom sources to take out: ours by their text, and named by nothing TSM holds after the write
 ---@param theirs table
 ---@param profile string|nil
 ---@return string[]
@@ -192,7 +168,7 @@ local function SourcesToRemove(theirs, profile)
     return {}
   end
 
-  local read, seen = {}, {} -- what is still named by a text that stays; the texts already read
+  local read, seen = {}, {} -- the names that texts which stay read, and the texts done
   for _, text in ipairs(Core.TSM.PriceStrings(AfterWrite(theirs, profile))) do
     if not seen[text] then
       seen[text] = true
@@ -200,8 +176,7 @@ local function SourcesToRemove(theirs, profile)
     end
   end
 
-  -- (a source that stays reads its names too: every one not taken out, by the text it has after the write; one
-  -- kept because something names it then keeps what it names, until nothing more changes)
+  -- A source that stays reads names too, so keeping one can keep others: go on until nothing changes
   local after = {}
   for name, text in pairs(texts) do after[name] = text end
   for name, text in pairs(writing) do after[name] = text end
@@ -228,29 +203,7 @@ local function SourcesToRemove(theirs, profile)
   return names
 end
 
--- The player-wins rules (2.2's Add to my profile; Keep my TSM groups writes by them into a copy of the player's
--- profile, and so does any write into a Preferred profile TSM already has: M.ApplyPlan), the one home of them: the
--- parts of a setup that are written into a TSM profile by them, as a snapshot's fields, so Preview counts and Write
--- writes only these (both merging, as for any setup). `profile` = the one whose groups they meet. The player wins
--- everywhere:
---   sources and their formats: ours where the player has none of that name, where what is there is ours by its
---     text (IsOurs: an old version of it, or our last write), and RoboTools' own flags; a same-named source of the
---     player's otherwise stays theirs (`keptSources`, named in the preview and the report: TSM reads theirs there);
---   groups: a group the player doesn't have; Base Group takes only our Auctioning, and only while the player's is
---     TSM's stock one (every group of theirs that doesn't set its own follows Base Group, and TSM copies it down at
---     load); its other kinds stay theirs;
---   doNotSell (when Base Group takes ours): every group of the player's that lists no operation of any kind (it reads
---     Do Not Sell) is set to "none of its own" for every kind, so ours can't flow into it at TSM's load (it
---     would start selling what the player keeps). RoboTools' own groups there (taken, made or already holding a
---     job) are left out: a blank one follows Base Group. A group that takes the player's own operations from above
---     lists them, so isn't held.
---     { [path] = true }, written apart from the groups (a merge would keep the kinds the setup ships none for);
---   items: only one the profile groups nowhere; operations: only a name the player has none of;
---   TSM settings: only TSM's own Crafting and Disenchant tooltip blocks go off, each where RT Tooltip shows its own
---     (TSM.OwnBlocksOff), and its Destroying filter takes ours while it is still TSM's own (TSM.IsStockDestroyFilter)
---     and the source it names is ours there; the gathering order: ours only while the profile's is still TSM's own
---     (TSM.IsStockGathering).
--- The shape (RoboTools' own groups) is the core's to work out: Core.DNSGroup.PlanInto.
+--- Get the parts of a setup to write by the player-wins rules: ours only where nothing of the player's is in the way
 local function AddedFields(theirs, profile)
   local function Mine(field) return TablePart(field, profile) end
   local added = {}
@@ -268,8 +221,7 @@ local function AddedFields(theirs, profile)
     added.sources, added.keptSources = part, kept
   end
 
-  -- (a format goes with its source: written only where the source is, so a source of the player's that has no format
-  -- of its own doesn't get ours)
+  -- A format goes with its source, so a source the player keeps doesn't get our format
   if type(theirs.sourceFormats) == "table" then
     local part = {}
     for name, format in pairs(theirs.sourceFormats) do
@@ -284,6 +236,7 @@ local function AddedFields(theirs, profile)
   if type(theirs.groups) == "table" then
     local mine, part = Mine("groups"), {}
     for path, group in pairs(theirs.groups) do
+      -- Base Group takes only our Auctioning, and only over TSM's stock one: every group that sets none follows it
       if mine[path] == nil then
         part[path] = group
       elseif
@@ -299,9 +252,11 @@ local function AddedFields(theirs, profile)
 
     added.groups = part
     if part[TSM.BASE_GROUP] then
+      -- The player's groups with no operations are held, or Base Group's new one would sell what they keep
       local plan, ours, held = Core.DNSGroup.PlanInto(profile), {}, {}
+      -- Not our own groups: a blank one follows Base Group
       for _, path in pairs(plan and plan.pathOf or {}) do ours[path] = true end
-      -- (one that sets every kind itself already, TSM's own Do Not Sell, has nothing to write)
+      --- Check whether a group sets every kind itself already, so there's nothing to hold
       local function SetsEveryKind(group)
         for _, kind in ipairs(TSM.OPERATION_KINDS) do
           if type(group[kind]) ~= "table" or not group[kind].override then
@@ -360,6 +315,7 @@ local function AddedFields(theirs, profile)
   end
 
   if type(theirs.settings) == "table" then
+    -- Only TSM's own tooltip blocks, and its Destroying filter while that's still TSM's own and names a source of ours
     added.settings = TSM.OwnBlocksOff()
     local filter = theirs.settings[TSM.KEYS.destroyFilter]
     if filter and added.sources and added.sources[filter] and TSM.IsStockDestroyFilter() then
@@ -367,7 +323,7 @@ local function AddedFields(theirs, profile)
     end
   end
 
-  -- (the gathering order only where TSM's own still stands: there is nothing of the player's to keep)
+  -- Only while it's still TSM's own order
   if type(theirs.gatheringSources) == "table" and TSM.IsStockGathering(SetupPart("gatheringSources", profile)) then
     added.gatheringSources = theirs.gatheringSources
   end
@@ -375,10 +331,7 @@ local function AddedFields(theirs, profile)
   return added
 end
 
--- (What applying a setup would change, M.Preview, is the count of its write's plan: Plan.lua.)
-
--- The readable names of the settings a preview (M.Preview's changes) changes for every profile: each allow-listed
--- setting and the source formats. The gathering order isn't one of them: TSM keeps it per profile.
+--- List the settings an Apply changes for every profile. The gathering order isn't one: TSM keeps it per profile
 function M.SettingNames(changes)
   local names = {}
   for _, setting in ipairs(changes.settings.changed) do
@@ -392,36 +345,28 @@ function M.SettingNames(changes)
   return names
 end
 
--- Whether TSM keeps a part ("operations", when its store-operations-globally setting is on) once for every
--- profile, not per profile (the core's)
+-- Whether TSM keeps a part once for every profile, as it can with operations
 M.IsSharedPart = TSM.IsSharedSetupPart
 
--- Whether TSM is brand new to this player: no groups of their own and only its stock profile. Nothing of theirs
--- could be replaced, so the Preferred settings' preview says what it does and skips the counts.
+--- Check whether TSM is brand new to this player: no groups, and only its stock profile
 ---@return boolean
 function M.IsCleanTSM()
   return #TSM.GroupPaths() == 0 and #TSM.Profiles() <= 1
 end
 
--- Where a choice of the Preferred settings lands, the one home of it: the ask, the preview and the write
--- all read this, so what the player agrees to is what is written. Both choices write RoboTools' own TSM profile
--- (M.TargetProfile: "RoboTools", or the name the player gave it since) and move every character to it; another
--- profile the player is on is never written.
---   profile  = M.TargetProfile()
---   copyFrom = the profile Keep my TSM groups (mode = M.MODE_ADD) copies into it first, the one this character is on:
---              only while TSM has no such profile yet
---   basis    = the profile whose groups, items and operations the write meets, so the one a preview compares with:
---              "RoboTools" once TSM has it; before that the copy's source for Keep, and for Start fresh "RoboTools"
---              itself, which reads as empty
---   rules    = M.MODE_ADD: the player wins (AddedFields, the strict shape); M.MODE_FRESH: every part merges in, only
---              ever into the profile Start fresh makes empty in the same write. Once TSM has "RoboTools", whatever is
---              in it is the player's (a rerun, or one they went back from), so either choice writes by the
---              player-wins rules and nothing is copied over it.
+--[[
+  Get where a choice of the Preferred settings lands. The ask, the preview and the write all read this.
+  profile: our TSM profile. No other one the player has is ever written.
+  copyFrom: the profile that Keep my TSM groups copies into it first, while TSM doesn't have ours yet.
+  basis: the profile whose groups, items and operations the write meets.
+  rules: M.MODE_ADD (the player wins), or M.MODE_FRESH (everything goes in) for a profile this same write makes.
+]]
 ---@param mode string|nil M.MODE_ADD (Keep my TSM groups), else Start fresh
 ---@return { profile: string, basis: string|nil, rules: string, copyFrom: string|nil }
 function M.ApplyPlan(mode)
   local profile = M.TargetProfile()
   if TSM.HasProfile(profile) then
+    -- Whatever is in it is the player's now, so either choice goes by the player-wins rules
     return { profile = profile, basis = profile, rules = M.MODE_ADD }
   end
 
@@ -433,8 +378,7 @@ function M.ApplyPlan(mode)
   return { profile = profile, basis = profile, rules = M.MODE_FRESH }
 end
 
--- What applying the Preferred settings by a choice would change (M.Preview's changes, by that choice's plan: the
--- profile it compares with and its rules), and the plan; nil when they can't be read
+--- Count what a choice of the Preferred settings would change, and return its plan too
 ---@param mode string|nil
 ---@return table|nil changes, table|nil plan
 function M.PreferredPreview(mode)
@@ -447,10 +391,7 @@ function M.PreferredPreview(mode)
   return M.Preview(setup, plan.basis, plan.rules == M.MODE_ADD and M.MODE_ADD or nil), plan
 end
 
--- Whether applying a setup would change anything in the current TSM: the Preferred settings (no snapshot
--- given; mode = M.MODE_ADD for Keep my TSM groups, else Start fresh) or an imported one. Making the copy counts: a
--- Keep that would add nothing to the player's profile still makes "RoboTools" and moves every character to it.
--- false too when the setup can't be read or TSM's saved data isn't as expected (M.Check).
+--- Check whether applying a setup would change anything in TSM. No snapshot means the Preferred settings
 function M.HasChanges(snapshot, mode)
   if not M.Check() then
     return false
@@ -458,6 +399,7 @@ function M.HasChanges(snapshot, mode)
 
   if snapshot == nil then
     local changes, plan = M.PreferredPreview(mode)
+    -- Making the copy counts too, even when nothing gets added to it
     return changes ~= nil and (changes.total > 0 or plan.copyFrom ~= nil)
   end
 
@@ -465,8 +407,7 @@ function M.HasChanges(snapshot, mode)
   return (setup ~= nil and M.Preview(setup).total > 0) and true or false
 end
 
--- Whether all a choice would still change is TSM settings the player may have set back on purpose, so the page offers
--- Apply without pointing at it: TSM's own tooltip blocks, and its Destroying filter once this version was applied
+--- Check whether all that's left are TSM settings the player may have set back on purpose
 ---@param mode string|nil
 ---@return boolean
 function M.OnlyOwnSettingsChange(mode)
@@ -480,11 +421,7 @@ function M.OnlyOwnSettingsChange(mode)
   return changes.total == (off.crafting and 1 or 0) + (off.disenchant and 1 or 0) + (filter and 1 or 0)
 end
 
--- The TSM profile a setup's groups and operations go into: the Preferred settings' own (no snapshot given), whatever
--- the choice; nil for an imported one (the active profile). Their own is the one we last set up, by the name it has in
--- TSM now (the applied record follows a rename, M.FollowRename), also beside another "RoboTools"; else
--- M.PREFERRED_PROFILE. Never the player's own: a record of 2.2's there isn't isOurs, and a renamed one whose groups are
--- all gone is another profile that got its name (ProfileMatch.IsReplaced).
+--- Get the TSM profile the Preferred settings go into, by the name it has now, or nil for an imported setup
 ---@param snapshot table|nil
 ---@return string|nil
 function M.TargetProfile(snapshot)
@@ -494,6 +431,7 @@ function M.TargetProfile(snapshot)
 
   local applied = M.db.global.applied
   local name = type(applied) == "table" and applied.isOurs and applied.profile
+  -- One that only took over our profile's name is the player's
   if name and TSM.HasProfile(name) and not Core.ProfileMatch.IsReplaced(name) then
     return name
   end
@@ -501,8 +439,7 @@ function M.TargetProfile(snapshot)
   return M.PREFERRED_PROFILE
 end
 
--- A record from before isOurs: the profile is the one RoboTools made when it has that name. (Run at login before any
--- rename is followed, so by the name it had then.)
+--- Fill in isOurs on an older record, by the profile's name. Runs at login, before any rename is followed
 function M.NoteOurs()
   local applied = M.db.global.applied
   if type(applied) == "table" and applied.isOurs == nil then
@@ -510,8 +447,7 @@ function M.NoteOurs()
   end
 end
 
--- The profile RoboTools made was deleted in TSM: the record goes back to its first name and is no profile's, so one of
--- the player's own that gets either name later is never taken for ours.
+--- Forget our profile once it's deleted in TSM, so one the player names the same later is never taken for ours
 ---@param name string
 function M.ForgetOurs(name)
   local applied = M.db.global.applied
@@ -520,14 +456,7 @@ function M.ForgetOurs(name)
   end
 end
 
--- What the levers page's Update TSM (M.WriteLevers) would do: the short list made from the levers as the player set
--- them (M.Preferred), only its sources and their formats, by Add's rules (AddedFields: ours where TSM has none of that
--- name or what is there is ours by its text, the flags always; a same-named one of the player's stays, `kept`), and
--- RoboTools' old sources that nothing reads once those are written (SourcesToRemove), so the ask and the write can't
--- disagree. `waiting` = the levers TSM's strings don't have yet (Core.Prices.Waiting); `outOfDate` = there is
--- something to write (a lever waits, TSM's short-list names aren't any write of ours, or a formula changed since
--- the write TSM holds: Core.Prices.OutOfDate); `formulasChanged` = that last one alone (Core.Prices.FormulasChanged),
--- for the ask's wording. nil when the Preferred settings can't be read.
+--- Work out what Update TSM would write: the custom sources made from the levers, by the player-wins rules
 ---@return { waiting: table[], outOfDate: boolean, formulasChanged: boolean, fields: table, levers: table,
 --- removed: string[], kept: string[] }|nil
 function M.PlanLeverWrite()
@@ -548,6 +477,6 @@ function M.PlanLeverWrite()
   }
 end
 
--- What Saves.lua takes from this file too (it lists them at its top, under these names)
+-- What Plan.lua and Saves.lua take from this file
 M.setupParts.MergedGroup, M.setupParts.AddedFields = MergedGroup, AddedFields
 M.setupParts.SourcesToRemove = SourcesToRemove

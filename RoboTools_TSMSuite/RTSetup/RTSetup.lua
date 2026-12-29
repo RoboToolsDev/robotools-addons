@@ -1,97 +1,54 @@
--- RT Setup (RoboTools: TSM Enhancement Suite module; was Quick Setup): applies the RoboTools Preferred TSM
--- Settings in one click (custom
--- sources, groups + items, operations, and the TSM settings the guide has you set), shares setups as export
--- strings, and keeps backups of your own TSM setup (handy after a TSM update or before trying something new).
---
--- How it writes: TSM_API can't change sources, groups, operations or settings, so the change goes into the table
--- TSM saves (TradeSkillMasterDB), then the UI reloads so TSM loads it fresh. This module says which parts a setup
--- has and how they merge with what's there. Where each part lives in TSM's saved data, the reads and the writes are
--- the core's (Core.TSM: SetupKey, SetupPart; WriteSaved, MergeOperations, WriteGroupData), and each write first
--- checks that the value fits what the installed TSM keeps there.
--- The Preferred settings: RTSetup/Data.lua (generated, never hand-edited) with the short list of custom sources made
--- from the levers (M.Preferred).
--- Page: RTSetup/Options.lua.
+--[[
+  RT Setup: puts the RoboTools Preferred TSM Settings into TSM, shares setups as text, and keeps backups of TSM's.
+  TSM_API can't change any of it, so a setup is written into TSM's saved data and the UI reloads.
+]]
 
 local _, ns = ...
 local Core = ns.Core
 local TSM = Core.TSM
 
--- ============================================================================
--- Saved settings: RoboTools_TSMSuiteDB.modules.RTSetup (account-wide, like TSM's own setup; the key was
--- QuickSetup until the RT rename, the root migration 2 in Suite.lua moves it)
---   schema = 5 (5: the backups move to their own saved table, Core.Backups' setup shelf: global.saves and
---     global.backupNumber are set aside as global.backupsToMove = { entries, lastNumber } and the login moves them
---     there, never reuse either key; 4: global.catalogApplied goes, the mark 1.x's "Add item groups to TSM" button
---     left and nothing read; never reuse the key; 3: what was applied says which choice and into which profile; 2:
---     every plain backup gets its number for good, oldest first; 1: first saved settings)
---   global.backupsToMove = the old list, until the login after the upgrade moves it (only while the backups' table
---     can't take it: one a newer version saved)
---   The backups (not here since schema 5): the entries of Core.Backups' setup shelf, newest first, at most MAX_SAVES
---     (Saves.lua offers the shelf; only the service adds, numbers, prunes or removes one). A save is a snapshot
---     (below) plus
---     label (text), auto (true = made before an Apply / Restore), profile (the TSM profile it came from),
---     number (its own number, given once when it's made: "Backup 03" stays 03; every backup made now has
---     one, a kind's included; an older one of a kind or named for what it came before, like "Before
---     restore", has none and keeps that name),
---     kind ("moves" = made before the first group move of a batch, Core/Engine/TSM/Moves.lua; one is kept and it
---     doesn't count toward MAX_SAVES. "reset" = an older version's, made before a reset: none is made now, one that is
---     there stays, not counted. A new key with no default: no schema bump.),
---     groupData = what RoboTools kept for that profile's groups when it was made (Core.ProfileData.Capture): Restore
---     puts it back with the groups. A save from before has none, and a Restore leaves that data as it is. Never in a
---     share string or the Preferred settings (M.Capture doesn't take it). (A new key with no default: no schema bump,
---     no format bump.)
---     roboTools = every module's settings, only in a save an older version made: left there, never read.
---   global.applied = { date = the Preferred settings' version (date) applied, at = time(), mode = the choice made,
---     M.MODE_ADD (Keep my TSM groups) / M.MODE_FRESH (Start fresh), profile = the TSM profile they went into:
---     M.PREFERRED_PROFILE, for both } (mode and profile since schema 3; an older record is a fresh start in
---     "RoboTools Default", and one made in 2.2 names that profile, or for an "add" the player's own, which 2.2's
---     Add to my profile wrote into); isOurs = whether that profile is the one RoboTools made: true from an Apply on,
---     whatever name the player gives it in TSM (so it is still the one an Apply writes, M.TargetProfile), false once
---     it is deleted. A record from before the key, or one an older version wrote since, gets it at login by the name
---     (M.NoteOurs), so no schema bump.
---   global.report = { what = "applied" / "restored", label, skipped = { { name, why }, ... }, mode, profile,
---     renamed = { groups of ours made with the (RT) tag } }: said in chat once after the reload, then cleared; or
---     { what = "refused", did = "applied" / "restored" / "updated", label, why }: a write the page's ask ran inside
---     its reload that didn't go through (M.WriteInReload; a new shape of a key that was there: no schema bump)
---   global.accountProfile = the TSM profile every character on the account uses; false = each character keeps
---     its own (picked on the page); nil = never set. Apply (the Preferred settings or an import) sets it to the
---     profile it went into; the page's dropdown changes it. Never a hard-coded name. When it was never set but a
---     setup was applied before this existed, login takes the profile of the newest automatic backup (Apply makes
---     one first, in the profile it applies to). (A new key with no default: no schema bump.)
---   global.profilePick = how many times the account profile was picked (Apply, an import, the page's dropdown);
---     missing = 1 (an account profile from before this existed counts as one pick)
---   global.pickApplied = { [character key] = the pick it was last put on the account profile for }: each
---     character is moved over once per pick, so a profile the player picks in TSM afterwards stays.
---     (New keys with no default: no schema bump.)
---
--- A snapshot (M.Preferred, and every save):
---   { format = FORMAT, date, tsmVersion, tsmDBVersion, fields = { sources, sourceFormats, groups, items,
---     operations = { [module] = { [name] = op } }, gatheringSources, settings = { ["namespace@key"] = value } } }
---   Data.lua itself has no sources or formats (M.Preferred makes them) and has `shipped` = { [name] = { every text
---   that source had in a Data.lua ever shipped } }: what counts as ours (Compare.lua's IsOurs).
--- ============================================================================
+--[[
+  Saved settings, account-wide
+  global.backupsToMove: { entries, lastNumber }, the old list of backups, until login moves it to Core.Backups
+  global.applied: what the last Apply wrote
+    date: the Preferred settings' version
+    at: when, from time()
+    mode: M.MODE_ADD or M.MODE_FRESH
+    profile: the TSM profile it went into
+    isOurs: whether RoboTools made that profile, whatever its name is now
+  global.report: what a write did, said in chat once after the reload
+    what: "applied", "updated", "restored", or "refused" with did and why
+    skipped: { { name, why }, ... }
+    renamed: our groups made with the (RT) tag
+  global.accountProfile: the TSM profile every character uses, false when each keeps its own, nil when never set
+  global.profilePick: how many times that profile was picked, nil for once
+  global.pickApplied: { [character key] = the pick it was last moved for }
 
--- Whether a save is a plain backup (Back up, or the one an Apply makes first): it carries a number. One of a kind
--- ("Before group moves", "Before reset") or with a name of its own doesn't.
+  A setup, called a snapshot: { format, date, tsmVersion, tsmDBVersion, fields }
+  fields: the parts in M.FIELDS, and settings = { ["namespace@key"] = value }
+
+  A backup is a snapshot on Core.Backups' setup shelf, with more on it
+    label, number: what it's called. One of a kind has no number when an older version made it
+    auto: made before an Apply or a Restore
+    profile: the TSM profile it came from
+    kind: "moves" for the one before group moves, "reset" for an older version's
+    groupData: what RoboTools kept for that profile's groups. An older backup has none
+    roboTools: every module's settings, in an older version's backup. Never read
+]]
+
+--- Check whether a save is a plain backup, not one of a kind or with a name of its own
 local function IsPlain(save)
   return type(save) == "table" and save.kind == nil and save.label == save.date
 end
 
--- The TSM profile the Preferred settings go into (the core's name for it), and the two setup choices: both write
--- that profile and move every character to it. Keep my TSM groups (MODE_ADD: its saved value, "add", and the name
--- of its rules stay from when it was Add to my profile) copies the profile the player is on into it first and adds
--- ours by the player-wins rules; Start fresh makes it with only ours. The profile the player was on is never
--- written. (Here, above the migrations, which name the choices; the module's fields below are these.)
+-- The TSM profile the Preferred settings go into. The one the player was on is never written
 local PREFERRED_PROFILE = Core.Config.PREFERRED_PROFILE
--- (the profile Start fresh made in 2.2 and before. Only migration 3 names it: a profile by that name is the
--- player's data now, read and written like any other of theirs)
+-- Start fresh's profile up to 2.2. Only migration 3 names it, since it's the player's data now
 local FIRST_PROFILE = "RoboTools Default"
-local MODE_ADD, MODE_FRESH = "add", "fresh"
+local MODE_ADD, MODE_FRESH = "add", "fresh" -- Keep my TSM groups, and Start fresh
 
 local migrations = {
-  -- 2: a backup's number was its spot in the list, so it moved as backups were made. Every plain backup
-  -- gets its number for good, oldest first, and the count is kept. (Also runs on a backup's own settings part and
-  -- on a new install, where there are no saves.)
+  -- Every plain backup gets its number for good, oldest first. It was the spot in the list before
   [2] = function(saved)
     local global = saved.global
     if type(global) ~= "table" or type(global.saves) ~= "table" then
@@ -109,9 +66,7 @@ local migrations = {
 
     global.backupNumber = count
   end,
-  -- 3: setup offers two choices, so what was applied says which and where. Everything applied before was
-  -- the one way there was: a fresh start in the Preferred settings' own profile. (Also runs on a backup's own
-  -- settings part and on a new install, where nothing was applied.)
+  -- What was applied says which choice and into which profile. Before this, there was only a fresh start
   [3] = function(saved)
     local applied = type(saved.global) == "table" and saved.global.applied
     if type(applied) ~= "table" or applied.mode ~= nil then
@@ -121,17 +76,13 @@ local migrations = {
     applied.mode = MODE_FRESH
     applied.profile = applied.profile or FIRST_PROFILE
   end,
-  -- 4: the mark 1.x's "Add item groups to TSM" button left goes: the button and its catalog are long gone and
-  -- nothing read the mark. (Also runs on a backup's own settings part and on a new install, where there is none.)
+  -- The mark of a button that's gone. Never reuse the key
   [4] = function(saved)
     if type(saved.global) == "table" then
       saved.global.catalogApplied = nil
     end
   end,
-  -- 5: the backups leave the main settings for their own saved table. Here the list and its last number are
-  -- only set aside, as they were, under backupsToMove; the login moves them onto Core.Backups' setup shelf
-  -- (Saves.lua, M:OnSettingsLoaded). Never reuse saves or backupNumber. (A backup's own settings part never held
-  -- them, and a new install has none: nothing to set aside.)
+  -- The backups get a saved table of their own, and login moves them there (Saves.lua). Never reuse these two keys
   [5] = function(saved)
     local global = saved.global
     if type(global) ~= "table" then
@@ -147,8 +98,7 @@ local migrations = {
   end,
 }
 
--- Part of the Suite itself (alwaysOn): no on / off, no page of its own; it builds its parts of the Suite's page.
--- Its saved settings live under modules.RTSetup (the key is never renamed or reused again).
+-- Part of the Suite itself: always on, with no page of its own
 local M = Core:NewModule("RTSetup", {
   title = "RT Setup",
   description = Core.Config.PREFERRED_SETUP .. " in one click, and backups of your TSM setup.",
@@ -157,27 +107,25 @@ local M = Core:NewModule("RTSetup", {
   migrations = migrations,
   profiles = false,
   defaults = { global = {}, profile = {} },
-  -- (stay through Reset RoboTools Settings, Core/Engine/Reset.lua: the old backups still waiting to
-  -- move to their own table, what was applied, the account's TSM profile with who was moved to it, so neither turns
-  -- that off or makes Apply read as never done, and the line said after the reload)
+  -- What Reset RoboTools Settings leaves alone, or Apply would read as never done
   keepGlobal = { Core.Backups.WAITING_KEY, "applied", "accountProfile", "profilePick", "pickApplied", "report" },
 })
 ns.RTSetup = M
 
-M.FORMAT = 1 -- the snapshot layout; bump with a SNAPSHOT_MIGRATIONS entry when it changes
+M.FORMAT = 1 -- the snapshot's layout. A new one needs a SNAPSHOT_MIGRATIONS entry
 M.MAX_SAVES = 5
--- (a save's `kind`, the core's name: the backup before group moves, one kept and not counted in MAX_SAVES)
+-- The kind of the backup made before group moves. One is kept, and it doesn't count in MAX_SAVES
 M.MOVES_KIND = Core.Backups.MOVES_KIND
 M.MODE_ADD, M.MODE_FRESH = MODE_ADD, MODE_FRESH
--- Whether the setup's TSM box has anything to do: TSM is there, and the choice (mode: M.MODE_ADD, or Start
--- fresh when left out) would change something
+
+--- Check whether a choice would change anything in TSM. No mode means Start fresh
 ---@param mode string|nil
 ---@return boolean
 function M.CanApplyPreferred(mode)
   return (M.Check()) == true and M.HasChanges(nil, mode) and true or false
 end
 
--- The choice the setup's TSM box starts on: the one last applied (a rerun remembers it), else Keep my TSM groups
+--- Get the choice the setup starts on: the one last applied, or Keep my TSM groups
 ---@return string
 function M.Choice()
   local applied = M.db.global.applied
@@ -189,19 +137,14 @@ function M.Choice()
   return MODE_ADD
 end
 
--- Whether the Preferred settings were applied by 2.2 or an earlier version, into another profile than
--- M.PREFERRED_PROFILE ("RoboTools Default", or the player's own). That setup still stands where it went, so nothing
--- on the page says "do this first" (no glow) until a newer version is out, though either choice is there to take.
--- (The one RoboTools made isn't another one, whatever its name is now.)
+--- Check whether the Preferred settings were last applied into a profile that isn't ours, as 2.2 and before did
 ---@return boolean
 function M.AppliedElsewhere()
   local applied = M.db.global.applied
   return type(applied) == "table" and applied.profile ~= PREFERRED_PROFILE and not applied.isOurs
 end
 
--- Whether a newer version of the Preferred settings is out than the one applied and it would change something in
--- TSM, by the choice last applied (false when never applied). A newer version that changes nothing, like one whose
--- only change Update TSM already wrote, isn't news: the page says applied, and the setup's box isn't ticked for it.
+--- Check whether a newer version of the Preferred settings is out, and would change something in TSM
 ---@return boolean
 function M.NewerThanApplied()
   local applied, preferred = M.db.global.applied, ns.RTSetupData
@@ -211,12 +154,10 @@ function M.NewerThanApplied()
   return M.HasChanges(nil, M.Choice()) and true or false
 end
 
--- The Preferred settings as a setup, the one way every reader gets them: Data.lua's groups, operations and settings
--- with the short list of custom sources (and their formats) made from the levers as the player set them
--- (Core.Logic.Generate), so Preview, the page and Apply all see what Apply writes. `levers` = the values the sources
--- were made from (Saves.lua records them with the write). Made again only when a lever changes; read it, don't
--- change it.
+-- Made again only when a lever changes
 local preferredSetup = { key = nil, setup = nil }
+
+--- Get the Preferred settings: Data.lua's setup, its custom sources made from the levers. Read it, never change it
 ---@return table|nil
 function M.Preferred()
   local data = ns.RTSetupData
@@ -247,25 +188,24 @@ function M.Preferred()
   return preferredSetup.setup
 end
 
--- Whether a setup is the Preferred settings (M.Preferred's own table, not anything a string or a backup could say)
+--- Check whether a setup is the Preferred settings, by the table itself, not by what it says
 ---@param snapshot table|nil
 ---@return boolean
 function M.IsPreferred(snapshot)
   return snapshot ~= nil and snapshot == preferredSetup.setup
 end
 
-local APP_HELPER = "TradeSkillMaster_AppHelper" -- the addon TSM's Desktop App installs: it brings TSM its AH prices
+local APP_HELPER = "TradeSkillMaster_AppHelper" -- comes with TSM's Desktop App, and brings TSM its prices
 M.APP_HELPER_TEXT = "TSM's App Helper isn't loaded, so TSM has no auction house prices and RoboTools can't "
   .. "suggest Post Auction or Disenchant. Get the TSM Desktop App at tradeskillmaster.com, add your realm in it, "
   .. "then restart WoW."
--- The same in chat, at every login until it's there: what is missing, and where the steps above are
+-- The same in chat, at every login until it's there
 local APP_HELPER_LINE = "No TSM App Helper, so no auction prices: Post Auction and Disenchant can't be suggested. "
   .. "/rts opt shows how to get it."
--- What the built-in setup (Data.lua) is called everywhere: the core's value under the module's name, so the UI
--- files ask the module
+-- What the built-in setup is called, for the UI files
 M.PREFERRED = Core.Config.PREFERRED_SETUP
 M.FIELDS = { "sources", "sourceFormats", "groups", "items", "operations", "gatheringSources" }
-M.REQUIRED = { sources = true, groups = true, items = true, operations = true } -- no Apply / Restore without these
+M.REQUIRED = { sources = true, groups = true, items = true, operations = true } -- no Apply or Restore without these
 M.FIELD_NAMES = {
   sources = "custom sources",
   sourceFormats = "custom source formats",
@@ -275,19 +215,14 @@ M.FIELD_NAMES = {
   gatheringSources = "gathering source order",
 }
 
---- Whether TSM's App Helper is loaded (without it TSM has no auction house prices, so nothing to base a Suggest on)
+--- Check whether TSM's App Helper is loaded. Without it TSM has no auction house prices
 function M.HasAppHelper()
   return Core.IsAddOnLoaded(APP_HELPER)
 end
 
--- The settings RT Setup copies, with readable names: every setting on TSM's settings pages that a friend
--- should get (TSM 4.15's schema, LibTSMSystem AddonSettings/Schema.lua), plus the post scan columns.
--- This is the allow-list: nothing else is ever captured or written, whatever a snapshot or an import string
--- holds. The script that generates Data.lua reads this same list, and the project's tests check it against
--- TSM's own schema, so a setting TSM adds later shows up as a failed test until it's put here or in
--- SETTINGS_NEVER.
+-- The only TSM settings a setup ever holds or writes. The script that makes Data.lua reads this list too
 M.SETTING_NAMES = {
-  -- Tooltips (enabled = the master switch; a player with tooltips off gets them back)
+  -- Tooltips. enabled is the master switch
   ["tooltipOptions@enabled"] = "Tooltips: enable TSM tooltips",
   ["tooltipOptions@tooltipShowModifier"] = "Tooltips: show on modifier",
   ["tooltipOptions@embeddedTooltip"] = "Tooltips: embedded tooltip",
@@ -343,9 +278,7 @@ M.SETTING_NAMES = {
   ["vendoringOptions@qsMarketValue"] = "Vendoring: quick sell market value source",
 }
 
--- Settings-page keys that are never copied, and why (the schema test counts these as looked at).
--- The rule: a setup carries what makes TSM and the Suite work the same way (sources, prices, what each module
--- does); how a player likes their own TSM to look and sound stays theirs.
+-- The settings that are never copied, and why. A TSM setting on neither list fails a test
 M.SETTINGS_NEVER = {
   ["coreOptions@auctionSaleSound"] = "the player's own sounds",
   ["auctioningOptions@scanCompleteSound"] = "the player's own sounds",
@@ -369,10 +302,10 @@ function M.SettingName(key)
   return M.SETTING_NAMES[key] or key
 end
 
--- SNAPSHOT_MIGRATIONS[n](snapshot) upgrades a snapshot (a save, or an old Data.lua) to format n
+-- SNAPSHOT_MIGRATIONS[n](snapshot) upgrades a snapshot to format n
 local SNAPSHOT_MIGRATIONS = {}
 
---- The snapshot upgraded to this Suite's format, or nil if it's unreadable or from a newer Suite
+--- Upgrade a snapshot to this version's format, or return nil when it's unreadable or from a newer one
 function M.UpgradeSnapshot(snapshot)
   if type(snapshot) ~= "table" or type(snapshot.fields) ~= "table" then
     return nil
@@ -394,36 +327,22 @@ function M.UpgradeSnapshot(snapshot)
   return snapshot
 end
 
--- (Where each part lives in TSM's saved data, by TSM's saved-data version, and the reads of those parts are the
--- core's: Core/Engine/TSM/Setup.lua, TSM.SetupKey and TSM.SetupPart. A TSM update that moves a key is one new entry
--- in its key map.)
-
--- TSM's saved-data version (nil when TSM isn't loaded), and the installed TSM's version
+-- The version of TSM's saved data (nil when TSM isn't loaded), and TSM's own
 M.DBVersion = TSM.DBVersion
 M.TSMVersion = TSM.Version
 
 -- The active TSM profile's name, or nil
 M.Profile = TSM.Profile
 
--- ============================================================================
--- The Preferred settings' own TSM profile (one, for both choices; this is the name it is made under, and the one it
--- has now is M.TargetProfile's: the player can rename it in TSM). Applying them never touches
--- the profile the player is on: they go into that profile (made the first time: empty for Start fresh, a copy of the
--- player's for Keep my TSM groups, Core.DNSGroup.CopyProfile), and every character is moved to it. The player's old
--- profile stays exactly as it was, and picking it again in "Every character uses" on the Suite's page goes back.
--- (An imported setup, a backup and a restore all work on the active profile, as before.)
--- ============================================================================
-
+-- The name our TSM profile is made under. The player can rename it in TSM, so M.TargetProfile says what it is now
 M.PREFERRED_PROFILE = PREFERRED_PROFILE
 
--- Start fresh's empty profile: makes that profile if TSM doesn't have it yet, with an empty part for each one TSM
--- keeps per profile (the core's, TSM.CreateSetupProfile), so the setup has somewhere to go. true, or false + why
+--- Make our TSM profile, empty, if TSM doesn't have it yet. Returns true, or false and why
 local function PreparePreferredProfile()
   return TSM.CreateSetupProfile(M.PREFERRED_PROFILE)
 end
 
--- Whether TSM's saved data looks the way this version expects: ok, or false + one plain-words reason.
--- Nothing is ever written when this fails.
+--- Check that TSM's saved data looks the way this version expects. When it doesn't, nothing may be written
 function M.Check()
   if not TSM.HasSavedData() then
     return false, TSM.WHY_NO_TSM
@@ -450,22 +369,17 @@ function M.Check()
   return true
 end
 
--- (Comparing a setup with the player's TSM, Add's rules and the preview: Compare.lua)
-
--- What Saves.lua takes from this file (it lists them at its top, under these names; Compare.lua adds its own)
+-- What the module's other files share. Compare.lua and Plan.lua add theirs
 M.setupParts = { PreparePreferredProfile = PreparePreferredProfile }
 
 --- Start up
 
--- (No page and no command of its own: its Apply sits under Getting started on the Suite's page, and the Suite's
--- first-run setup, /rts setup, asks for it as its first step. Both are in Options.lua.)
-
 function M:OnEnable()
-  -- Last session's group moves are TSM's now, whether or not RT Group Picker is on (it's safe to ask twice)
+  -- Last session's group moves are TSM's now, RT Group Picker on or off. Asking twice is safe
   TSM.StartMoves()
   M.AdoptAccountProfile()
-  -- (next frame: TSM finishes its own login first, then it's switched before you open anything; the switch is said
-  -- with the login lines, a failed one at once)
+
+  -- On the next frame, once TSM has finished its own login
   local switched = false
   if M.AccountProfile() then
     C_Timer.After(
@@ -476,9 +390,7 @@ function M:OnEnable()
     )
   end
 
-  -- The login lines (the Suite says them together): what the last Apply or Restore did (news), the profile switch
-  -- (left out right after the tour's reload: its line says what the Apply did, and its ask said every character
-  -- moves), and every login until it's there, App Helper missing (a repeat: the Suggest can't work without it)
+  -- The last true leaves a line out while the setup is pending, and right after the tour's reload
   local S = ns.Suite
   S.AddLoginLine(M, "saying what RT Setup did", M.TakeReportLine)
   S.AddLoginLine(M, "saying this character moved to your account's TSM profile", function()

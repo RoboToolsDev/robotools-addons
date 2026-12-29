@@ -1,31 +1,23 @@
--- RT Setup: sharing a setup as a string (RTSetup.lua is the module; this is part of it).
+-- RT Setup: sharing a setup as a string
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTSetup
 local DataText = Core.DataText
 
--- ============================================================================
--- Sharing: export your setup as a string, import someone else's
---
--- A string is "RTQS:<format>:<D or R>:<payload>~<checksum>". The payload is the snapshot in our own little
--- text format (Core.DataText), compressed with the LibDeflate copy TSM already loads (D) or as-is when it isn't there
--- (R). The checksum (8 hex digits over everything before the ~) catches a string that was cut off or mangled
--- in a paste; strings from 1.3.0 / 1.3.1 have none and still import.
--- Imported strings come from other people, so they're never run as code: a strict parser reads only
--- tables, strings, numbers and true / false, with size and depth limits, and the result is checked part by
--- part before anything is shown or written. Only the allow-listed settings can ever be written (Clean below, and
--- Write in Saves.lua).
--- (The checksum is no lock: anyone can work one out. The parser and the allow-list are what keep a made-up
--- string from doing harm.)
--- What the player is told when a string is refused never describes the format.
--- ============================================================================
+--[[
+  A string is "RTQS:<format>:<D or R>:<payload>~<checksum>".
+  D is compressed with TSM's LibDeflate, R isn't. The checksum catches a bad paste. Strings from 1.3 have none.
+  It comes from another player, so it's never run as code: a strict parser reads it, and only allow-listed settings
+  are kept. The checksum is no protection, since anyone can work one out.
+  A refusal never tells the player what the format is.
+]]
 
 local PREFIX = "RTQS"
-local CHECK_MARK = "~" -- between the string and its checksum (never in a D payload; the last 9 characters)
+local CHECK_MARK = "~" -- never in a D payload
 local NOT_VALID = "That isn't a valid setup string."
 local DAMAGED = "That setup string is damaged. Copy the whole string and try again."
-local MAX_STRING = 4 * 1024 * 1024 -- characters in a pasted string
--- TSM's modules whose operations a setup carries (Mailing's are left out: they name your characters)
+local MAX_STRING = 4 * 1024 * 1024 -- characters
+-- TSM's modules whose operations are shared. Not Mailing: those name the player's characters
 M.OPERATION_MODULES = {
   Auctioning = true,
   Crafting = true,
@@ -35,13 +27,12 @@ M.OPERATION_MODULES = {
   Warehousing = true,
 }
 
---- LibDeflate (the compression library TSM loads), or nil when it isn't there
+--- Get LibDeflate, which TSM loads, or nil
 local function Deflate()
   return LibStub and LibStub("LibDeflate", true) or nil
 end
 
--- A copy of a snapshot that's safe to share: no Mailing operations (they name your characters), groups keep
--- no links to them, and every operation's player / realm ignore lists are emptied
+--- Copy a snapshot without anything that names the player's characters or realms
 function M.Shareable(snapshot)
   local shareable = Core.Copy(snapshot)
   local fields = shareable.fields
@@ -65,7 +56,7 @@ function M.Shareable(snapshot)
   end
 
   fields.operations = sharedOperations
-  for _, group in pairs(fields.groups or {}) do -- group = { [TSM module] = the operations assigned to it }
+  for _, group in pairs(fields.groups or {}) do -- group = { [TSM module] = its operations }
     if type(group) == "table" and type(group.Mailing) == "table" then
       group.Mailing = group.Mailing.override and { override = true } or {}
     end
@@ -75,7 +66,7 @@ function M.Shareable(snapshot)
   return shareable
 end
 
---- Your current setup (the active TSM profile) as a string to share, or nil + why
+--- Write the current setup as a string to share, or return nil and why
 function M.Export()
   local ok, why = M.Check()
   if not ok then
@@ -86,7 +77,7 @@ function M.Export()
   snapshot.label = (M.Profile() or "TSM") .. " setup"
   local text = DataText.Serialize(snapshot)
   local deflate = Deflate()
-  local body -- everything before the checksum: "RTQS:<format>:<D or R>:<payload>"
+  local body -- everything before the checksum
   if deflate then
     local compressed = deflate:EncodeForPrint(deflate:CompressDeflate(text))
     if compressed then
@@ -98,17 +89,16 @@ function M.Export()
   return body .. CHECK_MARK .. DataText.Checksum(body)
 end
 
-local MAX_LABEL_LENGTH, MAX_INFO_LENGTH = 60, 32 -- an imported setup's name; its date and TSM version
+local MAX_LABEL_LENGTH, MAX_INFO_LENGTH = 60, 32 -- the label's, and the date's and TSM version's
 
--- Keeps only what RT Setup can use from an imported snapshot, in the shapes it expects. Returns the
--- snapshot, or nil + why when there's nothing usable.
+--- Keep only what RT Setup can use from an imported snapshot, or return nil and why
 local function Clean(imported)
   if type(imported) ~= "table" or type(imported.fields) ~= "table" then
     return nil, "it isn't an RT Setup string"
   end
 
   local given = imported.fields
-  --- A copy of `map` with only the entries whose key and value pass their checks (nil when it isn't a table)
+  --- Copy the entries whose key and value both pass
   local function OnlyValid(map, keyIsValid, valueIsValid)
     if type(map) ~= "table" then
       return nil
@@ -138,7 +128,7 @@ local function Clean(imported)
   kept.sources = OnlyValid(given.sources, IsString, IsString)
   kept.sourceFormats = OnlyValid(given.sourceFormats, IsString, IsString)
   kept.groups = OnlyValid(given.groups, IsString, IsTable)
-  -- Items: an item (or pet) string, in a group the setup itself has
+  -- An item or pet, in a group the setup has
   kept.items = OnlyValid(given.items, function(itemString)
     return type(itemString) == "string" and itemString:match("^[ip]:%d") ~= nil
   end, function(path)
@@ -178,7 +168,7 @@ local function Clean(imported)
   return clean
 end
 
---- Reads a pasted string: the snapshot, or nil + why (in plain words)
+--- Read a pasted string into a snapshot, or return nil and why
 function M.Decode(text)
   text = strtrim(text or "")
   if text == "" then
@@ -193,7 +183,7 @@ function M.Decode(text)
     return nil, NOT_VALID
   end
 
-  -- The checksum, when the string has one (1.3.0 / 1.3.1 strings don't): a mismatch = cut off or mangled
+  -- Strings from 1.3 have no checksum
   local body, checksum = text:match("^(.*)" .. CHECK_MARK .. "(%x%x%x%x%x%x%x%x)$")
   if body then
     if DataText.Checksum(body) ~= checksum:lower() then
@@ -203,7 +193,7 @@ function M.Decode(text)
     text = body
   end
 
-  -- kind: "D" = the payload is compressed, "R" = it's the plain serialized text
+  -- kind is D for compressed, R for plain
   local format, kind, payload = text:match("^" .. PREFIX .. ":(%d+):([DR]):(.+)$")
   if tonumber(format) > M.FORMAT then
     return nil,
@@ -228,9 +218,10 @@ function M.Decode(text)
     return nil, DAMAGED
   end
 
+  -- A bare value reads fine, but it's no setup
   if type(imported) ~= "table" then
     return nil, NOT_VALID
-  end -- (a bare value: read fine, but not a setup)
+  end
 
   imported.format = tonumber(format)
   local clean = Clean(imported)
@@ -246,7 +237,7 @@ function M.Decode(text)
   return upgraded
 end
 
---- Reads a pasted string and keeps it, ready for the page's preview and Apply. true, or false + why.
+--- Read a pasted string and keep it for the preview and Apply. Returns true, or false and why
 function M.Import(text)
   local snapshot, why = M.Decode(text)
   if not snapshot then

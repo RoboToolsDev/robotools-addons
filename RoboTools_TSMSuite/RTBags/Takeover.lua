@@ -1,5 +1,4 @@
--- RT Bags: the windows, part 5 (Window.lua is the first): the two windows (bags and bank) and taking over the
--- game's own bags and bank.
+-- RT Bags: the two windows (bags and bank), and taking over from the game's own
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTBags
@@ -8,13 +7,12 @@ local RefreshButton, BUTTON_AREAS = M.windowParts.RefreshButton, M.windowParts.b
 local Money = M.Money
 local SlotKey, ButtonKey = M.SlotKey, M.ButtonKey
 
--- The login line while another bag addon has the bags (%s = its name); /rts bags opens the page with its Turn off
--- button
+-- The login line while another bag addon has the bags
 local OTHER_ADDON_LINE = "RT Bags is off because %s is on. Type /rts bags to use RT Bags instead."
 
 --- The two windows
 
---- Closing the bank window ends the visit to the banker (like Blizzard's bank), unless the visit already ended
+--- End the visit to the banker once our bank window closes, like Blizzard's does
 local function EndBankVisit()
   if not M.atBank then
     return
@@ -46,7 +44,8 @@ M.bank = M.NewView({
 })
 M.buttons, M.headers, M.unitBoxes = M.bags.buttons, M.bags.headers, M.bags.unitBoxes
 
---- The bags window, by name (the rest of the module, the options page and the tests use these)
+--- The bags window, by name
+
 function M.Open()
   M.bags:Open()
 end
@@ -69,7 +68,7 @@ function M.SetSearch(text)
   end
 end
 
---- Every open window (after a setting changed)
+--- Refresh every open window
 function M.RefreshAll(sort)
   for _, view in pairs(M.views) do
     if view:IsOpen() then
@@ -78,9 +77,9 @@ function M.RefreshAll(sort)
   end
 end
 
---- Taking over the bags (B, the bag buttons, vendor / mailbox / bank opening them) and the bank
+--- Taking over from the game's own bags and bank
 
--- A frame that's never shown: Blizzard's own bag and bank windows are parented to it, so they can't show
+-- Never shown, so Blizzard's bag and bank windows inside it can't show either
 local hiddenParent
 
 local function HiddenParent()
@@ -91,7 +90,7 @@ local function HiddenParent()
   return hiddenParent
 end
 
-local BLIZZARD_BAG_FRAMES = 6 -- the game's own bag windows are ContainerFrame1 .. ContainerFrame6
+local BLIZZARD_BAG_FRAMES = 6 -- ContainerFrame1 to ContainerFrame6
 
 local function HideDefaultBags()
   for index = 1, BLIZZARD_BAG_FRAMES do
@@ -106,13 +105,12 @@ local function HideDefaultBags()
   end
 end
 
--- Blizzard's bank window: see-through until the first visit has set it up, then put away for good (its
--- own scripts off, so it never opens over ours)
 local bankHidden = false
--- The first visit to a banker: Blizzard's bank window is still alive, from the banker opening until it's put
--- away a frame later, and it runs the game's own bag functions as it shows and hides. While this is set,
--- none of those can close the bags the banker just opened (see RequestBags).
+
+-- Set until Blizzard's bank window is put away: it runs the game's bag functions, which would close our bags
 local bankSettling = false
+
+--- Put Blizzard's bank window away for good, its scripts off so it never opens over ours
 local function HideDefaultBank()
   if bankHidden or not BankFrame then
     return
@@ -127,17 +125,16 @@ local function HideDefaultBank()
   BankFrame:SetParent(HiddenParent())
 end
 
--- One key press (one frame) decides once. Several of Blizzard's bag functions call each other on a single
--- press, in an order we don't control (and Blizzard's idea of whether its own bags are open can be stale),
--- so every call in a press works from whether our bags were open when the press began: any toggle in it
--- means "the opposite of that", and an open / shut (vendor, mailbox, Esc) only counts when nothing toggled.
--- request = "toggle" / "open" / "shut".
-local press -- { at = GetTime(), wasOpen, toggled }
+local press -- { at, wasOpen, toggled }
+
+--- Open, shut or toggle our bags, once per key press
 local function RequestBags(request)
+  -- The banker just opened them
   if bankSettling then
     return
-  end -- (the banker just opened them: Blizzard's bank window doesn't get a say)
+  end
 
+  -- Blizzard's bag functions call each other in one press, in any order, so go by how ours were when it began
   local now = Core.Now()
   if not press or press.at ~= now then
     press = { at = now, wasOpen = M.bags:IsOpen() }
@@ -164,14 +161,13 @@ local function ToggleOnce()
   RequestBags("toggle")
 end
 
---- Opening / closing from inside Open/CloseAllBags is handled by those hooks
+--- Check whether this comes from inside OpenAllBags or CloseAllBags, which have hooks of their own
 local function FromAllBags()
   local stack = debugstack and debugstack() or ""
   return stack:find("OpenAllBags", 1, true) or stack:find("CloseAllBags", 1, true)
 end
 
--- Runs fn(button) on every shown button for a bag slot (it can have one in the sections and one in Full Inventory,
--- in either window)
+--- Run a function on every shown button of a bag slot: it can have one in a section and one in Full Inventory
 local function EachButton(bag, slot, fn)
   for _, view in pairs(M.views) do
     for _, area in ipairs(BUTTON_AREAS) do
@@ -183,7 +179,7 @@ local function EachButton(bag, slot, fn)
   end
 end
 
--- Added at load time, so a turned-off module's command can still say it's off
+-- Added at load, so a turned-off module's command can still say it's off
 ns.Suite.AddDebugCommand("bags", M, "bag report (reset: forget bags that refused an item)", function(rest)
   if strtrim(rest or ""):lower() == "reset" then
     M.ForgetRefusingBags()
@@ -194,37 +190,38 @@ ns.Suite.AddDebugCommand("bags", M, "bag report (reset: forget bags that refused
   UI.OpenCopyWindow("RT Bags: bag report", M.BagReport())
 end)
 
---- Start up: M.EnableBags, in the parts it runs top to bottom
+--- Start up, in the parts M.EnableBags runs top to bottom
 
--- The sections changed (a group tree's eye, a checkbox on the settings page): the open windows catch up, and so
--- does everything that shows the setting (the page's checkboxes, every tree's eyes)
+--- Update everything that shows which sections are on
 local function SectionsChanged()
   M.RefreshAll(true)
   UI.GroupToggleChanged()
 end
 
--- A group tree folded or opened a group: the bags window shows it (a subgroup folded while it's open keeps its spot
--- until the next sort or reopen), and so does every other tree
+--- Update the bags window and every group tree after a fold
 local function FoldsChanged()
   M.bags:Refresh(false)
   UI.FoldsChanged()
 end
 
---- What other windows get from the bags, through the core
+--- Offer the other windows what the bags have, through the core
 local function OfferSections()
-  M.SectionsChanged = SectionsChanged -- (only from here on: while another bag addon has the bags, it does nothing)
+  -- Set only now, so they do nothing while another bag addon has the bags
+  M.SectionsChanged = SectionsChanged
   M.FoldsChanged = FoldsChanged
-  -- Group trees that ask for it fold the same groups the bags window does, both ways
+
+  -- A group folds here and in the group trees at once
   UI.SetFolds(M.FOLDS)
-  -- Group trees that ask for it (RT Group Picker's) get the eye that shows a group as a section here
+  -- The eye that shows a group as a section here
   UI.SetGroupToggle(M.GROUP_TOGGLE)
-  -- And the boxes that are no group (Suggest, Other, Junk, Full Inventory) as views among the groups, in our order
+  -- The boxes that are no group, as rows among the groups
   UI.SetViewRows(M.VIEW_ROWS)
 end
 
---- B, the bag buttons and everything else that opens or shuts the game's bags open or shut ours
+--- Make B, the bag buttons and whatever else opens or shuts the game's bags do it to ours
 local function TakeOverBagKeys()
   HideDefaultBags()
+  -- See-through, not hidden: the first visit to a banker still has to set it up
   if BankFrame and BankFrame.SetAlpha then
     BankFrame:SetAlpha(0)
   end
@@ -250,9 +247,8 @@ local function TakeOverBagKeys()
   end)
 
   Hook("OpenAllBags", function() RequestBags("open") end)
-  Hook("CloseAllBags", function()
-    RequestBags("shut")
-  end) -- (Esc runs this too, so one Esc closes the bags)
+  -- Esc runs this too, so one Esc closes the bags
+  Hook("CloseAllBags", function() RequestBags("shut") end)
 
   Hook("OpenBackpack", function()
     if not FromAllBags() then
@@ -261,18 +257,17 @@ local function TakeOverBagKeys()
   end)
 end
 
--- Every bag slot's buttons, made out of combat (View:CreateAllButtons): at login, whenever the bags change
--- (a new bag), and when combat ends if it couldn't then
+--- Make the buttons for every bag slot. It can't in combat, so this runs again when combat ends
 local function CreateBagButtons()
   M.bags:CreateAllButtons()
 end
 
---- The banker: our bank window and the bags open together, and close together
+--- Open our bank and bags together at the banker, and shut them together
 local function ListenForBank()
   M:RegisterEvent("BANKFRAME_OPENED", function()
     M.atBank = true
     if C_Timer then
-      -- (the first visit only; over as soon as Blizzard's window is put away, even if that goes wrong)
+      -- Blizzard's window needs a frame to set itself up. SafeCall, so bankSettling ends even if this fails
       bankSettling = not bankHidden
       C_Timer.After(0, function()
         Core.SafeCall(M, "putting away Blizzard's bank window", HideDefaultBank)
@@ -293,7 +288,7 @@ local function ListenForBank()
 
   local function BankChanged()
     if M.IsTidying("bank") then
-      M.bank.dirty = true -- (it redraws once, when its Sort is done)
+      M.bank.dirty = true -- it redraws once, when its Sort is done
     elseif M.bank:IsOpen() then
       M.bank:Refresh(false)
     end
@@ -307,17 +302,16 @@ local function ListenForBank()
   end, "updating your windows after a bag went in or out")
 end
 
--- The bags themselves: what's in them changed (the core's one Bags.OnChanged, so every window reads one walk), an
--- item locked or unlocked, the game refused a move, a cooldown began
+--- Keep the windows in step with the bags, and the tidy going
 local function ListenForBags()
   Core.Bags.OnChanged(Core.Guard(M, "updating your bags", function()
-    CreateBagButtons() -- (a new bag's slots get theirs before they're ever shown; does nothing in combat)
-    -- (view.dirty = it has to redraw when it next can: when it opens, or when its Sort is done)
+    CreateBagButtons() -- a new bag's slots, before they're shown
+    -- A dirty window redraws when it opens, or when its Sort is done
     for _, view in pairs(M.views) do
       if M.IsTidying(view.key) then
-        view.dirty = true -- (a window waits for its Sort to finish: it redraws once, at the end)
+        view.dirty = true
       elseif view:IsOpen() then
-        view:Refresh(false) -- (never sorts while open: nothing shifts)
+        view:Refresh(false) -- never sorts while open, so nothing shifts
       else
         view.dirty = true
       end
@@ -331,10 +325,10 @@ local function ListenForBags()
     if bag and slot then
       EachButton(bag, slot, RefreshButton)
     else
-      M.bags:RefreshBagRow() -- (something you wear: a bag picked up from the bag row turns grey)
+      M.bags:RefreshBagRow() -- a bag picked up from the bag row turns grey
     end
 
-    M.TidyCheck() -- (a Sort's moves are done the moment their items unlock)
+    M.TidyCheck() -- a Sort's moves are done once their items unlock
   end, "updating a bag slot")
 
   M:RegisterEvent("UI_ERROR_MESSAGE", function()
@@ -360,7 +354,7 @@ local function ListenForBags()
   end, "updating item cooldowns")
 end
 
---- The character: what changes on it and shows in the bags (equipment sets, Enchanting, level, gold)
+--- Keep the windows in step with the character: equipment sets, Enchanting, level and gold
 local function ListenForCharacter()
   M:RegisterEvent("EQUIPMENT_SETS_CHANGED", function()
     for _, view in pairs(M.views) do
@@ -373,7 +367,7 @@ local function ListenForCharacter()
   end, "updating your equipment sets")
 
   M:RegisterEvent("SPELLS_CHANGED", function()
-    -- learned (or dropped) Enchanting: soulbound DE items move between Disenchant and Vendor
+    -- Soulbound items to disenchant move between Disenchant and Vendor
     if M.CanDisenchant() ~= M.couldDisenchant then
       M.RefreshAll(false)
     end
@@ -396,15 +390,14 @@ end
 
 function M.EnableBags()
   M.otherAddon = M.OtherBagAddon()
-  if M.otherAddon then -- another bag addon owns the bags and the bank: one login line says so (never a popup), so B
-    -- opening the other one makes sense, until the player picks: turns it off on the page, or unticks RT Bags. One
-    -- they chose to keep in the setup gets no line. (A repeat, skipWhenQuiet: the Suite says it with the other
-    -- login lines, and leaves it out while the setup is pending, when the setup panel names it.)
+  if M.otherAddon then
+    -- One login line names it, never a popup, unless the player chose to keep it
     local other = M.otherAddon
     ns.Suite.AddLoginLine(M, "naming the other bag add-on", function()
+      -- ElvUI's bags have a setting of their own
       if not M.CanTurnOff(other) then
         return M.OtherBagAddonNote()
-      end -- (ElvUI's bags: its own setting is the switch)
+      end
 
       if M.ShouldAskToTurnOff(other) then
         return OTHER_ADDON_LINE:format(other)
