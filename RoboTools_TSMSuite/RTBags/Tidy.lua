@@ -40,9 +40,7 @@ local BAG_EQUIP_SLOTS = { INVTYPE_BAG = true, INVTYPE_QUIVER = true }
 
 local Now, SlotKey, BagAndSlot = Core.Now, M.SlotKey, M.BagAndSlot
 
--- ============================================================================
--- Reading the bags
--- ============================================================================
+--- Reading the bags
 
 -- What decides where an item can go, its fit: { max = its max stack, reagent = whether the reagent bag takes it,
 -- family = its bag family (a bit per kind of special bag it fits) }, from the core's item info (Core.Item.Info,
@@ -51,12 +49,21 @@ local UNKNOWN_ITEM = { max = 1, reagent = false, family = 0 } -- until then: tre
 local knownItems = {}
 local function FitOf(itemID)
   local known = knownItems[itemID]
-  if known then return known end
+  if known then
+    return known
+  end
+
   local info = Core.Item.Info(itemID)
   local maxStack = info and info.stackSize
-  if type(maxStack) ~= "number" then return UNKNOWN_ITEM end -- (not loaded yet: ask again)
+  if type(maxStack) ~= "number" then
+    return UNKNOWN_ITEM
+  end -- (not loaded yet: ask again)
+
   local family = 0
-  if not BAG_EQUIP_SLOTS[info.equipLoc or ""] then family = Core.Item.Family(itemID) or 0 end
+  if not BAG_EQUIP_SLOTS[info.equipLoc or ""] then
+    family = Core.Item.Family(itemID) or 0
+  end
+
   known = { max = maxStack, reagent = info.isReagent and true or false, family = family }
   knownItems[itemID] = known
   return known
@@ -72,14 +79,22 @@ end
 
 local function RefusingBagItems()
   local global = M.db and M.db.global
-  if not global then return {} end
-  if type(global.refusingBags) ~= "table" then global.refusingBags = {} end
+  if not global then
+    return {}
+  end
+
+  if type(global.refusingBags) ~= "table" then
+    global.refusingBags = {}
+  end
+
   return global.refusingBags
 end
 
--- Whether a bag refused an item it read as taking (this session, or its bag item ever)
+--- Whether a bag refused an item it read as taking (this session, or its bag item ever)
 local function IsRefusingBag(bag)
-  if refusedBags[BagSessionKey(bag)] then return true end
+  if refusedBags[BagSessionKey(bag)] then
+    return true
+  end
   local bagItemID = Bags.BagItemID(bag)
   return bagItemID ~= nil and RefusingBagItems()[bagItemID] == true
 end
@@ -87,13 +102,17 @@ end
 local function RememberRefusingBag(bag)
   refusedBags[BagSessionKey(bag)] = true
   local bagItemID = Bags.BagItemID(bag)
-  if bagItemID then RefusingBagItems()[bagItemID] = true end
+  if bagItemID then
+    RefusingBagItems()[bagItemID] = true
+  end
 end
 
--- Forgets every bag that refused an item (/rts debug bags reset), so the tidy uses them again
+--- Forgets every bag that refused an item (/rts debug bags reset), so the tidy uses them again
 function M.ForgetRefusingBags()
   refusedBags = {}
-  if M.db then M.db.global.refusingBags = nil end
+  if M.db then
+    M.db.global.refusingBags = nil
+  end
 end
 
 -- The bags (where = "bags") or the bank's ("bank") as the tidy sees them:
@@ -116,32 +135,43 @@ function M.TidyState(where)
       elseif not isReagentBag then
         bagFamily = Bags.BagFamily(bag)
       end
+
       state.bags[#state.bags + 1] = { id = bag, size = bagInfo.size, reagent = isReagentBag, family = bagFamily }
       tidied[bag] = true
     end
   end
+
   for _, entry in ipairs(read.entries) do
     if tidied[entry.bag] then
       local itemID = entry.itemID or Core.Item.ItemID(entry.link) or 0
       local fit = FitOf(itemID)
-      state.items[SlotKey(entry.bag, entry.slot)] = { id = itemID, count = entry.count, max = fit.max,
-        reagent = fit.reagent, family = fit.family, locked = entry.isLocked }
+      state.items[SlotKey(entry.bag, entry.slot)] = {
+        id = itemID,
+        count = entry.count,
+        max = fit.max,
+        reagent = fit.reagent,
+        family = fit.family,
+        locked = entry.isLocked,
+      }
     end
   end
+
   return state
 end
 
--- ============================================================================
--- The next moves
--- ============================================================================
+--- The next moves
 
 -- Whether two bag families share a kind of bag (a bitwise "and", worked out in plain arithmetic: Lua 5.1 has
 -- no bit operations of its own). Each family is a number with one bit per kind of special bag.
 local function FamiliesOverlap(familyA, familyB)
   while familyA > 0 and familyB > 0 do
-    if familyA % 2 >= 1 and familyB % 2 >= 1 then return true end -- (both have their lowest bit set)
+    if familyA % 2 >= 1 and familyB % 2 >= 1 then
+      return true
+    end -- (both have their lowest bit set)
+
     familyA, familyB = math.floor(familyA / 2), math.floor(familyB / 2) -- (on to the next bit)
   end
+
   return false
 end
 
@@ -149,9 +179,11 @@ local function IsSpecial(bag)
   return bag.reagent or bag.family ~= 0
 end
 
--- Whether a bag takes an item
+--- Whether a bag takes an item
 local function Fits(item, bag)
-  if bag.reagent then return item.reagent end
+  if bag.reagent then
+    return item.reagent
+  end
   return bag.family == 0 or FamiliesOverlap(item.family, bag.family)
 end
 
@@ -167,7 +199,8 @@ function M.TidyMoves(state, blocked, limit)
     inAMove[from], inAMove[to] = true, true
     moves[#moves + 1] = { kind = kind, from = from, to = to, block = block }
   end
-  -- The item in a slot if it can be picked up now: there, not locked, not in a move already (else nil)
+
+  --- The item in a slot if it can be picked up now: there, not locked, not in a move already (else nil)
   local function MovableItem(slotKey)
     local item = items[slotKey]
     return item and not item.locked and not inAMove[slotKey] and item or nil
@@ -177,7 +210,9 @@ function M.TidyMoves(state, blocked, limit)
   local specialSlots, normalSlots = {}, {}
   for _, bag in ipairs(state.bags) do
     local slots = IsSpecial(bag) and specialSlots or normalSlots
-    for slot = 1, bag.size do slots[#slots + 1] = { key = SlotKey(bag.id, slot), bag = bag } end
+    for slot = 1, bag.size do
+      slots[#slots + 1] = { key = SlotKey(bag.id, slot), bag = bag }
+    end
   end
 
   -- 1. Stacks: an item's partial stacks pair up, the last onto the first, the one before it onto the second
@@ -190,10 +225,12 @@ function M.TidyMoves(state, blocked, limit)
           partialStacks[item.id] = {}
           partialItemIDs[#partialItemIDs + 1] = item.id
         end
+
         table.insert(partialStacks[item.id], slot.key)
       end
     end
   end
+
   for _, itemID in ipairs(partialItemIDs) do
     local stackKeys = partialStacks[itemID]
     for onto = 1, #stackKeys do
@@ -204,7 +241,10 @@ function M.TidyMoves(state, blocked, limit)
           AddMove("stack", fromKey, ontoKey, block)
         end
       end
-      if #moves >= limit then return moves end
+
+      if #moves >= limit then
+        return moves
+      end
     end
   end
 
@@ -222,7 +262,10 @@ function M.TidyMoves(state, blocked, limit)
           break
         end
       end
-      if #moves >= limit then return moves end
+
+      if #moves >= limit then
+        return moves
+      end
     end
   end
 
@@ -239,12 +282,11 @@ function M.TidyMoves(state, blocked, limit)
       front, back = front + 1, back - 1
     end
   end
+
   return moves
 end
 
--- ============================================================================
--- A run: send the moves, wait for the game, ask for the next ones
--- ============================================================================
+--- A run: send the moves, wait for the game, ask for the next ones
 
 -- One run at a time, for the bags or for the bank. The run in progress: { where, onDone, blocked, passes,
 -- moved = how many moves landed, sent = the moves on their way, sentAt = when they went out, waiting = a
@@ -258,12 +300,12 @@ local gameBlocks = {}
 -- "fit:" blocks from earlier runs: a bag that refused an item isn't asked again this session
 local refusedFits = {}
 
--- Whether a run is going (where = only one for those bags)
+--- Whether a run is going (where = only one for those bags)
 function M.IsTidying(where)
   return run ~= nil and (where == nil or run.where == where)
 end
 
--- Whether a sort tidies the real bags and bank: a setting, on unless the player turned it off
+--- Whether a sort tidies the real bags and bank: a setting, on unless the player turned it off
 function M.TidyOn()
   return M.db.global.tidy ~= false
 end
@@ -275,7 +317,9 @@ function M.BagsChanged()
   for where in pairs(changedSinceTidy) do
     local finishedAt = tidyFinishedAt[where]
     local isTidysOwnMoves = (run and run.where == where) or (finishedAt and Now() - finishedAt < SETTLE_SECONDS)
-    if not isTidysOwnMoves then changedSinceTidy[where] = true end
+    if not isTidysOwnMoves then
+      changedSinceTidy[where] = true
+    end
   end
 end
 
@@ -285,9 +329,11 @@ function M.NeedsTidy(where)
   return changedSinceTidy[where] and not gameBlocks[where]
 end
 
--- Whether the player's cursor is holding something
+--- Whether the player's cursor is holding something
 local function CursorIsHolding()
-  if GetCursorInfo then return GetCursorInfo() ~= nil end
+  if GetCursorInfo then
+    return GetCursorInfo() ~= nil
+  end
   return CursorHasItem ~= nil and CursorHasItem() or false
 end
 
@@ -296,7 +342,10 @@ end
 -- addon may keep them off).
 local mutedErrorLines = false
 local function MuteErrorLines()
-  if mutedErrorLines or not (UIErrorsFrame and UIErrorsFrame.IsEventRegistered) then return end
+  if mutedErrorLines or not (UIErrorsFrame and UIErrorsFrame.IsEventRegistered) then
+    return
+  end
+
   if UIErrorsFrame:IsEventRegistered("UI_ERROR_MESSAGE") then
     UIErrorsFrame:UnregisterEvent("UI_ERROR_MESSAGE")
     mutedErrorLines = true
@@ -304,32 +353,47 @@ local function MuteErrorLines()
 end
 
 local function RestoreErrorLines()
-  if not mutedErrorLines then return end
+  if not mutedErrorLines then
+    return
+  end
   mutedErrorLines = false
   UIErrorsFrame:RegisterEvent("UI_ERROR_MESSAGE")
 end
 
--- Whether the player is in combat
+--- Whether the player is in combat
 local function InCombat()
   return InCombatLockdown ~= nil and InCombatLockdown()
 end
 
--- Ends the run. stopped = why it ended early (nil when the bags are tidy).
+--- Ends the run. stopped = why it ended early (nil when the bags are tidy).
 local function Finish(stopped)
   local finished = run
   run = nil
   RestoreErrorLines()
   changedSinceTidy[finished.where] = stopped ~= nil
-  if stopped == "blocked" then gameBlocks[finished.where] = true end
-  if finished.moved > 0 or not stopped then gameBlocks[finished.where] = nil end
-  if not stopped then tidyFinishedAt[finished.where] = Now() end
-  if finished.onDone then finished.onDone({ moved = finished.moved, stopped = stopped }) end
+  if stopped == "blocked" then
+    gameBlocks[finished.where] = true
+  end
+
+  if finished.moved > 0 or not stopped then
+    gameBlocks[finished.where] = nil
+  end
+
+  if not stopped then
+    tidyFinishedAt[finished.where] = Now()
+  end
+
+  if finished.onDone then
+    finished.onDone({ moved = finished.moved, stopped = stopped })
+  end
 end
 
 -- Stops those bags' run without telling anyone (their window closed). Moves already sent still land; the
 -- rest waits for the next sort.
 function M.StopTidy(where)
-  if not M.IsTidying(where) then return end
+  if not M.IsTidying(where) then
+    return
+  end
   run, changedSinceTidy[where] = nil, true
   RestoreErrorLines()
 end
@@ -338,12 +402,16 @@ end
 -- the spot (the item is back where it was).
 local function Send(fromKey, toKey)
   C_Container.PickupContainerItem(BagAndSlot(fromKey))
-  if not CursorIsHolding() then return false end
+  if not CursorIsHolding() then
+    return false
+  end
+
   C_Container.PickupContainerItem(BagAndSlot(toKey))
   if CursorIsHolding() then
     Core.Item.ClearCursor()
     return false
   end
+
   return true
 end
 
@@ -359,7 +427,7 @@ local function Block(move, gameRefused)
   end
 end
 
--- What's in a slot, as text ("<item ID>x<count>", "" when it's empty): two looks that differ mean it changed
+--- What's in a slot, as text ("<item ID>x<count>", "" when it's empty): two looks that differ mean it changed
 local function SlotSignature(state, slotKey)
   local item = state.items[slotKey]
   return item and (item.id .. "x" .. item.count) or ""
@@ -370,16 +438,24 @@ local function CountAt(state, slotKey)
   return item and item.count or 0
 end
 
--- Looks again in a moment, in case the game sends nothing more (one wait at a time)
+--- Looks again in a moment, in case the game sends nothing more (one wait at a time)
 local function LookLater()
-  if run.waiting then return end
+  if run.waiting then
+    return
+  end
+
   run.waiting = true
   local thisRun = run
-  C_Timer.After(POLL_SECONDS, Core.Guard(M, "sorting your bags", function()
-    if run ~= thisRun then return end -- (that run ended meanwhile)
-    run.waiting = false
-    M.TidyCheck()
-  end))
+  C_Timer.After(
+    POLL_SECONDS,
+    Core.Guard(M, "sorting your bags", function()
+      if run ~= thisRun then
+        return
+      end -- (that run ended meanwhile)
+      run.waiting = false
+      M.TidyCheck()
+    end)
+  )
 end
 
 -- Whether the moves that were sent are all done. One that landed counts; one that changed nothing with
@@ -398,7 +474,9 @@ local function SentDone(state)
         move.done = true
         run.moved = run.moved + 1
         -- (a stack move that didn't make the target stack bigger: the two just swapped places)
-        if move.kind == "stack" and CountAt(state, move.to) <= move.toCountBefore then Block(move) end
+        if move.kind == "stack" and CountAt(state, move.to) <= move.toCountBefore then
+          Block(move)
+        end
       elseif run.gameRefused or now - run.sentAt >= REFUSE_AFTER_SECONDS then
         move.done = true
         Block(move, run.gameRefused)
@@ -407,27 +485,47 @@ local function SentDone(state)
       end
     end
   end
+
   return not stillWaiting
 end
 
 -- One look at the bags during a run. Once the moves that were sent are done, the next ones go out. Nothing
 -- left to move ends the run.
 local function Look()
-  if InCombat() then return Finish("combat") end -- (moves already sent still land)
+  if InCombat() then
+    return Finish("combat")
+  end -- (moves already sent still land)
+
   local state = M.TidyState(run.where)
   if run.sent then
     if not SentDone(state) then
-      if Now() - run.sentAt > LOCK_TIMEOUT_SECONDS then return Finish("locked") end
+      if Now() - run.sentAt > LOCK_TIMEOUT_SECONDS then
+        return Finish("locked")
+      end
+
       return LookLater()
     end
+
     run.sent = nil
-    if run.gameRefused then state = M.TidyState(run.where) end -- (a bag it refused may read differently now)
+    if run.gameRefused then
+      state = M.TidyState(run.where)
+    end -- (a bag it refused may read differently now)
   end
-  if CursorIsHolding() then return Finish("cursor") end -- (the player picked something up: hands off)
+
+  if CursorIsHolding() then
+    return Finish("cursor")
+  end -- (the player picked something up: hands off)
+
   while not run.sent do
     local moves = M.TidyMoves(state, run.blocked, MOVES_PER_PASS)
-    if #moves == 0 then return Finish() end
-    if run.passes >= MAX_PASSES then return Finish("passes") end
+    if #moves == 0 then
+      return Finish()
+    end
+
+    if run.passes >= MAX_PASSES then
+      return Finish("passes")
+    end
+
     run.passes = run.passes + 1
     local sent, refusedAny = {}, false
     for _, move in ipairs(moves) do
@@ -448,19 +546,24 @@ local function Look()
         refusedAny = true
       end
     end
+
     if #sent > 0 then
       run.sent, run.sentAt, run.gameRefused = sent, Now(), false
     elseif refusedAny then
       state = M.TidyState(run.where) -- (all refused on the spot: plan again right away, from a fresh look)
     end
   end
+
   LookLater()
 end
 
 -- Called when the game unlocks an item or updates the bags, and after the short wait above. Does nothing
 -- outside a run, or from inside a look (picking an item up can make the game say so right then).
 function M.TidyCheck()
-  if not run or run.looking then return end
+  if not run or run.looking then
+    return
+  end
+
   local thisRun = run -- (Look can end the run: the flag is cleared on the run it was set on)
   thisRun.looking = true
   Look()
@@ -470,7 +573,9 @@ end
 -- The game showed an error line. During a run, with moves on their way, that's the game refusing one of
 -- them: the ones that changed nothing are left out now, instead of after a wait.
 function M.OnGameError()
-  if not (run and run.sent) then return end
+  if not (run and run.sent) then
+    return
+  end
   run.gameRefused = true
   M.TidyCheck()
 end
@@ -478,7 +583,9 @@ end
 -- The game blocked an addon's action (it says so from inside the call): during a look that's the move being sent,
 -- whichever addon the game names
 function M.OnGameBlocked()
-  if run and run.looking then run.gameBlocked = true end
+  if run and run.looking then
+    run.gameBlocked = true
+  end
 end
 
 -- Starts a run for the bags or the bank. onDone({ moved = how many moves landed, stopped = nil when they're
@@ -487,9 +594,18 @@ end
 -- nothing to move. Returns false when it can't start: + "busy" while another run is going, + "combat" in combat,
 -- + "holding" while the player holds an item.
 function M.StartTidy(where, onDone)
-  if run then return false, "busy" end
-  if InCombat() then return false, "combat" end
-  if CursorIsHolding() then return false, "holding" end
+  if run then
+    return false, "busy"
+  end
+
+  if InCombat() then
+    return false, "combat"
+  end
+
+  if CursorIsHolding() then
+    return false, "holding"
+  end
+
   run = { where = where, onDone = onDone, blocked = {}, passes = 0, moved = 0 }
   for block in pairs(refusedFits) do run.blocked[block] = true end
   MuteErrorLines()

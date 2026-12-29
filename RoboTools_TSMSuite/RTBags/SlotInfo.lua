@@ -5,34 +5,45 @@ local _, ns = ...
 local Core, M = ns.Core, ns.RTBags
 local TSM = Core.TSM
 
--- ============================================================================
--- Slot facts the windows show (new loot, unusable items, a bag's icon)
--- ============================================================================
+--- Slot facts the windows show (new loot, unusable items, a bag's icon)
 
 -- Items you can't use (gear for another class or armor type, too low level, broken; recipes you can't learn or
 -- already know; potions and other items above your level or skill): its tooltip has a red line, the way the
 -- game marks it. Not counted: red lines that don't stop you using it (can't scrap / disenchant, can't swap in
 -- combat). Remembered per item link; forgotten when you level up.
 local unusableCache = {} -- item link -> true / false
--- Whether a tooltip line's color (the game's { r, g, b }) is the red it uses for "you can't use this"
+--- Whether a tooltip line's color (the game's { r, g, b }) is the red it uses for "you can't use this"
 local function IsRed(color)
-  return type(color) == "table" and type(color.r) == "number" and color.r > 0.99
-    and (color.g or 1) < 0.2 and (color.b or 1) < 0.2
+  return type(color) == "table"
+    and type(color.r) == "number"
+    and color.r > 0.99
+    and (color.g or 1) < 0.2
+    and (color.b or 1) < 0.2
 end
+
 -- The game's own texts for the red lines that don't count (looked up by their global names, so they match
 -- in every language)
 local HARMLESS_RED_LINES = {}
 for _, globalName in ipairs({ "ITEM_SCRAPABLE_NOT", "CANNOT_UNEQUIP_COMBAT", "ITEM_DISENCHANT_NOT_DISENCHANTABLE" }) do
-  if type(_G[globalName]) == "string" then HARMLESS_RED_LINES[_G[globalName]] = true end
+  if type(_G[globalName]) == "string" then
+    HARMLESS_RED_LINES[_G[globalName]] = true
+  end
 end
 
 function M.IsUnusable(bag, slot, link)
-  if type(link) ~= "string" or not (C_TooltipInfo and C_TooltipInfo.GetBagItem) then return false end
-  if unusableCache[link] ~= nil then return unusableCache[link] end
+  if type(link) ~= "string" or not (C_TooltipInfo and C_TooltipInfo.GetBagItem) then
+    return false
+  end
+
+  if unusableCache[link] ~= nil then
+    return unusableCache[link]
+  end
+
   local tooltipData = C_TooltipInfo.GetBagItem(bag, slot)
   if type(tooltipData) ~= "table" or type(tooltipData.lines) ~= "table" then
     return false -- not loaded yet: ask again later
   end
+
   local hasRedLine = false
   for _, line in ipairs(tooltipData.lines) do
     if (IsRed(line.leftColor) and not HARMLESS_RED_LINES[line.leftText]) or IsRed(line.rightColor) then
@@ -40,6 +51,7 @@ function M.IsUnusable(bag, slot, link)
       break
     end
   end
+
   unusableCache[link] = hasRedLine
   return hasRedLine
 end
@@ -51,19 +63,31 @@ end
 -- Look and Feel's boxes for the marks RT Bags paints on the game's squares (Options.lua; nothing saved = on): the
 -- new loot glow, the red can't-use marks, Full Inventory dimming an item on show in an open box above, the
 -- Equipment shield (set items and items kept as Equipment)
-function M.NewItemGlowOn() return M.db.global.newItemGlow ~= false end
-function M.UnusableMarkOn() return M.db.global.unusableMark ~= false end
-function M.DimShownAboveOn() return M.db.global.dimShownAbove ~= false end
-function M.SetMarkOn() return M.db.global.setMark ~= false end
-
-function M.IsNewItem(bag, slot)
-  return M.NewItemGlowOn() and C_NewItems and C_NewItems.IsNewItem
-    and C_NewItems.IsNewItem(bag, slot) and true or false
+function M.NewItemGlowOn()
+  return M.db.global.newItemGlow ~= false
 end
 
--- The inventory slot a bag you carry is equipped in (nil for the backpack and anything that isn't one)
+function M.UnusableMarkOn()
+  return M.db.global.unusableMark ~= false
+end
+
+function M.DimShownAboveOn()
+  return M.db.global.dimShownAbove ~= false
+end
+
+function M.SetMarkOn()
+  return M.db.global.setMark ~= false
+end
+
+function M.IsNewItem(bag, slot)
+  return M.NewItemGlowOn() and C_NewItems and C_NewItems.IsNewItem and C_NewItems.IsNewItem(bag, slot) and true or false
+end
+
+--- The inventory slot a bag you carry is equipped in (nil for the backpack and anything that isn't one)
 function M.BagInventorySlot(bag)
-  if bag < 1 or not C_Container.ContainerIDToInventoryID then return nil end
+  if bag < 1 or not C_Container.ContainerIDToInventoryID then
+    return nil
+  end
   local ok, inventorySlot = pcall(C_Container.ContainerIDToInventoryID, bag) -- (it throws on a bag it doesn't know)
   return ok and inventorySlot or nil
 end
@@ -80,16 +104,17 @@ end
 -- The mark on an equipment set item: a shield (shown small and grey in the square's corner)
 M.SET_ICON = Core.Config.KIND_ICONS.equipment
 
--- ============================================================================
--- The bags you wear: which there are, what's in each bag slot, swapping one, and how full every bag is
--- ============================================================================
+--- The bags you wear: which there are, what's in each bag slot, swapping one, and how full every bag is
 
--- The bag slots you wear a bag in, in order, open ones too, the reagent bag's last: { bag, ... } (never the backpack)
+--- The bag slots you wear a bag in, in order, open ones too, the reagent bag's last: { bag, ... } (never the backpack)
 function M.EquippedBags()
   local bags = {}
   for _, bag in ipairs(Core.Bags.BagIDs()) do
-    if M.BagInventorySlot(bag) then bags[#bags + 1] = bag end
+    if M.BagInventorySlot(bag) then
+      bags[#bags + 1] = bag
+    end
   end
+
   return bags
 end
 
@@ -108,10 +133,17 @@ end
 -- it) }, or nil for an open slot
 function M.EquippedBag(bag)
   local inventorySlot, itemID = M.BagInventorySlot(bag), Core.Bags.BagItemID(bag)
-  if not (inventorySlot and itemID) then return nil end
+  if not (inventorySlot and itemID) then
+    return nil
+  end
+
   local info = Core.Item.Info(itemID)
-  return { itemID = itemID, icon = M.BagIcon(bag), quality = info and info.quality,
-    isLocked = IsInventoryItemLocked ~= nil and IsInventoryItemLocked(inventorySlot) and true or false }
+  return {
+    itemID = itemID,
+    icon = M.BagIcon(bag),
+    quality = info and info.quality,
+    isLocked = IsInventoryItemLocked ~= nil and IsInventoryItemLocked(inventorySlot) and true or false,
+  }
 end
 
 -- What the game's own bag bar does. Dropping puts what you hold in this bag slot: a bag goes on, or swaps with the one
@@ -119,30 +151,48 @@ end
 -- why when it won't (a bag that isn't empty, one too small for what's in it). Out of combat only, all three.
 function M.DropOnBag(bag)
   if bag == M.BACKPACK then
-    if PutItemInBackpack then PutItemInBackpack() end
+    if PutItemInBackpack then
+      PutItemInBackpack()
+    end
+
     return
   end
+
   local inventorySlot = M.BagInventorySlot(bag)
-  if inventorySlot and PutItemInBag then PutItemInBag(inventorySlot) end
+  if inventorySlot and PutItemInBag then
+    PutItemInBag(inventorySlot)
+  end
 end
 
 function M.PickUpBag(bag)
   local inventorySlot = M.BagInventorySlot(bag)
-  if inventorySlot and PickupBagFromSlot then PickupBagFromSlot(inventorySlot) end
+  if inventorySlot and PickupBagFromSlot then
+    PickupBagFromSlot(inventorySlot)
+  end
 end
 
 -- A click: drops what's on the cursor (a vendor's bag counts, though CursorHasItem doesn't), or with an empty one picks
 -- the bag up
 function M.ClickBag(bag)
-  if GetCursorInfo and GetCursorInfo() then M.DropOnBag(bag) else M.PickUpBag(bag) end
+  if GetCursorInfo and GetCursorInfo() then
+    M.DropOnBag(bag)
+  else
+    M.PickUpBag(bag)
+  end
 end
 
--- What a bag is called in the free-slots hover
+--- What a bag is called in the free-slots hover
 local function BagName(bag, index, isBank)
-  if index == 1 then return isBank and "Bank" or "Backpack" end
+  if index == 1 then
+    return isBank and "Bank" or "Backpack"
+  end
+
   local itemID = Core.Bags.BagItemID(bag)
   local info = itemID and Core.Item.Info(itemID)
-  if info and info.name then return info.name end
+  if info and info.name then
+    return info.name
+  end
+
   return isBank and "Bank bag" or "Bag"
 end
 
@@ -151,7 +201,10 @@ end
 function M.SlotCounts(where)
   local read = Core.Bags.Read(where)
   local filled = {} -- bag -> its slots with an item in them
-  for _, entry in ipairs(read.entries) do filled[entry.bag] = (filled[entry.bag] or 0) + 1 end
+  for _, entry in ipairs(read.entries) do
+    filled[entry.bag] = (filled[entry.bag] or 0) + 1
+  end
+
   local rows, totalFree, totalSize = {}, 0, 0
   for index, bagInfo in ipairs(read.bags) do
     if bagInfo.size > 0 and not bagInfo.isKeyring then
@@ -160,17 +213,16 @@ function M.SlotCounts(where)
       totalFree, totalSize = totalFree + free, totalSize + bagInfo.size
     end
   end
+
   return rows, totalFree, totalSize
 end
 
--- ============================================================================
--- Gold (the bottom right of both windows)
--- ============================================================================
+--- Gold (the bottom right of both windows)
 
 -- Copper as text with coin icons (the core's one money look)
 M.MoneyText = Core.Item.MoneyText
 
--- This character's gold as text
+--- This character's gold as text
 function M.Money()
   return M.MoneyText(GetMoney and GetMoney() or 0)
 end
@@ -190,43 +242,58 @@ function M.Gold()
       characters[#characters + 1] = { name = character.name, copper = character.copper }
     end
   end
+
   if not foundMe and myCopperNow then
     characters[#characters + 1] = { name = myName, copper = myCopperNow, isPlayer = true }
   end
+
   table.sort(characters, function(a, b)
-    if a.copper ~= b.copper then return a.copper > b.copper end
+    if a.copper ~= b.copper then
+      return a.copper > b.copper
+    end
     return a.name < b.name
   end)
+
   local total = 0
   for _, character in ipairs(characters) do total = total + character.copper end
   return realmFaction, characters, total
 end
 
--- ============================================================================
--- Bank tabs: buying the next one (Blizzard's own secure purchase script does the confirm and the buy)
--- ============================================================================
+--- Bank tabs: buying the next one (Blizzard's own secure purchase script does the confirm and the buy)
 
--- The game's ID for this character's own bank (as opposed to an account-wide one), or nil on old clients
+--- The game's ID for this character's own bank (as opposed to an account-wide one), or nil on old clients
 function M.BankType()
   return Enum and Enum.BankType and Enum.BankType.Character
 end
 
 function M.CanBuyBankTab()
   local bankType = M.BankType()
-  if not (bankType and C_Bank and C_Bank.CanPurchaseBankTab) then return false end
-  if C_Bank.HasMaxBankTabs and C_Bank.HasMaxBankTabs(bankType) then return false end
+  if not (bankType and C_Bank and C_Bank.CanPurchaseBankTab) then
+    return false
+  end
+
+  if C_Bank.HasMaxBankTabs and C_Bank.HasMaxBankTabs(bankType) then
+    return false
+  end
+
   return C_Bank.CanPurchaseBankTab(bankType) and true or false
 end
 
--- What the next bank tab costs, in copper (nil when the client doesn't say)
+--- What the next bank tab costs, in copper (nil when the client doesn't say)
 function M.BankTabCost()
   local bankType = M.BankType()
-  if not (bankType and C_Bank) then return nil end
+  if not (bankType and C_Bank) then
+    return nil
+  end
+
   if C_Bank.FetchNextPurchasableBankTabData then
     local nextTab = C_Bank.FetchNextPurchasableBankTabData(bankType)
     return type(nextTab) == "table" and nextTab.tabCost or nil
   end
-  if C_Bank.FetchNextPurchasableBankTabCost then return C_Bank.FetchNextPurchasableBankTabCost(bankType) end
+
+  if C_Bank.FetchNextPurchasableBankTabCost then
+    return C_Bank.FetchNextPurchasableBankTabCost(bankType)
+  end
 end
 
 -- ============================================================================
@@ -245,11 +312,14 @@ local FIRST_BANK_BAG_TAB = 2 -- tab 1 is the bank itself
 function M.BankBagSlots()
   local slotKeys = {}
   local bankType, container = M.BankType(), Core.Bags.BankBagContainer()
-  if not (bankType and container and C_Bank.FetchPurchasedBankTabData) then return slotKeys end
+  if not (bankType and container and C_Bank.FetchPurchasedBankTabData) then
+    return slotKeys
+  end
+
   local boughtTabs = C_Bank.FetchPurchasedBankTabData(bankType)
   for tab = FIRST_BANK_BAG_TAB, type(boughtTabs) == "table" and #boughtTabs or 0 do
     slotKeys[#slotKeys + 1] = M.SlotKey(container, tab)
   end
+
   return slotKeys
 end
-

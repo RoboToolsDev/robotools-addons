@@ -94,7 +94,10 @@ local migrations = {
   -- on a new install, where there are no saves.)
   [2] = function(saved)
     local global = saved.global
-    if type(global) ~= "table" or type(global.saves) ~= "table" then return end
+    if type(global) ~= "table" or type(global.saves) ~= "table" then
+      return
+    end
+
     local count = 0
     for index = #global.saves, 1, -1 do
       local save = global.saves[index]
@@ -103,6 +106,7 @@ local migrations = {
         save.number = count
       end
     end
+
     global.backupNumber = count
   end,
   -- 3: setup offers two choices, so what was applied says which and where. Everything applied before was
@@ -110,14 +114,19 @@ local migrations = {
   -- settings part and on a new install, where nothing was applied.)
   [3] = function(saved)
     local applied = type(saved.global) == "table" and saved.global.applied
-    if type(applied) ~= "table" or applied.mode ~= nil then return end
+    if type(applied) ~= "table" or applied.mode ~= nil then
+      return
+    end
+
     applied.mode = MODE_FRESH
     applied.profile = applied.profile or FIRST_PROFILE
   end,
   -- 4: the mark 1.x's "Add item groups to TSM" button left goes: the button and its catalog are long gone and
   -- nothing read the mark. (Also runs on a backup's own settings part and on a new install, where there is none.)
   [4] = function(saved)
-    if type(saved.global) == "table" then saved.global.catalogApplied = nil end
+    if type(saved.global) == "table" then
+      saved.global.catalogApplied = nil
+    end
   end,
   -- 5: the backups leave the main settings for their own saved table. Here the list and its last number are
   -- only set aside, as they were, under backupsToMove; the login moves them onto Core.Backups' setup shelf
@@ -125,11 +134,15 @@ local migrations = {
   -- them, and a new install has none: nothing to set aside.)
   [5] = function(saved)
     local global = saved.global
-    if type(global) ~= "table" then return end
-    if global.saves ~= nil or global.backupNumber ~= nil then
-      global.backupsToMove = { entries = type(global.saves) == "table" and global.saves or {},
-        lastNumber = global.backupNumber }
+    if type(global) ~= "table" then
+      return
     end
+
+    if global.saves ~= nil or global.backupNumber ~= nil then
+      global.backupsToMove =
+        { entries = type(global.saves) == "table" and global.saves or {}, lastNumber = global.backupNumber }
+    end
+
     global.saves, global.backupNumber = nil, nil
   end,
 }
@@ -160,15 +173,22 @@ M.MODE_ADD, M.MODE_FRESH = MODE_ADD, MODE_FRESH
 -- fresh when left out) would change something
 ---@param mode string|nil
 ---@return boolean
-function M.CanApplyPreferred(mode) return (M.Check()) == true and M.HasChanges(nil, mode) and true or false end
+function M.CanApplyPreferred(mode)
+  return (M.Check()) == true and M.HasChanges(nil, mode) and true or false
+end
+
 -- The choice the setup's TSM box starts on: the one last applied (a rerun remembers it), else Keep my TSM groups
 ---@return string
 function M.Choice()
   local applied = M.db.global.applied
   local mode = type(applied) == "table" and applied.mode
-  if mode == MODE_ADD or mode == MODE_FRESH then return mode end
+  if mode == MODE_ADD or mode == MODE_FRESH then
+    return mode
+  end
+
   return MODE_ADD
 end
+
 -- Whether the Preferred settings were applied by 2.2 or an earlier version, into another profile than
 -- M.PREFERRED_PROFILE ("RoboTools Default", or the player's own). That setup still stands where it went, so nothing
 -- on the page says "do this first" (no glow) until a newer version is out, though either choice is there to take.
@@ -178,6 +198,7 @@ function M.AppliedElsewhere()
   local applied = M.db.global.applied
   return type(applied) == "table" and applied.profile ~= PREFERRED_PROFILE and not applied.isOurs
 end
+
 -- Whether a newer version of the Preferred settings is out than the one applied and it would change something in
 -- TSM, by the choice last applied (false when never applied). A newer version that changes nothing, like one whose
 -- only change Update TSM already wrote, isn't news: the page says applied, and the setup's box isn't ticked for it.
@@ -189,6 +210,7 @@ function M.NewerThanApplied()
   end
   return M.HasChanges(nil, M.Choice()) and true or false
 end
+
 -- The Preferred settings as a setup, the one way every reader gets them: Data.lua's groups, operations and settings
 -- with the short list of custom sources (and their formats) made from the levers as the player set them
 -- (Core.Logic.Generate), so Preview, the page and Apply all see what Apply writes. `levers` = the values the sources
@@ -198,46 +220,62 @@ local preferredSetup = { key = nil, setup = nil }
 ---@return table|nil
 function M.Preferred()
   local data = ns.RTSetupData
-  if type(data) ~= "table" or type(data.fields) ~= "table" then return data end
+  if type(data) ~= "table" or type(data.fields) ~= "table" then
+    return data
+  end
+
   local Levers, Logic = Core.Levers, Core.Logic
   local levers, parts = Levers.Values(), {}
-  for index, lever in ipairs(Levers.LIST) do parts[index] = tostring(levers[lever.name]) end
+  for index, lever in ipairs(Levers.LIST) do
+    parts[index] = tostring(levers[lever.name])
+  end
+
   local key = table.concat(parts, ",")
   if preferredSetup.key ~= key then
     local setup, fields = {}, {}
     for field, value in pairs(data) do setup[field] = value end
     for field, value in pairs(data.fields) do fields[field] = value end
     fields.sources, fields.sourceFormats = Logic.Generate.ShortList(levers), {}
-    for name in pairs(fields.sources) do fields.sourceFormats[name] = Logic.Formulas.FORMATS[name] or "gold" end
+    for name in pairs(fields.sources) do
+      fields.sourceFormats[name] = Logic.Formulas.FORMATS[name] or "gold"
+    end
+
     setup.fields, setup.levers, setup.shipped = fields, levers, nil
     preferredSetup.key, preferredSetup.setup = key, setup
   end
+
   return preferredSetup.setup
 end
+
 -- Whether a setup is the Preferred settings (M.Preferred's own table, not anything a string or a backup could say)
 ---@param snapshot table|nil
 ---@return boolean
 function M.IsPreferred(snapshot)
   return snapshot ~= nil and snapshot == preferredSetup.setup
 end
+
 local APP_HELPER = "TradeSkillMaster_AppHelper" -- the addon TSM's Desktop App installs: it brings TSM its AH prices
-M.APP_HELPER_TEXT = "TSM's App Helper isn't loaded, so TSM has no auction house prices and RoboTools can't " ..
-  "suggest Post Auction or Disenchant. Get the TSM Desktop App at tradeskillmaster.com, add your realm in it, " ..
-  "then restart WoW."
+M.APP_HELPER_TEXT = "TSM's App Helper isn't loaded, so TSM has no auction house prices and RoboTools can't "
+  .. "suggest Post Auction or Disenchant. Get the TSM Desktop App at tradeskillmaster.com, add your realm in it, "
+  .. "then restart WoW."
 -- The same in chat, at every login until it's there: what is missing, and where the steps above are
-local APP_HELPER_LINE = "No TSM App Helper, so no auction prices: Post Auction and Disenchant can't be suggested. " ..
-  "/rts opt shows how to get it."
+local APP_HELPER_LINE = "No TSM App Helper, so no auction prices: Post Auction and Disenchant can't be suggested. "
+  .. "/rts opt shows how to get it."
 -- What the built-in setup (Data.lua) is called everywhere: the core's value under the module's name, so the UI
 -- files ask the module
 M.PREFERRED = Core.Config.PREFERRED_SETUP
 M.FIELDS = { "sources", "sourceFormats", "groups", "items", "operations", "gatheringSources" }
 M.REQUIRED = { sources = true, groups = true, items = true, operations = true } -- no Apply / Restore without these
 M.FIELD_NAMES = {
-  sources = "custom sources", sourceFormats = "custom source formats", groups = "groups", items = "group items",
-  operations = "operations", gatheringSources = "gathering source order",
+  sources = "custom sources",
+  sourceFormats = "custom source formats",
+  groups = "groups",
+  items = "group items",
+  operations = "operations",
+  gatheringSources = "gathering source order",
 }
 
--- Whether TSM's App Helper is loaded (without it TSM has no auction house prices, so nothing to base a Suggest on)
+--- Whether TSM's App Helper is loaded (without it TSM has no auction house prices, so nothing to base a Suggest on)
 function M.HasAppHelper()
   return Core.IsAddOnLoaded(APP_HELPER)
 end
@@ -334,15 +372,25 @@ end
 -- SNAPSHOT_MIGRATIONS[n](snapshot) upgrades a snapshot (a save, or an old Data.lua) to format n
 local SNAPSHOT_MIGRATIONS = {}
 
--- The snapshot upgraded to this Suite's format, or nil if it's unreadable or from a newer Suite
+--- The snapshot upgraded to this Suite's format, or nil if it's unreadable or from a newer Suite
 function M.UpgradeSnapshot(snapshot)
-  if type(snapshot) ~= "table" or type(snapshot.fields) ~= "table" then return nil end
+  if type(snapshot) ~= "table" or type(snapshot.fields) ~= "table" then
+    return nil
+  end
+
   local itsFormat = tonumber(snapshot.format) or 1
-  if itsFormat > M.FORMAT then return nil end
+  if itsFormat > M.FORMAT then
+    return nil
+  end
+
   for format = itsFormat + 1, M.FORMAT do
-    if SNAPSHOT_MIGRATIONS[format] then SNAPSHOT_MIGRATIONS[format](snapshot) end
+    if SNAPSHOT_MIGRATIONS[format] then
+      SNAPSHOT_MIGRATIONS[format](snapshot)
+    end
+
     snapshot.format = format
   end
+
   return snapshot
 end
 
@@ -377,18 +425,28 @@ end
 -- Whether TSM's saved data looks the way this version expects: ok, or false + one plain-words reason.
 -- Nothing is ever written when this fails.
 function M.Check()
-  if not TSM.HasSavedData() then return false, TSM.WHY_NO_TSM end
+  if not TSM.HasSavedData() then
+    return false, TSM.WHY_NO_TSM
+  end
+
   for _, field in ipairs(M.FIELDS) do
     if M.REQUIRED[field] then
       local value, why = TSM.SetupPart(field)
-      if why then return false, why end
+      if why then
+        return false, why
+      end
+
       if type(value) ~= "table" then
         local builtFor = ns.RTSetupData and ns.RTSetupData.tsmVersion or TSM.BUILT_FOR
-        return false, ("TSM doesn't keep its %s where this version expects (built for TSM %s). Nothing was changed; "
-          .. "set TSM up by hand instead."):format(M.FIELD_NAMES[field], builtFor)
+        return false,
+          (
+            "TSM doesn't keep its %s where this version expects (built for TSM %s). Nothing was changed; "
+            .. "set TSM up by hand instead."
+          ):format(M.FIELD_NAMES[field], builtFor)
       end
     end
   end
+
   return true
 end
 
@@ -397,9 +455,7 @@ end
 -- What Saves.lua takes from this file (it lists them at its top, under these names; Compare.lua adds its own)
 M.setupParts = { PreparePreferredProfile = PreparePreferredProfile }
 
--- ============================================================================
--- Start up
--- ============================================================================
+--- Start up
 
 -- (No page and no command of its own: its Apply sits under Getting started on the Suite's page, and the Suite's
 -- first-run setup, /rts setup, asks for it as its first step. Both are in Options.lua.)
@@ -412,19 +468,28 @@ function M:OnEnable()
   -- with the login lines, a failed one at once)
   local switched = false
   if M.AccountProfile() then
-    C_Timer.After(0, Core.Guard(M, "switching TSM to your account's profile", function()
-      switched = M.KeepAccountProfile(true) == "switched"
-    end))
+    C_Timer.After(
+      0,
+      Core.Guard(M, "switching TSM to your account's profile", function()
+        switched = M.KeepAccountProfile(true) == "switched"
+      end)
+    )
   end
+
   -- The login lines (the Suite says them together): what the last Apply or Restore did (news), the profile switch
   -- (left out right after the tour's reload: its line says what the Apply did, and its ask said every character
   -- moves), and every login until it's there, App Helper missing (a repeat: the Suggest can't work without it)
   local S = ns.Suite
   S.AddLoginLine(M, "saying what RT Setup did", M.TakeReportLine)
   S.AddLoginLine(M, "saying this character moved to your account's TSM profile", function()
-    if switched then return M.SwitchedLine() end
+    if switched then
+      return M.SwitchedLine()
+    end
   end, true)
+
   S.AddLoginLine(M, "saying TSM's App Helper is missing", function()
-    if not M.HasAppHelper() then return Core.Config.CHAT.error .. APP_HELPER_LINE .. "|r" end
+    if not M.HasAppHelper() then
+      return Core.Config.CHAT.error .. APP_HELPER_LINE .. "|r"
+    end
   end, true)
 end

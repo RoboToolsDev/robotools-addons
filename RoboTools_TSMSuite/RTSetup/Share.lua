@@ -27,10 +27,15 @@ local DAMAGED = "That setup string is damaged. Copy the whole string and try aga
 local MAX_STRING = 4 * 1024 * 1024 -- characters in a pasted string
 -- TSM's modules whose operations a setup carries (Mailing's are left out: they name your characters)
 M.OPERATION_MODULES = {
-  Auctioning = true, Crafting = true, Shopping = true, Sniper = true, Vendoring = true, Warehousing = true,
+  Auctioning = true,
+  Crafting = true,
+  Shopping = true,
+  Sniper = true,
+  Vendoring = true,
+  Warehousing = true,
 }
 
--- LibDeflate (the compression library TSM loads), or nil when it isn't there
+--- LibDeflate (the compression library TSM loads), or nil when it isn't there
 local function Deflate()
   return LibStub and LibStub("LibDeflate", true) or nil
 end
@@ -45,27 +50,38 @@ function M.Shareable(snapshot)
     if M.OPERATION_MODULES[module] then
       for _, operation in pairs(operations) do
         if type(operation) == "table" then
-          if operation.ignorePlayer ~= nil then operation.ignorePlayer = {} end
-          if operation.ignoreFactionrealm ~= nil then operation.ignoreFactionrealm = {} end
+          if operation.ignorePlayer ~= nil then
+            operation.ignorePlayer = {}
+          end
+
+          if operation.ignoreFactionrealm ~= nil then
+            operation.ignoreFactionrealm = {}
+          end
         end
       end
+
       sharedOperations[module] = operations
     end
   end
+
   fields.operations = sharedOperations
   for _, group in pairs(fields.groups or {}) do -- group = { [TSM module] = the operations assigned to it }
     if type(group) == "table" and type(group.Mailing) == "table" then
       group.Mailing = group.Mailing.override and { override = true } or {}
     end
   end
+
   shareable.auto, shareable.profile = nil, nil
   return shareable
 end
 
--- Your current setup (the active TSM profile) as a string to share, or nil + why
+--- Your current setup (the active TSM profile) as a string to share, or nil + why
 function M.Export()
   local ok, why = M.Check()
-  if not ok then return nil, why end
+  if not ok then
+    return nil, why
+  end
+
   local snapshot = M.Shareable(M.Capture())
   snapshot.label = (M.Profile() or "TSM") .. " setup"
   local text = DataText.Serialize(snapshot)
@@ -73,8 +89,11 @@ function M.Export()
   local body -- everything before the checksum: "RTQS:<format>:<D or R>:<payload>"
   if deflate then
     local compressed = deflate:EncodeForPrint(deflate:CompressDeflate(text))
-    if compressed then body = ("%s:%d:D:%s"):format(PREFIX, M.FORMAT, compressed) end
+    if compressed then
+      body = ("%s:%d:D:%s"):format(PREFIX, M.FORMAT, compressed)
+    end
   end
+
   body = body or ("%s:%d:R:%s"):format(PREFIX, M.FORMAT, text)
   return body .. CHECK_MARK .. DataText.Checksum(body)
 end
@@ -87,16 +106,24 @@ local function Clean(imported)
   if type(imported) ~= "table" or type(imported.fields) ~= "table" then
     return nil, "it isn't an RT Setup string"
   end
+
   local given = imported.fields
-  -- A copy of `map` with only the entries whose key and value pass their checks (nil when it isn't a table)
+  --- A copy of `map` with only the entries whose key and value pass their checks (nil when it isn't a table)
   local function OnlyValid(map, keyIsValid, valueIsValid)
-    if type(map) ~= "table" then return nil end
+    if type(map) ~= "table" then
+      return nil
+    end
+
     local valid = {}
     for key, value in pairs(map) do
-      if keyIsValid(key) and valueIsValid(value) then valid[key] = value end
+      if keyIsValid(key) and valueIsValid(value) then
+        valid[key] = value
+      end
     end
+
     return valid
   end
+
   local function IsString(value) return type(value) == "string" end
   local function IsTable(value) return type(value) == "table" end
   local clean = {
@@ -112,9 +139,12 @@ local function Clean(imported)
   kept.sourceFormats = OnlyValid(given.sourceFormats, IsString, IsString)
   kept.groups = OnlyValid(given.groups, IsString, IsTable)
   -- Items: an item (or pet) string, in a group the setup itself has
-  kept.items = OnlyValid(given.items,
-    function(itemString) return type(itemString) == "string" and itemString:match("^[ip]:%d") ~= nil end,
-    function(path) return type(path) == "string" and kept.groups ~= nil and kept.groups[path] ~= nil end)
+  kept.items = OnlyValid(given.items, function(itemString)
+    return type(itemString) == "string" and itemString:match("^[ip]:%d") ~= nil
+  end, function(path)
+    return type(path) == "string" and kept.groups ~= nil and kept.groups[path] ~= nil
+  end)
+
   if type(given.operations) == "table" then
     kept.operations = {}
     for module, operations in pairs(given.operations) do
@@ -123,62 +153,106 @@ local function Clean(imported)
       end
     end
   end
+
   if type(given.gatheringSources) == "table" then
     local gatheringSources = {}
     for _, source in ipairs(given.gatheringSources) do
-      if type(source) == "string" then gatheringSources[#gatheringSources + 1] = source end
+      if type(source) == "string" then
+        gatheringSources[#gatheringSources + 1] = source
+      end
     end
+
     kept.gatheringSources = gatheringSources
   end
-  kept.settings = OnlyValid(given.settings, function(setting) return M.SETTING_NAMES[setting] ~= nil end,
-    function() return true end) or {}
+
+  kept.settings = OnlyValid(given.settings, function(setting)
+    return M.SETTING_NAMES[setting] ~= nil
+  end, function()
+    return true
+  end) or {}
+
   if not (kept.sources or kept.groups or kept.operations) then
     return nil, "it has no sources, groups or operations"
   end
+
   return clean
 end
 
--- Reads a pasted string: the snapshot, or nil + why (in plain words)
+--- Reads a pasted string: the snapshot, or nil + why (in plain words)
 function M.Decode(text)
   text = strtrim(text or "")
-  if text == "" then return nil, "Paste a setup string first." end
-  if #text > MAX_STRING then return nil, NOT_VALID end
-  if not text:match("^" .. PREFIX .. ":%d+:[DR]:.") then return nil, NOT_VALID end
+  if text == "" then
+    return nil, "Paste a setup string first."
+  end
+
+  if #text > MAX_STRING then
+    return nil, NOT_VALID
+  end
+
+  if not text:match("^" .. PREFIX .. ":%d+:[DR]:.") then
+    return nil, NOT_VALID
+  end
+
   -- The checksum, when the string has one (1.3.0 / 1.3.1 strings don't): a mismatch = cut off or mangled
   local body, checksum = text:match("^(.*)" .. CHECK_MARK .. "(%x%x%x%x%x%x%x%x)$")
   if body then
-    if DataText.Checksum(body) ~= checksum:lower() then return nil, DAMAGED end
+    if DataText.Checksum(body) ~= checksum:lower() then
+      return nil, DAMAGED
+    end
+
     text = body
   end
+
   -- kind: "D" = the payload is compressed, "R" = it's the plain serialized text
   local format, kind, payload = text:match("^" .. PREFIX .. ":(%d+):([DR]):(.+)$")
   if tonumber(format) > M.FORMAT then
-    return nil, "That setup string comes from a newer RoboTools: TSM Enhancement Suite. Update the addon, " ..
-      "then import it."
+    return nil,
+      "That setup string comes from a newer RoboTools: TSM Enhancement Suite. Update the addon, " .. "then import it."
   end
+
   if kind == "D" then
     local deflate = Deflate()
-    if not deflate then return nil, "That setup string can't be read until TradeSkillMaster is loaded." end
+    if not deflate then
+      return nil, "That setup string can't be read until TradeSkillMaster is loaded."
+    end
+
     local compressed = deflate:DecodeForPrint(payload)
     payload = compressed and deflate:DecompressDeflate(compressed)
-    if type(payload) ~= "string" then return nil, DAMAGED end
+    if type(payload) ~= "string" then
+      return nil, DAMAGED
+    end
   end
+
   local imported = DataText.Deserialize(payload)
-  if imported == nil then return nil, DAMAGED end
-  if type(imported) ~= "table" then return nil, NOT_VALID end -- (a bare value: read fine, but not a setup)
+  if imported == nil then
+    return nil, DAMAGED
+  end
+
+  if type(imported) ~= "table" then
+    return nil, NOT_VALID
+  end -- (a bare value: read fine, but not a setup)
+
   imported.format = tonumber(format)
   local clean = Clean(imported)
-  if not clean then return nil, NOT_VALID end
+  if not clean then
+    return nil, NOT_VALID
+  end
+
   local upgraded = M.UpgradeSnapshot(clean)
-  if not upgraded then return nil, NOT_VALID end
+  if not upgraded then
+    return nil, NOT_VALID
+  end
+
   return upgraded
 end
 
--- Reads a pasted string and keeps it, ready for the page's preview and Apply. true, or false + why.
+--- Reads a pasted string and keeps it, ready for the page's preview and Apply. true, or false + why.
 function M.Import(text)
   local snapshot, why = M.Decode(text)
-  if not snapshot then return false, why end
+  if not snapshot then
+    return false, why
+  end
+
   M.imported = snapshot
   return true
 end
-

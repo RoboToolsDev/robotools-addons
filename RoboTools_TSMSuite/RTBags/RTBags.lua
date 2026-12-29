@@ -88,17 +88,28 @@ local M = Core:NewModule("RTBags", {
       local hadBagsBefore = saved.global ~= nil
       saved.global = saved.global or {}
       local global = saved.global
-      if type(global.customSections) ~= "table" then global.customSections = {} end
+      if type(global.customSections) ~= "table" then
+        global.customSections = {}
+      end
+
       if type(global.containers) ~= "table" then
         global.containers = { Core.Copy(OLD_FLAGS_CONTAINER) }
-        if hadBagsBefore then global.containers[1].parts = Core.Copy(OLD_FLAGS_ORDER) end
+        if hadBagsBefore then
+          global.containers[1].parts = Core.Copy(OLD_FLAGS_ORDER)
+        end
       end
+
       if hadBagsBefore then
         -- (what a new install starts folded is saved as "opened" for them, so nothing folds on its own)
         for setting, startsFolded in pairs({ collapsed = OLD_FOLDED, bankCollapsed = OLD_BANK_FOLDED }) do
-          if type(global[setting]) ~= "table" then global[setting] = {} end
+          if type(global[setting]) ~= "table" then
+            global[setting] = {}
+          end
+
           for unitKey in pairs(startsFolded) do
-            if global[setting][unitKey] == nil then global[setting][unitKey] = false end
+            if global[setting][unitKey] == nil then
+              global[setting][unitKey] = false
+            end
           end
         end
       end
@@ -111,41 +122,70 @@ local M = Core:NewModule("RTBags", {
       local global = saved.global
       local shown = type(global.shown) == "table" and global.shown or {}
       for _, custom in ipairs(type(global.customSections) == "table" and global.customSections or {}) do
-        if type(custom) == "table" and type(custom.group) == "string" then shown[custom.group:lower()] = true end
+        if type(custom) == "table" and type(custom.group) == "string" then
+          shown[custom.group:lower()] = true
+        end
       end
+
       global.shown = shown
       if (startedAt or 0) > 0 then
-        global.layoutBefore = { customSections = global.customSections, containers = global.containers,
-          order = global.order, labels = global.labels, nextId = global.nextId }
+        global.layoutBefore = {
+          customSections = global.customSections,
+          containers = global.containers,
+          order = global.order,
+          labels = global.labels,
+          nextId = global.nextId,
+        }
       else
-        if type(global.hidden) ~= "table" then global.hidden = {} end
+        if type(global.hidden) ~= "table" then
+          global.hidden = {}
+        end
+
         global.hidden.other = true
       end
+
       global.customSections, global.containers, global.order, global.labels, global.nextId = nil, nil, nil, nil, nil
     end,
     -- 4: a new install starts with Other on after all. Anyone whose settings were already here keeps Other as
     -- they had it.
     [4] = function(saved, startedAt)
-      if (startedAt or 0) > 0 then return end
+      if (startedAt or 0) > 0 then
+        return
+      end
+
       local global = saved.global
-      if type(global) == "table" and type(global.hidden) == "table" then global.hidden.other = nil end
+      if type(global) == "table" and type(global.hidden) == "table" then
+        global.hidden.other = nil
+      end
     end,
     -- 5: ...and off again: a new install starts with Other off (Full Inventory already shows those items). Anyone
     -- whose settings were already here keeps it as is.
     [5] = function(saved, startedAt)
-      if (startedAt or 0) > 0 then return end
+      if (startedAt or 0) > 0 then
+        return
+      end
+
       saved.global = saved.global or {}
-      if type(saved.global.hidden) ~= "table" then saved.global.hidden = {} end
+      if type(saved.global.hidden) ~= "table" then
+        saved.global.hidden = {}
+      end
+
       saved.global.hidden.other = true
     end,
     -- 6: the RT rename renamed the windows' frames, and global.sizes is keyed by frame name: move each saved size over
     -- (a size already saved under the new name wins; the old key is cleared either way).
     [6] = function(saved)
       local sizes = type(saved.global) == "table" and saved.global.sizes
-      if type(sizes) ~= "table" then return end
+      if type(sizes) ~= "table" then
+        return
+      end
+
       for oldName, newName in pairs(OLD_SIZE_KEYS) do
         if sizes[oldName] ~= nil then
-          if sizes[newName] == nil then sizes[newName] = sizes[oldName] end
+          if sizes[newName] == nil then
+            sizes[newName] = sizes[oldName]
+          end
+
           sizes[oldName] = nil
         end
       end
@@ -153,7 +193,9 @@ local M = Core:NewModule("RTBags", {
     -- 7: a new install starts with every box folded except Suggest, the one you act on. Anyone whose settings were
     -- already here keeps their bags as they are (foldNew off).
     [7] = function(saved, startedAt)
-      if (startedAt or 0) == 0 then return end
+      if (startedAt or 0) == 0 then
+        return
+      end
       saved.global = saved.global or {}
       saved.global.foldNew = false
     end,
@@ -161,7 +203,9 @@ local M = Core:NewModule("RTBags", {
     -- RT Bags page or with Junk's eye in the Group Picker.
     [8] = function(saved)
       saved.global = saved.global or {}
-      if type(saved.global.hidden) ~= "table" then saved.global.hidden = {} end
+      if type(saved.global.hidden) ~= "table" then
+        saved.global.hidden = {}
+      end
       saved.global.hidden.junk = true
     end,
     -- 9: saved keys with no way left to set them. A built-in section's own name (no window has had a name box since
@@ -169,32 +213,45 @@ local M = Core:NewModule("RTBags", {
     -- this table is touched. A new install has no global table yet.
     [9] = function(saved)
       local global = saved.global
-      if type(global) ~= "table" then return end
+      if type(global) ~= "table" then
+        return
+      end
+
       global.names = nil
-      if type(global.sizes) == "table" then global.sizes.RoboToolsBagsGroupPopup = nil end
+      if type(global.sizes) == "table" then
+        global.sizes.RoboToolsBagsGroupPopup = nil
+      end
     end,
   },
   profiles = false,
   -- (collapsed / bankCollapsed start empty: global.foldNew says what a box nothing is saved for starts as)
-  defaults = { global = { autoSort = "open", collapsed = {}, bankCollapsed = {}, sizes = {},
-    keptBagAddons = {}, foldNew = true },
-    profile = {} },
+  defaults = {
+    global = {
+      autoSort = "open",
+      collapsed = {},
+      bankCollapsed = {},
+      sizes = {},
+      keptBagAddons = {},
+      foldNew = true,
+    },
+    profile = {},
+  },
   -- What Reset RoboTools Settings leaves alone (Core/Engine/Reset.lua): the old layout, the bags that refused the tidy,
   -- and the other bag addons the player chose to keep (no new question after it). The groups the bags have seen
   -- (knownGroups) go with the eyes (shown): a Reset starts both over as a new install does.
   keepGlobal = { "layoutBefore", "refusingBags", "keptBagAddons" },
   -- (its page's Reset button says this in its ask: the boxes' switches and order are ours, the groups are TSM's)
-  resetNote = "Which groups show in your bags, the order of RoboTools' own boxes, and the bags' place and size go " ..
-    "back too. Your TSM groups keep their order.",
+  resetNote = "Which groups show in your bags, the order of RoboTools' own boxes, and the bags' place and size go "
+    .. "back too. Your TSM groups keep their order.",
 })
 ns.RTBags = M
 
--- A slot key names one bag slot as text, "bag:slot" ("0:5"): what every list of squares in this module holds
+--- A slot key names one bag slot as text, "bag:slot" ("0:5"): what every list of squares in this module holds
 function M.SlotKey(bag, slot)
   return bag .. ":" .. slot
 end
 
--- A slot key's bag and slot, as numbers (a bag ID can be negative: the old bank, the keyring)
+--- A slot key's bag and slot, as numbers (a bag ID can be negative: the old bank, the keyring)
 function M.BagAndSlot(slotKey)
   local bag, slot = slotKey:match("^(-?%d+):(%d+)$")
   return tonumber(bag), tonumber(slot)
@@ -203,34 +260,50 @@ end
 M.SORT_MODES = { "open", "button" }
 M.SORT_LABELS = { open = "When the bags open", button = "Only with the Sort button" }
 
--- The auto-sort setting ("open" for anything else, like the "live" mode earlier dev builds had)
+--- The auto-sort setting ("open" for anything else, like the "live" mode earlier dev builds had)
 function M.SortMode()
   return M.SORT_LABELS[M.db.global.autoSort] and M.db.global.autoSort or "open"
 end
 
 -- Other bag addons: RT Bags stays out of the way while one of these is on
-M.OTHER_BAG_ADDONS = { "Baganator", "Bagnon", "AdiBags", "ArkInventory", "BetterBags", "Combuctor", "Inventorian",
-  "LiteBag", "Sorted", "OneBag3", "ElvUI" }
+M.OTHER_BAG_ADDONS = {
+  "Baganator",
+  "Bagnon",
+  "AdiBags",
+  "ArkInventory",
+  "BetterBags",
+  "Combuctor",
+  "Inventorian",
+  "LiteBag",
+  "Sorted",
+  "OneBag3",
+  "ElvUI",
+}
 -- A whole UI that only has bags as one part: it counts only while its bags are on, and it's never offered to be
 -- turned off (its own bag setting is)
 local ELVUI = "ElvUI"
 
--- Whether ElvUI's own bags are on (its settings: ElvUI[1].private.bags.enable; on when they can't be read)
+--- Whether ElvUI's own bags are on (its settings: ElvUI[1].private.bags.enable; on when they can't be read)
 local function ElvUIBagsOn()
   local engine = type(ElvUI) == "table" and ElvUI[1]
   local saved = type(engine) == "table" and type(engine.private) == "table" and engine.private.bags
-  if type(saved) ~= "table" or saved.enable == nil then return true end
+  if type(saved) ~= "table" or saved.enable == nil then
+    return true
+  end
+
   return saved.enable and true or false
 end
 
--- The name of another bag addon that's on, or nil
+--- The name of another bag addon that's on, or nil
 function M.OtherBagAddon()
   for _, name in ipairs(M.OTHER_BAG_ADDONS) do
-    if Core.IsAddOnLoaded(name) and (name ~= ELVUI or ElvUIBagsOn()) then return name end
+    if Core.IsAddOnLoaded(name) and (name ~= ELVUI or ElvUIBagsOn()) then
+      return name
+    end
   end
 end
 
--- Whether that addon can be turned off from here (not ElvUI: its bag setting is the switch)
+--- Whether that addon can be turned off from here (not ElvUI: its bag setting is the switch)
 function M.CanTurnOff(name)
   return name ~= nil and name ~= ELVUI
 end
@@ -239,10 +312,14 @@ end
 -- (what's on, then what to do)
 function M.OtherBagAddonNote()
   local other = M.otherAddon or M.OtherBagAddon()
-  if not other then return nil end
+  if not other then
+    return nil
+  end
+
   if not M.CanTurnOff(other) then
     return ("%s's bags are on. To use RT Bags, turn off %s's bags in its settings (/ec > Bags)."):format(other, other)
   end
+
   return ("%s is on. To use RT Bags, turn %s off."):format(other, other)
 end
 
@@ -259,16 +336,20 @@ end
 -- Turns that addon off for every character on the account (the game's own switch, as in the AddOns list with
 -- "All characters" picked). It takes effect after the reload the caller does. Returns whether it could.
 function M.TurnOffOtherBagAddon(name)
-  if not M.CanTurnOff(name) then return false end
+  if not M.CanTurnOff(name) then
+    return false
+  end
+
   local disable = (C_AddOns and C_AddOns.DisableAddOn) or DisableAddOn
-  if not disable then return false end
+  if not disable then
+    return false
+  end
+
   disable(name) -- (no character given: every character)
   return true
 end
 
--- ============================================================================
--- Start up
--- ============================================================================
+--- Start up
 
 function M:OnEnable()
   M.CreateOptions()
@@ -276,7 +357,10 @@ function M:OnEnable()
   -- An item's group changed inside the Suite (an RT Group Picker move, waiting for a reload): it shows in its new
   -- section right away. The sections are packed again, so no empty square is left where it was (the player
   -- moved it on purpose; nothing in the real bags moves).
-  TSM.OnItemGroupChanged(Core.Guard(M, "showing an item in its new group", function() M.RefreshAll(true) end))
+  TSM.OnItemGroupChanged(Core.Guard(M, "showing an item in its new group", function()
+    M.RefreshAll(true)
+  end))
+
   -- A group's Do Not Sell turned on or off (or anything else in the file system changed): its items move to or
   -- from the DNS box right away
   Core.FileSystem.OnChanged(function() M.RefreshAll(true) end)

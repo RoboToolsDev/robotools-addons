@@ -25,9 +25,11 @@ local function Skip(report, name, why)
   report.skipped[#report.skipped + 1] = { name, why }
 end
 
--- Notes in the report that a write was refused. The core's writes answer true, or false + why in plain words.
+--- Notes in the report that a write was refused. The core's writes answer true, or false + why in plain words.
 local function NoteWrite(report, name, written, whyNot)
-  if not written then Skip(report, name, whyNot) end
+  if not written then
+    Skip(report, name, whyNot)
+  end
 end
 
 -- The entries of `value` that a merge into `mine` would change, or nil when none would. Groups merge as
@@ -37,22 +39,30 @@ local function ChangedEntries(field, value, mine, shippedOperations)
   for name, entry in pairs(value) do
     if field == "groups" then
       local merged = MergedGroup(entry, mine[name], shippedOperations)
-      if not Same(merged, mine[name]) then changed[name] = merged end
+      if not Same(merged, mine[name]) then
+        changed[name] = merged
+      end
     elseif field == "operations" then
       local myModule = type(mine[name]) == "table" and mine[name] or {}
       local moduleChanged = {}
       for operationName, operation in pairs(type(entry) == "table" and entry or {}) do
-        if not Same(myModule[operationName], operation) then moduleChanged[operationName] = operation end
+        if not Same(myModule[operationName], operation) then
+          moduleChanged[operationName] = operation
+        end
       end
-      if next(moduleChanged) then changed[name] = moduleChanged end
+
+      if next(moduleChanged) then
+        changed[name] = moduleChanged
+      end
     elseif not Same(mine[name], entry) then
       changed[name] = entry
     end
   end
+
   return next(changed) and changed or nil
 end
 
--- The preview's counts for the entries a merge writes into a part (`mine` = what the part holds before)
+--- The preview's counts for the entries a merge writes into a part (`mine` = what the part holds before)
 local function CountEntries(changes, field, entries, mine)
   for name, entry in pairs(entries) do
     local existing = mine[name]
@@ -69,10 +79,18 @@ local function CountEntries(changes, field, entries, mine)
       changes.formats = changes.formats + 1
     elseif field == "groups" then
       local groups = changes.groups
-      if existing == nil then groups.new = groups.new + 1 else groups.changed = groups.changed + 1 end
+      if existing == nil then
+        groups.new = groups.new + 1
+      else
+        groups.changed = groups.changed + 1
+      end
     elseif field == "items" then
       local items = changes.items
-      if existing == nil then items.new = items.new + 1 else items.moved = items.moved + 1 end
+      if existing == nil then
+        items.new = items.new + 1
+      else
+        items.moved = items.moved + 1
+      end
     elseif field == "operations" then
       local myModule = type(existing) == "table" and existing or {}
       for operationName in pairs(entry) do
@@ -86,18 +104,25 @@ local function CountEntries(changes, field, entries, mine)
   end
 end
 
--- An empty set of counts (M.Preview's shape)
+--- An empty set of counts (M.Preview's shape)
 local function NoChanges()
   return {
-    sources = { new = 0, updated = 0, replaced = {}, removed = {}, kept = {} }, groups = { new = 0, changed = 0 },
+    sources = { new = 0, updated = 0, replaced = {}, removed = {}, kept = {} },
+    groups = { new = 0, changed = 0 },
     items = { new = 0, moved = 0 },
-    operations = { new = 0, replaced = {} }, settings = { changed = {} }, blocksOff = {}, destroyFilter = false,
-    formats = 0, gathering = false, total = 0,
-    shape = { made = 0, taken = 0, renamed = {}, items = 0 }, doNotSell = 0,
+    operations = { new = 0, replaced = {} },
+    settings = { changed = {} },
+    blocksOff = {},
+    destroyFilter = false,
+    formats = 0,
+    gathering = false,
+    total = 0,
+    shape = { made = 0, taken = 0, renamed = {}, items = 0 },
+    doNotSell = 0,
   }
 end
 
--- A step that writes nothing, and why
+--- A step that writes nothing, and why
 local function SkipStep(plan, name, why)
   plan.steps[#plan.steps + 1] = { name = name, why = why }
 end
@@ -110,9 +135,15 @@ local function PlanMergedPart(plan, field, value, key, shippedOperations)
   local current = SetupPartOrNew(field, plan.profile)
   local mine = type(current) == "table" and current or {}
   local entries = ChangedEntries(field, value, mine, shippedOperations)
-  if not entries then return end
+  if not entries then
+    return
+  end
+
   local whyNot = WriteRefusal(current, entries, true)
-  if whyNot then return SkipStep(plan, name, whyNot) end
+  if whyNot then
+    return SkipStep(plan, name, whyNot)
+  end
+
   if field == "operations" then
     local modules = {}
     for module in pairs(entries) do modules[#modules + 1] = module end
@@ -123,13 +154,17 @@ local function PlanMergedPart(plan, field, value, key, shippedOperations)
         entries[module] = nil
       end
     end
-    if not next(entries) then return end
+
+    if not next(entries) then
+      return
+    end
   end
+
   plan.steps[#plan.steps + 1] = { part = field, name = name, key = key, value = entries, merge = true }
   CountEntries(plan.changes, field, entries, mine)
 end
 
--- The setup's parts in M.FIELDS order (`theirs` = what is written: a snapshot's fields, or Add's part of them)
+--- The setup's parts in M.FIELDS order (`theirs` = what is written: a snapshot's fields, or Add's part of them)
 local function PlanParts(plan, theirs, shippedOperations)
   for _, field in ipairs(M.FIELDS) do
     local value, name = theirs[field], M.FIELD_NAMES[field]
@@ -147,13 +182,19 @@ local function PlanParts(plan, theirs, shippedOperations)
         SkipStep(plan, name, whyNot)
       elseif not Same(current, value) then
         plan.steps[#plan.steps + 1] = { part = field, name = name, key = key, value = value, merge = false }
-        if field == "gatheringSources" then plan.changes.gathering = true end
+        if field == "gatheringSources" then
+          plan.changes.gathering = true
+        end
       end
     end
   end
+
   -- Add's hold: the player's groups that list no operation stay Do Not Sell (AddedFields says which)
   local paths = {}
-  for path in pairs(plan.merge and theirs.doNotSell or {}) do paths[#paths + 1] = path end
+  for path in pairs(plan.merge and theirs.doNotSell or {}) do
+    paths[#paths + 1] = path
+  end
+
   table.sort(paths)
   if #paths > 0 then
     plan.steps[#plan.steps + 1] = { part = "doNotSell", name = "your Do Not Sell groups", value = paths }
@@ -166,8 +207,11 @@ end
 local function PlanSettings(plan, theirs)
   local settings = {}
   for setting in pairs(theirs.settings or {}) do
-    if M.SETTING_NAMES[setting] then settings[#settings + 1] = setting end
+    if M.SETTING_NAMES[setting] then
+      settings[#settings + 1] = setting
+    end
   end
+
   table.sort(settings)
   for _, setting in ipairs(settings) do
     local value, key, name = theirs.settings[setting], SetupKey(setting), M.SettingName(setting)
@@ -180,7 +224,9 @@ local function PlanSettings(plan, theirs)
     elseif not Same(current, value) then
       plan.steps[#plan.steps + 1] = { part = "setting", name = name, key = key, value = value, merge = false }
       plan.changes.settings.changed[#plan.changes.settings.changed + 1] = setting
-      if setting == TSM.KEYS.destroyFilter then plan.changes.destroyFilter = true end
+      if setting == TSM.KEYS.destroyFilter then
+        plan.changes.destroyFilter = true
+      end
     end
   end
 end
@@ -193,11 +239,20 @@ local function PlanMergeExtras(plan, snapshot, theirs, isAdd)
   if shape then
     changes.shape.made, changes.shape.taken = #shape.make, #shape.take
     for _, group in ipairs(shape.make) do
-      if shape.clash[group.role] then changes.shape.renamed[#changes.shape.renamed + 1] = group.path end
+      if shape.clash[group.role] then
+        changes.shape.renamed[#changes.shape.renamed + 1] = group.path
+      end
     end
-    for _ in pairs(shape.items) do changes.shape.items = changes.shape.items + 1 end
+
+    for _ in pairs(shape.items) do
+      changes.shape.items = changes.shape.items + 1
+    end
   end
-  if M.IsPreferred(snapshot) then plan.removed = SourcesToRemove(theirs, plan.profile) end
+
+  if M.IsPreferred(snapshot) then
+    plan.removed = SourcesToRemove(theirs, plan.profile)
+  end
+
   changes.sources.removed = plan.removed
   changes.sources.kept = theirs.keptSources or {}
 end
@@ -223,16 +278,30 @@ function M.Plan(snapshot, merge, profile, mode)
   local plan = { merge = merge and true or false, profile = profile, steps = {}, changes = NoChanges(), removed = {} }
   PlanParts(plan, theirs, snapshot.fields.operations or {})
   PlanSettings(plan, theirs)
-  if merge then PlanMergeExtras(plan, snapshot, theirs, isAdd) end
+  if merge then
+    PlanMergeExtras(plan, snapshot, theirs, isAdd)
+  end
+
   local changes = plan.changes
   changes.blocksOff = TSM.BlocksTurnedOff(changes.settings.changed)
   table.sort(changes.sources.replaced)
   table.sort(changes.operations.replaced)
-  changes.total = changes.sources.new + changes.sources.updated + #changes.sources.replaced
-    + #changes.sources.removed + changes.formats
-    + changes.groups.new + changes.groups.changed + changes.items.new + changes.items.moved
-    + changes.operations.new + #changes.operations.replaced + #changes.settings.changed
-    + (changes.gathering and 1 or 0) + changes.shape.made + changes.shape.taken + changes.doNotSell
+  changes.total = changes.sources.new
+    + changes.sources.updated
+    + #changes.sources.replaced
+    + #changes.sources.removed
+    + changes.formats
+    + changes.groups.new
+    + changes.groups.changed
+    + changes.items.new
+    + changes.items.moved
+    + changes.operations.new
+    + #changes.operations.replaced
+    + #changes.settings.changed
+    + (changes.gathering and 1 or 0)
+    + changes.shape.made
+    + changes.shape.taken
+    + changes.doNotSell
   return plan
 end
 
@@ -248,8 +317,13 @@ function M.WritePlan(plan, report)
       NoteWrite(report, step.name, TSM.WriteGroupData(plan.profile, part, step.value, step.merge))
     elseif step.part == "operations" and step.merge then
       local skippedModules, whyNot = TSM.MergeOperations(step.key, step.value)
-      if not skippedModules then Skip(report, step.name, whyNot) end
-      for _, module in ipairs(skippedModules or {}) do Skip(report, module .. " operations", WHY_NO_MODULE) end
+      if not skippedModules then
+        Skip(report, step.name, whyNot)
+      end
+
+      for _, module in ipairs(skippedModules or {}) do
+        Skip(report, module .. " operations", WHY_NO_MODULE)
+      end
     elseif step.part == "doNotSell" then
       NoteWrite(report, step.name, TSM.SetNoOperations(step.value, plan.profile))
     else
@@ -279,12 +353,15 @@ function M.Preview(snapshot, profile, mode)
   return M.Plan(snapshot, true, profile, mode).changes
 end
 
--- The names of what a plan (M.Plan) skips, as the report names them
+--- The names of what a plan (M.Plan) skips, as the report names them
 local function SkippedBy(plan)
   local names = {}
   for _, step in ipairs(plan.steps) do
-    if step.why then names[#names + 1] = step.name end
+    if step.why then
+      names[#names + 1] = step.name
+    end
   end
+
   return names
 end
 
@@ -294,7 +371,9 @@ end
 ---@return string[]
 function M.WontFit(save)
   local snapshot = M.UpgradeSnapshot(save)
-  if not (snapshot and TSM.HasSavedData()) then return {} end
+  if not (snapshot and TSM.HasSavedData()) then
+    return {}
+  end
   return SkippedBy(M.Plan(snapshot, false))
 end
 
@@ -304,7 +383,10 @@ end
 ---@return string[]
 function M.PreferredWontFit(mode)
   local snapshot = M.UpgradeSnapshot(M.Preferred())
-  if not (snapshot and M.Check()) then return {} end
+  if not (snapshot and M.Check()) then
+    return {}
+  end
+
   local plan = M.ApplyPlan(mode)
   return SkippedBy(M.Plan(snapshot, true, plan.basis, plan.rules == M.MODE_ADD and M.MODE_ADD or nil))
 end

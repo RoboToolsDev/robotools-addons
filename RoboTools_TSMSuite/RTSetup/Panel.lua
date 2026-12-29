@@ -16,7 +16,10 @@ local _, ns = ...
 local Core, M, S = ns.Core, ns.RTSetup, ns.Suite
 local Options, Theme, UI = Core.Options, Core.Theme, Core.UI
 
-local function Dim() return Options.Code("dim") end -- (read as each line is written, so a theme switch shows)
+local function Dim()
+  return Options.Code("dim")
+end -- (read as each line is written, so a theme switch shows)
+
 local SETUP_TEXT_WIDTH = 520 -- the box's text and what it changes
 local CHOICE_ROW = 26 -- each choice's line under the box's title
 local PARAGRAPH_GAP = Theme.SIZE.pad -- between the text's list and its closing paragraph
@@ -34,36 +37,58 @@ local function SetupChangeText(mode)
   local plan = M.ApplyPlan(mode)
   local waiting = (M.WaitingNote():gsub("^\n+", ""))
   local alsoSets = M.IsCleanTSM() and M.TSMSettingsNote(mode) or ""
-  if alsoSets ~= "" then alsoSets = " " .. alsoSets end
-  if M.IsCleanTSM() and plan.copyFrom then
-    return ("Copies your TSM profile \"%s\" to \"%s\", adds our price sources, groups and operations, and moves " ..
-      "every character to it."):format(tostring(plan.copyFrom), plan.profile) .. alsoSets, waiting
-  elseif M.IsCleanTSM() and plan.rules == M.MODE_FRESH then
-    return ("Puts all your characters on a new TSM profile, \"%s\", with our price sources, groups " ..
-      "and settings."):format(plan.profile) .. alsoSets, waiting
+  if alsoSets ~= "" then
+    alsoSets = " " .. alsoSets
   end
+
+  if M.IsCleanTSM() and plan.copyFrom then
+    return (
+      'Copies your TSM profile "%s" to "%s", adds our price sources, groups and operations, and moves '
+      .. "every character to it."
+    ):format(tostring(plan.copyFrom), plan.profile) .. alsoSets,
+      waiting
+  elseif M.IsCleanTSM() and plan.rules == M.MODE_FRESH then
+    -- stylua: ignore
+    return (
+      'Puts all your characters on a new TSM profile, "%s", with our price sources, groups '
+      .. "and settings."
+    ):format(plan.profile) .. alsoSets,
+      waiting
+  end
+
   local text, closing = M.PreviewText(nil, true, mode)
   closing = closing or ""
-  if waiting ~= "" then closing = closing ~= "" and (closing .. "\n" .. waiting) or waiting end
+  if waiting ~= "" then
+    closing = closing ~= "" and (closing .. "\n" .. waiting) or waiting
+  end
+
   return text, closing
 end
-local SETUP_BOX_TIP = "RoboTools' recommended custom sources, groups, operations and settings go into a TSM " ..
-  "profile named \"%s\", and every character moves to it. Keep my TSM groups copies the profile you're on into it " ..
-  "first and adds ours beside your own. Start fresh makes it with only ours. The profile you're on isn't changed."
 
--- The pick's line in the ask before the tour's reload, by its plan: it names the profile it writes
+local SETUP_BOX_TIP = "RoboTools' recommended custom sources, groups, operations and settings go into a TSM "
+  .. 'profile named "%s", and every character moves to it. Keep my TSM groups copies the profile you\'re on into it '
+  .. "first and adds ours beside your own. Start fresh makes it with only ours. The profile you're on isn't changed."
+
+--- The pick's line in the ask before the tour's reload, by its plan: it names the profile it writes
 local function ChoiceLine(mode)
   local plan = M.ApplyPlan(mode)
   local move = M.AccountProfile() == plan.profile and "" or " and move every character to it"
   if plan.copyFrom then
-    return ("Back up your TSM, then copy your TSM profile \"%s\" to a new one, \"%s\", add RoboTools' TSM settings " ..
-      "to the copy%s."):format(tostring(plan.copyFrom), plan.profile, move)
+    return (
+      'Back up your TSM, then copy your TSM profile "%s" to a new one, "%s", add RoboTools\' TSM settings '
+      .. "to the copy%s."
+    ):format(tostring(plan.copyFrom), plan.profile, move)
   elseif plan.rules == M.MODE_ADD then
-    return ("Back up your TSM, then add what your TSM profile \"%s\" is missing of RoboTools' TSM settings%s.")
-      :format(plan.profile, move)
+    return ('Back up your TSM, then add what your TSM profile "%s" is missing of RoboTools\' TSM settings%s.'):format(
+      plan.profile,
+      move
+    )
   end
-  return ("Back up your TSM, then make the TSM profile \"%s\" with only RoboTools' TSM settings%s."):format(
-    plan.profile, move)
+
+  return ('Back up your TSM, then make the TSM profile "%s" with only RoboTools\' TSM settings%s.'):format(
+    plan.profile,
+    move
+  )
 end
 
 -- ...and what else it changes: the TSM settings it sets (its own tooltip blocks off, the Destroying filter)
@@ -82,8 +107,13 @@ end
 -- The choice a row value means: M.MODE_ADD or M.MODE_FRESH, the one the box starts on for any other true value, nil
 -- with none picked
 local function ModeOf(value)
-  if value == M.MODE_ADD or value == M.MODE_FRESH then return value end
-  if value then return M.Choice() end
+  if value == M.MODE_ADD or value == M.MODE_FRESH then
+    return value
+  end
+
+  if value then
+    return M.Choice()
+  end
 end
 
 -- The choice picked on the tour's box now, nil with none picked (or no tour running)
@@ -122,7 +152,10 @@ function M.ChoiceBox(parent, get, set, canUnpick, noNewerNote, slotHeight)
   local label = Theme.Text(head:CreateFontString(nil, "ARTWORK"), "text")
   label:SetPoint("LEFT", head, "LEFT", 0, 0)
   label:SetText(SETUP_BOX_LABEL)
-  Options.AddTip(head, nil, function() return SETUP_BOX_TIP:format(M.TargetProfile()) end, M, label)
+  Options.AddTip(head, nil, function()
+    return SETUP_BOX_TIP:format(M.TargetProfile())
+  end, M, label)
+
   -- The two choices, both on the face: a pick of one, like radio buttons. Nothing is written by a pick (the tour's
   -- Finish or the page's Apply asks first). On a tour's rerun a click on the picked one takes it back.
   local choice = CreateFrame("Frame", nil, frame)
@@ -136,13 +169,17 @@ function M.ChoiceBox(parent, get, set, canUnpick, noNewerNote, slotHeight)
     local pickLabel = Theme.Text(choice:CreateFontString(nil, "ARTWORK"), "text")
     pickLabel:SetPoint("LEFT", pick, "RIGHT", 6, 0)
     pickLabel:SetText(M.CHOICE_LABELS[mode] .. Dim() .. CHOICE_NOTES[mode] .. "|r")
-    pick:SetScript("OnClick", Core.Guard(M, "picking how to set up TSM", function()
-      local unpick = ModeOf(get()) == mode and canUnpick()
-      set(not unpick and mode)
-    end))
+    pick:SetScript(
+      "OnClick",
+      Core.Guard(M, "picking how to set up TSM", function()
+        local unpick = ModeOf(get()) == mode and canUnpick()
+        set(not unpick and mode)
+      end)
+    )
     pick.mode, pick.label = mode, pickLabel
     picks[index] = pick
   end
+
   choice.picks = picks
   -- (the room under the picks the caller fills; what the pick changes sits under it, flush with the title)
   local slot = CreateFrame("Frame", nil, frame)
@@ -160,7 +197,10 @@ function M.ChoiceBox(parent, get, set, canUnpick, noNewerNote, slotHeight)
   closing:SetPoint("TOPLEFT", changes, "BOTTOMLEFT", 0, -PARAGRAPH_GAP)
   function frame.Refresh()
     local mode = ModeOf(get())
-    for _, pick in ipairs(choice.picks) do pick:SetChecked(pick.mode == mode) end
+    for _, pick in ipairs(choice.picks) do
+      pick:SetChecked(pick.mode == mode)
+    end
+
     local slotRoom = slotHeight and slotHeight() or 0
     slot:SetHeight(slotRoom)
     changes:ClearAllPoints()
@@ -174,15 +214,30 @@ function M.ChoiceBox(parent, get, set, canUnpick, noNewerNote, slotHeight)
     else
       changes:SetPoint("TOPLEFT", slot, "BOTTOMLEFT", 0, -6)
     end
+
     local text, closingText = "", ""
-    if mode then text, closingText = SetupChangeText(mode) else text = Dim() .. UNPICKED_LINE .. "|r" end
+    if mode then
+      text, closingText = SetupChangeText(mode)
+    else
+      text = Dim() .. UNPICKED_LINE .. "|r"
+    end
+
     changes:SetText(text)
     closing:SetText(closingText)
     closing:SetShown(closingText ~= "")
     local closingRoom = closingText ~= "" and (PARAGRAPH_GAP + (tonumber(closing:GetStringHeight()) or 0)) or 0
-    frame:SetHeight(Options.CHECKBOX_ROW + 4 + CHOICE_ROW * #M.CHOICE_ORDER + slotRoom + 6 + noteRoom
-      + (tonumber(changes:GetStringHeight()) or 0) + closingRoom)
+    frame:SetHeight(
+      Options.CHECKBOX_ROW
+        + 4
+        + CHOICE_ROW * #M.CHOICE_ORDER
+        + slotRoom
+        + 6
+        + noteRoom
+        + (tonumber(changes:GetStringHeight()) or 0)
+        + closingRoom
+    )
   end
+
   frame.label, frame.changes, frame.choice, frame.newerNote = label, changes, choice, newerNote
   frame.closing, frame.slot = closing, slot
   return frame
@@ -191,27 +246,42 @@ end
 -- Whether the box has something to offer (the tour's row and the page's own box alike)
 M.ChoiceOffered = Offered
 
-S.AddSetupRow(M, { key = "tsm", order = 10,
+S.AddSetupRow(M, {
+  key = "tsm",
+  order = 10,
   -- (picked: the choice it starts on, the one last applied, else Keep)
   fill = function() return TSMPickAtStart() and M.Choice() or false end,
   plan = function(value)
     local mode = ModeOf(value)
-    if mode then Core.ProfileMatch.Run() end -- (the ask names the profile TSM has now)
-    if mode and M.CanApplyPreferred(mode) then return { reload = true, line = AskLine(mode) } end
+    if mode then
+      Core.ProfileMatch.Run()
+    end -- (the ask names the profile TSM has now)
+
+    if mode and M.CanApplyPreferred(mode) then
+      return { reload = true, line = AskLine(mode) }
+    end
   end,
   -- What it says goes in the setup's one line after the reload: what the Apply did (its report, taken here so it
   -- isn't said again as a login line), or why it couldn't
   apply = function(value)
     local mode = ModeOf(value)
-    if not (mode and M.CanApplyPreferred(mode)) then return end
+    if not (mode and M.CanApplyPreferred(mode)) then
+      return
+    end
+
     local ok, why = M.Apply(nil, mode)
-    if not ok then return why end
+    if not ok then
+      return why
+    end
+
     Core.Sync.MarkSyncing() -- (this write is the sync: the next login takes TSM's groups as they are)
     return M.TakeReportLine()
   end,
   shown = Offered,
   -- (a new player's setup keeps one picked; a rerun's pick can be taken back)
   build = function(parent, get, set)
-    return M.ChoiceBox(parent, get, set, function() return not S.SetupPending() end)
+    return M.ChoiceBox(parent, get, set, function()
+      return not S.SetupPending()
+    end)
   end,
 })

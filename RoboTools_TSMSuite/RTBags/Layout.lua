@@ -21,7 +21,7 @@ local BagAndSlot = M.BagAndSlot
 -- gets smaller squares.
 -- ============================================================================
 
--- A section header: TSM's arrow + the label; click folds / unfolds its unit
+--- A section header: TSM's arrow + the label; click folds / unfolds its unit
 function View:Header(index)
   local header = self.headers[index]
   if not header then
@@ -36,19 +36,33 @@ function View:Header(index)
     header.text:SetJustifyH("LEFT")
     header.text:SetWordWrap(false)
     local view = self
-    header:SetScript("OnClick", Core.Guard(M, "folding a bag section", function(clicked)
-      if not clicked.foldKey then return end
-      M.ToggleCollapsed(clicked.foldKey, view.key)
-      -- (folding or unfolding a box sizes the window again to what's showing, about 3:4, top-left corner fixed: not
-      -- in combat, and never past a size the player dragged it to, which stays until they reset it. A section inside
-      -- a box folds in place instead: nothing moves until the next sort or reopen, kitchen T62, N31)
-      local sizesItself = not clicked.inBox and not (InCombatLockdown and InCombatLockdown()) and not view:SavedSize()
-      view:Refresh(false, sizesItself)
-      -- (the bags window's folds are every group tree's too: they fold the same group, kitchen T62, N29)
-      if view.key == "bags" then UI.FoldsChanged() end
-    end))
-    header:HookScript("OnEnter", function(hovered) hovered.caret:SetVertexColor(Theme.Color("text")) end)
-    header:HookScript("OnLeave", function(hovered) hovered.caret:SetVertexColor(Theme.Color("textDim")) end)
+    header:SetScript(
+      "OnClick",
+      Core.Guard(M, "folding a bag section", function(clicked)
+        if not clicked.foldKey then
+          return
+        end
+
+        M.ToggleCollapsed(clicked.foldKey, view.key)
+        -- (folding or unfolding a box sizes the window again to what's showing, about 3:4, top-left corner fixed: not
+        -- in combat, and never past a size the player dragged it to, which stays until they reset it. A section inside
+        -- a box folds in place instead: nothing moves until the next sort or reopen, kitchen T62, N31)
+        local sizesItself = not clicked.inBox and not (InCombatLockdown and InCombatLockdown()) and not view:SavedSize()
+        view:Refresh(false, sizesItself)
+        -- (the bags window's folds are every group tree's too: they fold the same group, kitchen T62, N29)
+        if view.key == "bags" then
+          UI.FoldsChanged()
+        end
+      end)
+    )
+    header:HookScript("OnEnter", function(hovered)
+      hovered.caret:SetVertexColor(Theme.Color("text"))
+    end)
+
+    header:HookScript("OnLeave", function(hovered)
+      hovered.caret:SetVertexColor(Theme.Color("textDim"))
+    end)
+
     -- (no section has a hover of its own, Full Inventory included: kitchen T62, N19 / N20)
     -- (the label's own hover frame, so a plain label, which takes no mouse, shows its cut name too; the clicks go
     -- on to the header)
@@ -58,6 +72,7 @@ function View:Header(index)
     header.rtTag:Hide()
     self.headers[index] = header
   end
+
   return header
 end
 
@@ -71,11 +86,12 @@ function View:Hole(index)
     AddSlotSquare(hole)
     self.holes[index] = hole
   end
+
   PaintSlot(hole)
   return hole
 end
 
--- A unit's box: a light rounded box with the theme's outline, behind its header and squares
+--- A unit's box: a light rounded box with the theme's outline, behind its header and squares
 function View:UnitBox(index)
   local box = self.unitBoxes[index]
   if not box then
@@ -84,19 +100,26 @@ function View:UnitBox(index)
     box:EnableMouse(false)
     self.unitBoxes[index] = box
   end
+
   UI.SectionBox(box) -- (the same box look RT Mail's lists have)
   return box
 end
 
--- The squares of Full Inventory: every slot, except the grey items while Junk is off (they show nowhere)
+--- The squares of Full Inventory: every slot, except the grey items while Junk is off (they show nowhere)
 function View:AllKeys()
   local junk = M.sectionByKey.junk
-  if not (junk and junk.off) then return self.allOrder end
+  if not (junk and junk.off) then
+    return self.allOrder
+  end
+
   local keys = {}
   for _, key in ipairs(self.allOrder) do
     local item = self.scan.byKey[key]
-    if not (item and item.section == "junk") then keys[#keys + 1] = key end
+    if not (item and item.section == "junk") then
+      keys[#keys + 1] = key
+    end
   end
+
   return keys
 end
 
@@ -107,7 +130,7 @@ function View:ReleaseFolds()
   self.heldFolds, self.openSizes = {}, {}
 end
 
--- The room a section held when last drawn open, kept while it stays folded (or under a folded one); nil = none
+--- The room a section held when last drawn open, kept while it stays folded (or under a folded one); nil = none
 function View:HeldRoom(key)
   self.heldFolds = self.heldFolds or {}
   local held = self.heldFolds[key] or (self.openSizes and self.openSizes[key])
@@ -135,17 +158,31 @@ function View:Blocks(order)
     -- (beside the tag, a name's trailing " (RT)" is left off: "(RT)" shows once)
     local unitLabel = rtDefault and UI.TaggedName(unit.label) or unit.label
     if unit.all then
-      blocks[#blocks + 1] = { label = unitLabel, keys = folded and {} or self:AllKeys(), area = "all", unit = unit,
-        folded = folded, rtDefault = rtDefault, foldKey = unit.key }
+      blocks[#blocks + 1] = {
+        label = unitLabel,
+        keys = folded and {} or self:AllKeys(),
+        area = "all",
+        unit = unit,
+        folded = folded,
+        rtDefault = rtDefault,
+        foldKey = unit.key,
+      }
     else
       local squareCount = 0 -- (squares include the open ones kept for items that left)
       for _, sectionKey in ipairs(unit.parts) do
         squareCount = squareCount + #order[sectionKey]
       end
+
       if squareCount > 0 then
         if folded then -- (just its name: no item count, kitchen T62, N40)
-          blocks[#blocks + 1] = { label = unitLabel, keys = {}, unit = unit, folded = true, rtDefault = rtDefault,
-            foldKey = unit.key }
+          blocks[#blocks + 1] = {
+            label = unitLabel,
+            keys = {},
+            unit = unit,
+            folded = true,
+            rtDefault = rtDefault,
+            foldKey = unit.key,
+          }
         else
           -- The sections with something to show. A box showing just one, under the box's own name (a group's box
           -- with only that group's own items), is drawn as that one section: one header, not the same name twice.
@@ -154,19 +191,30 @@ function View:Blocks(order)
           for _, sectionKey in ipairs(unit.parts) do
             local path = #order[sectionKey] > 0 and M.sectionByKey[sectionKey].path
             local over = path and M.FoldedGroupOver(path, self.key)
-            if over then hides[over] = true end
+            if over then
+              hides[over] = true
+            end
           end
+
           for _, sectionKey in ipairs(unit.parts) do
             if #order[sectionKey] > 0 or hides[sectionKey] then
               shownSections[#shownSections + 1] = M.sectionByKey[sectionKey]
             end
           end
+
           local asBox = unit.container
             and not (#shownSections == 1 and shownSections[1].label:lower() == unit.label:lower())
           if asBox then
-            blocks[#blocks + 1] = { label = unitLabel, keys = {}, unit = unit, heading = true, rtDefault = rtDefault,
-              foldKey = unit.key }
+            blocks[#blocks + 1] = {
+              label = unitLabel,
+              keys = {},
+              unit = unit,
+              heading = true,
+              rtDefault = rtDefault,
+              foldKey = unit.key,
+            }
           end
+
           for index, section in ipairs(shownSections) do
             local tagged = rtDefault and not asBox
             local label = tagged and UI.TaggedName(section.label) or section.label
@@ -181,22 +229,44 @@ function View:Blocks(order)
                 blocks[#blocks + 1] = { keys = {}, area = "top", unit = unit, spacer = true, held = held }
               end
             elseif asBox and foldKey and M.IsCollapsed(foldKey, self.key) then
-              blocks[#blocks + 1] = { label = label, keys = {}, area = "top", unit = unit, plain = true, folded = true,
-                foldKey = foldKey, inBox = true, held = self:HeldRoom(section.key) }
+              blocks[#blocks + 1] = {
+                label = label,
+                keys = {},
+                area = "top",
+                unit = unit,
+                plain = true,
+                folded = true,
+                foldKey = foldKey,
+                inBox = true,
+                held = self:HeldRoom(section.key),
+              }
             else
-              if asBox and foldKey and self.heldFolds then self.heldFolds[section.key] = nil end -- (open again)
+              if asBox and foldKey and self.heldFolds then
+                self.heldFolds[section.key] = nil
+              end -- (open again)
+
               -- (the box's own group's items under the box's own name: said once, by the box's header. Only right under
               -- it: below another section's squares they would read as that section's, so there they keep their label)
               local bare = asBox and index == 1 and not foldKey and section.label:lower() == unit.label:lower() or nil
-              blocks[#blocks + 1] = { label = not bare and label or nil, keys = order[section.key], area = "top",
-                unit = unit, small = section.small, plain = asBox, bare = bare, rtDefault = tagged, foldKey = foldKey,
-                inBox = asBox or nil }
+              blocks[#blocks + 1] = {
+                label = not bare and label or nil,
+                keys = order[section.key],
+                area = "top",
+                unit = unit,
+                small = section.small,
+                plain = asBox,
+                bare = bare,
+                rtDefault = tagged,
+                foldKey = foldKey,
+                inBox = asBox or nil,
+              }
             end
           end
         end
       end
     end
   end
+
   return blocks
 end
 
@@ -208,13 +278,17 @@ local RT_TAG_GAP = 3 -- between a header's name and its "(RT)" tag
 -- How wide a block's header text is. Measured on one hidden font string and kept for the refresh (View:Refresh
 -- empties the keep), never on the live headers: trying a window width is arithmetic, not drawing.
 function View:LabelWidth(block)
-  if not block.label then return 0 end -- (a spacer: held room, no header)
+  if not block.label then
+    return 0
+  end -- (a spacer: held room, no header)
+
   local role = block.plain and "subheader" or "header" -- (the same roles View:Layout styles the headers with)
   local kept = self.labelWidths
   if not kept then
     kept = {}
     self.labelWidths = kept
   end
+
   local keptKey = role .. "\001" .. block.label
   local width = kept[keptKey]
   if not width then
@@ -224,12 +298,17 @@ function View:LabelWidth(block)
       measure:Hide()
       self.measureText = measure
     end
+
     Theme.Text(measure, role)
     measure:SetText(block.label)
     width = measure.GetStringWidth and measure:GetStringWidth()
-    if type(width) ~= "number" or width <= 0 then width = #block.label * LABEL_CHAR_WIDTH end
+    if type(width) ~= "number" or width <= 0 then
+      width = #block.label * LABEL_CHAR_WIDTH
+    end
+
     kept[keptKey] = width
   end
+
   return width
 end
 
@@ -244,28 +323,40 @@ function View:PlanLayout(blocks)
   local unit, unitTop = nil, 0 -- the unit being laid out, where its box starts
   local placed, boxes = {}, {} -- block index -> its place; one { unit, top, bottom } per unit
   local function NewLine()
-    if column > 0 then column, y, lineHeight = 0, y - lineHeight - SECTION_GAP, 0 end
+    if column > 0 then
+      column, y, lineHeight = 0, y - lineHeight - SECTION_GAP, 0
+    end
   end
-  -- Closes the box around the unit that just ended, and moves the pen below it
+
+  --- Closes the box around the unit that just ended, and moves the pen below it
   local function FinishUnit()
-    if not unit then return end
+    if not unit then
+      return
+    end
+
     local unitBottom = y - lineHeight - UNIT_PAD
     boxes[#boxes + 1] = { unit = unit, top = unitTop, bottom = unitBottom }
     column, y, lineHeight = 0, unitBottom - UNIT_GAP, 0
   end
+
   for blockIndex, block in ipairs(blocks) do
     if block.unit ~= unit then
       FinishUnit()
       unit, unitTop = block.unit, y
       y = y - UNIT_PAD
     end
+
     local keys = block.keys
     local scale = block.small and SMALL_SCALE or 1
     local cell = CELL * scale -- this block's grid step (smaller squares in a small section)
     -- Columns the full header needs (arrow + name), so a short section never cuts its name off
-    local labelColumns = math.min(columns,
-      math.max(1, math.ceil((self:LabelWidth(block) + LABEL_ROOM + (block.rtDefault and RT_TAG_ROOM or 0) + SLOT_GAP)
-        / CELL)))
+    local labelColumns = math.min(
+      columns,
+      math.max(
+        1,
+        math.ceil((self:LabelWidth(block) + LABEL_ROOM + (block.rtDefault and RT_TAG_ROOM or 0) + SLOT_GAP) / CELL)
+      )
+    )
     -- perRow: squares per row; span: columns the block takes on its line (at least its name)
     local perRow, span
     if block.heading then -- a container's own header: a line to itself
@@ -273,7 +364,11 @@ function View:PlanLayout(blocks)
       perRow, span = columns, columns
     elseif block.held then -- (a subgroup folded while open: the room it had, so nothing after it moves)
       perRow, span = labelColumns, math.min(block.held.span, columns)
-      if block.held.ownLine then NewLine() elseif column + span > columns then NewLine() end
+      if block.held.ownLine then
+        NewLine()
+      elseif column + span > columns then
+        NewLine()
+      end
     elseif block.small or block.bare or block.area == "all" then -- their own line(s)
       NewLine()
       perRow = block.small and math.max(1, math.floor((gridWidth + SLOT_GAP * scale) / cell)) or columns
@@ -281,14 +376,19 @@ function View:PlanLayout(blocks)
     elseif block.folded then -- just the header
       perRow = labelColumns
       span = labelColumns
-      if column + span > columns then NewLine() end
+      if column + span > columns then
+        NewLine()
+      end
     else
       perRow = math.min(#keys, columns)
       span = math.max(perRow, labelColumns)
-      if column + span > columns then NewLine() end
+      if column + span > columns then
+        NewLine()
+      end
     end
-    placed[blockIndex] = { left = UNIT_PAD + column * CELL, top = y, perRow = perRow, span = span, scale = scale,
-      cell = cell }
+
+    placed[blockIndex] =
+      { left = UNIT_PAD + column * CELL, top = y, perRow = perRow, span = span, scale = scale, cell = cell }
     -- (a short last row in Full Inventory just leaves the rest of that row open)
     local rows = math.ceil(#keys / perRow)
     if block.heading then -- its sections start right under it
@@ -296,18 +396,22 @@ function View:PlanLayout(blocks)
     else
       local headerRoom = block.bare and 0 or HEADER_HEIGHT
       local blockHeight = rows > 0 and (headerRoom + rows * cell - SLOT_GAP * scale) or headerRoom
-      if block.held then blockHeight = block.held.height end
+      if block.held then
+        blockHeight = block.held.height
+      end
+
       placed[blockIndex].height = blockHeight
       lineHeight = math.max(lineHeight, blockHeight)
       local ownLine = block.small or block.bare or block.area == "all" or (block.held and block.held.ownLine)
       column = ownLine and columns or (column + span)
     end
   end
+
   FinishUnit()
   return { blocks = placed, boxes = boxes, height = #boxes > 0 and -(y + UNIT_GAP) or 0 }
 end
 
--- Draws the blocks (View:Blocks) as View:PlanLayout places them at this.columns. Returns the content height.
+--- Draws the blocks (View:Blocks) as View:PlanLayout places them at this.columns. Returns the content height.
 function View:Layout(scan, blocks)
   local child, gridWidth = self.win.child, self.gridWidth
   local plan = self:PlanLayout(blocks)
@@ -320,6 +424,7 @@ function View:Layout(scan, blocks)
     box.unitKey = planned.unit.key
     box:Show()
   end
+
   local boxCount = #plan.boxes
   -- (each section inside a box drawn open: its room, held if it folds before the next sort or reopen)
   local openSizes = {}
@@ -332,6 +437,7 @@ function View:Layout(scan, blocks)
     if block.inBox and not block.folded and block.foldKey then
       openSizes[block.foldKey] = { span = place.span, height = place.height, ownLine = block.small or nil }
     end
+
     header.text:SetText(block.label or "")
     -- (an arrow and a click on what folds: a box, a section on its own, a subgroup or Suggest part inside a box)
     header.foldKey, header.inBox = block.foldKey, block.inBox
@@ -351,6 +457,7 @@ function View:Layout(scan, blocks)
       local nameWidth = math.min(self:LabelWidth(block), math.max(0, headerWidth - textLeft - RT_TAG_ROOM))
       header.rtTag:SetPoint("LEFT", header, "LEFT", textLeft + nameWidth + RT_TAG_GAP, 0)
     end
+
     header.rtTag:SetShown(block.rtDefault == true)
     UI.SetIcon(header.caret, block.folded and "caretRight" or "caretDown", "textDim")
     header:SetShown(block.label ~= nil) -- (held room, or the box's own items: no header of their own)
@@ -382,13 +489,16 @@ function View:Layout(scan, blocks)
       end
     end
   end
+
   for index = holeCount + 1, #self.holes do self.holes[index]:Hide() end
   for index = boxCount + 1, #self.unitBoxes do self.unitBoxes[index]:Hide() end
   for index = #blocks + 1, #self.headers do self.headers[index]:Hide() end
   for key, button in pairs(self.buttons) do
     -- (the bag row places its own)
-    if not shownButtons[key] and button.area ~= BAG_SLOT_AREA then button:Hide() end
+    if not shownButtons[key] and button.area ~= BAG_SLOT_AREA then
+      button:Hide()
+    end
   end
+
   return plan.height
 end
-

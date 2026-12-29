@@ -8,8 +8,8 @@ local Parts = M.windowParts
 local View, PaintSlot, SetNewGlow, GoldTooltip = Parts.View, Parts.PaintSlot, Parts.SetNewGlow, Parts.GoldTooltip
 local MoneyText, Money = M.MoneyText, M.Money
 local CELL, PAD, ROW_HEIGHT = Parts.cell, Parts.pad, Parts.rowHeight
-local BOTTOM_EDGE, SEARCH_TOP, TOP_BAND, BOTTOM_BAND = Parts.bottomEdge, Parts.searchTop, Parts.topBand,
-  Parts.bottomBand
+local BOTTOM_EDGE, SEARCH_TOP, TOP_BAND, BOTTOM_BAND =
+  Parts.bottomEdge, Parts.searchTop, Parts.topBand, Parts.bottomBand
 local BUY_WIDTH, SORT_WIDTH, GROUPS_WIDTH, GROUPS_ARROW_EDGE, GROUPS_LABEL_LIFT =
   Parts.buyWidth, Parts.sortWidth, Parts.groupsWidth, Parts.groupsArrowEdge, Parts.groupsLabelLift
 local DOCK_NAME, START_HEIGHT, MIN_HEIGHT = Parts.dockName, Parts.startHeight, Parts.minHeight
@@ -22,11 +22,9 @@ local GROUPS_OPEN_TIP, GROUPS_CLOSE_TIP = "Open Group Picker", "Close Group Pick
 local SORT_TIP = "Click to sort your %s."
 local SORT_TIDY_TIP = "Also tidies your real WoW %s."
 
--- ============================================================================
--- Refresh
--- ============================================================================
+--- Refresh
 
--- The bottom left: "12 free", plus the reagent bag's free slots, dim
+--- The bottom left: "12 free", plus the reagent bag's free slots, dim
 local function FreeSlotsText(scan)
   local text = ("%d free"):format(scan.free)
   if scan.reagentFree > 0 then
@@ -41,20 +39,27 @@ function View:RefreshTopRow()
   local win = self.win
   local buyButton = win.buy
   local canBuy = buyButton ~= nil and M.CanBuyBankTab()
-  if buyButton then buyButton:SetShown(canBuy) end
+  if buyButton then
+    buyButton:SetShown(canBuy)
+  end
+
   -- (the Groups button is there while something offers a groups sidebar; the search box starts right of it)
   local hasGroupPanel = win.groups ~= nil and UI.groupPanel ~= nil
-  if win.groups then win.groups:SetShown(hasGroupPanel) end
+  if win.groups then
+    win.groups:SetShown(hasGroupPanel)
+  end
+
   win.search:ClearAllPoints()
   if hasGroupPanel then
     win.search:SetPoint("TOPLEFT", win.groups, "TOPRIGHT", Theme.SIZE.gap, 0)
   else
     win.search:SetPoint("TOPLEFT", win, "TOPLEFT", PAD, -SEARCH_TOP)
   end
+
   win.search:SetPoint("RIGHT", canBuy and buyButton or win.sort, "LEFT", -Theme.SIZE.gap, 0)
 end
 
--- The screen's height, or nil where the game doesn't say
+--- The screen's height, or nil where the game doesn't say
 local function ScreenHeight()
   local screenHeight = UIParent and UIParent.GetHeight and UIParent:GetHeight() or FALLBACK_SCREEN_HEIGHT
   return type(screenHeight) == "number" and screenHeight or nil
@@ -84,21 +89,25 @@ function View:HeightWithRow(height)
   return math.max(math.min(withRow, ScreenHeight() or withRow), self:LeastHeight())
 end
 
--- Makes the open window at least that tall (the sidebar just opened, or the window just opened with it open)
+--- Makes the open window at least that tall (the sidebar just opened, or the window just opened with it open)
 function View:GrowForSidebar()
   local win = self.win
   local least = self:LeastHeight()
-  if win and win:IsShown() and (tonumber(win:GetHeight()) or 0) < least then win:SetHeight(least) end
+  if win and win:IsShown() and (tonumber(win:GetHeight()) or 0) < least then
+    win:SetHeight(least)
+  end
 end
 
 -- The size this window was left at with its corner grip ({ width, height }, the height without the bag row), or nil
 -- while it sizes itself
 function View:SavedSize()
   local saved = M.db.global.sizes[self.spec.frameName]
-  if type(saved) == "table" and tonumber(saved.width) and tonumber(saved.height) then return saved end
+  if type(saved) == "table" and tonumber(saved.width) and tonumber(saved.height) then
+    return saved
+  end
 end
 
--- Sets the window's width to `columns` (and what's inside it to match)
+--- Sets the window's width to `columns` (and what's inside it to match)
 function View:SetWindowColumns(columns)
   self:SetColumns(columns)
   self.win:SetWidth(self.width)
@@ -123,18 +132,26 @@ function View:Refresh(sort, fit)
     self.dirty = true
     return
   end
+
   self.dirty = false
   self.labelWidths = nil -- (header text widths are measured again: the theme may have changed since)
   if sort then
     M.ClearCache()
     self:ReleaseFolds() -- (a sort reflows: a subgroup folded since takes just its header's room now)
   end
+
   -- (opening or sorting: a group made, renamed or moved in TSM since shows up now)
-  if sort or fit then M.GroupsChanged() end
+  if sort or fit then
+    M.GroupsChanged()
+  end
+
   local scan = M.Scan(self.spec.bank)
   self.scan = scan
   local savedSize = fit and self:SavedSize()
-  if savedSize then self:SetWindowColumns(M.ColumnsFor(savedSize.width)) end
+  if savedSize then
+    self:SetWindowColumns(M.ColumnsFor(savedSize.width))
+  end
+
   local order = M.Arrange(self, scan, sort)
   local blocks = self:Blocks(order)
   -- Default size: about 3:4, taller than wide. The width is picked for Full Inventory's squares
@@ -151,8 +168,10 @@ function View:Refresh(sort, fit)
         return TOP_BAND + view:PlanLayout(planned).height + BOTTOM_BAND
       end
     end
+
     self:SetWindowColumns(M.PickColumns(#scan.all, HeightOf(blocks), MaxHeight() - self:BagRowRoom()))
   end
+
   self:LayoutBagRow()
   local contentHeight = self:Layout(scan, blocks)
   UI.SetListHeight(win.scroll, win.child, contentHeight)
@@ -164,6 +183,7 @@ function View:Refresh(sort, fit)
       self:FitHeight(blocks)
     end
   end
+
   self:RefreshTopRow()
   win.free:SetText(FreeSlotsText(scan))
   win.money:SetText(Money())
@@ -174,7 +194,12 @@ end
 function View:ShowSorting(sorting)
   local win = self.win
   win.sort:SetText(sorting and "Sorting" or "Sort")
-  if sorting then win.sort:Disable() else win.sort:Enable() end
+  if sorting then
+    win.sort:Disable()
+  else
+    win.sort:Enable()
+  end
+
   win.scroll:SetAlpha(sorting and SORTING_ALPHA or 1)
   win.busy:SetShown(sorting)
 end
@@ -195,7 +220,9 @@ local function StartWaitingSorts()
   for _, view in pairs(M.views) do
     local waiting = view.sortWaiting
     view.sortWaiting = nil
-    if waiting and view:IsOpen() and not M.IsTidying() then view:Sort(waiting.opening) end
+    if waiting and view:IsOpen() and not M.IsTidying() then
+      view:Sort(waiting.opening)
+    end
   end
 end
 
@@ -207,52 +234,75 @@ end
 function View:Sort(opening)
   local view = self
   if not M.TidyOn() then
-    if not opening then self:Refresh(true) end
+    if not opening then
+      self:Refresh(true)
+    end
+
     return
   end
+
   local started, why = M.StartTidy(self.key, function(result)
     if view:IsOpen() then
       view:ShowSorting(false)
-      if result.moved > 0 or view.dirty or not opening then view:Refresh(true) end
-      if result.stopped then M:Print(SORT_SAID[result.stopped]) end
+      if result.moved > 0 or view.dirty or not opening then
+        view:Refresh(true)
+      end
+
+      if result.stopped then
+        M:Print(SORT_SAID[result.stopped])
+      end
     end
+
     StartWaitingSorts()
   end)
+
   if started then
-    if M.IsTidying(self.key) then self:ShowSorting(true) end
+    if M.IsTidying(self.key) then
+      self:ShowSorting(true)
+    end
   elseif why == "busy" then
-    if not M.IsTidying(self.key) then self.sortWaiting = { opening = opening } end
+    if not M.IsTidying(self.key) then
+      self.sortWaiting = { opening = opening }
+    end
   elseif not opening then
     M:Print(SORT_SAID[why])
   end
 end
 
--- Re-checks the search on every shown slot (no layout change)
+--- Re-checks the search on every shown slot (no layout change)
 function View:ApplySearch()
-  if not (self.win and self.scan) then return end
+  if not (self.win and self.scan) then
+    return
+  end
+
   for _, button in pairs(self.buttons) do
-    if button:IsShown() then self:Look(button, self.scan.byKey[button.slotKey]) end
+    if button:IsShown() then
+      self:Look(button, self.scan.byKey[button.slotKey])
+    end
   end
 end
 
--- typed = the text came from the search box itself (typing or its x), so the box is left as it is
+--- typed = the text came from the search box itself (typing or its x), so the box is left as it is
 function View:SetSearch(text, typed)
-  if not typed then self.win.search:SetSearch(text) end
+  if not typed then
+    self.win.search:SetSearch(text)
+  end
   self.win.searchText = strtrim(text or ""):lower()
   self:ApplySearch()
 end
 
--- ============================================================================
--- The window
--- ============================================================================
+--- The window
 
 -- Buying more bank space. Blizzard's own secure purchase script (this template) does the confirm and the buy.
 local PURCHASE_TEMPLATE = "BankPanelPurchaseButtonScriptTemplate"
 
--- A buy button's cost line (red when you can't afford it)
+--- A buy button's cost line (red when you can't afford it)
 local function AddCostLine(tooltip)
   local cost = M.BankTabCost()
-  if not cost then return end
+  if not cost then
+    return
+  end
+
   if (GetMoney and GetMoney() or 0) >= cost then
     tooltip:AddLine("Cost: " .. MoneyText(cost), Theme.RGB("text"))
   else
@@ -263,19 +313,27 @@ end
 -- A buy button's tip, like Blizzard's own: what it buys and what it costs (kitchen T62, N26). The cost against your
 -- gold is data: it stays when help tooltips are off.
 local function AddBuyTip(button, title)
-  UI.AddTip(button, { title = title, lines = AddCostLine, data = true, module = M,
-    context = "showing what more bank space costs" })
+  UI.AddTip(
+    button,
+    { title = title, lines = AddCostLine, data = true, module = M, context = "showing what more bank space costs" }
+  )
 end
 
 Parts.AddBuyTip, Parts.purchaseTemplate = AddBuyTip, PURCHASE_TEMPLATE -- (the bag row's buy square uses them too)
 
--- Where bank tabs are real tabs: a Buy tab button on the top row
+--- Where bank tabs are real tabs: a Buy tab button on the top row
 function View:CreateBuyButton()
   local bankType = M.BankType()
-  if not bankType or Core.Bags.BankTabsAreBags() then return end
+  if not bankType or Core.Bags.BankTabsAreBags() then
+    return
+  end
+
   -- (pcall: a client without Blizzard's purchase template just gets no button)
   local ok, buyButton = pcall(UI.Button, self.win, BUY_WIDTH, ROW_HEIGHT, PURCHASE_TEMPLATE)
-  if not ok or not buyButton then return end
+  if not ok or not buyButton then
+    return
+  end
+
   buyButton:SetAttribute("overrideBankType", bankType) -- (tells Blizzard's script which bank to buy for)
   buyButton:SetText("Buy tab")
   AddBuyTip(buyButton, "Buy a bank tab")
@@ -290,7 +348,10 @@ local function PlaceGroupsArrow(button)
   local groupPanel = UI.groupPanel
   local isOpen = groupPanel and groupPanel.isOpen and groupPanel.isOpen() and true or false
   local opensLeft = true -- (where the screen has room: the bags sit on the right unless they were moved)
-  if groupPanel and groupPanel.isOnLeft then opensLeft = groupPanel.isOnLeft() and true or false end
+  if groupPanel and groupPanel.isOnLeft then
+    opensLeft = groupPanel.isOnLeft() and true or false
+  end
+
   local pointsLeft = opensLeft ~= isOpen
   UI.SetIcon(button.arrow, pointsLeft and "caretLeft" or "caretRight", "text")
   -- The name is never moved here (it keeps the middle of the button, set once when the button was made);
@@ -314,6 +375,7 @@ function View:CreateGroupsButton()
     local isOpen = groupPanel and groupPanel.isOpen and groupPanel.isOpen()
     return { { "Sidebar open", tostring(isOpen and true or false) } }
   end, "Groups")
+
   button:SetPoint("TOPLEFT", win, "TOPLEFT", PAD, -SEARCH_TOP)
   -- (the name is a text of its own, not the button's: a button puts its own text back in the middle when its
   -- state changes, which undid the lift. The button's text stays empty; its spot is set once, here)
@@ -327,34 +389,55 @@ function View:CreateGroupsButton()
   button.arrow = button:CreateTexture(nil, "OVERLAY") -- (a filled arrow; its height is always the name's)
   PlaceGroupsArrow(button)
   button:HookScript("OnShow", Core.Guard(M, "naming the Groups button", PlaceGroupsArrow))
-  button:SetScript("OnClick", Core.Guard(M, "opening the groups sidebar", function(clicked)
-    local groupPanel = UI.groupPanel
-    if groupPanel then Core.SafeCall(groupPanel.module, "opening the groups sidebar", groupPanel.toggle) end
-    PlaceGroupsArrow(clicked)
-    view:GrowForSidebar() -- (open: at least as tall as the sidebar, so their bottom edges line up)
-  end))
-  UI.AddTip(button, { module = M, context = "explaining the Groups button", text = function()
-    local groupPanel = UI.groupPanel
-    local isOpen = groupPanel and groupPanel.isOpen and groupPanel.isOpen()
-    return isOpen and GROUPS_CLOSE_TIP or GROUPS_OPEN_TIP
-  end })
+  button:SetScript(
+    "OnClick",
+    Core.Guard(M, "opening the groups sidebar", function(clicked)
+      local groupPanel = UI.groupPanel
+      if groupPanel then
+        Core.SafeCall(groupPanel.module, "opening the groups sidebar", groupPanel.toggle)
+      end
+
+      PlaceGroupsArrow(clicked)
+      view:GrowForSidebar() -- (open: at least as tall as the sidebar, so their bottom edges line up)
+    end)
+  )
+  UI.AddTip(button, {
+    module = M,
+    context = "explaining the Groups button",
+    text = function()
+      local groupPanel = UI.groupPanel
+      local isOpen = groupPanel and groupPanel.isOpen and groupPanel.isOpen()
+      return isOpen and GROUPS_CLOSE_TIP or GROUPS_OPEN_TIP
+    end,
+  })
 end
 
 -- The title strip on top (grab anywhere on it to drag the window): the window's name, the gear and the X
 -- (UI.WindowChrome's opts, for UI.Window)
 function View:ChromeSpec()
   local view = self
-  return { title = self.spec.title, module = M, context = "closing your bags",
+  return {
+    title = self.spec.title,
+    module = M,
+    context = "closing your bags",
     onClose = function() view:Close() end,
-    gear = { target = "roboTools", opens = "RT Bags", context = "opening RT Bags' settings",
-      onClick = function() M.OpenOptions() end } }
+    gear = {
+      target = "roboTools",
+      opens = "RT Bags",
+      context = "opening RT Bags' settings",
+      onClick = function() M.OpenOptions() end,
+    },
+  }
 end
 
 function View:CreateTopRow()
   local win, view = self.win, self
   -- The search row under the title strip, right to left: Sort, (bank: Buy tab); (bags: Groups at the left end);
   -- the search box takes the rest
-  if not self.spec.bank then self:CreateGroupsButton() end
+  if not self.spec.bank then
+    self:CreateGroupsButton()
+  end
+
   -- Sort sits right under the RT gear and the X as one block: as wide as the two together, its edges under theirs
   -- (kitchen T62, N28; the chrome placed them before this row)
   local sortWidth, sortRight = SORT_WIDTH, PAD
@@ -363,26 +446,46 @@ function View:CreateTopRow()
   if gearWidth and closeWidth and gearWidth > 0 and closeWidth > 0 then
     sortWidth, sortRight = gearWidth + Theme.SIZE.gap + closeWidth, Theme.SIZE.pad -- (the X's own edge)
   end
+
   win.sort = UI.Button(win, sortWidth, ROW_HEIGHT)
   win.sort:SetText("Sort")
   win.sort:SetPoint("TOPRIGHT", win, "TOPRIGHT", -sortRight, -SEARCH_TOP)
-  win.sort:SetScript("OnClick", Core.Guard(M, "sorting your bags", function() view:Sort() end))
-  UI.AddTip(win.sort, { module = M, context = "explaining Sort", text = function()
-    local whichBags = view.spec.bank and "bank" or "bags"
-    local tip = SORT_TIP:format(whichBags)
-    if M.TidyOn() then tip = tip .. "\n" .. SORT_TIDY_TIP:format(whichBags) end
-    return tip
-  end })
-  if self.spec.bank then self:CreateBuyButton() end
+  win.sort:SetScript(
+    "OnClick",
+    Core.Guard(M, "sorting your bags", function() view:Sort() end)
+  )
+  UI.AddTip(win.sort, {
+    module = M,
+    context = "explaining Sort",
+    text = function()
+      local whichBags = view.spec.bank and "bank" or "bags"
+      local tip = SORT_TIP:format(whichBags)
+      if M.TidyOn() then
+        tip = tip .. "\n" .. SORT_TIDY_TIP:format(whichBags)
+      end
+
+      return tip
+    end,
+  })
+  if self.spec.bank then
+    self:CreateBuyButton()
+  end
 
   -- Search (the core's TSM-style search box); Esc clears it
-  local search = UI.SearchBox(win, { hint = "Search", module = M, context = "searching your bags",
-    onChange = function(text) view:SetSearch(text, true) end })
+  local search = UI.SearchBox(win, {
+    hint = "Search",
+    module = M,
+    context = "searching your bags",
+    onChange = function(text) view:SetSearch(text, true) end,
+  })
   win.search = search
-  search:SetScript("OnEscapePressed", Core.Guard(M, "clearing the bag search", function(box)
-    view:SetSearch("")
-    box:ClearFocus()
-  end))
+  search:SetScript(
+    "OnEscapePressed",
+    Core.Guard(M, "clearing the bag search", function(box)
+      view:SetSearch("")
+      box:ClearFocus()
+    end)
+  )
   self:RefreshTopRow()
 end
 
@@ -390,17 +493,29 @@ end
 -- are the game's own buttons, and the window can't change size around them then.
 function View:CreateGrip()
   local view, win, name = self, self.win, self.spec.frameName
-  local function CanResize() return not (InCombatLockdown and InCombatLockdown()) end
-  win.grip = UI.ResizeGrip(win, { module = M, context = "resizing your bags",
-    minWidth = WIDTH_BASE + RESIZE_MIN_COLUMNS * CELL, minHeight = MIN_HEIGHT,
-    widthStep = CELL, widthBase = WIDTH_BASE, canResize = CanResize,
+  local function CanResize()
+    return not (InCombatLockdown and InCombatLockdown())
+  end
+
+  win.grip = UI.ResizeGrip(win, {
+    module = M,
+    context = "resizing your bags",
+    minWidth = WIDTH_BASE + RESIZE_MIN_COLUMNS * CELL,
+    minHeight = MIN_HEIGHT,
+    widthStep = CELL,
+    widthBase = WIDTH_BASE,
+    canResize = CanResize,
     apply = function(width, height)
-      if not CanResize() then return end -- (combat started mid-drag: it stays as it is)
+      if not CanResize() then
+        return
+      end -- (combat started mid-drag: it stays as it is)
+
       local columns = M.ColumnsFor(width)
       if columns ~= view.columns then
         view:SetWindowColumns(columns)
         view:Refresh(false, false) -- (the squares flow into the new columns; nothing re-sorts)
       end
+
       win:SetHeight(math.max(height, view:LeastHeight()))
     end,
     save = function(width, height)
@@ -414,7 +529,7 @@ function View:CreateGrip()
   })
 end
 
--- The middle of the window, which scrolls (the boxes and their squares), and the cover over it while a Sort runs
+--- The middle of the window, which scrolls (the boxes and their squares), and the cover over it while a Sort runs
 function View:CreateScroll()
   local win = self.win
   win.scroll, win.child = UI.ScrollList(win, self.contentWidth)
@@ -438,7 +553,10 @@ function View:CreateBottomRow()
   foot:SetHeight(ROW_HEIGHT)
   win.foot = foot
   self:CreateFreeSlots()
-  if not self.spec.bank then self:CreateSyncNow() end
+  if not self.spec.bank then
+    self:CreateSyncNow()
+  end
+
   win.money = Theme.Text(foot:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
   win.money:SetPoint("RIGHT", foot, "RIGHT", 0, 0)
   -- (the hover area is the gold's own text, the row's height: a fixed width from the right edge lay over Cancel in
@@ -456,9 +574,15 @@ end
 -- corner's frames keep their order.
 function View:CreateWindow()
   local view = self
-  UI.Window(self.spec.frameName, { width = self.width, height = START_HEIGHT, point = false, box = false,
-    toplevel = true, module = M,
-    onMoved = function() view:SavePoint() end, movedContext = "saving where your bags window sits",
+  UI.Window(self.spec.frameName, {
+    width = self.width,
+    height = START_HEIGHT,
+    point = false,
+    box = false,
+    toplevel = true,
+    module = M,
+    onMoved = function() view:SavePoint() end,
+    movedContext = "saving where your bags window sits",
     onCreate = function(win) view.win = win end,
     behind = function() view:CreateGrip() end,
     chrome = self:ChromeSpec(),
@@ -468,14 +592,21 @@ function View:CreateWindow()
       view:CreateScroll()
       view:CreateBottomRow()
       -- Closing (X, Esc, walking away): the search clears and new items' glow goes
-      win:SetScript("OnHide", Core.Guard(M, "closing your bags", function() view:OnClosed() end))
+      win:SetScript(
+        "OnHide",
+        Core.Guard(M, "closing your bags", function() view:OnClosed() end)
+      )
       Theme.OnRefresh(function()
         for _, button in pairs(view.buttons) do PaintSlot(button) end
         view:PaintBagRow()
       end)
-      if view.key == "bags" then M.win = win end
+
+      if view.key == "bags" then
+        M.win = win
+      end
     end,
-    grip = function(win) return win.grip end }) -- (View:CreateGrip made it, behind the chrome)
+    grip = function(win) return win.grip end,
+  }) -- (View:CreateGrip made it, behind the chrome)
 end
 
 -- Saves where the window sits, as { point, x, y, screenPoint }: its own corner, the offset, and the corner of
@@ -491,7 +622,10 @@ end
 function View:KeepTop(atTop)
   local win = self.win
   local left, top = win:GetLeft(), atTop or win:GetTop()
-  if type(left) ~= "number" or type(top) ~= "number" then return end -- not on screen yet
+  if type(left) ~= "number" or type(top) ~= "number" then
+    return
+  end -- not on screen yet
+
   win:ClearAllPoints()
   win:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
 end
@@ -505,7 +639,10 @@ function View:Place()
   local savedSpot = M.db.global[self.spec.pointKey]
   if type(savedSpot) == "table" and type(savedSpot[1]) == "string" then
     local point, x, y, screenPoint = savedSpot[1], savedSpot[2], savedSpot[3], savedSpot[4]
-    if type(screenPoint) ~= "string" then screenPoint = point end
+    if type(screenPoint) ~= "string" then
+      screenPoint = point
+    end
+
     win:SetPoint(point, UIParent, screenPoint, tonumber(x) or 0, tonumber(y) or 0)
   else
     local point, x, y = unpack(self.spec.defaultPoint)
@@ -518,8 +655,14 @@ function View:IsOpen()
 end
 
 function View:Open()
-  if not self.win then self:CreateWindow() end
-  if self.win:IsShown() then return end
+  if not self.win then
+    self:CreateWindow()
+  end
+
+  if self.win:IsShown() then
+    return
+  end
+
   Theme.Refresh()
   UI.WindowBox(self.win)
   self:Place()
@@ -531,40 +674,66 @@ function View:Open()
   -- still the height it had last time (or never had one yet), which put it somewhere else on the first open
   self:Place()
   -- Sorting when the bags open tidies the real bags too, when something in them changed since the last time
-  if M.SortMode() == "open" and M.NeedsTidy(self.key) then self:Sort(true) end
+  if M.SortMode() == "open" and M.NeedsTidy(self.key) then
+    self:Sort(true)
+  end
+
   -- (the bags window is open: another module's side panel can dock on it)
-  if self.key == "bags" then UI.SetDockWindow(DOCK_NAME, self.win) end
+  if self.key == "bags" then
+    UI.SetDockWindow(DOCK_NAME, self.win)
+  end
 end
 
--- Closed: the search clears, and new items count as seen (like Blizzard's bags)
+--- Closed: the search clears, and new items count as seen (like Blizzard's bags)
 function View:OnClosed()
-  if self.closing then return end
+  if self.closing then
+    return
+  end
+
   self.closing = true
-  if self.key == "bags" then UI.SetDockWindow(DOCK_NAME, nil) end -- (a side panel docked on it goes with it)
+  if self.key == "bags" then
+    UI.SetDockWindow(DOCK_NAME, nil)
+  end -- (a side panel docked on it goes with it)
+
   self.sortWaiting = nil
   if M.IsTidying(self.key) then -- a Sort in progress stops with its window (the other window's can go then)
     M.StopTidy(self.key)
     self:ShowSorting(false)
     StartWaitingSorts()
   end
+
   self:SetSearch("")
-  if C_NewItems and C_NewItems.ClearAll then C_NewItems.ClearAll() end
-  for _, button in pairs(self.buttons) do
-    if button.rtNewGlow then SetNewGlow(button, false) end
+  if C_NewItems and C_NewItems.ClearAll then
+    C_NewItems.ClearAll()
   end
-  if self.spec.onClose then self.spec.onClose(self) end
+
+  for _, button in pairs(self.buttons) do
+    if button.rtNewGlow then
+      SetNewGlow(button, false)
+    end
+  end
+
+  if self.spec.onClose then
+    self.spec.onClose(self)
+  end
+
   self.closing = false
 end
 
 -- Shut already: nothing to do. The game asks for shut bags to close too (a vendor or mailbox closing, Esc), and what
 -- was looted since must still count as new when the bags open.
 function View:Close()
-  if not self:IsOpen() then return end
+  if not self:IsOpen() then
+    return
+  end
   self.win:Hide()
   self:OnClosed() -- (OnHide does this too, for Esc)
 end
 
 function View:Toggle()
-  if self:IsOpen() then self:Close() else self:Open() end
+  if self:IsOpen() then
+    self:Close()
+  else
+    self:Open()
+  end
 end
-
