@@ -170,6 +170,8 @@ function S.CheckSync(reason)
 
   local switched = checkedProfile ~= nil and checkedProfile ~= profile
   checkedProfile = profile
+  -- TSM only drops waiting items on a switch, so there was one, seen here or not
+  switched = TSM.PutBackDropped() or switched
 
   -- Do Not Sell comes from what TSM lists for a group, so that's read again
   Core.FileSystem.ClearInferred()

@@ -8,6 +8,7 @@
 - "Already applied" now tells you when an item in your bags is still waiting to go into one of RoboTools' groups.
 
 **RT Group Picker**
+- An item you just moved no longer ends up in no group at all. It could happen after renaming or moving its Do Not Sell group, or after switching your TSM profile and back.
 - An item that's already Do Not Sell isn't told to go into a Do Not Sell group anymore.
 - Fixed two words running into each other in an item's Properties.
 

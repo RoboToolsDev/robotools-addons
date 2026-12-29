@@ -25,6 +25,46 @@ end
 
 --- Writing the waiting changes, and taking them back
 
+--- Check whether an item waits for a group TSM doesn't have yet: a new one, or one under the name a waiting move gives
+local function IsGroupToCome(store, move)
+  local tsmPath = TSM.UnmovedPath(move.to, store.groupMoves, move.rev or 0)
+  if tsmPath ~= move.to then
+    return true
+  end
+
+  for path, rev in pairs(store.newGroups) do
+    if TSM.UnmovedPath(path, store.groupMoves, tonumber(rev) or 0) == tsmPath then
+      return true
+    end
+  end
+
+  return false
+end
+
+--[[
+  Put waiting items back in TSM's saved table where TSM took them out: on a profile switch it reads its groups again,
+  and drops an item whose group it doesn't have yet. Returns whether there were any
+]]
+---@return boolean
+function TSM.PutBackDropped()
+  local store = Store()
+  if not started or not store or WaitingTotal(store) == 0 then
+    return false
+  end
+
+  local items = TSM.ProfileTable("groupItems", store.profile)
+  local groups = TSM.ProfileTable("groups", store.profile)
+  local isAny = false
+  for key, move in pairs(items and groups and store.pending or {}) do
+    -- With the group in TSM by now, or deleted there, the player took the item out
+    if move.to and items[key] == nil and groups[move.to] == nil and IsGroupToCome(store, move) then
+      items[key], isAny = move.to, true
+    end
+  end
+
+  return isAny
+end
+
 --[[
   Write the batch into TSM's saved groups, as the UI reloads or the game closes (TSM loads them next). It goes in the
   order it happened, new groups between the moves, and the Do Not Sell edits last. A change that doesn't fit is skipped
@@ -38,6 +78,7 @@ function TSM.WriteGroupChanges()
     return problems
   end
 
+  TSM.PutBackDropped()
   local profile = store.profile or TSM.Profile()
   store.dnsStash[profile] = type(store.dnsStash[profile]) == "table" and store.dnsStash[profile] or {}
   local stash = store.dnsStash[profile]
@@ -128,6 +169,50 @@ function TSM.WriteGroupChanges()
   return problems
 end
 
+--- Take an item move back. Returns 1, or 0 when the item was moved again in /tsm since
+local function TakeBack(items, key, move)
+  if (items[key] or false) ~= move.to then
+    return 0
+  end
+
+  items[key] = move.from or nil
+  return 1
+end
+
+--- Drop the group moves, and all but the new groups the kept item moves go into. What stays gets the paths TSM has
+local function DropGroupChanges(store, groups)
+  local moves, madeAs, keptGroups, keptDNS = store.groupMoves, {}, {}, {}
+  for path, rev in pairs(store.newGroups) do
+    madeAs[TSM.UnmovedPath(path, moves, tonumber(rev) or 0)] = true
+  end
+
+  -- Without its new group, TSM would get an item in a group that doesn't exist
+  for _, move in pairs(store.pending) do
+    local path = move.to
+    while type(path) == "string" and path ~= "" do
+      if madeAs[path] then
+        keptGroups[path] = 0
+      end
+
+      path = TSM.ParentGroup(path)
+    end
+  end
+
+  for path, edit in pairs(store.dnsChanges) do
+    if type(edit) ~= "table" then
+      keptDNS[path] = edit -- an older build's, for the upgrade
+    elseif groups then
+      -- An edit on a new group stays only if a kept item goes in there: it must not land in a group that sells
+      local tsmPath = TSM.UnmovedPath(path, moves, tonumber(edit.rev) or 0)
+      if groups[tsmPath] or keptGroups[tsmPath] then
+        keptDNS[tsmPath] = { on = edit.on == true, rev = 0 }
+      end
+    end
+  end
+
+  store.dnsChanges, store.newGroups, store.groupMoves = keptDNS, keptGroups, {}
+end
+
 --[[
   Cancel the waiting changes in the profile they were made in, whichever TSM is on now. Needs no reload, since TSM
   hasn't loaded them. An item moved again in /tsm since stays where /tsm put it. Gives how many item moves were undone.
@@ -142,50 +227,46 @@ function TSM.CancelWaiting(keep)
     return 0
   end
 
+  TSM.PutBackDropped()
+
   -- Read now, since Changed() below clears the profile of an emptied batch
   local profile = store.profile or TSM.Profile()
   local items = TSM.ProfileTable("groupItems", store.profile)
-  local undone, kept, keptGroups = 0, {}, {}
+  local moves, undone, kept = store.groupMoves, 0, {}
   for key, move in pairs(items and store.pending or {}) do
     if keep and keep(key, move) then
-      -- The group moves are dropped below, so rev starts over. After a waiting rename, move.to has a path TSM doesn't
-      move.rev = 0
-      kept[key] = move
-      -- Keep the new groups it goes into too, or TSM gets an item in a group that doesn't exist
-      local path = move.to
-      while type(path) == "string" and path ~= "" do
-        if store.newGroups[path] ~= nil then
-          keptGroups[path] = 0
-        end
-
-        path = TSM.ParentGroup(path)
+      -- The group moves are dropped below, so the item goes under the path TSM has
+      local tsmPath = TSM.UnmovedPath(move.to, moves, move.rev or 0)
+      if items[key] == move.to then
+        items[key] = tsmPath
       end
-    elseif (items[key] or false) == move.to then
-      items[key] = move.from or nil
-      undone = undone + 1
+
+      move.to, move.rev = tsmPath, 0
+      kept[key] = move
+    else
+      undone = undone + TakeBack(items, key, move)
     end
   end
 
   store.pending = kept
-  -- An older build's bare number stays for the upgrade. A real edit stays only with keep, under the path TSM has
-  local moves, keptDNS = store.groupMoves, {}
   local groups = keep and TSM.ProfileTable("groups", store.profile)
-  for path, edit in pairs(store.dnsChanges) do
-    if type(edit) ~= "table" then
-      keptDNS[path] = edit
-    elseif groups then
-      local tsmPath = TSM.UnmovedPath(path, moves, tonumber(edit.rev) or 0)
-      -- An edit on a new group stays only if a kept item goes in there: it must not land in a group that sells
-      if groups[tsmPath] or keptGroups[path] ~= nil then
-        keptDNS[groups[tsmPath] and tsmPath or path] = { on = edit.on == true, rev = 0 }
-      end
+  DropGroupChanges(store, groups)
+  Changed()
+
+  -- Ask again without the group moves: a group that was only Do Not Sell where it was moved to sells again
+  local isLess = false
+  for key, move in pairs(kept) do
+    if not keep(key, move) then
+      undone, isLess = undone + TakeBack(items, key, move), true
+      kept[key] = nil
     end
   end
 
-  store.dnsChanges = keptDNS
-  store.newGroups = keptGroups -- TSM never had the others
-  store.groupMoves = {}
-  Changed()
+  if isLess then
+    DropGroupChanges(store, groups)
+    Changed()
+  end
+
   if #moves > 0 then
     local function Unmove(path) return TSM.UnmovedPath(path, moves) end
     cancelListeners.Tell(Unmove, profile)
