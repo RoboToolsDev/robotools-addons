@@ -1,9 +1,7 @@
--- RoboToolsCore, front end: the one drag that follows the cursor (UI widgets, part of UI.lua). Every drag in our own
--- windows (a group tree's rows, the settings pages' reorder list, RT Tooltip's line editor, a scroll list's thumb)
--- runs on UI.CursorDrag: a frame that works only while something is dragged, the ghost that follows the cursor,
--- and the end that runs the same way on a drop, on Esc or when the window goes. Each caller keeps its own drop maths
--- (where a row lands) and reads the cursor with UI.CursorPosition / UI.CursorBelowTop. The window's own move and
--- the resize grips are the game's StartMoving / StartSizing, not this.
+--[[
+  The one drag that follows the cursor (UI.CursorDrag) and its ghost, for everything dragged inside our own windows.
+  Each caller works out where a drop lands. Moving a window and its resize grip don't use this.
+]]
 
 local _, ns = ...
 local Core = ns.Core
@@ -11,12 +9,10 @@ local Theme = Core.Theme
 local UI = Core.UI
 local SIZE = Theme.SIZE
 
-local GHOST_CURSOR_GAP = 16 -- the ghost, right of the cursor
-local EDGE_SCROLL_ZONE, EDGE_SCROLL_STEP = 30, 12 -- this near a scroll frame's top / bottom, it scrolls this fast
+local GHOST_CURSOR_GAP = 16 -- right of the cursor
+local EDGE_SCROLL_ZONE, EDGE_SCROLL_STEP = 30, 12 -- px from a scroll frame's edge where it scrolls, and px a frame
 
--- What follows the cursor while something is dragged in one of our own windows: a small box with a name in it
--- (ghost.text), over everything, a long name cut at its edge. Hidden until the drag starts; UI.CursorDrag moves it.
--- The one ghost: the group trees, the settings pages' reorder list and RT Tooltip's line editor all use it.
+--- Make a ghost: a small box with a name in it, which UI.CursorDrag moves with the cursor
 ---@param width number
 ---@param height number|nil
 ---@return Frame ghost
@@ -34,7 +30,7 @@ function UI.DragGhost(width, height)
   return ghost
 end
 
--- The cursor in UIParent's units (what a frame placed on UIParent uses); nil when it can't be told
+--- Get the cursor in UIParent's units, or nil when it can't be told
 ---@return number|nil x, number|nil y
 function UI.CursorPosition()
   if not GetCursorPosition then
@@ -50,8 +46,7 @@ function UI.CursorPosition()
   return x / scale, y / scale
 end
 
--- How far below `frame`'s top edge the cursor is, in the frame's own units (negative above it); nil when the frame
--- isn't laid out or the cursor can't be told. Every "which row is under the cursor" starts here.
+--- Get how far the cursor is below a frame's top, in the frame's units. Negative above it, nil when it can't be told
 ---@param frame Frame
 ---@return number|nil
 function UI.CursorBelowTop(frame)
@@ -68,7 +63,7 @@ function UI.CursorBelowTop(frame)
   return top - cursorY / scale
 end
 
---- Scrolls `scroll` a step while the cursor (y, UIParent units) is near its top or bottom edge
+--- Scroll a step while the cursor is near the scroll frame's top or bottom
 local function EdgeScroll(scroll, y)
   local scrollTop, scrollBottom, scrollScale = scroll:GetTop(), scroll:GetBottom(), scroll:GetEffectiveScale()
   if type(scrollTop) ~= "number" or type(scrollBottom) ~= "number" or type(scrollScale) ~= "number" then
@@ -84,15 +79,15 @@ local function EdgeScroll(scroll, y)
   end
 end
 
--- One frame of a drag: the ghost goes right of the cursor, the caller marks where it would land, the list scrolls
--- near its edge
+--- Run one frame of a drag: move the ghost, tell the caller, and scroll near an edge
 local function Step(drag)
   if drag.item == nil then
     return
   end
 
   local opts = drag.opts
-  if not (opts.ghost or opts.edgeScroll) then -- (nothing of its own at the cursor: the caller reads it its own way)
+  -- With nothing of its own at the cursor, the caller reads it its own way
+  if not (opts.ghost or opts.edgeScroll) then
     opts.onMove(drag.item)
     return
   end
@@ -119,7 +114,7 @@ end
 local Drag = {}
 Drag.__index = Drag
 
--- Starts the drag: `item` is what is dragged (anything but nil; the caller's own), `text` what the ghost says
+--- Start dragging an item, anything but nil. text is what the ghost says
 ---@param item any
 ---@param text string|nil
 function Drag:Start(item, text)
@@ -141,16 +136,12 @@ function Drag:Start(item, text)
   end
 end
 
--- Ends the drag, dropped or not: the ghost and the driver stop, then opts.onEnd. Safe to call when nothing is
--- dragged (the owner hiding runs it every time). Gives back what was dragged (nil when nothing was, or when the
--- owner is off screen: the let-go of a drag whose window went drops nothing): the caller drops it where its own
--- maths says, only when this gives it back.
+--- End the drag, dropped or not. Returns the item to drop, or nil when there is nothing to drop
 ---@return any item
 function Drag:Stop()
   local opts, item = self.opts, self.item
   self.item = nil
-  -- (Esc closing the window mid-drag: in the game the let-go can come before the owner's own OnHide has ended the
-  -- drag)
+  -- Esc closed the window mid-drag. In the game, the let-go can come before the owner's OnHide has ended the drag
   if opts.owner and not opts.owner:IsVisible() then
     item = nil
   end
@@ -176,27 +167,24 @@ function Drag:Stop()
   return item
 end
 
--- Whether something is being dragged now
+--- Check if something is being dragged
 ---@return boolean
 function Drag:IsDragging()
   return self.item ~= nil
 end
 
--- One drag that follows the cursor. Make it once, with the frames it serves; then drag:Start(item, text) when a
--- drag starts and drag:Stop() when it's let go (it gives back the item). opts:
---   owner       a frame whose hiding ends the drag (drag:Stop, nothing dropped); nil: the caller ends it itself
---   parent      the parent of the drag's own driver frame (default owner)
---   driver      an existing frame to run on instead of one of its own (its OnUpdate is set only while dragging;
---               the scroll thumb's grab frame)
---   module, context   who owns the drag and what it is doing, for the error capture on every frame of it
---               (hideContext: what the owner's hiding is doing, when that reads better than context)
---   ghost       a UI.DragGhost: shown with the text at Start, kept right of the cursor, hidden at Stop
---   onMove(item, x, y)  every frame while dragging, after the ghost moved (x, y: the cursor in UIParent units;
---               a drag with no ghost and no edge scroll passes only item, and the caller reads the cursor itself)
---   onEnd()     at every Stop, after the ghost hid: the caller's drop marks go
---   edgeScroll  a scroll frame that scrolls while the cursor is near its top or bottom edge
---   cursor      true: the game's move cursor while dragging
--- The drag's frame is drag.driver.
+--[[
+  Make a drag that follows the cursor. Make it once, then call drag:Start(item, text) and drag:Stop()
+  opts.owner: a frame that ends the drag when it hides, with nothing dropped, or nil when the caller ends it
+  opts.parent: the parent of the drag's own frame, or nil for owner
+  opts.driver: a frame to run on in place of its own. The drag takes its OnUpdate
+  opts.ghost: a UI.DragGhost to show while dragging
+  opts.onMove(item, x, y): runs every frame. x and y, in UIParent's units, only come with a ghost or edgeScroll
+  opts.onEnd(): runs at every Stop
+  opts.edgeScroll: a scroll frame that scrolls while the cursor is near its top or bottom
+  opts.cursor: true for the game's move cursor while dragging
+  opts.module, opts.context: for error messages, and opts.hideContext for when the owner hides
+]]
 ---@param opts table
 ---@return table drag
 function UI.CursorDrag(opts)

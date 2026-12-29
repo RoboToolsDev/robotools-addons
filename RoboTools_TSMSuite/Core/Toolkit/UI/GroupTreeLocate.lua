@@ -1,9 +1,4 @@
--- RoboToolsCore, front end: the row that glows in a group tree (part of UI/GroupTree.lua, split off for room): "your
--- item is here". tree:Locate(where) finds the nearest row in view for an item, scrolls to it and pulses it in the gold
--- of the tour (Theme.GLOW). Nothing is opened for it: while its group is folded the group's row glows (or the nearest
--- one above it that shows), and as the player opens it the glow moves on, down to the item's own row.
--- It glows until something else is located, its row is right-clicked (or the item's own row clicked), tree:LetGo(), or
--- a while after tree:LetGoSoon(), so the mouse has time to get there.
+-- The row that glows in a group tree to show where an item is. Nothing opens for it: a folded group's own row glows
 
 local _, ns = ...
 local Core = ns.Core
@@ -11,12 +6,10 @@ local Theme = Core.Theme
 local UI = Core.UI
 
 local ROW_HEIGHT = Theme.SIZE.tsmRow
-local GLOW_LEVELS_ABOVE = 10 -- frame levels over the list: above the rows and the marks on them
+local GLOW_LEVELS_ABOVE = 10 -- above the rows and the marks on them
 local LINGER_SECONDS = 8 -- how long it still glows after tree:LetGoSoon()
 
--- The nearest row for a spot ({ itemString, paths = the groups (or view rows) it is in, nearest first }): the item's
--- own row, else a row of another variant of it in the same group (TSM lists the base item), else the first of its
--- paths that shows. Returns the row's place in tree.rows, or nil.
+--- Find the nearest row for an item: its own, a variant's (TSM lists the base item), else a group's it is in
 local function FindRow(tree, spot)
   local ranks, itemKey = {}, Core.Item.Key(spot.itemString)
   for rank, path in ipairs(spot.paths or {}) do
@@ -42,8 +35,7 @@ local function FindRow(tree, spot)
   return bestIndex
 end
 
--- The frame that glows, made the first time: a gold edge and a light gold wash over the row. It takes no mouse, so
--- the row under it keeps its hover, clicks and drags.
+--- Get the frame that glows. It takes no mouse, so the row under it keeps its hover, clicks and drags
 local function Glow(tree)
   if tree.glow then
     return tree.glow
@@ -62,8 +54,7 @@ end
 
 local LocateMethods = {}
 
--- Puts the glow on the row for what is being located, as the tree shows now (tree:Refresh runs it too). Nothing is
--- located, or no row stands for it: no glow.
+--- Put the glow on the item's row as the tree shows now. Every redraw runs it
 function LocateMethods:PlaceGlow()
   local locating = self.locating
   if not locating then
@@ -85,8 +76,7 @@ function LocateMethods:PlaceGlow()
 
   local node = self.rows[index].node
   local key = node.path .. "|" .. (node.itemString or "")
-  -- (the player opened or shut a group on the way to it: the wait before it goes starts over, and the row it moved to
-  -- comes into view, since a group lists its own items before its subgroups)
+  -- The player folded or opened a group on the way: the wait starts over, and the new row comes into view
   local isNextRow = locating.key ~= nil and locating.key ~= key
   locating.key = key
   if isNextRow then
@@ -115,8 +105,10 @@ function LocateMethods:PlaceGlow()
   end
 end
 
--- Makes the row an item is in glow, and scrolls to it. where = fn() -> { itemString, paths } (FindRow), asked again at
--- every redraw, so the glow follows the item as it moves. Returns whether a row stands for it.
+--[[
+  Make an item's row glow, and scroll to it. Returns whether it has a row
+  where(): gives { itemString, paths }, its groups or view rows nearest first. It's asked again on every redraw
+]]
 ---@param where fun(): table|nil
 ---@return boolean
 function LocateMethods:Locate(where)
@@ -129,16 +121,14 @@ function LocateMethods:Locate(where)
   return self.glowIndex ~= nil
 end
 
--- Lets the glow go at once (the mouse left the item), unless it is going on its own already (LetGoSoon: an item just
--- moved keeps its time)
+--- Stop the glow now, unless it's on its way out already
 function LocateMethods:LetGo()
   if self.locating and not self.locating.leaving then
     self:StopLocating()
   end
 end
 
--- Lets the glow go in a while (nobody's mouse holds it: an item just moved). Asked again while it waits,
--- it changes nothing, unless restart = true: then the wait starts over.
+--- Stop the glow in a while. Asking again changes nothing, unless restart starts the wait over
 ---@param restart boolean|nil
 function LocateMethods:LetGoSoon(restart)
   local locating = self.locating
@@ -158,7 +148,7 @@ function LocateMethods:LetGoSoon(restart)
   )
 end
 
---- No glow any more
+--- Stop the glow
 function LocateMethods:StopLocating()
   self.locating, self.glowIndex = nil, nil
   if not self.glow then
@@ -172,8 +162,7 @@ function LocateMethods:StopLocating()
   self.glow:Hide()
 end
 
--- Gives a UI.GroupTree its glow: tree:Locate, tree:LetGo, tree:LetGoSoon, tree:StopLocating, tree:PlaceGlow.
--- tree.glow = the frame (made at the first use), tree.glowIndex = the place in tree.rows of the row it is on.
+--- Give a group tree its glow
 ---@param tree Frame a UI.GroupTree
 function UI.AddGroupTreeLocate(tree)
   UI.AddMethods(tree, LocateMethods)

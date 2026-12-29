@@ -1,4 +1,4 @@
--- RoboToolsCore, front end: tabs and sectioned lists (UI widgets, part of UI.lua).
+-- Tabs, and the list in sections
 
 local _, ns = ...
 local Core = ns.Core
@@ -6,32 +6,22 @@ local Theme = Core.Theme
 local UI = Core.UI
 local SIZE = Theme.SIZE
 
---- Tabs and sectioned lists
+--- Tabs
 
--- Row of tabs across the top of a window. tabs = { { key, label, tip (text or function), tipIsData (true: the tip
--- shows the player's own data, so it stays when help tooltips are off) }, ... };
--- onSelect(key) runs on a click. bar:Select(key) shows which one is open (bright box) without calling
--- onSelect. bar:SetShownTabs({ [key] = true, ... }) hides the others (nil = all shown). The shown tabs share
--- the bar's width evenly; anchor the bar's left and right edges. module = M, for error messages.
--- vertical = true: a column instead (a side list): every tab as wide as the bar, one under the other, and the
--- bar is as tall as they are; anchor the bar's top-left and give it a width. A tab with `heading` (text) gets
--- that label on its own line above it, to start a group of tabs.
--- bar.buttons = the tabs' buttons, bar.selected = the open tab's key, bar.shownTabs = the shown tabs' keys (nil =
--- all); bar.module, bar.onSelect and bar.vertical are what it was made with.
 local TAB_GAP = 2 -- between two tabs
-local TAB_TEXT_INSET = 4 -- a tab's name stays this far in from each edge
--- a side list's buttons are roomier: 15% taller (and in the next font size up), with air between them
+local TAB_TEXT_INSET = 4 -- a tab's name, from each edge
+-- A side list's tabs are taller, with more air between them
 local LIST_TAB_HEIGHT, LIST_TAB_GAP = math.floor(SIZE.button * 1.15 + 0.5), 8
-local LIST_TEXT_INSET = 12 -- a side list's button text sits toward the left: this far in from the button's edge
-local LIST_HEADING_HEIGHT, LIST_HEADING_GAP = 18, 6 -- a group's heading line, and the air above it
-local OPEN_TAB_ALPHA, CLOSED_TAB_ALPHA = 0.9, 0.35 -- how solid the open tab's box is, and the others'
+local LIST_TEXT_INSET = 12 -- from the tab's left edge
+local LIST_HEADING_HEIGHT, LIST_HEADING_GAP = 18, 6 -- a group's heading, and the air above it
+local OPEN_TAB_ALPHA, CLOSED_TAB_ALPHA = 0.9, 0.35 -- how solid a tab's box is
 
---- Whether a tab is locked (bar:SetLockedTabs): dimmed, and a click on it does nothing
+--- Check if a tab is locked
 local function IsLocked(bar, button)
   return bar.lockedTabs ~= nil and button.key ~= nil and bar.lockedTabs[button.key] ~= nil
 end
 
---- A tab's tip, if it has one (text or a function giving it); a locked tab's says why (bar:SetLockedTabs)
+--- Get a tab's tip: why it's locked, else its own
 local function TabTip(button)
   local bar = button:GetParent()
   if bar and IsLocked(bar, button) then
@@ -46,7 +36,7 @@ local function TabTip(button)
   return tip
 end
 
---- Whether that tip stays when help tooltips are off: the player's own data (tab.tipIsData), never why a tab is locked
+--- Check if a tab's tip is the player's own data, which stays when help tooltips are off
 local function TabTipIsData(button)
   local bar = button:GetParent()
   if bar and IsLocked(bar, button) then
@@ -55,7 +45,7 @@ local function TabTipIsData(button)
   return button.tab and button.tab.tipIsData or false
 end
 
---- One tab's button, kept as bar.buttons[index] (bar:SetTabs reuses the buttons it has and makes more as needed)
+--- Make a tab's button
 local function CreateTab(bar, index, tab)
   local module, vertical = bar.module, bar.vertical
   local button = CreateFrame("Button", nil, bar, UI.BACKDROP_TEMPLATE)
@@ -64,6 +54,7 @@ local function CreateTab(bar, index, tab)
   button:SetHeight(vertical and LIST_TAB_HEIGHT or SIZE.button)
   button.text =
     Theme.Text(button:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"), vertical and "title" or "header")
+
   if vertical then
     button.text:SetPoint("LEFT", button, "LEFT", LIST_TEXT_INSET, 0)
     button.text:SetJustifyH("LEFT")
@@ -92,7 +83,6 @@ local function CreateTab(bar, index, tab)
   end)
 
   button:SetScript("OnLeave", function() bar:Select(bar.selected) end)
-  -- (its tip, when the tab has one; else a name cut to fit shows in full on a pause)
   UI.AddTip(
     button,
     { text = TabTip, data = TabTipIsData, reveals = button.text, module = module, context = "showing a tab's tip" }
@@ -104,10 +94,9 @@ local function CreateTab(bar, index, tab)
   bar.buttons[index] = button
 end
 
--- A side list: every shown tab as wide as the bar, one under the other, a heading over the ones that have one; the
--- bar is as tall as they are
+--- Place a side list's tabs one under the other, and fit the bar's height
 local function PlaceTabsInColumn(bar, shownButtons)
-  local y = 0 -- how far down the next thing goes
+  local y = 0 -- how far down
   for index, button in ipairs(shownButtons) do
     if button.heading then
       if index > 1 then
@@ -132,7 +121,7 @@ local function PlaceTabsInColumn(bar, shownButtons)
   end
 end
 
---- A row of tabs: the shown ones share the bar's width evenly, TAB_GAP apart
+--- Place a row of tabs, sharing the bar's width evenly
 local function PlaceTabsInRow(bar, shownButtons)
   local barWidth, tabCount = bar:GetWidth(), #shownButtons
   if type(barWidth) ~= "number" or barWidth <= 0 or tabCount == 0 then
@@ -144,14 +133,13 @@ local function PlaceTabsInRow(bar, shownButtons)
     button:ClearAllPoints()
     button:SetPoint("TOPLEFT", bar, "TOPLEFT", (index - 1) * (tabWidth + TAB_GAP), 0)
     button:SetWidth(tabWidth)
-    -- A long name ("Charactername: Auction") ends in ... inside its own tab instead of running over the next one
-    -- (its tip, or else a pause on it, says the rest)
+    -- A long name is cut inside its own tab
     button.text:SetWidth(math.max(tabWidth - 2 * TAB_TEXT_INSET, 1))
     button.text:SetWordWrap(false)
   end
 end
 
---- Shows the tabs bar.shownTabs names (nil = all) and lays them out
+--- Show the tabs named in bar.shownTabs, or all for nil, and place them
 local function PlaceTabs(bar)
   local shownButtons = {}
   for _, button in ipairs(bar.buttons) do
@@ -173,11 +161,9 @@ local function PlaceTabs(bar)
   end
 end
 
--- What a tab bar can do: UI.TabBar gives these to each one it makes (UI.AddMethods)
 local TabBarMethods = {}
 
--- A new list of tabs (same shape as the one the bar was made with): the buttons are reused, new ones created, and
--- the ones left over hide. Call bar:Select afterwards.
+--- Change the tabs, in the shape the bar was made with. Call bar:Select after
 ---@param newTabs { key: string, label: string, tip: string|(fun(): string)|nil }[]
 function TabBarMethods:SetTabs(newTabs)
   for index, tab in ipairs(newTabs) do
@@ -201,21 +187,22 @@ function TabBarMethods:SetTabs(newTabs)
   PlaceTabs(self)
 end
 
+--- Show only these tabs, or all for nil
 ---@param shownKeys table<string, boolean>|nil
 function TabBarMethods:SetShownTabs(shownKeys)
   self.shownTabs = shownKeys
   PlaceTabs(self)
 end
 
--- Shows which tab is open, without calling onSelect
+--- Show which tab is open, without running onSelect
 ---@param key string|nil
 function TabBarMethods:Select(key)
-  PlaceTabs(self) -- in case the bar got its width before OnSizeChanged was hooked
+  PlaceTabs(self) -- in case the bar had its width before OnSizeChanged was set
   self.selected = key
   for _, button in ipairs(self.buttons) do
     local open = button.key == key
     button.selected = open
-    -- open tab: brighter box with a gold border and gold text; the others dim
+    -- The open one is brighter and gold, and the others dim
     UI.Box(
       button,
       open and OPEN_TAB_ALPHA or CLOSED_TAB_ALPHA,
@@ -227,13 +214,20 @@ function TabBarMethods:Select(key)
   end
 end
 
--- Locks tabs: each key in `keys` ({ [key] = the tip that says why }, nil = none) is dimmed and a click on it does
--- nothing (the tour: pages ahead of the step it's on, pages with no step). Call bar:Select after.
+--- Lock tabs, by key with a tip that says why, or none for nil. Call bar:Select after
 ---@param keys table<any, string>|nil
 function TabBarMethods:SetLockedTabs(keys)
   self.lockedTabs = keys
 end
 
+--[[
+  Make a row of tabs. The caller places its left and right edges, or gives it a width when it's vertical
+  tabs: { key, label, tip } each, and maybe:
+    tipIsData: true when the tip is the player's own data, so it stays when help tooltips are off
+    heading: a label over the tab in a side list, to start a group
+  onSelect(key): runs on a click
+  vertical: true for a side list, one tab under the other
+]]
 ---@param parent Frame
 ---@param tabs { key: string, label: string, tip: string|(fun(): string)|nil, heading: string|nil }[]
 ---@param onSelect fun(key: string)
@@ -246,7 +240,7 @@ function UI.TabBar(parent, tabs, onSelect, module, vertical)
   bar.buttons, bar.module, bar.onSelect, bar.vertical = {}, module, onSelect, vertical
   UI.AddMethods(bar, TabBarMethods)
   for index, tab in ipairs(tabs) do CreateTab(bar, index, tab) end
-  bar:SetScript("OnSizeChanged", PlaceTabs) -- (the bar's own script: PlaceTabs gets the bar as its first argument)
+  bar:SetScript("OnSizeChanged", PlaceTabs) -- PlaceTabs gets the bar as its first argument
   Theme.OnRefresh(function()
     if bar.selected then
       bar:Select(bar.selected)
@@ -256,15 +250,17 @@ function UI.TabBar(parent, tabs, onSelect, module, vertical)
   return bar
 end
 
--- A scroll list in sections, each with a small header that hides when the section is empty.
--- list:Set(sections, emptyText) where sections = { { title, items, rowType, rowHeight, fill(row, item) }, ... };
--- createRow(rowType, child) makes a row of that type (rows are pooled per type).
--- list.footer (optional FontString on list.child) sits under the last row, or under the empty text.
--- list.scroll / list.child are the frames (anchor list.scroll); list.shown = shown rows, top to bottom.
-local SECTION_HEADER_HEIGHT = 16 -- a section's title line
+--- Sectioned list
+local SECTION_HEADER_HEIGHT = 16 -- a section's title
 local SECTION_GAP = 4 -- under a section's last row
-local EMPTY_LIST_HEIGHT = 20 -- the "nothing here" line, when every section is empty
-local FOOTER_HEIGHT = 24 -- room for list.footer (2 lines if it wraps)
+local EMPTY_LIST_HEIGHT = 20 -- the line when every section is empty
+local FOOTER_HEIGHT = 24 -- two lines, if it wraps
+--[[
+  Make a scroll list in sections, for the caller to place by list.scroll. An empty section's title hides
+  createRow(rowType, child): makes a row. Rows are reused per type
+  list:Set(sections, emptyText): sections are { title, items, rowType, rowHeight, fill(row, item) } each
+  list.footer: a text on list.child that sits under the last row, or nil
+]]
 ---@param parent Frame
 ---@param width number
 ---@param createRow fun(rowType: string, child: Frame): Frame
@@ -277,7 +273,7 @@ function UI.SectionList(parent, width, createRow)
   list.empty:SetWidth(width - 4)
   list.empty:SetJustifyH("LEFT")
 
-  --- The index-th section's title line, made the first time it's needed
+  --- Get a section's title line, made the first time
   local function Header(index)
     local header = list.headers[index]
     if not header then
@@ -290,8 +286,8 @@ function UI.SectionList(parent, width, createRow)
   end
 
   function list:Set(sections, emptyText)
-    local usedRows = {} -- rowType -> how many of that type's pooled rows are in use
-    local y, total = 0, 0 -- how far down the next thing goes; items shown so far
+    local usedRows = {} -- rowType -> how many of its rows are in use
+    local y, total = 0, 0 -- how far down, and the items so far
     self.shown = {}
     for sectionIndex, section in ipairs(sections) do
       local header = Header(sectionIndex)
@@ -302,6 +298,7 @@ function UI.SectionList(parent, width, createRow)
         header:SetText(section.title)
         header:Show()
         y = y + SECTION_HEADER_HEIGHT
+
         local pool = self.pools[section.rowType] or {}
         self.pools[section.rowType] = pool
         for _, item in ipairs(items) do

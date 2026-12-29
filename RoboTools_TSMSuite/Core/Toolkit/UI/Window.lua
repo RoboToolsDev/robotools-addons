@@ -1,18 +1,15 @@
--- RoboToolsCore, front end: the one call that makes a standalone window (UI widgets, part of UI.lua). Every window
--- of ours is set up the same way, in the same order, so a new one is this call plus its own content: the frame
--- (named, so Esc and the saved size find it), its size and spot, strata, kept on the screen, the mouse on its
--- background (UI.AddWindowMouse), moved by a left drag, its box, one Esc entry (UI.CloseOnEscape), the chrome
--- (UI.WindowChrome), the window's own content, then the corner grip (UI.SavedSizeGrip, or the window's own).
--- Side panels (UI.SidePanel) and popups (UI.Confirm, UI.TextPopup) are made their own way on purpose: a side panel
--- follows the window it docks on, a popup is a message, not a window.
+--[[
+  The one call that makes a standalone window, so all of ours are set up the same way, in the same order.
+  Side panels (UI.SidePanel) and popups (UI.Confirm, UI.TextPopup) are made their own way on purpose.
+]]
 
 local _, ns = ...
 local Core = ns.Core
 local UI = Core.UI
 
-local BOXES = { window = UI.WindowBox, popup = UI.PopupBox } -- the named looks a window can wear
+local BOXES = { window = UI.WindowBox, popup = UI.PopupBox } -- the looks a window can wear
 
---- The drag that moves the window: the game's own, then opts.onMoved(win) (RT Bags keeps its spot)
+--- Let a left drag move the window, then run opts.onMoved
 local function AddDrag(win, opts)
   win:SetMovable(true)
   win:RegisterForDrag("LeftButton")
@@ -31,8 +28,7 @@ local function AddDrag(win, opts)
   )
 end
 
--- The corner grip: a table = UI.SavedSizeGrip's opts (size kept under the window's name), a function = the window's
--- own grip (it makes it and hands it back), false = none (a window listed in test_layout's NO_GRIP)
+--- Add the corner grip: from UI.SavedSizeGrip's opts, or by a function that makes the window's own. false adds none
 local function AddGrip(win, name, grip)
   if type(grip) == "table" then
     return UI.SavedSizeGrip(win, name, grip)
@@ -43,19 +39,21 @@ local function AddGrip(win, name, grip)
   end
 end
 
--- A standalone window. opts = {
---   width, height = its size as it is made (a saved size is the grip's: opts.grip),
---   point = where it opens (default "CENTER"; false = the window places itself, like RT Bags at each open),
---   strata (default "MEDIUM"), toplevel = true to come forward when clicked,
---   module = M (nil = the core's own), shown = true to leave the new frame shown (the text window),
---   box = "window" (default) / "popup" / false (the window puts its box on as it opens, RT Bags),
---   onMoved = fn(win) after a drag ends, movedContext = what it does, in plain words,
---   onCreate = fn(win) first of all (a module keeps the frame: M.win), behind = fn(win) made before the chrome so it
---   sits behind it (boxes under the strip, a dev tag),
---   chrome = UI.WindowChrome's opts, or false (the window places it in its own content),
---   build = fn(win) the window's own content,
---   grip = UI.SavedSizeGrip's opts / fn(win) returning the window's own grip / false }.
--- Returns the window; win.grip is its grip.
+--[[
+  Make a standalone window. win.grip is its corner grip
+  opts.width, opts.height: the size it's made at. The grip brings a saved one back
+  opts.point: where it opens, "CENTER" unless given, or false when the window places itself
+  opts.strata, opts.toplevel: its layer, "MEDIUM" unless given, and true to come forward when clicked
+  opts.shown: true to leave the new window shown
+  opts.box: "window" unless given, "popup", or false when the window puts its box on itself
+  opts.onMoved(win), opts.movedContext: runs after a drag, and what it does in plain words
+  opts.onCreate(win): runs before anything is set up
+  opts.behind(win): makes what sits behind the chrome
+  opts.chrome: UI.WindowChrome's opts, or false for none
+  opts.build(win): makes the window's own content
+  opts.grip: UI.SavedSizeGrip's opts, fn(win) that returns the window's own grip, or false for none
+  opts.module: the window's module, or nil for the core's own
+]]
 ---@param name string the window's global name
 ---@param opts table
 ---@return Frame win

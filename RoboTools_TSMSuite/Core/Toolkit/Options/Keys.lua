@@ -1,7 +1,7 @@
--- RoboToolsCore, front end: options pages, part of Options.lua: the key choice row, one setting that holds "which
--- key does this" (RT Tooltip's Show and Stack total, RT Group Picker's hover key). A label and a dropdown of the
--- choices the setting offers (the names and the check are Core.Keybinds'); under it, Custom shows the bound key and
--- a button that opens Keybindings, and a key another setting also uses shows a "Same key as <label>" note.
+--[[
+  The settings pages: the key choice row, for a setting that holds which key does something (RT Tooltip's Show).
+  Under its dropdown: Custom's bound key and a button to Keybindings, or a note that another setting has the same key.
+]]
 
 local _, ns = ...
 local Core = ns.Core
@@ -14,15 +14,14 @@ local INFO_GAP = 8 -- the dropdown to the line under it (the Open Keybindings bu
 local INFO_BUTTON_WIDTH = 150
 local INFO_TEXT_GAP = 10 -- the button to the bound key beside it
 
---- A row's height: the line under the dropdown has its room only while it shows
+--- Get a row's height. The line under the dropdown takes room only while it shows
 local function RowHeight(hasLabel, hasInfo)
   return (hasLabel and LABEL_HEIGHT + LABEL_GAP or 0)
     + Theme.SIZE.button
     + (hasInfo and INFO_GAP + Theme.SIZE.button or 0)
 end
 
--- The line under a row's dropdown: Custom's bound key and the button to Keybindings, or the same-key note.
--- Kept on the row as holder.keyButton, holder.keyLine and holder.sameKeyNote.
+--- Make the line under a row's dropdown: the bound key and a button to Keybindings, or the same-key note
 local function CreateInfoLine(page, holder)
   local M, opts = page.M, holder.opts
   local keyButton = Options.SmallButton(holder, "Open Keybindings", INFO_BUTTON_WIDTH)
@@ -35,7 +34,8 @@ local function CreateInfoLine(page, holder)
     "OnClick",
     Core.Guard(M, "opening Keybindings", function()
       if Keybinds.Open() then
-        Options.CloseWindow() -- (the game's window opens in front of ours, but ours would cover it in places)
+        -- Ours would cover parts of the game's window
+        Options.CloseWindow()
         M:Print(('In Keybindings, find "%s" and bind "%s".'):format(Core.Config.TITLE, Keybinds.RowText(opts.action)))
       else
         M:Print("Keybindings can't open right now (in combat?). Open it again from the game menu in a moment.")
@@ -51,7 +51,7 @@ local function CreateInfoLine(page, holder)
   holder.keyButton, holder.keyLine, holder.sameKeyNote = keyButton, keyLine, sameKeyNote
 end
 
---- Redraws a row's own line from the choice shown now, and sizes the row to it
+--- Show the line that goes with the choice now, and size the row to it
 local function RefreshInfo(holder)
   local opts = holder.opts
   local choice = opts.get()
@@ -64,18 +64,17 @@ local function RefreshInfo(holder)
 
   local other = not isCustom and Keybinds.SameKey(choice, opts.usedAs) or nil
   holder.sameKeyNote:SetShown(other ~= nil)
-  -- (red, the settings pages' "a problem" color: two settings on one key was easy to miss in the dim grey)
+  -- Red, since two settings on one key was easy to miss in grey
   holder.sameKeyNote:SetText(other and (Options.Code("bad") .. "Same key as " .. other .. "|r") or "")
   holder:SetHeight(RowHeight(opts.label ~= nil, isCustom or other ~= nil))
 end
 
---- Every key row on a page redraws after any pick, so the notes follow each other
+--- Redraw every key row on a page, since a pick in one changes the others' notes
 local function RefreshAll(page)
   for _, row in ipairs(page.keyRows) do row.Refresh() end
 end
 
--- A key bound or cleared in Keybindings while the page is open shows at once: one handler for all of a page's
--- key rows
+--- Show a key bound or cleared in Keybindings at once, with one handler for all of a page's key rows
 local function ListenForBindings(page)
   if page.keyRowsListening then
     return
@@ -89,18 +88,17 @@ local function ListenForBindings(page)
   end, "showing the bound keys")
 end
 
--- One key choice row under `anchor`.
--- opts.offers = the choices it offers, in the order shown (keys of Keybinds.CHOICES)
--- opts.get() = the choice shown now; opts.set(choice) saves a pick (a page with a working copy sets that and saves)
--- opts.action = the Bindings.xml action Custom means; opts.usedAs = this setting's label for Keybinds.UseChoice
---   (the other settings' "Same key as" note says it)
--- opts.label = text above the dropdown (nil = none), opts.tip = hover help on it, opts.gap = the space under anchor
---   (a positive number, default 8), opts.context = plain words for an error ("picking the hover key")
--- opts.onRefresh() (optional) runs after each redraw: for text on the page that says the key
--- The row is only as tall as what it shows, so what is anchored under it moves with it, and the page re-fits.
--- Returns the row's frame, for anchoring; holder.Refresh() redraws it from opts.get() (call it when the page loads),
--- holder.dropdown is the dropdown, holder.Pick(choice) is what a pick does, and holder.keyButton, holder.keyLine
--- and holder.sameKeyNote are the line under it. holder.opts = what it was made with.
+--[[
+  Make a key choice row under anchor. Its Refresh() redraws it from opts.get()
+  opts.offers: the choices, in the order shown (keys of Keybinds.CHOICES)
+  opts.get(), opts.set(choice): the choice shown now, and what saves a pick
+  opts.action: the Bindings.xml action that Custom means
+  opts.usedAs: this setting's label in the other settings' "Same key as" note
+  opts.label, opts.tip: the text above the dropdown, and its hover help
+  opts.gap: the space under anchor, 8 unless given
+  opts.context: what a pick does, in plain words for an error
+  opts.onRefresh(): runs after each redraw
+]]
 ---@param page RoboTools.Page
 ---@param anchor RoboTools.Anchor
 ---@param opts table

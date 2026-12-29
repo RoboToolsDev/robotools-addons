@@ -1,12 +1,7 @@
--- RoboToolsCore, front end: a window's chrome, the parts every window of ours places the same way (UI widgets, part
--- of UI.lua). The look's home is docs/brief/ui-design.md, "Window anatomy".
---
--- A standalone window: the title strip across its top (SIZE.windowTitle tall, where it's dragged from), its name
--- centered in it, the close X centered in the strip SIZE.pad from the right edge, and the gear SIZE.gap left of the
--- X. Its first row (a search box, a hint line) starts right under the strip, at UI.WINDOW_BODY_TOP; its sides are
--- SIZE.edge in. A popup (a confirm, the text popup) is a message, not a window: no strip, its title top-left and
--- its X in the top-right corner, SIZE.pad in. A footer row has the main action on the left and the other button on
--- the right, clear of the resize grip's corner. No window places these parts itself; test_layout checks.
+--[[
+  A window's chrome: the parts every window of ours places the same way (ui-design.md, "Window anatomy").
+  No window places them itself, and test_layout checks that.
+]]
 
 local _, ns = ...
 local Core = ns.Core
@@ -14,23 +9,24 @@ local Theme = Core.Theme
 local UI = Core.UI
 local SIZE = Theme.SIZE
 
-UI.WINDOW_BODY_TOP = SIZE.windowTitle -- a window's first row starts this far down, right under its strip
+UI.WINDOW_BODY_TOP = SIZE.windowTitle -- a window's first row starts right under its title strip
 local STRIP_BUTTON_TOP = (SIZE.windowTitle - SIZE.button) / 2 -- the X and the gear, centered in the strip
-local GRIP_ROOM = SIZE.icon -- the resize grip's corner, kept clear by a footer's right button
+local GRIP_ROOM = SIZE.icon -- kept clear by a footer's right button, for the resize grip
 
--- The chrome of a standalone window. opts = {
---   title = its name (windowName, centered; set it later with win.title:SetText), titleRole = another text role
---     for it (Properties: popupTitle, gold like a header; kitchen T62, N39),
---   ownTitle = true when the window puts its own title in the strip's left end (UI.PlaceStripLeft), no name here,
---   onClose = fn() (default: hide the window), module = M, context = what closing does, in plain words,
---   gear = the settings button's opts (UI.SettingsButton, plus target = "roboTools" or "tsm") or nil = none }.
--- Makes win.titleStrip, win.close, win.settings (with a gear) and win.title (unless ownTitle).
+--[[
+  Add a window's title strip, its close X, its name and its gear
+  opts.title, opts.titleRole: its name, and the text role when it isn't windowName
+  opts.ownTitle: true when the window puts a title of its own in the strip
+  opts.onClose(): runs on the X, or nil to hide the window
+  opts.gear: UI.SettingsButton's opts and target ("roboTools" or "tsm"), or nil for no gear
+  opts.module, opts.context: for error messages
+]]
 ---@param win Frame
 ---@param opts table
 ---@return Frame win
 function UI.WindowChrome(win, opts)
   local module = opts.module
-  win.titleStrip = CreateFrame("Frame", nil, win) -- (no mouse of its own: a drag on it moves the window)
+  win.titleStrip = CreateFrame("Frame", nil, win) -- takes no mouse, so a drag on it moves the window
   win.titleStrip:SetPoint("TOPLEFT", win, "TOPLEFT", 0, 0)
   win.titleStrip:SetPoint("TOPRIGHT", win, "TOPRIGHT", 0, 0)
   win.titleStrip:SetHeight(SIZE.windowTitle)
@@ -39,7 +35,7 @@ function UI.WindowChrome(win, opts)
   end, module, opts.context)
 
   win.close:SetPoint("TOPRIGHT", win, "TOPRIGHT", -SIZE.pad, -STRIP_BUTTON_TOP)
-  local buttonsRoom = SIZE.pad + SIZE.button -- the strip's right end the buttons take
+  local buttonsRoom = SIZE.pad + SIZE.button -- what the buttons take of the strip's right end
   if opts.gear then
     local gear = {}
     for key, value in pairs(opts.gear) do gear[key] = value end
@@ -51,7 +47,7 @@ function UI.WindowChrome(win, opts)
 
   if not opts.ownTitle then
     win.title = Theme.Text(win:CreateFontString(nil, "ARTWORK", "GameFontNormal"), opts.titleRole or "windowName")
-    -- (the same room both sides, so the name sits in the window's middle)
+    -- The same room on both sides, so the name sits in the window's middle
     UI.PlaceWindowTitle(win.title, win, buttonsRoom, buttonsRoom)
     win.title:SetText(opts.title or "")
   end
@@ -59,8 +55,7 @@ function UI.WindowChrome(win, opts)
   return win
 end
 
--- Puts something at the left end of a window's title strip (the Group Picker's item icon), SIZE.edge in, on the
--- strip's middle line
+--- Place something at the left end of a window's title strip
 ---@param region Region
 ---@param win Frame
 function UI.PlaceStripLeft(region, win)
@@ -68,8 +63,7 @@ function UI.PlaceStripLeft(region, win)
   region:SetPoint("LEFT", win, "TOPLEFT", SIZE.edge, -SIZE.windowTitle / 2)
 end
 
--- A popup's close X, in its top-right corner, SIZE.pad in (a popup's title sits top-left, SIZE.edge in). onClose()
--- runs on a click; module and context name it in error messages.
+--- Add a popup's close X in its top-right corner
 ---@param popup Frame
 ---@param onClose fun()
 ---@param module RoboTools.Module|nil
@@ -82,9 +76,7 @@ function UI.PopupCloseButton(popup, onClose, module, context)
   return close
 end
 
--- A footer row: main (Sync, Apply, OK) in the bottom-left corner, other (Cancel) in the bottom-right, both edge in
--- from the sides and the bottom (default SIZE.edge; a docked panel's SIZE.pad). opts.grip = true keeps the resize
--- grip's corner clear. Either button may be nil.
+--- Place a footer's buttons, main left and other right, opts.edge in. opts.grip keeps the resize grip's corner clear
 ---@param frame Frame
 ---@param main Button|nil
 ---@param other Button|nil
@@ -103,7 +95,7 @@ function UI.FooterRow(frame, main, other, opts)
   end
 end
 
--- How wide each of a footer's two buttons is when they share the row evenly: frame width less the edges and a gap
+--- Get the width of a footer's two buttons when they share the row evenly
 ---@param width number the frame's width
 ---@param edge number|nil the footer's edge (default SIZE.edge)
 ---@return number
@@ -112,24 +104,17 @@ function UI.FooterButtonWidth(width, edge)
   return (width - 2 * edge - SIZE.section) / 2
 end
 
--- ============================================================================
--- The Sync footer: "Changes wait for Sync.", a count per kind, Sync and Cancel. One widget; the RT
--- Group Picker's sidebar places it in its foot, RT Bags in the middle of its bottom row (while the sidebar is shut).
--- What it says comes from Core.Sync.FooterState, worked out once per redraw for every footer.
--- ============================================================================
+--- The Sync footer: the changes that wait, with Sync and Cancel. Its words come from Core.Sync.FooterState
 
--- The gold pulse around Sync while the footer shows, so a waiting reload isn't missed: how far it reaches past the
--- button, how faint and how bright it gets, how long one fade takes
+-- The pulse around Sync: how far past the button, how faint and how bright it gets, and seconds for one fade
 local SYNC_GLOW_SPREAD, SYNC_GLOW_MIN_ALPHA, SYNC_GLOW_MAX_ALPHA, SYNC_GLOW_SECONDS = 3, 0.05, 0.6, 1.2
 
---- The pulse: a gold square behind Sync that fades in and out while the footer's frame is shown
+--- Add a gold pulse behind Sync while the footer shows, so a waiting reload isn't missed
 local function AddSyncPulse(frame)
   local glow = frame:CreateTexture(nil, "BORDER")
   glow:SetPoint("TOPLEFT", frame.confirm, "TOPLEFT", -SYNC_GLOW_SPREAD, SYNC_GLOW_SPREAD)
   glow:SetPoint("BOTTOMRIGHT", frame.confirm, "BOTTOMRIGHT", SYNC_GLOW_SPREAD, -SYNC_GLOW_SPREAD)
-  local function PaintGlow()
-    glow:SetColorTexture(Theme.Color("accent"))
-  end -- (gold, like the header's flash)
+  local function PaintGlow() glow:SetColorTexture(Theme.Color("accent")) end
 
   PaintGlow()
   Theme.OnRefresh(PaintGlow)
@@ -144,9 +129,7 @@ local function AddSyncPulse(frame)
   frame:HookScript("OnHide", function() pulse:Stop() end)
 end
 
--- Sync and Cancel with their clicks and hovers. Sync's click is the guard and Core.Sync.Sync, nothing else: the
--- reload has to be asked for before anything is shown or hidden in the click (addon-code.md, ReloadUI). Its hover,
--- the same in both places, is a preview: what Sync does, then the waiting changes, one line per kind.
+--- Add Sync and Cancel. Sync's click does nothing before the reload: showing or hiding anything first blocks it
 local function AddSyncButtons(frame, opts)
   local module = opts.module
   frame.confirm = UI.Button(frame, opts.buttonWidth, opts.buttonHeight)
@@ -157,6 +140,7 @@ local function AddSyncButtons(frame, opts)
       Core.Sync.Sync()
     end)
   )
+
   UI.AddTip(frame.confirm, {
     kind = "preview",
     module = module,
@@ -169,6 +153,7 @@ local function AddSyncButtons(frame, opts)
       return table.concat(lines, "\n")
     end,
   })
+
   frame.cancel = UI.Button(frame, opts.buttonWidth, opts.buttonHeight)
   frame.cancel:SetText("Cancel")
   frame.cancel:SetScript(
@@ -180,26 +165,26 @@ local function AddSyncButtons(frame, opts)
       end
     end)
   )
+
   UI.AddTip(frame.cancel, { text = Core.Config.CANCEL_TIP, module = module })
 end
 
---- The text the foot's label shows: the title, then one line per kind
+--- Get the label's text: the title, then a line for each kind of change
 local function FooterText(state)
   local text = { state.title }
   for _, line in ipairs(state.lines) do text[#text + 1] = line end
   return table.concat(text, "\n")
 end
 
--- The Sync footer, built into `frame`, which the module has placed; the widget shows and hides it. opts = {
---   module = M (whose name the clicks' error lines carry),
---   layout = "foot" (the sidebar's: the label, then Sync and Cancel under it in a footer row, the frame's height
---     fitted to the label) or "row" (RT Bags': Sync and Cancel side by side in the middle of the frame, no label),
---   width, height, edge, lineHeight = the foot's width, its height with a one-line label, its edge, one label line,
---   buttonWidth, buttonHeight = the row's buttons (the foot's share its width evenly),
---   showIf = fn() -> false while the place is taken (RT Bags' row while the sidebar is open),
---   onCancel = fn() after a Cancel, onResize = fn() after the frame was shown, hidden or resized }.
--- Gives frame.confirm, frame.cancel, frame.label (foot), frame.glow, frame.pulse, and frame.Draw() (draws it from the
--- kept state, no new ask: the module calls it when its place opens or shuts).
+--[[
+  Build the Sync footer in a frame the module has placed. The module calls frame.Draw() when that place opens or shuts
+  opts.layout: "foot" (a label over the buttons, the groups sidebar) or "row" (the buttons alone, RT Bags)
+  opts.width, opts.height, opts.edge, opts.lineHeight: the foot's sizes. height is with a label of one line
+  opts.buttonWidth, opts.buttonHeight: the buttons' sizes. The foot works out its own buttonWidth
+  opts.showIf(): false while the place is taken
+  opts.onCancel(), opts.onResize(): run after a Cancel, and after the frame is shown, hidden or resized
+  opts.module: for error messages
+]]
 ---@param frame Frame
 ---@param opts table
 ---@return Frame frame
@@ -214,10 +199,10 @@ function UI.SyncFooter(frame, opts)
   end
 
   AddSyncButtons(frame, opts)
-  -- Sync and Cancel as a pair (the foot's share its row, the row's sit either side of its middle), or Sync alone in
-  -- the middle when there is nothing of the player's to cancel (a repair alone)
+  --- Place Sync and Cancel, or Sync alone in the middle when there is nothing of the player's to cancel
   local function PlaceButtons(withCancel)
     frame.confirm:ClearAllPoints()
+
     if isFoot and withCancel then
       UI.FooterRow(frame, frame.confirm, frame.cancel, { edge = opts.edge })
     elseif isFoot then
@@ -233,11 +218,12 @@ function UI.SyncFooter(frame, opts)
 
   PlaceButtons(true)
   AddSyncPulse(frame)
-  local built = false -- (the first draw is part of the build: no onResize before the module has its frame back)
+  local built = false -- no onResize for the first draw: the module doesn't have its frame back yet
   function frame.Draw()
     local state = Core.Sync.FooterState()
     local shown = state ~= nil and (not opts.showIf or opts.showIf() ~= false)
     local heightBefore, shownBefore = frame:GetHeight(), frame:IsShown() and true or false
+
     if isFoot and state then
       frame.label:SetText(FooterText(state))
       local labelHeight = tonumber(frame.label:GetStringHeight()) or 0
