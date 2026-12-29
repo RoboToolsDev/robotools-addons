@@ -41,6 +41,15 @@ local FALLBACK_SCREEN_HEIGHT, FALLBACK_MAX_HEIGHT = 768, 600
 local SORTING_ALPHA = 0.5 -- the squares while a Sort moves real items
 local DARK_ALPHA = 0.3 -- a square that's dark: a search miss, or an item already showing above
 local MAX_SHOWN_COUNT = 9999 -- a bigger stack shows "*", like in the game's own bags
+local HINT_INSET, HINT_ALPHA = 5, 0.35 -- the faint icon in an empty square
+-- Keyed like "top", so a lock change finds it too (ForEachButton). Its container is no bag, so no key clashes
+local BAG_SLOT_AREA = "bagslot"
+local BUTTON_AREAS = { "top", "all" } -- a bag slot can have a button in each
+local DEFAULT_GLOW_ATLAS = "bags-glow-white" -- the game's glow for an item with no quality color
+-- How strong the red glow and the red layer on an item you can't use are
+local UNUSABLE_GLOW_ALPHA, UNUSABLE_TINT_ALPHA = 0.9, 0.3
+local UNUSABLE_GLOW_SCALE = 1.8 -- the glow, as a multiple of the square
+local WHITE_TEXTURE = "Interface\\Buttons\\WHITE8x8" -- the game's plain white square, for thin outlines
 
 -- How wide and in what shape a window opens while nobody dragged it (M.PickColumns), about 3:4 if it can
 local AUTO_MIN_COLUMNS, AUTO_MAX_COLUMNS = 8, 20
@@ -60,43 +69,58 @@ local function CalculateShapeMiss(width, height)
   return math.abs(math.log(width / height / TARGET_ASPECT))
 end
 
+--- Describe the window at one column count, for IsBetterShape
+local function CreateShape(columns, slotCount, height, maxHeight)
+  local width, shownHeight = WIDTH_BASE + columns * CELL, math.min(height, maxHeight)
+  local aspect = width / shownHeight
+  return {
+    columns = columns,
+    fits = height <= maxHeight,
+    height = height,
+    inRange = aspect >= ASPECT_MIN and aspect <= ASPECT_MAX,
+    miss = CalculateShapeMiss(width, shownHeight),
+    -- Empty squares in the last row
+    openSpots = (columns - slotCount % columns) % columns,
+  }
+end
+
+--- Check whether a shape beats the best one so far
+local function IsBetterShape(shape, best)
+  if not best then
+    return true
+  end
+
+  if shape.fits ~= best.fits then
+    return shape.fits
+  end
+
+  -- Neither fits, so the one that scrolls least
+  if not shape.fits then
+    return shape.height < best.height
+  end
+
+  if shape.inRange ~= best.inRange then
+    return shape.inRange
+  end
+
+  if shape.inRange and shape.openSpots ~= best.openSpots then
+    return shape.openSpots < best.openSpots
+  end
+
+  return shape.miss < best.miss
+end
+
 --- Pick how many columns a window opens with: one that fits, then a good shape, then the fullest last row
 ---@param slotCount number
----@param heightFor fun(columns: number): number
+---@param getHeight fun(columns: number): number
 ---@param maxHeight number
 ---@return number columns
-function M.PickColumns(slotCount, heightFor, maxHeight)
+function M.PickColumns(slotCount, getHeight, maxHeight)
   local best
   for columns = AUTO_MIN_COLUMNS, AUTO_MAX_COLUMNS do
-    local height = heightFor(columns)
-    local width, shownHeight = WIDTH_BASE + columns * CELL, math.min(height, maxHeight)
-    local aspect = width / shownHeight
-    local candidate = {
-      columns = columns,
-      fits = height <= maxHeight,
-      height = height,
-      inRange = aspect >= ASPECT_MIN and aspect <= ASPECT_MAX,
-      miss = CalculateShapeMiss(width, shownHeight),
-      -- Empty squares in the last row
-      openSpots = (columns - slotCount % columns) % columns,
-    }
-    local isBetter
-    if not best then
-      isBetter = true
-    elseif candidate.fits ~= best.fits then
-      isBetter = candidate.fits
-    elseif not candidate.fits then -- neither fits, so the one that scrolls least
-      isBetter = candidate.height < best.height
-    elseif candidate.inRange ~= best.inRange then
-      isBetter = candidate.inRange
-    elseif candidate.inRange and candidate.openSpots ~= best.openSpots then
-      isBetter = candidate.openSpots < best.openSpots
-    else
-      isBetter = candidate.miss < best.miss
-    end
-
-    if isBetter then
-      best = candidate
+    local shape = CreateShape(columns, slotCount, getHeight(columns), maxHeight)
+    if IsBetterShape(shape, best) then
+      best = shape
     end
   end
 
@@ -147,8 +171,6 @@ local function AddSlotSquare(frame)
   PaintSlot(frame)
 end
 
-local HINT_INSET, HINT_ALPHA = 5, 0.35
-
 --- Add a faint grey icon that hints at what goes in a square, hidden until shown
 local function AddHintIcon(frame)
   local icon = frame:CreateTexture(nil, "BACKGROUND", nil, -6)
@@ -160,10 +182,6 @@ local function AddHintIcon(frame)
   return icon
 end
 
--- Keyed like "top", so a lock change finds it too (ForEachButton). Its container is no bag, so no key clashes
-local BAG_SLOT_AREA = "bagslot"
-local BUTTON_AREAS = { "top", "all" } -- a bag slot can have a button in each
-
 --- Name a slot's button in its window, a different one in Full Inventory
 local function GetButtonKey(area, slotKey)
   return area == "all" and ("a:" .. slotKey) or slotKey
@@ -171,22 +189,16 @@ end
 
 M.GetButtonKey = GetButtonKey
 
-local DEFAULT_GLOW_ATLAS = "bags-glow-white" -- the game's glow for an item with no quality color
+local function GetGlowAtlas(quality)
+  return NEW_ITEM_ATLAS_BY_QUALITY and quality and NEW_ITEM_ATLAS_BY_QUALITY[quality] or DEFAULT_GLOW_ATLAS
+end
 
---- Show or hide the new-item glow, Blizzard's own on the button
-local function SetNewGlow(button, show, quality)
-  button.rtNewGlow = show and true or false
-  if quality ~= nil then
-    button.rtQuality = quality
-  end
-
-  quality = button.rtQuality
-  -- A dark square shows no glow until it lights up again
-  show = show and button.rtMatch ~= false
+--- Show or hide the glow's texture, and always hide the shop's marker on it
+local function ShowGlowTexture(button, isShown, quality)
   local glow = button.NewItemTexture
   if type(glow) == "table" then
-    if show then
-      local atlas = NEW_ITEM_ATLAS_BY_QUALITY and quality and NEW_ITEM_ATLAS_BY_QUALITY[quality] or DEFAULT_GLOW_ATLAS
+    if isShown then
+      local atlas = GetGlowAtlas(quality)
       if glow.SetAtlas then
         glow:SetAtlas(atlas)
       end
@@ -200,28 +212,38 @@ local function SetNewGlow(button, show, quality)
   if type(button.BattlepayItemTexture) == "table" then
     button.BattlepayItemTexture:Hide()
   end
+end
 
+--- Start or stop the glow's own animations
+local function RunGlowAnimations(button, isShown)
   for _, animation in ipairs({ button.newitemglowAnim, button.flashAnim }) do
     if type(animation) == "table" then
-      if show then
-        if not animation:IsPlaying() then
-          animation:Play()
-        end
-      else
+      if not isShown then
         animation:Stop()
+      elseif not animation:IsPlaying() then
+        animation:Play()
       end
     end
   end
 end
 
--- How strong the red glow and the red layer on an item you can't use are
-local UNUSABLE_GLOW_ALPHA, UNUSABLE_TINT_ALPHA = 0.9, 0.3
+--- Show or hide the new-item glow, Blizzard's own on the button
+local function SetNewGlow(button, isShown, quality)
+  button.rtNewGlow = isShown and true or false
+  if quality ~= nil then
+    button.rtQuality = quality
+  end
 
---- Fill a button from its bag slot. An empty slot of a special bag shows that bag's icon, faint
-local function RefreshButton(button)
-  local info = Core.Bags.GetSlot(button.bag, button.slot) -- nil for an empty slot
-  local isSpecialEmpty = not info and not button.rtBank and M.specialBags[button.bag]
-  local isOpenBagSlot = not info and button.area == BAG_SLOT_AREA
+  -- A dark square shows no glow until it lights up again
+  isShown = isShown and button.rtMatch ~= false
+  ShowGlowTexture(button, isShown, button.rtQuality)
+  RunGlowAnimations(button, isShown)
+end
+
+--- Show the faint bag icon in an empty square of a special bag, or in an open bank bag slot
+local function ShowEmptyHint(button, slotInfo)
+  local isSpecialEmpty = not slotInfo and not button.rtBank and M.specialBags[button.bag]
+  local isOpenBagSlot = not slotInfo and button.area == BAG_SLOT_AREA
   if isSpecialEmpty then
     button.rtBagIcon:SetTexture(M.GetBagIcon(button.bag))
   elseif isOpenBagSlot then
@@ -230,9 +252,11 @@ local function RefreshButton(button)
 
   button.rtBagIcon:SetShown((isSpecialEmpty or isOpenBagSlot) and true or false)
   button.rtSpecialEmpty = isSpecialEmpty and true or false
-  CallGlobal("ClearItemButtonOverlay", button)
-  SetNewGlow(button, info ~= nil and M.IsNewItem(button.bag, button.slot), info and info.quality)
-  local isUnusable = info ~= nil and M.IsUnusableMarkOn() and M.IsUnusable(button.bag, button.slot, info.link)
+end
+
+--- Put the red marks on an item you can't use, in the theme's color
+local function ShowUnusable(button, slotInfo)
+  local isUnusable = slotInfo ~= nil and M.IsUnusableMarkOn() and M.IsUnusable(button.bag, button.slot, slotInfo.link)
   if isUnusable then
     local r, g, b = Theme.GetRGB("negative")
     local marks = button.rtUnusable
@@ -246,59 +270,83 @@ local function RefreshButton(button)
 
   button.rtUnusable:SetShown(isUnusable and button.rtMatch ~= false)
   button.rtIsUnusable = isUnusable
-  if not info then
-    CallMethod(button, "SetHasItem", nil)
-    if button.icon then
-      button.icon:SetTexture(nil)
-    end
+end
 
-    CallGlobal("SetItemButtonCount", button, 0)
-    CallGlobal("SetItemButtonDesaturated", button, false)
-    ShowQuality(button, nil)
-    CallMethod(button, "UpdateQuestItem", false, nil, nil)
-    -- Blizzard's own bags clear the junk coin here too, or it stays on a sold item's square
-    CallMethod(button, "UpdateJunkItem", nil, nil)
-    if type(button.JunkIcon) == "table" then
-      button.JunkIcon:Hide()
-    end
+--- Clear everything an item left on the button
+local function ShowEmptySlot(button)
+  CallMethod(button, "SetHasItem", nil)
+  if button.icon then
+    button.icon:SetTexture(nil)
+  end
 
-    if type(button.Cooldown) == "table" then
-      button.Cooldown:Hide()
-    end
+  CallGlobal("SetItemButtonCount", button, 0)
+  CallGlobal("SetItemButtonDesaturated", button, false)
+  ShowQuality(button, nil)
+  CallMethod(button, "UpdateQuestItem", false, nil, nil)
+  -- Blizzard's own bags clear the junk coin here too, or it stays on a sold item's square
+  CallMethod(button, "UpdateJunkItem", nil, nil)
+  if type(button.JunkIcon) == "table" then
+    button.JunkIcon:Hide()
+  end
 
-    button.rtEmpty = true
+  if type(button.Cooldown) == "table" then
+    button.Cooldown:Hide()
+  end
+
+  button.rtEmpty = true
+end
+
+--- Run the swipe of an item on cooldown
+local function ShowCooldown(button)
+  if type(button.Cooldown) ~= "table" or not C_Container.GetContainerItemCooldown then
     return
   end
 
+  local start, duration, enable = C_Container.GetContainerItemCooldown(button.bag, button.slot)
+  if enable and enable ~= 0 and (start or 0) > 0 and (duration or 0) > 0 then
+    button.Cooldown:SetCooldown(start, duration)
+    button.Cooldown:Show()
+  else
+    button.Cooldown:Hide()
+  end
+end
+
+--- Put a slot's item on its button
+local function ShowItem(button, slotInfo)
   button.rtEmpty = false
-  CallMethod(button, "SetHasItem", info.icon)
+  CallMethod(button, "SetHasItem", slotInfo.icon)
   if button.icon then
-    button.icon:SetTexture(info.icon)
+    button.icon:SetTexture(slotInfo.icon)
   end
 
-  CallGlobal("SetItemButtonCount", button, info.count, info.count > MAX_SHOWN_COUNT)
-  CallGlobal("SetItemButtonDesaturated", button, info.isLocked)
-  ShowQuality(button, info.quality, info.link, info.isBound)
-  CallMethod(button, "UpdateJunkItem", info.quality, info.hasNoValue)
-  CallMethod(button, "SetReadable", info.isReadable)
-  local quest = info.quest
+  CallGlobal("SetItemButtonCount", button, slotInfo.count, slotInfo.count > MAX_SHOWN_COUNT)
+  CallGlobal("SetItemButtonDesaturated", button, slotInfo.isLocked)
+  ShowQuality(button, slotInfo.quality, slotInfo.link, slotInfo.isBound)
+  CallMethod(button, "UpdateJunkItem", slotInfo.quality, slotInfo.hasNoValue)
+  CallMethod(button, "SetReadable", slotInfo.isReadable)
+  local quest = slotInfo.quest
   if quest then
     CallMethod(button, "UpdateQuestItem", quest.isQuestItem, quest.questID, quest.isActive)
   end
 
-  if type(button.Cooldown) == "table" and C_Container.GetContainerItemCooldown then
-    local start, duration, enable = C_Container.GetContainerItemCooldown(button.bag, button.slot)
-    if enable and enable ~= 0 and (start or 0) > 0 and (duration or 0) > 0 then
-      button.Cooldown:SetCooldown(start, duration)
-      button.Cooldown:Show()
-    else
-      button.Cooldown:Hide()
-    end
-  end
-
+  ShowCooldown(button)
   CallMethod(button, "UpdateItemContextMatching")
   if type(button.IconBorder) == "table" and button.IconBorder.SetAlpha then
     button.IconBorder:SetAlpha(button.rtMatch == false and 0 or 1)
+  end
+end
+
+--- Fill a button from its bag slot. An empty slot of a special bag shows that bag's icon, faint
+local function RefreshButton(button)
+  local slotInfo = Core.Bags.GetSlot(button.bag, button.slot) -- nil for an empty slot
+  ShowEmptyHint(button, slotInfo)
+  CallGlobal("ClearItemButtonOverlay", button)
+  SetNewGlow(button, slotInfo ~= nil and M.IsNewItem(button.bag, button.slot), slotInfo and slotInfo.quality)
+  ShowUnusable(button, slotInfo)
+  if slotInfo then
+    ShowItem(button, slotInfo)
+  else
+    ShowEmptySlot(button)
   end
 end
 
@@ -338,6 +386,7 @@ local View = {}
 View.__index = View
 M.views = {}
 
+--- Make a window's view. The window itself is made when it's first needed
 function M.NewView(spec)
   local view = setmetatable(
     { key = spec.key, spec = spec, buttons = {}, holders = {}, headers = {}, unitBoxes = {}, holes = {} },
@@ -361,7 +410,11 @@ function View:GetHolder(bag)
   local holder = self.holders[bag]
   if not holder then
     -- The bank's bag slots sit in the bag row, every other square in the part that scrolls
-    local parent = bag == Core.Bags.GetBankBagContainer() and self.window.bagRow or self.window.child
+    local parent = self.window.child
+    if bag == Core.Bags.GetBankBagContainer() then
+      parent = self.window.bagRow
+    end
+
     holder = CreateFrame("Frame", nil, parent)
     holder:SetID(bag)
     holder:SetAllPoints(parent)
@@ -370,9 +423,6 @@ function View:GetHolder(bag)
 
   return holder
 end
-
-local WHITE_TEXTURE = "Interface\\Buttons\\WHITE8x8" -- the game's plain white square, for thin outlines
-local UNUSABLE_GLOW_SCALE = 1.8 -- the glow, as a multiple of the square
 
 --- Add the thin accent outline that search matches get
 local function AddSearchOutline(button)
@@ -412,6 +462,7 @@ local function AddSetMark(button)
   local setMark = CreateFrame("Frame", nil, button)
   setMark:SetSize(SET_MARK_SIZE, SET_MARK_SIZE)
   setMark:SetPoint("BOTTOMRIGHT", -1, 1)
+
   setMark.chip = setMark:CreateTexture(nil, "BACKGROUND") -- the thin edge behind the shield
   setMark.chip:SetAllPoints()
   setMark.icon = setMark:CreateTexture(nil, "ARTWORK")
@@ -441,28 +492,8 @@ local function AddBagSlotTip(button)
   })
 end
 
---- Get the item button for a bag slot in one area of the window, made the first time it's needed
-function View:GetButton(area, bag, slot)
-  local slotKey = GetSlotKey(bag, slot)
-  local key = GetButtonKey(area, slotKey)
-  local button = self.buttons[key]
-  if button then
-    return button
-  end
-
-  button = CreateFrame("ItemButton", nil, self:GetHolder(bag), "ContainerFrameItemButtonTemplate")
-  button:SetID(slot)
-  button:SetSize(SLOT_SIZE, SLOT_SIZE)
-  button.bag, button.slot, button.key, button.slotKey, button.area = bag, slot, key, slotKey, area
-  button.rtBank = self.spec.bank or false
-  button.rtMadeInFight = InCombatLockdown and InCombatLockdown() or false
-  AddSlotSquare(button)
-  button.rtBagIcon = AddHintIcon(button)
-  AddSearchOutline(button)
-  AddUnusableMarks(button)
-  AddSetMark(button)
-  -- Hovering a new item takes the glow off both of the slot's buttons
-  local view = self
+--- Hook a new button so hovering its new item takes the glow off both of the slot's buttons
+local function HookGlowClearing(view, button)
   button:HookScript(
     "OnEnter",
     Core.Guard(M, "clearing a new item's glow", function(hoveredButton)
@@ -482,7 +513,10 @@ function View:GetButton(area, bag, slot)
       end
     end)
   )
-  -- The Group Picker lights the row this item belongs to
+end
+
+--- Hook a new button to say which item the mouse is on: the Group Picker lights the row it belongs to
+local function HookHoveredItem(view, button)
   button:HookScript(
     "OnEnter",
     Core.Guard(M, "saying which bag item the mouse is on", function(hoveredButton)
@@ -494,17 +528,44 @@ function View:GetButton(area, bag, slot)
       } or nil)
     end)
   )
+
   button:HookScript(
     "OnLeave",
     Core.Guard(M, "saying the mouse left a bag item", function()
       UI.SetHoveredItem(nil)
     end)
   )
+end
+
+--- Get the item button for a bag slot in one area of the window, made the first time it's needed
+function View:GetButton(area, bag, slot)
+  local slotKey = GetSlotKey(bag, slot)
+  local key = GetButtonKey(area, slotKey)
+  local button = self.buttons[key]
+  if button then
+    return button
+  end
+
+  button = CreateFrame("ItemButton", nil, self:GetHolder(bag), "ContainerFrameItemButtonTemplate")
+  button:SetID(slot)
+  button:SetSize(SLOT_SIZE, SLOT_SIZE)
+  button.bag, button.slot, button.key, button.slotKey, button.area = bag, slot, key, slotKey, area
+  button.rtBank = self.spec.bank or false
+  button.rtMadeInFight = InCombatLockdown and InCombatLockdown() or false
+
+  AddSlotSquare(button)
+  button.rtBagIcon = AddHintIcon(button)
+  AddSearchOutline(button)
+  AddUnusableMarks(button)
+  AddSetMark(button)
+  HookGlowClearing(self, button)
+  HookHoveredItem(self, button)
   if area == BAG_SLOT_AREA then
     AddBagSlotTip(button)
   end
 
   -- What the bags know about this slot, for the dev tooltip
+  local view = self
   UI.AddDevInfo(button, "bag item", M, function(hoveredButton)
     return M.GetItemDevFields(view.scan, hoveredButton)
   end)
@@ -531,6 +592,22 @@ function View:ReplaceFightButtons()
   end
 end
 
+--- Make a slot's missing buttons. Returns how many this frame has made, or nil when its batch is full
+function View:CreateSlotButtons(bag, slot, madeCount)
+  for _, area in ipairs(BUTTON_AREAS) do
+    if self.buttons[GetButtonKey(area, GetSlotKey(bag, slot))] == nil then
+      if madeCount >= M.BUTTONS_PER_FRAME and C_Timer then
+        return nil
+      end
+
+      self:GetButton(area, bag, slot):Hide() -- shown when the window lays it out
+      madeCount = madeCount + 1
+    end
+  end
+
+  return madeCount
+end
+
 --- Make every slot's buttons ahead of time, a batch each frame. Returns false in combat
 function View:CreateAllButtons()
   if InCombatLockdown and InCombatLockdown() then
@@ -542,18 +619,19 @@ function View:CreateAllButtons()
   end
 
   local Bags = Core.Bags
-  local madeCount = 0
-  for _, bag in ipairs(self.spec.bank and Bags.GetBankIDs() or Bags.GetBagIDs()) do
-    for slot = 1, Bags.CountSlots(bag) do
-      for _, area in ipairs(BUTTON_AREAS) do
-        if self.buttons[GetButtonKey(area, GetSlotKey(bag, slot))] == nil then
-          if madeCount >= M.BUTTONS_PER_FRAME and C_Timer then
-            return self:CreateRestNextFrame()
-          end
+  local bagIDs
+  if self.spec.bank then
+    bagIDs = Bags.GetBankIDs()
+  else
+    bagIDs = Bags.GetBagIDs()
+  end
 
-          self:GetButton(area, bag, slot):Hide() -- shown when the window lays it out
-          madeCount = madeCount + 1
-        end
+  local madeCount = 0
+  for _, bag in ipairs(bagIDs) do
+    for slot = 1, Bags.CountSlots(bag) do
+      madeCount = self:CreateSlotButtons(bag, slot, madeCount)
+      if not madeCount then
+        return self:CreateRestNextFrame()
       end
     end
   end
@@ -580,7 +658,7 @@ function View:CreateRestNextFrame()
 end
 
 --- Light a square or darken it: dark for a search miss, or for an item showing above
-function View:Look(button, item)
+function View:ShowLitOrDark(button, item)
   local searchText = self.window.searchText or ""
   local isLit
   if searchText ~= "" then
@@ -617,6 +695,7 @@ function View:CreateSyncNow()
   local holder = CreateFrame("Frame", nil, window.foot)
   holder:SetPoint("CENTER", window.foot, "CENTER", 0, 0)
   holder:SetSize(2 * (SYNC_NOW_WIDTH + Theme.SIZE.gap), ROW_HEIGHT)
+
   UI.BuildSyncFooter(holder, {
     module = M,
     layout = "row",

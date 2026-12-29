@@ -9,6 +9,7 @@ local GetSlotKey, GetButtonKey = M.GetSlotKey, M.GetButtonKey
 
 -- The login line while another bag addon has the bags
 local OTHER_ADDON_LINE = "RT Bags is off because %s is on. Type /rts bags to use RT Bags instead."
+local BLIZZARD_BAG_FRAMES = 6 -- ContainerFrame1 to ContainerFrame6
 
 --- The two windows
 
@@ -82,6 +83,7 @@ end
 -- Never shown, so Blizzard's bag and bank windows inside it can't show either
 local hiddenParent
 
+--- Get the hidden frame Blizzard's windows are put in, made the first time
 local function GetHiddenParent()
   if not hiddenParent then
     hiddenParent = CreateFrame("Frame")
@@ -90,8 +92,7 @@ local function GetHiddenParent()
   return hiddenParent
 end
 
-local BLIZZARD_BAG_FRAMES = 6 -- ContainerFrame1 to ContainerFrame6
-
+--- Put the game's own bag windows where they can't show
 local function HideDefaultBags()
   for index = 1, BLIZZARD_BAG_FRAMES do
     local bagFrame = _G["ContainerFrame" .. index]
@@ -311,6 +312,24 @@ local function ListenForBank()
   end, "updating your windows after a bag went in or out")
 end
 
+--- Fill a window's shown buttons again
+local function RefreshViewButtons(view)
+  for _, button in pairs(view.buttons) do
+    if button:IsShown() then
+      RefreshButton(button)
+    end
+  end
+end
+
+--- Fill every open window's shown buttons again
+local function RefreshShownButtons()
+  for _, view in pairs(M.views) do
+    if view:IsOpen() then
+      RefreshViewButtons(view)
+    end
+  end
+end
+
 --- Keep the windows in step with the bags, and the tidy going
 local function ListenForBags()
   Core.Bags.OnChanged(Core.Guard(M, "updating your bags", function()
@@ -350,17 +369,7 @@ local function ListenForBags()
     end, "stopping a sort the game blocked")
   end
 
-  M:RegisterEvent("BAG_UPDATE_COOLDOWN", function()
-    for _, view in pairs(M.views) do
-      if view:IsOpen() then
-        for _, button in pairs(view.buttons) do
-          if button:IsShown() then
-            RefreshButton(button)
-          end
-        end
-      end
-    end
-  end, "updating item cooldowns")
+  M:RegisterEvent("BAG_UPDATE_COOLDOWN", RefreshShownButtons, "updating item cooldowns")
 end
 
 --- Keep the windows in step with the character: equipment sets, Enchanting, level and gold
@@ -397,22 +406,25 @@ local function ListenForCharacter()
   end, "updating your gold")
 end
 
+--- Say at login that another bag addon has the bags. One line, never a popup, unless the player chose to keep it
+local function AddOtherAddonLine(otherAddon)
+  ns.Suite.AddLoginLine(M, "naming the other bag add-on", function()
+    -- ElvUI's bags have a setting of their own
+    if not M.CanTurnOff(otherAddon) then
+      return M.GetOtherBagAddonNote()
+    end
+
+    if M.ShouldAskToTurnOff(otherAddon) then
+      return OTHER_ADDON_LINE:format(otherAddon)
+    end
+  end, true)
+end
+
+--- Take over the bags and the bank, unless another bag addon has them
 function M.EnableBags()
   M.otherAddon = M.GetOtherBagAddon()
   if M.otherAddon then
-    -- One login line names it, never a popup, unless the player chose to keep it
-    local otherAddon = M.otherAddon
-    ns.Suite.AddLoginLine(M, "naming the other bag add-on", function()
-      -- ElvUI's bags have a setting of their own
-      if not M.CanTurnOff(otherAddon) then
-        return M.GetOtherBagAddonNote()
-      end
-
-      if M.ShouldAskToTurnOff(otherAddon) then
-        return OTHER_ADDON_LINE:format(otherAddon)
-      end
-    end, true)
-
+    AddOtherAddonLine(M.otherAddon)
     return
   end
 

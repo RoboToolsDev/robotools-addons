@@ -15,6 +15,14 @@ for _, key in ipairs(DEFAULT_ORDER) do
 end
 
 local SUGGEST_BOX, SUGGEST_ROW = "actions", "suggest" -- the Suggest box's key, and its checkbox's row
+-- No Suggestion's row. It never has a TSM group, and Suggest's switch leaves it alone
+local NO_SUGGESTION_ROW = "other"
+local NO_SUGGESTION_TYPE = "nosuggestion" -- in Config.GROUP_TYPES
+-- What starts folded on a new install: the boxes you keep things in, but Other only in the bank
+local FOLDED_AT_START = {
+  bags = { gear = true, quest = true, keys = true },
+  bank = { gear = true, quest = true, keys = true, dns = true },
+}
 
 --- Get a box's checkbox row: its own key, except the Suggest box's
 function M.GetRowKey(boxKey)
@@ -42,9 +50,14 @@ end
 local function GetSavedOrder()
   local saved = M.db and M.db.global
   local order = saved and saved.boxOrder
-  return type(order) == "table" and #order > 0 and order or nil
+  if type(order) == "table" and #order > 0 then
+    return order
+  end
+
+  return nil
 end
 
+--- Find where a key is in a list
 local function FindIndex(list, key)
   for index, entry in ipairs(list) do
     if entry == key then
@@ -77,7 +90,7 @@ function M.OrderBoxes(groupKeys)
   end
 
   --- Put a box right after the nearest one above it in the list that has its place already
-  local function Place(key, list)
+  local function PlaceBuiltIn(key, list)
     local position = FindIndex(list, key)
     for indexAbove = (position or 1) - 1, 1, -1 do
       local entry = list[indexAbove]
@@ -98,7 +111,7 @@ function M.OrderBoxes(groupKeys)
   for _, list in ipairs({ GetSavedOrder() or DEFAULT_ORDER, DEFAULT_ORDER }) do
     for _, key in ipairs(list) do
       if IS_BUILT_IN[key] and not placedKeys[key] then
-        Place(key, list)
+        PlaceBuiltIn(key, list)
       end
     end
   end
@@ -135,6 +148,61 @@ function M.GetPageBoxes()
   return boxes
 end
 
+--- List the box keys without one of them, and every box by its key
+local function ListOtherKeys(boxes, key)
+  local order, boxOf = {}, {}
+  for _, box in ipairs(boxes) do
+    boxOf[box.key] = box
+    if box.key ~= key then
+      order[#order + 1] = box.key
+    end
+  end
+
+  return order, boxOf
+end
+
+--- Check whether the boxes are in this order already
+local function IsSameOrder(boxes, order)
+  for index, box in ipairs(boxes) do
+    if order[index] ~= box.key then
+      return false
+    end
+  end
+
+  return true
+end
+
+--- Find the group a moved group goes beside: above the next group's box, else below the last one (true then)
+local function FindNeighborGroup(order, boxOf, target)
+  for index = target + 1, #order do
+    if boxOf[order[index]].group then
+      return boxOf[order[index]].path
+    end
+  end
+
+  for index = target - 1, 1, -1 do
+    if boxOf[order[index]].group then
+      return boxOf[order[index]].path, true
+    end
+  end
+end
+
+--- Move a group in TSM to where its box went. False, with the reason told, when it can't
+local function MoveGroupWithBox(path, order, boxOf, target)
+  local besidePath, isBelow = FindNeighborGroup(order, boxOf, target)
+  if not besidePath then
+    return true
+  end
+
+  local _, reason = Core.Order.Move(path, besidePath, isBelow)
+  if reason then
+    M:Print(reason)
+    return false
+  end
+
+  return true
+end
+
 --- Move a box next to another one. A group's box moves the group in TSM too, at the next Sync
 ---@param key string
 ---@param besideKey string
@@ -146,14 +214,7 @@ function M.PlaceBox(key, besideKey, isBelow)
   end
 
   local boxes = M.GetPageBoxes()
-  local order, boxOf = {}, {}
-  for _, box in ipairs(boxes) do
-    boxOf[box.key] = box
-    if box.key ~= key then
-      order[#order + 1] = box.key
-    end
-  end
-
+  local order, boxOf = ListOtherKeys(boxes, key)
   local target = FindIndex(order, besideKey)
   if not (boxOf[key] and target) then
     return false
@@ -164,44 +225,13 @@ function M.PlaceBox(key, besideKey, isBelow)
   end
 
   table.insert(order, target, key)
-  local unchanged = true
-  for index, box in ipairs(boxes) do
-    if order[index] ~= box.key then
-      unchanged = false
-    end
-  end
-
-  if unchanged then
+  if IsSameOrder(boxes, order) then
     return false
   end
 
   local movedBox = boxOf[key]
-  if movedBox.group then
-    -- Its place among the groups: right above the next group's box, else right below the last one
-    local besidePath, groupBelow
-    for index = target + 1, #order do
-      if boxOf[order[index]].group then
-        besidePath = boxOf[order[index]].path
-        break
-      end
-    end
-
-    if not besidePath then
-      for index = target - 1, 1, -1 do
-        if boxOf[order[index]].group then
-          besidePath, groupBelow = boxOf[order[index]].path, true
-          break
-        end
-      end
-    end
-
-    if besidePath then
-      local _, reason = Core.Order.Move(movedBox.path, besidePath, groupBelow)
-      if reason then
-        M:Print(reason)
-        return false
-      end
-    end
+  if movedBox.group and not MoveGroupWithBox(movedBox.path, order, boxOf, target) then
+    return false
   end
 
   M.db.global.boxOrder = order
@@ -261,12 +291,8 @@ function M.CanPlaceGroup(path, besidePath, isBelow)
   return Core.Order.CanMove(path, besidePath, isBelow) and true or false
 end
 
--- No Suggestion's row. It never has a TSM group, and Suggest's switch leaves it alone
-local NO_SUGGESTION_ROW = "other"
-local NO_SUGGESTION_TYPE = "nosuggestion" -- in Config.GROUP_TYPES
-
 --- Make No Suggestion's row, under Suggest's group once that's built
-local function BuildNoSuggestionPart(groupPath)
+local function CreateNoSuggestionPart(groupPath)
   return {
     key = NO_SUGGESTION_ROW,
     label = M.GetRowName(NO_SUGGESTION_ROW),
@@ -298,58 +324,76 @@ local function GetSuggestParts(groupPath)
     end
   end
 
-  parts[#parts + 1] = BuildNoSuggestionPart(groupPath)
+  parts[#parts + 1] = CreateNoSuggestionPart(groupPath)
   return parts
+end
+
+--- Make the tree row of a box with no group, Suggest's with its parts under it
+local function CreateViewRow(box)
+  local viewRow = {
+    key = box.key,
+    label = box.label,
+    tip = M.GetSectionTip(M.GetRowKey(box.key)),
+    groupType = M.GetSectionRole(box.key),
+  }
+  if box.key == SUGGEST_BOX then
+    viewRow.children = GetSuggestParts()
+  end
+
+  return viewRow
+end
+
+--- List the rows of the boxes with no group, each saying which group it goes right above
+local function ListViewRows()
+  local rows, waitingRows = {}, {}
+  for _, box in ipairs(M.GetPageBoxes()) do
+    if not box.group then
+      local viewRow = CreateViewRow(box)
+      rows[#rows + 1], waitingRows[#waitingRows + 1] = viewRow, viewRow
+    else
+      -- The views so far go right above this group
+      for _, viewRow in ipairs(waitingRows) do viewRow.before = box.path end
+      waitingRows = {}
+    end
+
+    -- Suggest's group has its own subgroups, so only the parts without one go under it
+    if box.group and box.key == SUGGEST_BOX then
+      local parts = GetSuggestParts(box.path)
+      for _, part in ipairs(parts) do rows[#rows + 1] = part end
+    end
+  end
+
+  return rows
+end
+
+--- Find the box a drag in a tree was dropped beside: a view row's, or a group row's
+local function FindBesideKey(besidePlace)
+  if type(besidePlace) ~= "table" then
+    return nil
+  end
+
+  if besidePlace.view then
+    return besidePlace.view
+  end
+
+  for _, box in ipairs(M.GetPageBoxes()) do
+    if box.group and box.path == besidePlace.path then
+      return box.key
+    end
+  end
 end
 
 -- The boxes with no TSM group behind them, as rows for every group tree (UI.SetViewRows)
 M.VIEW_ROWS = {
   module = M,
-  rows = function()
-    local rows, waitingViews = {}, {}
-    for _, box in ipairs(M.GetPageBoxes()) do
-      if not box.group then
-        local view = {
-          key = box.key,
-          label = box.label,
-          tip = M.GetSectionTip(M.GetRowKey(box.key)),
-          groupType = M.GetSectionRole(box.key),
-        }
-        if box.key == SUGGEST_BOX then
-          view.children = GetSuggestParts()
-        end
-
-        rows[#rows + 1], waitingViews[#waitingViews + 1] = view, view
-      else
-        -- The views so far go right above this group
-        for _, view in ipairs(waitingViews) do view.before = box.path end
-        waitingViews = {}
-        -- Suggest's group has its own subgroups, so only the parts without one go under it
-        if box.key == SUGGEST_BOX then
-          for _, part in ipairs(GetSuggestParts(box.path)) do
-            rows[#rows + 1] = part
-          end
-        end
-      end
-    end
-
-    return rows
-  end,
+  rows = ListViewRows,
   isOn = function(key) return M.IsRowShown(M.GetRowKey(key)) end,
-  set = function(key, on)
-    M.SetRowShown(M.GetRowKey(key), on)
+  set = function(key, isShown)
+    M.SetRowShown(M.GetRowKey(key), isShown)
     M.OnSectionsChanged()
   end,
   place = function(key, besidePlace, isBelow)
-    local besideKey = type(besidePlace) == "table" and besidePlace.view
-    if not besideKey and type(besidePlace) == "table" then
-      for _, box in ipairs(M.GetPageBoxes()) do
-        if box.group and box.path == besidePlace.path then
-          besideKey = box.key
-        end
-      end
-    end
-
+    local besideKey = FindBesideKey(besidePlace)
     if besideKey and M.PlaceBox(key, besideKey, isBelow) then
       M.OnSectionsChanged()
     end
@@ -370,32 +414,32 @@ M.GROUP_TOGGLE = {
     return boxKey and M.GetSectionTip(M.GetRowKey(boxKey)) or nil
   end,
   hasEye = function() return true end,
-  set = function(path, on)
-    M.SetGroupShown(path, on)
+  set = function(path, isShown)
+    M.SetGroupShown(path, isShown)
     M.OnSectionsChanged()
   end,
-  setBranch = function(path, on)
-    M.SetGroupBranchShown(path, on)
+  setBranch = function(path, isShown)
+    M.SetGroupBranchShown(path, isShown)
     M.OnSectionsChanged()
   end,
 }
 
 --- Which boxes are folded, kept apart for the bags and the bank
 
+--- Get the saved folds of the bags or the bank
 local function GetCollapsedTable(viewKey)
-  local setting = viewKey == "bank" and "bankCollapsed" or "collapsed"
+  local setting = "collapsed"
+  if viewKey == "bank" then
+    setting = "bankCollapsed"
+  end
+
   if type(M.db.global[setting]) ~= "table" then
     M.db.global[setting] = {}
   end
   return M.db.global[setting]
 end
 
--- What starts folded on a new install: the boxes you keep things in, but Other only in the bank
-local FOLDED_AT_START = {
-  bags = { gear = true, quest = true, keys = true },
-  bank = { gear = true, quest = true, keys = true, dns = true },
-}
-
+--- Check whether a box or section is folded in this window, as saved or as a new install starts
 function M.IsCollapsed(unitKey, viewKey)
   local saved = GetCollapsedTable(viewKey)[unitKey]
   if saved ~= nil then
@@ -403,7 +447,12 @@ function M.IsCollapsed(unitKey, viewKey)
   end
 
   -- Bags from before schema 7 have foldNew off, so every unsaved box stays open
-  return M.db.global.foldNew == true and FOLDED_AT_START[viewKey == "bank" and "bank" or "bags"][unitKey] == true
+  local startsFolded = FOLDED_AT_START.bags
+  if viewKey == "bank" then
+    startsFolded = FOLDED_AT_START.bank
+  end
+
+  return M.db.global.foldNew == true and startsFolded[unitKey] == true
 end
 
 function M.SetCollapsed(unitKey, viewKey, isFolded)

@@ -40,6 +40,26 @@ local function AddSlotLines(tooltip, view)
   AddColumnLine(tooltip, "Total", GetSlotsText(free, size), "accent")
 end
 
+--- Give the free-slots line its hover table, and what a click does
+local function AddFreeSlotsTip(tile, view)
+  UI.AddTip(tile, {
+    kind = "preview",
+    module = M,
+    context = "showing your free bag slots",
+    lines = function(tooltip) AddSlotLines(tooltip, view) end,
+    hint = function()
+      if not view:HasBagRow() then
+        return nil
+      end
+
+      return ("Click to %s your %s."):format(
+        view.bagRowOpen and "hide" or "show",
+        view.spec.bank and "bank bags" or "bags"
+      )
+    end,
+  })
+end
+
 --- Make the free-slots line: hover for the table, click for the bag row
 function View:CreateFreeSlots()
   local window, view = self.window, self
@@ -67,22 +87,7 @@ function View:CreateFreeSlots()
     return { { "Bag row open", tostring(view:GetBagRowRoom() > 0) } }
   end, "Free slots")
 
-  UI.AddTip(tile, {
-    kind = "preview",
-    module = M,
-    context = "showing your free bag slots",
-    lines = function(tooltip) AddSlotLines(tooltip, view) end,
-    hint = function()
-      if not view:HasBagRow() then
-        return nil
-      end
-
-      return ("Click to %s your %s."):format(
-        view.bagRowOpen and "hide" or "show",
-        view.spec.bank and "bank bags" or "bags"
-      )
-    end,
-  })
+  AddFreeSlotsTip(tile, view)
 end
 
 --- Opening and shutting the row
@@ -196,7 +201,12 @@ local function RefreshEquippedSquare(square)
   local heldBag = M.GetEquippedBag(square.bag)
   square.rtEmpty = heldBag == nil
   if square.icon then
-    square.icon:SetTexture(heldBag and heldBag.icon or nil)
+    local icon
+    if heldBag then
+      icon = heldBag.icon
+    end
+
+    square.icon:SetTexture(icon)
   end
 
   square.rtBagIcon:SetShown(heldBag == nil)
@@ -215,6 +225,7 @@ local function CreateSwapScript(moveBag)
   end)
 end
 
+--- Get the title of an empty slot's tip, or the backpack's. A bag in a slot has the game's own tip
 local function GetSquareTitle(square)
   if square.bag == M.BACKPACK then
     return "Backpack"
@@ -227,6 +238,7 @@ local function GetSquareTitle(square)
   return Core.Bags.IsReagentBag(square.bag) and "Reagent bag slot" or "Bag slot"
 end
 
+--- Say what an empty slot takes
 local function GetEmptySlotText(square)
   if not square.rtEmpty then
     return nil
@@ -237,13 +249,28 @@ local function GetEmptySlotText(square)
   )
 end
 
-function View:GetEquippedSquare(bag)
-  local square = self.equippedSquares[bag]
-  if square then
-    return square
-  end
+--- Add a square's tip. An open slot's is help, a bag's is data
+local function AddSquareTip(square)
+  UI.AddTip(square, {
+    kind = "item",
+    module = M,
+    context = "showing a bag you wear",
+    data = function(hoveredSquare) return not hoveredSquare.rtEmpty end,
+    title = GetSquareTitle,
+    text = GetEmptySlotText,
+    lines = function(tooltip, hoveredSquare)
+      -- The backpack has no slot
+      local inventorySlot = not hoveredSquare.rtEmpty and M.GetBagInventorySlot(hoveredSquare.bag)
+      if inventorySlot then
+        tooltip:SetInventoryItem("player", inventorySlot)
+      end
+    end,
+  })
+end
 
-  square = CreateFrame("ItemButton", nil, self.window.bagRow)
+--- Make the square of a bag slot you wear, which a click or a drag swaps
+local function CreateEquippedSquare(parent, bag)
+  local square = CreateFrame("ItemButton", nil, parent)
   square.bag = bag
   square:SetSize(SLOT_SIZE, SLOT_SIZE)
   square:SetScale(SMALL_SCALE)
@@ -264,26 +291,22 @@ function View:GetEquippedSquare(bag)
     return { { "Bag", hoveredSquare.bag }, { "Inventory slot", tostring(M.GetBagInventorySlot(hoveredSquare.bag)) } }
   end)
 
-  -- An open slot's tip is help, a bag's is data
-  UI.AddTip(square, {
-    kind = "item",
-    module = M,
-    context = "showing a bag you wear",
-    data = function(hoveredSquare) return not hoveredSquare.rtEmpty end,
-    title = GetSquareTitle,
-    text = GetEmptySlotText,
-    lines = function(tooltip, hoveredSquare)
-      -- The backpack has no slot
-      local inventorySlot = not hoveredSquare.rtEmpty and M.GetBagInventorySlot(hoveredSquare.bag)
-      if inventorySlot then
-        tooltip:SetInventoryItem("player", inventorySlot)
-      end
-    end,
-  })
-  self.equippedSquares[bag] = square
+  AddSquareTip(square)
   return square
 end
 
+--- Get a bag slot's square, made the first time it's needed
+function View:GetEquippedSquare(bag)
+  local square = self.equippedSquares[bag]
+  if not square then
+    square = CreateEquippedSquare(self.window.bagRow, bag)
+    self.equippedSquares[bag] = square
+  end
+
+  return square
+end
+
+--- Show the bags you wear, in the order of the game's bag bar
 function View:LayoutEquippedBags()
   for index, bag in ipairs(M.GetBagBarOrder()) do
     local square = self:GetEquippedSquare(bag)
@@ -295,6 +318,7 @@ end
 
 --- The bank's bag slots: the game's own item buttons, so a drop and a drag off are the game's
 
+--- Show the bank's bag slots you bought, and the square that buys the next
 function View:LayoutBankBags()
   local row = self.window.bagRow
   local slotKeys, shownButtons = M.GetBankBagSlots(), {}
