@@ -44,6 +44,18 @@ local function CanDrop(tree, node, target)
     or false
 end
 
+--- Check if a dragged group may go right above or below the group at target
+local function CanPlaceBeside(tree, node, target, isBelow)
+  local options = tree.options
+  if not options.canPlaceGroup then
+    return true
+  end
+
+  local isAllowed =
+    Core.RunSafely(options.module, "checking where a group can go", options.canPlaceGroup, node.path, target, isBelow)
+  return isAllowed and true or false
+end
+
 --- Get the row under the cursor: its place in tree.rows, and how far down it the cursor is (0 to 1)
 local function GetRowAtCursor(tree)
   local distanceDown = UI.GetCursorBelowTop(tree.child)
@@ -147,17 +159,7 @@ local function FindPlace(tree, node, target, index, rowFraction)
     return nil
   end
 
-  if
-    options.canPlaceGroup
-    and not Core.RunSafely(
-      options.module,
-      "checking where a group can go",
-      options.canPlaceGroup,
-      node.path,
-      target,
-      isBelow
-    )
-  then
+  if not CanPlaceBeside(tree, node, target, isBelow) then
     return false -- no line, and no "inside it" either
   end
 

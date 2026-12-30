@@ -259,8 +259,8 @@ local function OnWelcome(message, character)
 
   -- Let in by one that is new itself, our settings count for even less than that one's
   local hostNewLevel = type(message.isNew) == "number" and message.isNew or 0
-  link.id, link.isNew =
-    Members.NewID(), math.max(1, math.min(math.floor(hostNewLevel) + 1, AccountSync.Settings.MOST_NEW))
+  link.id = Members.NewID()
+  link.isNew = math.max(1, math.min(math.floor(hostNewLevel) + 1, AccountSync.Settings.MOST_NEW))
   Members.Add(link, link.id, Core.GetOwnCharacterName(), message.from)
   if oldLink then
     KeepUnlinked(link, oldLink)

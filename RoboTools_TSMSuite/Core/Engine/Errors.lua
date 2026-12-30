@@ -99,7 +99,7 @@ local function GetOwnerName(owner)
   return Core.Config.TITLE
 end
 
---- Get the saved log, newest first, or nil until the saved settings are loaded
+--- Get the saved log, newest first, made when there is none. nil until the saved settings are loaded
 local function EnsureLog()
   local root = Core.root
   if not root then

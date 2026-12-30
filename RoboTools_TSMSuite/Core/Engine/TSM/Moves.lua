@@ -233,19 +233,19 @@ local function FindPlace(store, entries, path)
   end
 end
 
---- Check whether the group shown at a path is a new one
----@param path string
----@return boolean
-function TSM.IsGroupWaiting(path)
-  return TSM.GetWaitingGroupPlace(path) ~= nil
-end
-
 --- Get a new group's place in the order they were made, or nil for any other group
 ---@param path string
 ---@return integer|nil place
 function TSM.GetWaitingGroupPlace(path)
   local store = GetShownStore()
   return store and FindPlace(store, store.newGroups, path) or nil
+end
+
+--- Check whether the group shown at a path is a new one
+---@param path string
+---@return boolean
+function TSM.IsGroupWaiting(path)
+  return TSM.GetWaitingGroupPlace(path) ~= nil
 end
 
 --- Get a group's own Do Not Sell edit: true for on, false for off, nil when none waits for it
@@ -307,7 +307,7 @@ function TSM.GetParentsLeftByMoves()
   for index, move in ipairs(store and store.groupMoves or {}) do
     -- A move's own path has the names from the moves before it. The ones after it give today's
     local parent = TSM.GetMovedGroupPath(TSM.GetParentGroup(move.from), store.groupMoves, index)
-    if parent and parent ~= "" then
+    if parent and parent ~= TSM.BASE_GROUP then
       parentPaths[parent] = true
     end
   end
@@ -351,7 +351,7 @@ function TSM.CountGroupItems()
   end
 
   for key, savedPath in pairs(items) do
-    local path = type(savedPath) == "string" and savedPath ~= "" and GetShownPath(key, savedPath) or nil
+    local path = type(savedPath) == "string" and savedPath ~= TSM.BASE_GROUP and GetShownPath(key, savedPath) or nil
     if path then
       counts[path] = (counts[path] or 0) + 1
     end
@@ -488,7 +488,7 @@ function TSM.GetNewGroupParent(parent)
   if type(parent) == "string" and #TSM.SplitGroupPath(parent) > 0 and TSM.DoesGroupExist(parent) then
     return parent
   end
-  return ""
+  return TSM.BASE_GROUP
 end
 
 --- Make a new group, waiting for the reload. "Food > Fish" makes a group inside a group. Gives its path, or nil + why
@@ -539,7 +539,7 @@ function TSM.CheckGroupMove(from, toParent)
     return nil, GONE
   end
 
-  if type(toParent) ~= "string" or (toParent ~= "" and not TSM.DoesGroupExist(toParent)) then
+  if type(toParent) ~= "string" or (toParent ~= TSM.BASE_GROUP and not TSM.DoesGroupExist(toParent)) then
     return nil, PARENT_GONE
   end
 
@@ -552,7 +552,7 @@ function TSM.CheckGroupMove(from, toParent)
   end
 
   local levels = TSM.SplitGroupPath(from)
-  local path = toParent == "" and levels[#levels] or (toParent .. TSM.GROUP_SEPARATOR .. levels[#levels])
+  local path = toParent == TSM.BASE_GROUP and levels[#levels] or (toParent .. TSM.GROUP_SEPARATOR .. levels[#levels])
   if TSM.DoesGroupExist(path, true) or TSM.DoesPlainPathExist(path, from) then
     return nil, ("There's already a group %s there."):format(TSM.FormatGroup(path))
   end
@@ -591,7 +591,7 @@ local function BuildRenamedPath(from, name, isExact)
     name = Core.Order.AddNumber(name, number)
   end
 
-  return parent == "" and name or (parent .. TSM.GROUP_SEPARATOR .. name)
+  return parent == TSM.BASE_GROUP and name or (parent .. TSM.GROUP_SEPARATOR .. name)
 end
 
 --- Rename a group, waiting for the reload like a move. Gives its new path, or nil + why

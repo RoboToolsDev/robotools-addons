@@ -12,8 +12,6 @@ local GetStore = TSM.parts.Moves.GetStore
 
 -- Every TSM module that takes operations
 TSM.OPERATION_KINDS = { "Auctioning", "Crafting", "Mailing", "Shopping", "Sniper", "Vendoring", "Warehousing" }
--- Base Group's path in TSM's saved groups
-TSM.BASE_GROUP = ""
 local STOCK_OPERATION = "#Default" -- what TSM puts on Base Group when it makes it
 local KEPT_TABLES = { "dnsStash", "dnsGiven" } -- what's kept per TSM profile, by its name in the batch's table
 
@@ -155,8 +153,8 @@ end
   TSM.MoveGroup).
 ]]
 local function GetOperationsAfterWrite(groups, path, kind)
-  if path == "" then
-    return groups[""] and groups[""][kind]
+  if path == TSM.BASE_GROUP then
+    return groups[TSM.BASE_GROUP] and groups[TSM.BASE_GROUP][kind]
   end
 
   local savedPath = TSM.GetSavedGroupPath(path)
@@ -251,7 +249,7 @@ end
 --- Give a group its own operations when the one above has none: the kept ones, else its old ones, else from higher up
 local function GiveOwnOperations(groups, path, keptOperations, operationsBefore)
   local sourcePath = TSM.GetParentGroup(path)
-  while sourcePath ~= "" and not HasAnyOperation(groups[sourcePath]) do
+  while sourcePath ~= TSM.BASE_GROUP and not HasAnyOperation(groups[sourcePath]) do
     sourcePath = TSM.GetParentGroup(sourcePath)
   end
 
@@ -286,7 +284,7 @@ end
 --- Find the nearest edit on a group or above it. Gives the edited path and whether it's on
 local function FindCoveringEdit(edits, path)
   local currentPath = path
-  while currentPath ~= "" do
+  while currentPath ~= TSM.BASE_GROUP do
     if edits[currentPath] ~= nil then
       return currentPath, edits[currentPath]
     end
@@ -298,7 +296,7 @@ end
 --- Check whether the player's own operations keep an "on" edit off a group
 local function IsShielded(groups, givenPaths, path, editPath)
   local currentPath = path
-  while currentPath ~= editPath and currentPath ~= "" do
+  while currentPath ~= editPath and currentPath ~= TSM.BASE_GROUP do
     if
       not givenPaths[currentPath]
       and type(groups[currentPath]) == "table"
@@ -321,7 +319,7 @@ local function TakeOffOperations(path, operations, stashedOperations, givenPaths
 
   givenPaths[path] = nil
 
-  -- Any other kind TSM saved here too
+  -- Every kind TSM saved here, one that isn't on our list too
   for kind in pairs(operations) do operations[kind] = { override = true } end
 
   for _, kind in ipairs(TSM.OPERATION_KINDS) do
@@ -333,7 +331,7 @@ end
 local function ApplyOnEdits(groups, edits, stashedOperations, givenPaths)
   local coveredGroups = {} -- [off edit's path] = the groups it covers
   for path, operations in pairs(groups) do
-    if type(path) == "string" and path ~= "" and type(operations) == "table" then
+    if type(path) == "string" and path ~= TSM.BASE_GROUP and type(operations) == "table" then
       local editPath, isOn = FindCoveringEdit(edits, path)
       if isOn == true and not IsShielded(groups, givenPaths, path, editPath) then
         TakeOffOperations(path, operations, stashedOperations, givenPaths)
@@ -456,7 +454,7 @@ function TSM.CanGiveOperations(path, parent, profile)
       return true
     end
 
-    if currentPath == "" then
+    if currentPath == TSM.BASE_GROUP then
       return false
     end
 
@@ -519,16 +517,6 @@ function TSM.MoveKeptOperations(from, to)
   end
 end
 
---- Give a copied profile what's kept for the original, in place of anything a deleted profile left under its name
----@param from string the TSM profile copied
----@param to string its copy
-function TSM.CopyKeptOperations(from, to)
-  if type(from) ~= "string" or type(to) ~= "string" or from == to then
-    return
-  end
-  TSM.PutKeptOperations(to, TSM.CopyKeptOperationsForProfile(from))
-end
-
 --- Replace all that's kept for a profile with a copy of this, shaped like TSM.CopyKeptOperationsForProfile's
 ---@param profile string
 ---@param keptTables table
@@ -541,6 +529,16 @@ function TSM.PutKeptOperations(profile, keptTables)
   for _, name in ipairs(KEPT_TABLES) do
     store[name][profile] = type(keptTables[name]) == "table" and Core.Copy(keptTables[name]) or nil
   end
+end
+
+--- Give a copied profile what's kept for the original, in place of anything a deleted profile left under its name
+---@param from string the TSM profile copied
+---@param to string its copy
+function TSM.CopyKeptOperations(from, to)
+  if type(from) ~= "string" or type(to) ~= "string" or from == to then
+    return
+  end
+  TSM.PutKeptOperations(to, TSM.CopyKeptOperationsForProfile(from))
 end
 
 --[[

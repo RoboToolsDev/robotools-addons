@@ -206,7 +206,7 @@ local function GetGroupsByParent()
 end
 
 local function JoinPath(parent, level)
-  return parent == "" and level or (parent .. TSM.GROUP_SEPARATOR .. level)
+  return parent == TSM.BASE_GROUP and level or (parent .. TSM.GROUP_SEPARATOR .. level)
 end
 
 --- Create what numbering needs to know about one group
@@ -220,7 +220,6 @@ local function CreateEntry(path, isTop)
     path = path,
     level = level,
     rank = rank,
-    isMade = rank == MADE_RANK,
     place = rank == MADE_RANK and TSM.GetWaitingGroupPlace(path) or nil,
     isSkipped = isPlayers and Order.GetNumber(level) == nil,
     isFixed = isPlayers or nil,
@@ -240,7 +239,6 @@ local function AddRenames(plan, orderedEntries, parentNow)
       plan.renames[#plan.renames + 1] = {
         from = JoinPath(parentNow, entry.level),
         to = JoinPath(parentNow, entry.finalLevel),
-        isMade = entry.isMade or nil,
       }
     end
   end
@@ -250,7 +248,7 @@ end
 local function PlanLevel(plan, children, parent, parentNow)
   local entries = {}
   for _, path in ipairs(children[parent] or {}) do
-    entries[#entries + 1] = CreateEntry(path, parent == "")
+    entries[#entries + 1] = CreateEntry(path, parent == TSM.BASE_GROUP)
   end
 
   local orderedEntries = OrderLevel(entries)
@@ -263,16 +261,15 @@ local function PlanLevel(plan, children, parent, parentNow)
 end
 
 --[[
-  Work out the renames that number RoboTools' groups: { renames = { { from, to, isMade } } }, to apply in order. Parents
-  come first, and each `from` already has its parent's new name. The player's own top-level groups, and what's in them,
-  are never renamed: ours take the numbers they leave free. The one exception is a top-level group just made in our
-  windows. isMade = true: a group just made there, numbered last on its level in the reload that makes it, so the check
-  after that finds nothing.
+  Work out the renames that number RoboTools' groups: { renames = { { from, to } } }, to apply in order. Parents come
+  first, and each `from` already has its parent's new name. The player's own top-level groups, and what's in them, are
+  never renamed: ours take the numbers they leave free. The one exception is a top-level group just made in our windows:
+  it's numbered last on its level in the reload that makes it, so the check after that finds nothing.
 ]]
 ---@return table plan
 function Order.PlanOrder()
   local plan = { renames = {} }
-  PlanLevel(plan, GetGroupsByParent(), "", "")
+  PlanLevel(plan, GetGroupsByParent(), TSM.BASE_GROUP, TSM.BASE_GROUP)
   return plan
 end
 
@@ -437,6 +434,23 @@ local function PlanMoveRenames(order, target, parent)
   return plan
 end
 
+--- Queue a plan's renames, in order. The first one that can't be stops it, and the ones before it wait like any change
+---@param plan table from Order.PlanOrder
+---@return integer queued, string|nil reason
+function Order.Apply(plan)
+  local queuedCount = 0
+  for _, rename in ipairs(plan.renames) do
+    local isRenamed, reason = FileSystem.RenameGroup(rename.from, GetLastLevel(rename.to), true)
+    if not isRenamed then
+      return queuedCount, reason
+    end
+
+    queuedCount = queuedCount + 1
+  end
+
+  return queuedCount
+end
+
 --[[
   Move `path` right before `besidePath`, or right after it with `isBelow`, as waiting renames. Gives how many were
   queued, why it stopped, and the renames { { from, to } }, so the caller can carry what it keeps by path to the new
@@ -458,21 +472,4 @@ function Order.Move(path, besidePath, isBelow)
   for index = 1, queuedCount do doneRenames[index] = plan.renames[index] end
 
   return queuedCount, applyReason, doneRenames
-end
-
---- Queue a plan's renames, in order. The first one that can't be stops it, and the ones before it wait like any change
----@param plan table from Order.PlanOrder
----@return integer queued, string|nil reason
-function Order.Apply(plan)
-  local queuedCount = 0
-  for _, rename in ipairs(plan.renames) do
-    local isRenamed, reason = FileSystem.RenameGroup(rename.from, GetLastLevel(rename.to), true)
-    if not isRenamed then
-      return queuedCount, reason
-    end
-
-    queuedCount = queuedCount + 1
-  end
-
-  return queuedCount
 end

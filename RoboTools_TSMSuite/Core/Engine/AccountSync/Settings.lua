@@ -22,15 +22,16 @@ local Members = AccountSync.Members
 local Settings = {}
 AccountSync.Settings = Settings
 
-local OWNER = "Linked Accounts" -- what an error here is logged under
+local OWNER = Core.Messages.OWNER -- what an error here is logged under
 local UNCHANGED, GIVEN_UP = 0, -1 -- an entry's at when it's no time
 Settings.MOST_NEW = 100 -- how far below 0 an at can go
 local NOBODY = "" -- the account of such an entry
 local NO_SUM = "" -- the sum of a setting that isn't there, under every other
 local STAMP_FORMAT, STAMP_PATTERN = "%d:%s:%s", "^(%-?%d+):(%x*):(%x*)$" -- at, account, sum
-local ANY_KEY = "*" -- a part of a path: any key
+local ANY_KEY = AccountSync.ANY_KEY -- a part of a path: any key
 local MAX_KEY = 200 -- bytes in a setting's key (a realm and faction, an item)
 local MAX_VALUE = 100000 -- bytes of one setting as text
+local SAVING = "saving a setting from your other account"
 
 local arrivedListeners = Core.Listeners.NewList(OWNER, "showing the settings from your other account")
 
@@ -88,8 +89,8 @@ local function GetEntries(link, M, crossLine)
     return entriesByLine[crossLine]
   end
 
-  local seenValues, stamps, entries =
-    AccountSync.GetSeen(M, crossLine) or {}, ReadStamps(link, M.name, crossLine.path), {}
+  local seenValues = AccountSync.GetSeen(M, crossLine) or {}
+  local stamps, entries = ReadStamps(link, M.name, crossLine.path), {}
   local function NoteEntry(key)
     local stamp = ReadStamp(stamps, key)
     local value = seenValues[key]
@@ -239,6 +240,42 @@ local function ReadStampText(text)
   return { at = tonumber(changedAt), account = account, sum = sum }
 end
 
+--- Compare one line of their stamps with our entries, and note which keys are later here or there. False: unreadable
+local function CompareLine(ownEntries, stampTexts, ownMissingEntry, theirMissingEntry, noteLater, noteWanted)
+  if type(stampTexts) ~= "table" then
+    return false
+  end
+
+  for key, text in pairs(stampTexts) do
+    local entry = ReadStampText(text)
+    if not entry or type(key) ~= "string" then
+      return false
+    end
+
+    if IsLater(entry, ownEntries[key] or ownMissingEntry) then
+      noteWanted(key)
+    end
+
+    if IsLater(ownEntries[key] or ownMissingEntry, entry) then
+      noteLater(key)
+    end
+  end
+
+  for key, entry in pairs(ownEntries) do
+    if stampTexts[key] == nil then
+      if IsLater(entry, theirMissingEntry) then
+        noteLater(key)
+      end
+
+      if IsLater(theirMissingEntry, entry) then
+        noteWanted(key)
+      end
+    end
+  end
+
+  return true
+end
+
 --- Compare another account's ListDifferingStamps with ours: what we have later, and what they have. nil: unreadable
 ---@param link table
 ---@param theirStamps any
@@ -253,38 +290,12 @@ function Settings.Compare(link, theirStamps, theirNewLevel)
   end
 
   local isRead = ForEachShared(theirStamps, function(M, crossLine, stampTexts)
-    if type(stampTexts) ~= "table" then
-      isGood = false
-      return
-    end
+    local function NoteLater(key) NoteSetting(ourLater, M, crossLine, key) end
+    local function NoteWanted(key) NoteSetting(wanted, M, crossLine, key) end
 
     local ownEntries = GetEntries(link, M, crossLine)
-    for key, text in pairs(stampTexts) do
-      local entry = ReadStampText(text)
-      if not entry or type(key) ~= "string" then
-        isGood = false
-        return
-      end
-
-      if IsLater(entry, ownEntries[key] or ownMissingEntry) then
-        NoteSetting(wanted, M, crossLine, key)
-      end
-
-      if IsLater(ownEntries[key] or ownMissingEntry, entry) then
-        NoteSetting(ourLater, M, crossLine, key)
-      end
-    end
-
-    for key, entry in pairs(ownEntries) do
-      if stampTexts[key] == nil then
-        if IsLater(entry, theirMissingEntry) then
-          NoteSetting(ourLater, M, crossLine, key)
-        end
-
-        if IsLater(theirMissingEntry, entry) then
-          NoteSetting(wanted, M, crossLine, key)
-        end
-      end
+    if not CompareLine(ownEntries, stampTexts, ownMissingEntry, theirMissingEntry, NoteLater, NoteWanted) then
+      isGood = false
     end
   end)
 
@@ -471,15 +482,7 @@ local function SaveEntries(link, latestEntries)
       -- One that couldn't be saved gets no stamp
       if
         Core.IsSame(values[key], value)
-        or Core.RunSafely(
-          OWNER,
-          "saving a setting from your other account",
-          WriteValue,
-          change.M,
-          crossLine,
-          key,
-          value
-        )
+        or Core.RunSafely(OWNER, SAVING, WriteValue, change.M, crossLine, key, value)
       then
         SetStamp(link, change.M, crossLine, key, change.entry)
       end

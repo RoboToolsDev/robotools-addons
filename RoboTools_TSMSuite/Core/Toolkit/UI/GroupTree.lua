@@ -19,6 +19,8 @@ local TOP_LEVEL_NODE = { path = "", name = "Top level", children = {}, isTopLeve
 local HEADER_ROOM = 16
 local TREE_ROWS_BEYOND = 2 -- past the last one in view, so a scroll never shows a gap
 
+--- Reading the tree
+
 --- Get the tree's own views, else the ones offered through the core
 local function GetViewOffer(tree)
   local ownViewRows = tree.options.viewRows

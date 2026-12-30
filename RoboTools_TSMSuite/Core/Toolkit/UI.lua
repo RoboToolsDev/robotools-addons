@@ -327,7 +327,7 @@ end
 
 --[[
   Give a frame a rounded box in the theme's colors. edge = false has no outline, square keeps those corners square.
-  The frame has to be made with UI.BACKDROP_TEMPLATE
+  A frame made without UI.BACKDROP_TEMPLATE gets no box
 ]]
 ---@param frame Frame
 ---@param alpha number 0 to 1
@@ -336,7 +336,6 @@ end
 ---@param radius number|nil
 ---@param square table<string, boolean>|nil
 function UI.AddBox(frame, alpha, fill, edge, radius, square)
-  -- Only a frame made with the template has SetBackdrop
   if not frame.SetBackdrop then
     return
   end

@@ -31,9 +31,10 @@ local AccountSync = {}
 Core.AccountSync = AccountSync
 
 local LOOK_SECONDS = 1 -- between two looks for a changed setting
-local OWNER = "Linked Accounts" -- what an error here is logged under
+local OWNER = Core.Messages.OWNER -- what an error here is logged under
 local NOTICING = "noticing the settings you changed"
 local ANY_KEY, NO_KEY = "*", "" -- a path's "every key here", and the key of a setting whose path has none
+AccountSync.ANY_KEY = ANY_KEY
 
 local getStore -- callback() -> the saved table above, or nil while there is none
 local setStore -- callback(table or nil): puts another one in its place
@@ -119,29 +120,35 @@ end
 ---@return table<string, any>
 function AccountSync.GetValues(M, crossLine)
   local values = {}
+
   --- Follow the path down from here, and note each value it ends at
   local function Walk(saved, depth, key)
-    local part = crossLine.parts[depth]
     if saved == nil then
       return
     end
 
+    local part = crossLine.parts[depth]
     if part == nil then
       if crossLine.counts then
         saved = crossLine.counts(saved)
       end
 
       values[key] = saved
-    elseif type(saved) ~= "table" then
       return
-    elseif part == ANY_KEY then
-      for name, value in pairs(saved) do
-        if type(name) == "string" then
-          Walk(value, depth + 1, name)
-        end
+    end
+
+    if type(saved) ~= "table" then
+      return
+    end
+
+    if part ~= ANY_KEY then
+      return Walk(saved[part], depth + 1, key)
+    end
+
+    for name, value in pairs(saved) do
+      if type(name) == "string" then
+        Walk(value, depth + 1, name)
       end
-    else
-      Walk(saved[part], depth + 1, key)
     end
   end
 
@@ -196,8 +203,8 @@ end
 
 --- Stamp what changed in a line of crosses since the last look, and add it to changes
 local function NoteLineChanges(link, M, crossLine, changes)
-  local lastValues, values =
-    EnsureTable(EnsureTable(lastLook, M.name), crossLine.path), AccountSync.GetValues(M, crossLine)
+  local lastValues = EnsureTable(EnsureTable(lastLook, M.name), crossLine.path)
+  local values = AccountSync.GetValues(M, crossLine)
   local function NoteChanged(key, value)
     lastValues[key] = type(value) == "table" and Core.Copy(value) or value
     if link then

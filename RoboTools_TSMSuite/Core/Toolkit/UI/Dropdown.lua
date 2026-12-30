@@ -77,9 +77,8 @@ local function IsTicked(dropdown, key)
     or false
 end
 
---- Get how tall the list may be before it scrolls
-local function GetMaxHeight(dropdown)
-  local roomBelow = UI.FitFloatList(dropdown.menu, dropdown)
+--- Calculate how tall the list may be before it scrolls, from the room under the box
+local function CalculateMaxHeight(roomBelow)
   if not roomBelow then
     return DROPDOWN_MAX_HEIGHT
   end
@@ -178,9 +177,13 @@ local function FillList(dropdown, keepScroll)
   local options, menu = dropdown.options, dropdown.menu
   local scroll, content = menu.scroll, menu.content
   local scrollOffset = keepScroll and scroll:GetVerticalScroll() or 0
+  if type(scrollOffset) ~= "number" then
+    scrollOffset = 0
+  end
 
   local entries, currentKey = GetDropdownEntries(options), GetPickedKey(dropdown)
-  local contentHeight, maxHeight = #entries * DROPDOWN_ROW_HEIGHT, GetMaxHeight(dropdown)
+  local roomBelow = UI.FitFloatList(menu, dropdown)
+  local contentHeight, maxHeight = #entries * DROPDOWN_ROW_HEIGHT, CalculateMaxHeight(roomBelow)
   local scrollBarRoom = contentHeight > maxHeight and MENU_SCROLL_ROOM or 0
   local viewHeight = math.min(contentHeight, maxHeight)
 
@@ -199,10 +202,6 @@ local function FillList(dropdown, keepScroll)
   menu.listWidth = width - 2 * MENU_EDGE
   content:SetWidth(menu.listWidth - scrollBarRoom)
   UI.SetListHeight(scroll, content, contentHeight)
-
-  if type(scrollOffset) ~= "number" then
-    scrollOffset = 0
-  end
 
   scroll:SetVerticalScroll(math.max(0, math.min(scrollOffset, contentHeight - viewHeight)))
 end

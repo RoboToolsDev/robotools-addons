@@ -16,7 +16,7 @@ local PLAIN_BAG_SUBCLASS = 0 -- a Container that takes anything. Its other subcl
 local MAX_BANK_TABS = 9 -- the game's bank tab containers are CharacterBankTab_1 .. _9
 -- For old clients without the game's constants: the bank's container ID, its bag slots, and the bags you carry
 local OLD_BANK_CONTAINER, OLD_BANK_BAG_SLOTS, OLD_BAG_SLOTS = -1, 7, 4
--- A special bag whose family the game won't say. RT Bags' Tidy puts nothing in a bag below 0
+-- A special bag whose family the game won't say. Below 0, so RT Bags' Tidy puts nothing in it
 Bags.UNKNOWN_FAMILY = -1
 --[[
   What changes an entry's facts without a bag change: a bag put on or off, the equipment sets (a set's saved places move

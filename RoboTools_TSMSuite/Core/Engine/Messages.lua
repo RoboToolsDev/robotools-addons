@@ -30,7 +30,8 @@ Messages.REFUSED = "refused" -- it arrived, and the other side couldn't use it (
 Messages.TOO_BIG = "too big"
 Messages.NOT_STARTED = "not started"
 
-local OWNER = "Linked Accounts" -- what an error here is logged under
+local OWNER = "Linked Accounts" -- what an error in Account Sync or its messages is logged under
+Messages.OWNER = OWNER
 local SENDING = "sending to your other account"
 local PREFIX, CHANNEL = "RoboToolsSync", "WHISPER"
 local PRIORITY = "BULK" -- the limiter's last in line: nobody waits for a setting to cross
@@ -88,16 +89,11 @@ local function GetPlainName(character)
   return strtrim(character)
 end
 
---- Get the name our tables know a character by: the game takes one in any letter case
-local function GetCharacterKey(character)
-  return GetPlainName(character):lower()
-end
-
 --- Get one text for a character in whatever letter case its name is written, and on WoW Forever with or without a realm
 ---@param character string
 ---@return string
 function Messages.GetCharacterKey(character)
-  return GetCharacterKey(character)
+  return GetPlainName(character):lower()
 end
 
 --- Whispers
@@ -106,6 +102,11 @@ end
 local function FindResultCode(name)
   local codes = Enum.SendAddonMessageResult
   return codes and codes[name]
+end
+
+--- Check whether a send's result is the game's one of this name. Never on a client without them
+local function IsResult(result, name)
+  return result ~= nil and result == FindResultCode(name)
 end
 
 --- Drop a character's whispers too old for a "No player named ..." line, and get the rest
@@ -126,7 +127,7 @@ end
 
 --- Whisper one line. onSent(result) runs once it's handed to the game: right away, or when the limiter lets it go
 local function SendWhisper(character, line, onSent)
-  local key = GetCharacterKey(character)
+  local key = Messages.GetCharacterKey(character)
   local function OnHandedOver(_, _, result)
     local sentTimes = PruneWhispers(key)
     sentTimes[#sentTimes + 1] = Core.GetNow()
@@ -238,11 +239,11 @@ function SendRound(message, parts, shouldAsk)
       local isInside, isSent = true, false
       SendWhisper(message.character, line, function(result)
         isSent = true
-        if result ~= nil and result == FindResultCode("TargetOffline") then
+        if IsResult(result, "TargetOffline") then
           return MarkOffline(message.key)
         end
 
-        if result ~= nil and result == FindResultCode("AddOnMessageLockdown") then
+        if IsResult(result, "AddOnMessageLockdown") then
           -- Held back by the game: send no more of this round, and ask again later
           message.isHeld, nextLine = true, lineCount + 1
         end
@@ -340,7 +341,7 @@ function Messages.Send(character, kind, data, onDone)
   local message = {
     id = sessionTag .. ("%x"):format(lastNumber),
     character = GetPlainName(character),
-    key = GetCharacterKey(character),
+    key = Messages.GetCharacterKey(character),
     text = text,
     total = total,
     missing = total + 1,
@@ -363,7 +364,7 @@ end
 ---@param character string
 ---@return boolean
 function Messages.IsOffline(character)
-  return offlineCharacters[GetCharacterKey(character)] == true
+  return offlineCharacters[Messages.GetCharacterKey(character)] == true
 end
 
 --- Receiving
@@ -550,7 +551,7 @@ local function OnWhisper(_, prefix, text, channel, sender)
     return
   end
 
-  local character, key = GetPlainName(sender), GetCharacterKey(sender)
+  local character, key = GetPlainName(sender), Messages.GetCharacterKey(sender)
   if line ~= PART and line ~= ASK then
     return OnAnswer(key, line, id, number, partText)
   end
@@ -580,9 +581,7 @@ end
   success for them too, not TargetOffline. The line is hidden when our own whisper caused it
 ]]
 
---[[
-  Match a "No player named ..." line to a whisper of ours, which it uses up. Returns the character's key, or nil
-]]
+--- Match a "No player named ..." line to a whisper of ours, which it uses up. Returns the character's key, or nil
 local function MatchNotFoundLine(text, lineID)
   text = Core.GetReadable(text)
   local name = type(text) == "string" and text:match(notFoundPattern)
@@ -592,7 +591,7 @@ local function MatchNotFoundLine(text, lineID)
 
   -- The game says one line for each whisper, so each of ours takes one. The player's own whisper keeps its line
   if lastLine.id ~= lineID or lastLine.text ~= text or lastLine.at ~= Core.GetNow() then
-    local key = GetCharacterKey(name)
+    local key = Messages.GetCharacterKey(name)
     local isOurs = table.remove(PruneWhispers(key), 1) ~= nil
     lastLine = { id = lineID, text = text, at = Core.GetNow(), key = isOurs and key or nil }
   end

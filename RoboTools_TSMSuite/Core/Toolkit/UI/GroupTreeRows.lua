@@ -23,6 +23,8 @@ UI.GROUP_TREE_EDGE = TREE_EDGE -- lines the tree's note up with the rows
 -- The eye's words, in a group's menu and a switch tip's title
 UI.SHOW_IN_BAGS, UI.HIDE_IN_BAGS = "Show in bags", "Hide in bags"
 
+--- The columns
+
 --- Place the sync and Type columns at the right end of a row or the heading line
 local function PlaceColumns(frame, sync, sellMark)
   sellMark:SetWidth(TYPE_COLUMN_WIDTH)
@@ -376,12 +378,17 @@ local function OnRowClick(tree, row, mouseButton)
     else
       OpenRowMenu(tree, row)
     end
-  elseif not DropCursorItem(tree, node.path) then
-    if not node.isFile then
-      PickGroup(tree, node.path)
-    elseif options.onPickFile then
-      Core.RunSafely(options.module, "picking an item in a group", options.onPickFile, node)
-    end
+    return
+  end
+
+  if DropCursorItem(tree, node.path) then
+    return
+  end
+
+  if not node.isFile then
+    PickGroup(tree, node.path)
+  elseif options.onPickFile then
+    Core.RunSafely(options.module, "picking an item in a group", options.onPickFile, node)
   end
 end
 

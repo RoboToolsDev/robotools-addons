@@ -24,6 +24,8 @@ local box, lines, header
 local shownFrame, shownText -- the frame the box shows, and its text
 local elapsed = 0 -- seconds since the last look
 
+--- The switches, and a frame's name and size
+
 --- Check if debug mode and the dev tooltip are both on
 ---@return boolean
 function UI.IsDevTooltipOn()

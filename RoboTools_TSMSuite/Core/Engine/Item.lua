@@ -143,6 +143,25 @@ function Item.GetQualityText(name, quality)
   return type(hex) == "string" and ("|c%s%s|r"):format(hex, name) or name
 end
 
+--- Get the icon of an item ID, link or item string
+---@param item number|string
+---@return number|string|nil icon a texture the game can show
+function Item.GetIcon(item)
+  -- Only an item string becomes its ID: a link goes to the game as it is, which knows that copy's own look
+  local itemID = type(item) == "string" and item:match("^i:(%d+)")
+  if itemID then
+    item = tonumber(itemID)
+  end
+
+  if C_Item and C_Item.GetItemIconByID then
+    return C_Item.GetItemIconByID(item)
+  end
+
+  if GetItemIcon then
+    return GetItemIcon(item)
+  end
+end
+
 --- What the game says about an item
 
 --- Get what the game says about an item once it has loaded it, an empty table until then
@@ -294,25 +313,6 @@ function Item.GetPlainMoney(copper)
   end
 
   return ("%dc"):format(copperLeft)
-end
-
---- Get the icon of an item ID, link or item string
----@param item number|string
----@return number|string|nil icon a texture the game can show
-function Item.GetIcon(item)
-  -- Only an item string becomes its ID: a link goes to the game as it is, which knows that copy's own look
-  local itemID = type(item) == "string" and item:match("^i:(%d+)")
-  if itemID then
-    item = tonumber(itemID)
-  end
-
-  if C_Item and C_Item.GetItemIconByID then
-    return C_Item.GetItemIconByID(item)
-  end
-
-  if GetItemIcon then
-    return GetItemIcon(item)
-  end
 end
 
 --- The cursor and tooltips

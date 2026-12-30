@@ -132,7 +132,7 @@ end
 
 --[[
   Find what a pick's Suggest group does with an item (Core.Flags.MOVE), or nil for Suggest itself or the player's own
-  group
+  group.
 ]]
 ---@param pick table
 ---@return string|nil

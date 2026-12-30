@@ -8,7 +8,7 @@ local _, ns = ...
 local Core = ns.Core
 local TSM, FileSystem = Core.TSM, Core.FileSystem
 local DNSGroup = Core.DNSGroup
-local parts = DNSGroup.parts
+local GetSection, GetLastLevel = DNSGroup.parts.GetSection, DNSGroup.parts.GetLastLevel
 
 local function CountEntries(map)
   local count = 0
@@ -44,7 +44,7 @@ end
   to fit
 ]]
 local function KeepHeldJobs(plan, savedGroups)
-  local section = parts.GetSection()
+  local section = GetSection()
   local isBuilt = section ~= nil and section.profiles[savedGroups.profile] ~= nil
 
   for _, path in ipairs(savedGroups.paths) do
@@ -67,7 +67,7 @@ local function CreateLevelPlan(savedGroups, parent)
     if TSM.GetParentGroup(path) == parent then
       levelPlan.siblings[#levelPlan.siblings + 1] = path
       levelPlan.existingGroups[#levelPlan.existingGroups + 1] =
-        { path = path, level = parts.GetLastLevel(path), role = GetSavedRole(path, savedGroups.profile) }
+        { path = path, level = GetLastLevel(path), role = GetSavedRole(path, savedGroups.profile) }
     end
   end
 
@@ -202,7 +202,7 @@ end
 ---@param to string the new profile's name
 ---@return boolean ok, string|nil reason
 function DNSGroup.CopyProfile(from, to)
-  local section = parts.GetSection()
+  local section = GetSection()
   if not section then
     return false, Core.Config.WHY_NOT_LOADED
   end
@@ -276,7 +276,7 @@ end
 ---@param profile string the TSM profile
 ---@return table|nil counts, string|nil reason
 function DNSGroup.BuildInto(profile)
-  local section = parts.GetSection()
+  local section = GetSection()
   if not section then
     return nil, Core.Config.WHY_NOT_LOADED
   end

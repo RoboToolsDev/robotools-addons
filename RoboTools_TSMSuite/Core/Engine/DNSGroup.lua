@@ -158,10 +158,16 @@ function DNSGroup.GetCandidates(isFree)
     return FileSystem.GetItemGroup(itemString) == nil
   end
 
-  local candidates =
-    { items = {}, roles = {}, names = {}, counts = { items = 0, groups = #DNSGroup.ROLES, byRole = {} } }
+  local candidates = {
+    items = {},
+    roles = {},
+    names = {},
+    counts = { items = 0, groups = #DNSGroup.ROLES, byRole = {} },
+  }
   for index, role in ipairs(DNSGroup.ROLES) do
-    candidates.roles[index], candidates.names[role], candidates.counts.byRole[role] = role, GetRoleName(role), 0
+    candidates.roles[index] = role
+    candidates.names[role] = GetRoleName(role)
+    candidates.counts.byRole[role] = 0
   end
 
   local setSlots, seenKeys = Item.GetEquipmentSetSlots(), {}
@@ -179,7 +185,7 @@ function DNSGroup.GetCandidates(isFree)
   return candidates
 end
 
---- Which group can take a job
+--- Which group has which job
 
 --- Check whether any item sits in a group, waiting moves counted. With a profile it's that one's saved items instead
 local function HasItems(path, profile)
@@ -717,12 +723,7 @@ function DNSGroup.Build()
 end
 
 -- For DNSGroupWrite.lua
-DNSGroup.parts = {
-  GetSection = GetSection,
-  ForEachShapeGroup = ForEachShapeGroup,
-  GetRoleName = GetRoleName,
-  GetLastLevel = GetLastLevel,
-}
+DNSGroup.parts = { GetSection = GetSection, GetLastLevel = GetLastLevel }
 
 --- At login
 

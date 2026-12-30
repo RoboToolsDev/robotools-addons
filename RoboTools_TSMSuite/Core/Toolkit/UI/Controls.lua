@@ -83,7 +83,7 @@ function UI.CreateTextBox(parent, width, height, module)
   return box
 end
 
---- Put a dim hint in a text box while it's empty. After your own SetText, call box.RefreshHint()
+--- Put a dim hint in a text box while it's empty. After your own SetText, box.RefreshHint() sets it right at once
 ---@param box EditBox
 ---@param text string
 ---@param inset number|nil

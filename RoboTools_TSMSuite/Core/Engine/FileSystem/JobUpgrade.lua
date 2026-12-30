@@ -86,7 +86,7 @@ local function HandOutShare(share, profile, groups, jobs, isBuilt)
     passCount = 2
   end
 
-  -- The first pass gives a job to a group that can take it. A built shape's second gives what's left to the first group
+  -- A built shape's second pass gives the jobs still left to the first group that offers each
   for pass = 1, passCount do
     for _, offer in ipairs(offers) do
       local path, role = offer.path, offer.role
@@ -241,13 +241,13 @@ end
 local function DropGoneGroups(jobs, existingPaths)
   local heldRoles = {} -- the jobs of the groups that are there
   for path, values in pairs(jobs) do
-    if existingPaths[path] and type(values) == "table" and values[ROLE] ~= nil then
+    if existingPaths[path] and HasJob(values) then
       heldRoles[values[ROLE]] = true
     end
   end
 
   for path, values in pairs(jobs) do
-    if not existingPaths[path] and (type(values) ~= "table" or values[ROLE] == nil or heldRoles[values[ROLE]]) then
+    if not existingPaths[path] and (not HasJob(values) or heldRoles[values[ROLE]]) then
       jobs[path] = nil
     end
   end

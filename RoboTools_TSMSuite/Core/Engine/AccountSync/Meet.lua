@@ -26,7 +26,7 @@ local ENDED = AccountSync.ENDED
 local Meeting = {}
 AccountSync.Meeting = Meeting
 
-local OWNER = "Linked Accounts" -- what an error here is logged under
+local OWNER = Messages.OWNER -- what an error here is logged under
 local RETRY_SECONDS = 60 -- until we greet one again that is there but didn't answer, doubled up to LOOK_SECONDS
 -- Also how often we look for one that wasn't in the game: it may have come in, and not know the character we are on
 local LOOK_SECONDS = 300
@@ -478,7 +478,7 @@ local function OnHelloWhileLeaving(link, hello, character)
   return true
 end
 
---- Tell the sender of a hello that nothing proves why it doesn't count, when we know
+--- Answer a hello that nothing proves: say why it doesn't count, when we know
 local function AnswerUnproven(link, hello, character)
   local id = hello.id
   if link.members[id] then

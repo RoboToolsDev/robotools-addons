@@ -22,7 +22,7 @@ local Settings = AccountSync.Settings
 local Sharing = {}
 AccountSync.Sharing = Sharing
 
-local OWNER = "Linked Accounts" -- what an error here is logged under
+local OWNER = Messages.OWNER -- what an error here is logged under
 local MEET_SECONDS = 1 -- after meeting an account, until we compare
 local PASS_ON_SECONDS = 5 -- after taking something, until we compare with the others: they mostly have it by then
 local SPREAD_SECONDS = 3 -- up to this much more, by account: the others hear one of two, and not both at once
@@ -589,11 +589,11 @@ SetLinkedReader(GIVE, OnGive)
 ---@param id string
 ---@return boolean
 function Sharing.IsUpToDate(id)
-  local link = AccountSync.GetSavedLink()
+  local link, heardAccount = AccountSync.GetSavedLink(), heardAccounts[id]
   return link ~= nil
     and AccountSync.IsWatching()
-    and heardAccounts[id] ~= nil
-    and heardAccounts[id].state == Settings.GetState(link)
+    and heardAccount ~= nil
+    and heardAccount.state == Settings.GetState(link)
 end
 
 --- Find which side needs a RoboTools update before all settings can cross: "here", "there", or nil for none we know of

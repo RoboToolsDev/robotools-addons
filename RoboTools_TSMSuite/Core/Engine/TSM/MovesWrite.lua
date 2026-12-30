@@ -232,7 +232,7 @@ local function ListNeededGroups(store)
   local isNeeded = {}
   for _, move in pairs(store.pending) do
     local path = move.to
-    while type(path) == "string" and path ~= "" do
+    while type(path) == "string" and path ~= TSM.BASE_GROUP do
       isNeeded[path] = true
       path = TSM.GetParentGroup(path)
     end
@@ -339,7 +339,7 @@ end
 ]]
 local function FindGroupAbove(key, move, shouldKeep)
   local path = TSM.GetParentGroup(move.to)
-  while path ~= "" do
+  while path ~= TSM.BASE_GROUP do
     if shouldKeep(key, { to = path, from = move.from, rev = 0 }) then
       return path ~= move.from and path or nil
     end

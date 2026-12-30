@@ -44,16 +44,17 @@ end
 function TSM.BuildGroupTree(paths)
   local root, byPath = { children = {} }, {}
   local groupPaths = paths or TSM.GetGroupPaths()
+
   -- Each path once. false = listed, but no node yet
-  paths = {}
+  local uniquePaths = {}
   for _, path in ipairs(groupPaths) do
     if type(path) == "string" and not byPath[path] then
-      paths[#paths + 1] = path
+      uniquePaths[#uniquePaths + 1] = path
       byPath[path] = false
     end
   end
 
-  Core.SortNames(paths)
+  Core.SortNames(uniquePaths)
 
   --- Get the node for a path. The first ask makes it, and the ones above it
   local function GetNode(path)
@@ -76,7 +77,7 @@ function TSM.BuildGroupTree(paths)
     return node
   end
 
-  for _, path in ipairs(paths) do GetNode(path) end
+  for _, path in ipairs(uniquePaths) do GetNode(path) end
 
   SortChildren(root)
   return root.children

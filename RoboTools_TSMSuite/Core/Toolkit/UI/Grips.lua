@@ -392,10 +392,6 @@ end
 ---@param options table
 ---@return Button grip
 function UI.AddSavedSizeGrip(window, name, options)
-  local apply = options.apply or function(width, height)
-    window:SetSize(width, height)
-  end
-
   local function GetSizes() return (options.sizes or UI.GetSavedSizes)() end
 
   local gripOptions = setmetatable({
@@ -411,7 +407,7 @@ function UI.AddSavedSizeGrip(window, name, options)
         sizes[name] = nil
       end
 
-      apply(options.defaultWidth, options.defaultHeight)
+      ApplyGripSize(window, options, options.defaultWidth, options.defaultHeight)
     end,
   }, { __index = options })
 

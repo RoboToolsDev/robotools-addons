@@ -17,6 +17,12 @@ Core.Sync = Sync
 Sync.KINDS = { "groupNames", "membership", "itemFlags", "prices" }
 Sync.TSM_SOURCE, Sync.ROBOTOOLS_SOURCE = "tsm", "robotools"
 
+-- Keep the sums small enough to stay exact. Saved signatures depend on both, so never change them
+local ITEM_NUMBER_LIMIT, SUM_LIMIT = 99991, 2147483647
+local SYNCING_PREFIX, DECLINED_PREFIX = "syncing:", "declined:"
+-- What the store keeps for one profile is under its name, behind one of these
+local PROFILE_PREFIXES = { "", SYNCING_PREFIX, DECLINED_PREFIX }
+
 -- Splits a path into its parent and its last level
 local SEPARATOR = TSM.GROUP_SEPARATOR
 local PARENT_AND_LAST = "^(.*)" .. SEPARATOR .. "([^" .. SEPARATOR .. "]*)$"
@@ -145,7 +151,7 @@ function Sync.Capture(profile, waitingIn)
   ForEachItemInTSM(profile, function(itemString, path)
     if snapshot.paths[path] then
       counts[path] = (counts[path] or 0) + 1
-      sums[path] = ((sums[path] or 0) + GetItemNumber(itemString) % 99991) % 2147483647
+      sums[path] = ((sums[path] or 0) + GetItemNumber(itemString) % ITEM_NUMBER_LIMIT) % SUM_LIMIT
     end
   end, waitingIn)
 
@@ -172,13 +178,13 @@ function Sync.CalculateFingerprint(profile)
   for index, path in ipairs(paths) do
     pathHash[path] = index + 1
     if TSM.HasOperations(path, profile) == false then
-      noOperationsHash = (noOperationsHash + (index + 1) * 31) % 2147483647
+      noOperationsHash = (noOperationsHash + (index + 1) * 31) % SUM_LIMIT
     end
   end
 
   local isRead = ForEachItemInTSM(profile, function(itemString, path)
     count = count + 1
-    sum = (sum + (GetItemNumber(itemString) % 99991) * (pathHash[path] or 1)) % 2147483647
+    sum = (sum + (GetItemNumber(itemString) % ITEM_NUMBER_LIMIT) * (pathHash[path] or 1)) % SUM_LIMIT
   end)
 
   if not isRead then
@@ -212,7 +218,7 @@ function Sync.Save(profile)
 
   local key = GetProfileName(profile)
   store[key] = snapshot
-  store["declined:" .. key] = nil -- an older build's
+  store[DECLINED_PREFIX .. key] = nil -- an older build's
   Core.ProfileMatch.DropBase(key)
   return true
 end
@@ -253,7 +259,7 @@ function Sync.MoveProfile(from, to)
     return
   end
 
-  for _, prefix in ipairs({ "", "syncing:", "declined:" }) do
+  for _, prefix in ipairs(PROFILE_PREFIXES) do
     store[prefix .. to], store[prefix .. from] = store[prefix .. from], nil
   end
 end
@@ -266,7 +272,7 @@ function Sync.ForgetProfile(profile)
     return
   end
 
-  for _, prefix in ipairs({ "", "syncing:", "declined:" }) do
+  for _, prefix in ipairs(PROFILE_PREFIXES) do
     store[prefix .. profile] = nil
   end
 end
@@ -285,7 +291,7 @@ function Sync.MarkSyncing(profile)
   end
 
   local key = GetProfileName(profile)
-  store["syncing:" .. key], markedNow[key] = true, true
+  store[SYNCING_PREFIX .. key], markedNow[key] = true, true
   Core.ProfileMatch.DropBase(key)
 end
 
@@ -295,7 +301,7 @@ end
 ---@return boolean isDone the write was an earlier session's: TSM has it now, and the profile wasn't in use since
 function Sync.IsSyncing(profile)
   local store = GetStore()
-  local isUp = store ~= nil and store["syncing:" .. profile] == true
+  local isUp = store ~= nil and store[SYNCING_PREFIX .. profile] == true
   return isUp, isUp and not markedNow[profile]
 end
 
@@ -304,7 +310,7 @@ end
 ---@return boolean synced
 function Sync.TakeSyncing(profile)
   local store = GetStore()
-  local key = "syncing:" .. GetProfileName(profile)
+  local key = SYNCING_PREFIX .. GetProfileName(profile)
   if not (store and store[key]) then
     return false
   end
@@ -376,21 +382,6 @@ end
 TSM.OnWaitingChanged(RefreshFooters)
 TSM.OnWaitingCancelled(RefreshFooters)
 Core.FileSystem.OnChanged(RefreshFooters)
-
--- A check point: the bags opened, a login
-local checkListeners = Core.Listeners.NewList("Sync", "checking whether TSM and RoboTools agree")
-
---- Run callback(reason) at every check point
----@param callback fun(reason: string)
-function Sync.OnCheck(callback)
-  checkListeners.Add(callback)
-end
-
---- Run every check. The footers redraw after it, whatever the checks did
----@param reason string
-function Sync.Check(reason)
-  RunWithOneRefresh(checkListeners.Tell, reason)
-end
 
 --- Set what Sync and Cancel do and what the footer says. The Suite calls it once
 ---@param definition { sync: fun(), cancel: fun(), footer: fun(): table|nil }
@@ -475,6 +466,22 @@ function Sync.TellFooterChanged()
   RefreshFooters()
 end
 
+--- Check points: the bags opened, a login
+
+local checkListeners = Core.Listeners.NewList("Sync", "checking whether TSM and RoboTools agree")
+
+--- Run callback(reason) at every check point
+---@param callback fun(reason: string)
+function Sync.OnCheck(callback)
+  checkListeners.Add(callback)
+end
+
+--- Run every check. The footers redraw after it, whatever the checks did
+---@param reason string
+function Sync.Check(reason)
+  RunWithOneRefresh(checkListeners.Tell, reason)
+end
+
 --- What TSM changed
 
 --- Split a path into its parent and its last level
@@ -483,7 +490,7 @@ local function SplitPath(path)
   if parent then
     return parent, last
   end
-  return "", path
+  return TSM.BASE_GROUP, path
 end
 
 --- Get a path without its numbers, so a new number alone is still the same path

@@ -405,15 +405,12 @@ local function AddAnswerBox(popup, innerWidth)
   end)
 end
 
---- Add the yes and no buttons, with a copy popup's own parts made between the two
-local function AddAnswerButtons(popup, definition, innerWidth)
+--- Add the yes and no buttons
+local function AddAnswerButtons(popup, definition)
   local buttonWidth = UI.GetFooterButtonWidth(CONFIRM_WIDTH)
   popup.accept = UI.CreateButton(popup, buttonWidth)
   popup.accept:SetText(definition.button1)
   popup.accept:SetScript("OnClick", function() Answer(popup, true) end)
-  if definition.copy then
-    AddCopyParts(popup, definition, innerWidth)
-  end
 
   popup.cancel = UI.CreateButton(popup, buttonWidth)
   popup.cancel:SetText(definition.button2)
@@ -449,7 +446,10 @@ local function CreatePopup(name, definition)
     AddAnswerBox(popup, innerWidth)
   end
 
-  AddAnswerButtons(popup, definition, innerWidth)
+  AddAnswerButtons(popup, definition)
+  if definition.copy then
+    AddCopyParts(popup, definition, innerWidth)
+  end
 
   -- Not on the game's Esc list, which would close every window in it at once
   UI.CloseOnEscapeAlone(popup, function(self) Answer(self, false) end)

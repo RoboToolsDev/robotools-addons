@@ -149,7 +149,7 @@ local function GetCraftingOperation(operations, itemString)
   end
 
   local path = TSM.GetGroupPath(itemString)
-  local savedPath = "" -- the Base Group, for an item with no group
+  local savedPath = TSM.BASE_GROUP -- for an item with no group
   if path then
     savedPath = TSM.GetSavedGroupPath(path) or path
   end
