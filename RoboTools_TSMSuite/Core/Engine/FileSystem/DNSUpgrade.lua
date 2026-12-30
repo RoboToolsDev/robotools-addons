@@ -26,17 +26,65 @@ local function IsHeldOnAbove(entries, path)
   return false
 end
 
+--- Queue an "on" edit for a group that isn't Do Not Sell yet. True when one was queued
+local function AddOnEdit(path)
+  if FileSystem.IsDNSGroup(path) then
+    return false
+  end
+  return (FileSystem.SetDNS(path, true))
+end
+
 --[[
-  Settle what it can of one profile's settings, the groups above first. inUse: TSM is on this profile. Another one only
-  gets the drops that need no edit and no chat line.
-  Group gone from TSM: dropped. An older build's own folder keeps its "on" until TSM has the group
+  Settle the setting of a group TSM doesn't have: dropped, but an older build's own folder keeps its "on" until TSM has
+  the group.
+  Gives whether it's settled, and whether an "on" edit was queued.
+]]
+local function SettleGoneGroup(folders, path, isOn, isInUse)
+  if not (isOn and folders[path]) then
+    return true, false
+  end
+
+  local isQueued = isInUse and FileSystem.DoesGroupExist(path) and AddOnEdit(path)
+  return false, isQueued
+end
+
+--[[
+  Settle the setting of a group TSM has.
   On, with operations in TSM: a waiting "on" edit. It stays held until TSM agrees or the player takes it back, so an
     edit that was never written is queued again at the next login
   Off, with none in TSM: dropped, and named for chat, since it's Do Not Sell now
   TSM says the same: dropped. But an "off" under a held "on" gets an "off" edit, so that one doesn't cover it
-  Gives how many "on" edits it queued, and those names.
+  Gives whether it's settled, whether an "on" edit was queued, and whether to name it.
 ]]
-local function Settle(store, profile, entries, inUse)
+local function SettleListedGroup(profile, entries, path, isInUse)
+  local isOn = entries[path] == true
+  local hasOperations = TSM.HasOperations(path, profile)
+  if hasOperations == false then
+    local isSettled = isOn or isInUse
+    return isSettled, false, isSettled and not isOn
+  end
+
+  if hasOperations and isOn then
+    return false, isInUse and AddOnEdit(path)
+  end
+
+  if hasOperations then
+    local isSettled = not IsHeldOnAbove(entries, path)
+    if not isSettled and isInUse and FileSystem.IsDNSGroup(path) then
+      FileSystem.SetDNS(path, false)
+    end
+    return isSettled
+  end
+
+  return false
+end
+
+--[[
+  Settle what it can of one profile's settings, the groups above first. isInUse: TSM is on this profile. Another one
+  only gets the drops that need no edit and no chat line.
+  Gives how many "on" edits it queued, and the names of the groups that are Do Not Sell now.
+]]
+local function SettleProfile(store, profile, entries, isInUse)
   local queuedCount, groupNames = 0, {}
   local groups = TSM.GetProfileTable("groups", profile)
   -- TSM's data isn't there. The next try reads it
@@ -48,38 +96,22 @@ local function Settle(store, profile, entries, inUse)
   local paths = {}
   for path in pairs(entries) do paths[#paths + 1] = path end
   table.sort(paths, TSM.IsHigherGroup)
+
   for _, path in ipairs(paths) do
-    local on, isSettled = entries[path] == true, false
+    local isOn = entries[path] == true
+    local isSettled, isQueued, isNamed
     if type(groups[path]) ~= "table" then
-      if on and folders[path] then
-        if
-          inUse
-          and FileSystem.DoesGroupExist(path)
-          and not FileSystem.IsDNSGroup(path)
-          and FileSystem.SetDNS(path, true)
-        then
-          queuedCount = queuedCount + 1
-        end
-      else
-        isSettled = true
-      end
+      isSettled, isQueued = SettleGoneGroup(folders, path, isOn, isInUse)
     else
-      local hasOperations = TSM.HasOperations(path, profile)
-      if hasOperations == false then
-        isSettled = on or inUse
-        if isSettled and not on then
-          groupNames[#groupNames + 1] = TSM.FormatGroup(path)
-        end
-      elseif hasOperations and on then
-        if inUse and not FileSystem.IsDNSGroup(path) and FileSystem.SetDNS(path, true) then
-          queuedCount = queuedCount + 1
-        end
-      elseif hasOperations then
-        isSettled = not IsHeldOnAbove(entries, path)
-        if not isSettled and inUse and FileSystem.IsDNSGroup(path) then
-          FileSystem.SetDNS(path, false)
-        end
-      end
+      isSettled, isQueued, isNamed = SettleListedGroup(profile, entries, path, isInUse)
+    end
+
+    if isQueued then
+      queuedCount = queuedCount + 1
+    end
+
+    if isNamed then
+      groupNames[#groupNames + 1] = TSM.FormatGroup(path)
     end
 
     if isSettled then
@@ -119,7 +151,10 @@ function FileSystem.GetUnsplitDNSSettings()
   local store = GetStore()
   local heldSettings = store and store.dnsBefore
   local settings = type(heldSettings) == "table" and heldSettings.settings
-  return type(settings) == "table" and next(settings) and Core.Copy(settings) or nil
+  if type(settings) == "table" and next(settings) then
+    return Core.Copy(settings)
+  end
+  return nil
 end
 
 --- Check whether any older settings are still held
@@ -127,6 +162,35 @@ end
 function FileSystem.HasDNSUpgrade()
   local store = GetStore()
   return store ~= nil and type(store.dnsBefore) == "table"
+end
+
+--[[
+  Settle every profile's held settings, and forget those of a profile TSM no longer has. Gives what SettleProfile
+  does, for the profile in use.
+]]
+local function SettleProfiles(store, profiles, names)
+  local listedProfiles = {}
+  for _, profile in ipairs(names) do listedProfiles[profile] = true end
+  local currentProfile = TSM.GetProfile()
+  FileSystem.ClearInferred() -- so TSM's operations are read fresh
+
+  local queuedCount, groupNames = 0, {}
+  for profile, entries in pairs(profiles) do
+    if not listedProfiles[profile] or type(entries) ~= "table" then
+      profiles[profile] = nil -- TSM no longer has it
+    else
+      local nowQueued, nowNamed = SettleProfile(store, profile, entries, profile == currentProfile)
+      if profile == currentProfile then
+        queuedCount, groupNames = nowQueued, nowNamed
+      end
+
+      if not next(entries) then
+        profiles[profile] = nil
+      end
+    end
+  end
+
+  return queuedCount, groupNames
 end
 
 --[[
@@ -142,8 +206,7 @@ function FileSystem.UpgradeDNS()
     return 0, {}
   end
 
-  local names, listedProfiles = TSM.GetProfiles(), {}
-  for _, profile in ipairs(names) do listedProfiles[profile] = true end
+  local names = TSM.GetProfiles()
   if not SplitByProfile(heldSettings, names) then
     return 0, {}
   end
@@ -151,22 +214,7 @@ function FileSystem.UpgradeDNS()
   local profiles = type(heldSettings.profiles) == "table" and heldSettings.profiles or {}
   local queuedCount, groupNames = 0, {}
   if #names > 0 then
-    local currentProfile = TSM.GetProfile()
-    FileSystem.ClearInferred() -- so TSM's operations are read fresh
-    for profile, entries in pairs(profiles) do
-      if not listedProfiles[profile] or type(entries) ~= "table" then
-        profiles[profile] = nil -- TSM no longer has it
-      else
-        local nowQueued, nowNamed = Settle(store, profile, entries, profile == currentProfile)
-        if profile == currentProfile then
-          queuedCount, groupNames = nowQueued, nowNamed
-        end
-
-        if not next(entries) then
-          profiles[profile] = nil
-        end
-      end
-    end
+    queuedCount, groupNames = SettleProfiles(store, profiles, names)
   end
 
   if not next(profiles) then
@@ -181,11 +229,49 @@ local function GetHeldInUse()
   local store = GetStore()
   local heldSettings = store and store.dnsBefore
   local profile = TSM.GetProfile()
-  local entries = type(heldSettings) == "table"
-    and type(heldSettings.profiles) == "table"
-    and profile
-    and heldSettings.profiles[profile]
+  local entries
+  if type(heldSettings) == "table" and type(heldSettings.profiles) == "table" and profile then
+    entries = heldSettings.profiles[profile]
+  end
   return store, heldSettings, profile, type(entries) == "table" and entries or nil
+end
+
+--- List the held settings the player answered, by TSM's path: one group's, or every group whose edit waits
+local function ListAnsweredPaths(entries, path)
+  if path then
+    local saved = TSM.GetSavedGroupPath(path) or path
+    if entries[saved] == true then
+      return { saved }
+    end
+    return {}
+  end
+
+  local answeredPaths = {}
+  for _, shownPath in ipairs(TSM.GetGroupPaths()) do
+    -- No `or shownPath`: a group TSM doesn't have yet stays held, since the next login makes its folder again
+    local saved = TSM.GetSavedGroupPath(shownPath)
+    local heldSetting = saved and entries[saved]
+    if heldSetting ~= nil and TSM.GetDNSEdit(shownPath) == heldSetting then
+      answeredPaths[#answeredPaths + 1] = saved
+    end
+  end
+
+  return answeredPaths
+end
+
+--- Drop an answered setting. An "on" group's answer covers the "on" groups in it too, since its edit kept them all
+local function DropAnswered(entries, group)
+  local wasOn = entries[group] == true
+  entries[group] = nil
+  if not wasOn then
+    return
+  end
+
+  for heldPath, isOn in pairs(entries) do
+    if isOn == true and TSM.IsUnder(heldPath, group) then
+      entries[heldPath] = nil
+    end
+  end
 end
 
 --[[
@@ -200,32 +286,8 @@ function FileSystem.AnswerDNSUpgrade(path)
     return
   end
 
-  local answeredPaths = {}
-  if path then
-    local saved = TSM.GetSavedGroupPath(path) or path
-    if entries[saved] == true then
-      answeredPaths[1] = saved
-    end
-  else
-    for _, shownPath in ipairs(TSM.GetGroupPaths()) do
-      -- No `or shown`: a group TSM doesn't have yet stays held, since the next login makes its folder again
-      local saved = TSM.GetSavedGroupPath(shownPath)
-      local on = saved and entries[saved]
-      if on ~= nil and TSM.GetDNSEdit(shownPath) == on then
-        answeredPaths[#answeredPaths + 1] = saved
-      end
-    end
-  end
-
-  -- An "on" group's answer covers the "on" groups in it too, since its edit kept them all
-  for _, group in ipairs(answeredPaths) do
-    local wasOn = entries[group] == true
-    entries[group] = nil
-    for heldPath, on in pairs(entries) do
-      if wasOn and on == true and TSM.IsUnder(heldPath, group) then
-        entries[heldPath] = nil
-      end
-    end
+  for _, group in ipairs(ListAnsweredPaths(entries, path)) do
+    DropAnswered(entries, group)
   end
 
   if not next(entries) then
@@ -241,12 +303,12 @@ end
   Move what's held to the new path of a group renamed in TSM, or it would read as "the group is gone". The one list is
   split first, so only the profile the rename was made in follows it.
 ]]
----@param from string
----@param to string
-function FileSystem.CarryDNSUpgrade(from, to)
+---@param oldPath string
+---@param newPath string
+function FileSystem.CarryDNSUpgrade(oldPath, newPath)
   local store = GetStore()
-  local before = store and store.dnsBefore
-  if type(before) == "table" and not SplitByProfile(before, TSM.GetProfiles()) then
+  local unsplit = store and store.dnsBefore
+  if type(unsplit) == "table" and not SplitByProfile(unsplit, TSM.GetProfiles()) then
     return
   end
 
@@ -256,8 +318,8 @@ function FileSystem.CarryDNSUpgrade(from, to)
   end
 
   local carriedEntries = {}
-  for path, on in pairs(entries) do
-    carriedEntries[TSM.GetPathAfterMove(path, from, to) or path] = on
+  for path, isOn in pairs(entries) do
+    carriedEntries[TSM.GetPathAfterMove(path, oldPath, newPath) or path] = isOn
   end
 
   heldSettings.profiles[profile] = carriedEntries

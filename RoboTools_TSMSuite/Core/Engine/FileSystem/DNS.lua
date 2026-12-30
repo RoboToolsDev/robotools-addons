@@ -43,16 +43,22 @@ local function WillTSMListNone(path)
   return true, from
 end
 
+--- Check whether a group has the player's own operations, which Sync leaves on it
+local function HasPlayerOperations(path)
+  local saved = TSM.GetSavedGroupPath(path)
+  return saved and TSM.HasOwnOperations(saved) == true and not TSM.IsGivenOperations(saved)
+end
+
 --[[
   Read a group's Do Not Sell. The nearest waiting edit on it or above it answers, else TSM does. An "on" edit above
   stops at a group with the player's own operations, since Sync leaves those.
-  withoutOwn: leave out the group's own edit
+  isOwnSkipped: leave out the group's own edit
 ]]
-local function Read(path, withoutOwn)
+local function ReadDNS(path, isOwnSkipped)
   local currentPath, isShielded = path, false
   while currentPath ~= "" do
     local edit
-    if not (withoutOwn and currentPath == path) then
+    if not (isOwnSkipped and currentPath == path) then
       edit = TSM.GetDNSEdit(currentPath)
     end
 
@@ -68,8 +74,7 @@ local function Read(path, withoutOwn)
       break
     end
 
-    local saved = TSM.GetSavedGroupPath(currentPath)
-    if saved and TSM.HasOwnOperations(saved) == true and not TSM.IsGivenOperations(saved) then
+    if HasPlayerOperations(currentPath) then
       isShielded = true
     end
 
@@ -97,18 +102,34 @@ function FileSystem.IsDNSGroup(path)
 
   local answer = answers[path]
   if not answer then
-    answer = { Read(path) }
+    local isDNS, from, offFrom = ReadDNS(path)
+    answer = { isDNS = isDNS == true, from = from, offFrom = offFrom }
     answers[path] = answer
   end
 
-  return answer[1] == true, answer[2], answer[3]
+  return answer.isDNS, answer.from, answer.offFrom
+end
+
+--- Get TSM's path of the group whose operations a group would take
+local function GetOperationsParent(path, saved)
+  if saved then
+    return TSM.GetParentGroup(saved)
+  end
+
+  -- TSM doesn't have this group yet, so the nearest one above that it has gives the operations
+  local currentPath = FileSystem.GetParent(path)
+  while currentPath ~= "" and not TSM.GetSavedGroupPath(currentPath) do
+    currentPath = FileSystem.GetParent(currentPath)
+  end
+
+  return TSM.GetSavedGroupPath(currentPath) or ""
 end
 
 --- Check whether Do Not Sell can be changed for a group. Off needs an operation to give it, or it says why not
 ---@param path string
----@param on boolean
+---@param isOn boolean
 ---@return boolean can, string|nil reason
-function FileSystem.CanSetDNS(path, on)
+function FileSystem.CanSetDNS(path, isOn)
   if not GetStore() then
     return false, NOT_LOADED
   end
@@ -117,23 +138,12 @@ function FileSystem.CanSetDNS(path, on)
     return false, GONE
   end
 
-  if on then
+  if isOn then
     return true
   end
 
   local saved = TSM.GetSavedGroupPath(path)
-  local parentPath = saved and TSM.GetParentGroup(saved)
-  if not saved then
-    -- TSM doesn't have this group yet, so the nearest one above that it has gives the operations
-    local currentPath = FileSystem.GetParent(path)
-    while currentPath ~= "" and not TSM.GetSavedGroupPath(currentPath) do
-      currentPath = FileSystem.GetParent(currentPath)
-    end
-
-    parentPath = TSM.GetSavedGroupPath(currentPath) or ""
-  end
-
-  if TSM.CanGiveOperations(saved, parentPath) then
+  if TSM.CanGiveOperations(saved, GetOperationsParent(path, saved)) then
     return true
   end
 
@@ -146,26 +156,26 @@ end
 
 --- Turn Do Not Sell on or off, waiting for Sync. An edit the group doesn't need to read that way is dropped
 ---@param path string
----@param on boolean
+---@param isOn boolean
 ---@return boolean done, string|nil reason
-function FileSystem.SetDNS(path, on)
-  on = on == true
-  local can, reason = FileSystem.CanSetDNS(path, on)
+function FileSystem.SetDNS(path, isOn)
+  isOn = isOn == true
+  local can, reason = FileSystem.CanSetDNS(path, isOn)
   if not can then
     return false, reason
   end
 
-  if Read(path, true) == on then
+  if ReadDNS(path, true) == isOn then
     TSM.DropDNSEdit(path)
   else
-    local isSet, refusal = TSM.SetDNSEdit(path, on)
+    local isSet, refusal = TSM.SetDNSEdit(path, isOn)
     if not isSet then
       return false, refusal
     end
   end
 
   -- Turning it off is the player's answer to an older build's setting, so the upgrade stops holding that
-  if not on and FileSystem.AnswerDNSUpgrade then
+  if not isOn and FileSystem.AnswerDNSUpgrade then
     FileSystem.AnswerDNSUpgrade(path)
   end
 
@@ -187,12 +197,12 @@ function FileSystem.IsDefaultDNS(itemString, isBound)
     return false
   end
 
-  local info = Item.GetInfo(itemString)
-  if not info or info.sellPrice ~= 0 then
+  local itemInfo = Item.GetInfo(itemString)
+  if not itemInfo or itemInfo.sellPrice ~= 0 then
     return false
   end
 
-  return isBound == true or Item.DoesBindOnPickup(info.bindType)
+  return isBound == true or Item.DoesBindOnPickup(itemInfo.bindType)
 end
 
 --- Check whether an item is Do Not Sell, by Blizzard first, then its group. from says what makes it so
