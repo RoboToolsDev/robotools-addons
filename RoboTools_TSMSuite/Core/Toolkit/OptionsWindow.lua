@@ -86,11 +86,13 @@ local function ShowPage(page)
   settingsWindow.page = page
   local index = FindTabIndex(page)
   PlaceContent(index == nil)
+
   local outerFrame = page.outer
   outerFrame:SetParent(settingsWindow.content)
   outerFrame:ClearAllPoints()
   outerFrame:SetAllPoints(settingsWindow.content)
   outerFrame:Show()
+
   if index then
     settingsWindow.tabBar:Select(index)
   end
@@ -99,7 +101,7 @@ local function ShowPage(page)
 end
 
 --- Make the page list: a button for every listed page
-local function BuildTabs()
+local function CreateTabs()
   if settingsWindow.tabBar then
     settingsWindow.tabBar:Hide()
   end
@@ -376,11 +378,11 @@ end
 
 --- Lock the pages the tour hasn't reached and glow on the step's page
 local function RefreshPageList(guide)
-  local locked, states = {}, {}
+  local lockReasons, states = {}, {}
   for index, page in ipairs(Options.windowPages) do
     states[index] = Options.GetGuidePageState(page)
     if guide and states[index] ~= "done" and states[index] ~= "current" then
-      locked[index] = states[index] == "ahead" and AHEAD_TAB_TIP or OFF_TAB_TIP
+      lockReasons[index] = states[index] == "ahead" and AHEAD_TAB_TIP or OFF_TAB_TIP
     end
   end
 
@@ -388,10 +390,10 @@ local function RefreshPageList(guide)
     return
   end
 
-  settingsWindow.tabBar:SetLockedTabs(guide and locked or nil)
+  settingsWindow.tabBar:SetLockedTabs(guide and lockReasons or nil)
   settingsWindow.tabBar:Select(settingsWindow.tabBar.selected)
   for index, button in ipairs(settingsWindow.tabBar.buttons) do
-    Options.SetGlow(button, states[index] == "current" and not button.selected, true)
+    Options.SetGlow(button, states[index] == "current" and not button.isSelected, true)
   end
 end
 
@@ -416,6 +418,8 @@ function Options.RefreshGuideWindow()
   RefreshGuideBubble(guide)
 end
 
+--- Opening and closing
+
 --- Open the window, build what it needs and show a page: the one asked for, the tour's, or the first
 local function OpenWindowNow(page)
   Theme.Refresh() -- for a theme switched in TSM since the last time
@@ -424,7 +428,7 @@ local function OpenWindowNow(page)
   end
 
   if settingsWindow.tabCount ~= #Options.windowPages then
-    BuildTabs()
+    CreateTabs()
   end
 
   local firstPage = Options.windowPages[1]
@@ -436,6 +440,7 @@ local function OpenWindowNow(page)
 
   settingsWindow:Show()
   settingsWindow:Raise()
+
   if not Options.GetGuide() and guideStarter then
     Core.RunSafely(nil, "starting the tour", guideStarter)
   end

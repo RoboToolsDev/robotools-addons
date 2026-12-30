@@ -75,39 +75,39 @@ local function CreateShape(columns, slotCount, height, maxHeight)
   local aspect = width / shownHeight
   return {
     columns = columns,
-    fits = height <= maxHeight,
+    doesFit = height <= maxHeight,
     height = height,
-    inRange = aspect >= ASPECT_MIN and aspect <= ASPECT_MAX,
+    isInRange = aspect >= ASPECT_MIN and aspect <= ASPECT_MAX,
     miss = CalculateShapeMiss(width, shownHeight),
     -- Empty squares in the last row
-    openSpots = (columns - slotCount % columns) % columns,
+    emptySpots = (columns - slotCount % columns) % columns,
   }
 end
 
 --- Check whether a shape beats the best one so far
-local function IsBetterShape(shape, best)
-  if not best then
+local function IsBetterShape(shape, bestShape)
+  if not bestShape then
     return true
   end
 
-  if shape.fits ~= best.fits then
-    return shape.fits
+  if shape.doesFit ~= bestShape.doesFit then
+    return shape.doesFit
   end
 
   -- Neither fits, so the one that scrolls least
-  if not shape.fits then
-    return shape.height < best.height
+  if not shape.doesFit then
+    return shape.height < bestShape.height
   end
 
-  if shape.inRange ~= best.inRange then
-    return shape.inRange
+  if shape.isInRange ~= bestShape.isInRange then
+    return shape.isInRange
   end
 
-  if shape.inRange and shape.openSpots ~= best.openSpots then
-    return shape.openSpots < best.openSpots
+  if shape.isInRange and shape.emptySpots ~= bestShape.emptySpots then
+    return shape.emptySpots < bestShape.emptySpots
   end
 
-  return shape.miss < best.miss
+  return shape.miss < bestShape.miss
 end
 
 --- Pick how many columns a window opens with: one that fits, then a good shape, then the fullest last row
@@ -116,18 +116,18 @@ end
 ---@param maxHeight number
 ---@return number columns
 function M.PickColumns(slotCount, getHeight, maxHeight)
-  local best
+  local bestShape
   for columns = AUTO_MIN_COLUMNS, AUTO_MAX_COLUMNS do
     local shape = CreateShape(columns, slotCount, getHeight(columns), maxHeight)
-    if IsBetterShape(shape, best) then
-      best = shape
+    if IsBetterShape(shape, bestShape) then
+      bestShape = shape
     end
   end
 
-  return best.columns
+  return bestShape.columns
 end
 
---- Call an item button's method, or below a global function, only where this client has it
+--- Call an item button's method, where this client has it
 local function CallMethod(object, method, ...)
   local callback = object and object[method]
   if type(callback) == "function" then
@@ -135,6 +135,7 @@ local function CallMethod(object, method, ...)
   end
 end
 
+--- Call a global function, where this client has it
 local function CallGlobal(name, ...)
   local callback = _G[name]
   if type(callback) == "function" then
@@ -240,17 +241,17 @@ local function SetNewGlow(button, isShown, quality)
   RunGlowAnimations(button, isShown)
 end
 
---- Show the faint bag icon in an empty square of a special bag, or in an open bank bag slot
+--- Show the faint bag icon in an empty square of a special bag, or in an empty bank bag slot
 local function ShowEmptyHint(button, slotInfo)
   local isSpecialEmpty = not slotInfo and not button.rtBank and M.specialBags[button.bag]
-  local isOpenBagSlot = not slotInfo and button.area == BAG_SLOT_AREA
+  local isEmptyBagSlot = not slotInfo and button.area == BAG_SLOT_AREA
   if isSpecialEmpty then
     button.rtBagIcon:SetTexture(M.GetBagIcon(button.bag))
-  elseif isOpenBagSlot then
+  elseif isEmptyBagSlot then
     button.rtBagIcon:SetTexture(M.BAG_ICON)
   end
 
-  button.rtBagIcon:SetShown((isSpecialEmpty or isOpenBagSlot) and true or false)
+  button.rtBagIcon:SetShown((isSpecialEmpty or isEmptyBagSlot) and true or false)
   button.rtSpecialEmpty = isSpecialEmpty and true or false
 end
 
@@ -450,9 +451,11 @@ local function AddUnusableMarks(button)
   unusable.glow:SetBlendMode("ADD")
   unusable.glow:SetPoint("CENTER", button, "CENTER", 0, 0)
   unusable.glow:SetSize(SLOT_SIZE * UNUSABLE_GLOW_SCALE, SLOT_SIZE * UNUSABLE_GLOW_SCALE)
+
   unusable.tint = unusable:CreateTexture(nil, "ARTWORK")
   unusable.tint:SetPoint("TOPLEFT", 2, -2)
   unusable.tint:SetPoint("BOTTOMRIGHT", -2, 2)
+
   unusable:Hide()
   button.rtUnusable = unusable
 end
@@ -476,7 +479,7 @@ local function AddSetMark(button)
   button.rtSetMark = setMark
 end
 
---- Add the tip of an open bank bag slot
+--- Add the tip of an empty bank bag slot
 local function AddBagSlotTip(button)
   -- A frame of its own: every 0.2s the game runs an item button's own tooltip code, which hides ours on an empty slot
   local tipOwner = CreateFrame("Frame", nil, button)
@@ -574,9 +577,10 @@ function View:GetButton(area, bag, slot)
   return button
 end
 
--- A button made in combat can't use items for the rest of the session: the game blocks it
-
---- Put new buttons in place of the ones made in combat. Call it once the fight is over
+--[[
+  Put new buttons in place of the ones made in combat, which the game blocks from using items for the rest of the
+  session. Call it once the fight is over.
+]]
 function View:ReplaceFightButtons()
   local isReplaced = false
   for key, button in pairs(self.buttons) do
@@ -641,16 +645,16 @@ end
 
 --- Make the next batch on the next frame, one waiting at a time
 function View:CreateRestNextFrame()
-  if self.makingButtons then
+  if self.isMakingButtons then
     return true
   end
 
-  self.makingButtons = true
+  self.isMakingButtons = true
   local view = self
   C_Timer.After(
     0,
     Core.Guard(M, "getting your bag slots ready", function()
-      view.makingButtons = false
+      view.isMakingButtons = false
       view:CreateAllButtons()
     end)
   )

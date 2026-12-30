@@ -109,7 +109,7 @@ end
 
 --- The bags you wear
 
---- List the bag slots you wear bags in, open ones too, the reagent bag's last
+--- List the bag slots you wear bags in, empty ones too, the reagent bag's last
 function M.GetBagSlotIDs()
   local bags = {}
   for _, bag in ipairs(Core.Bags.GetBagIDs()) do
@@ -129,7 +129,7 @@ function M.GetBagBarOrder()
   return order
 end
 
---- Get the bag in a bag slot, or nil for an open one
+--- Get the bag in a bag slot, or nil for an empty one
 function M.GetEquippedBag(bag)
   local inventorySlot, itemID = M.GetBagInventorySlot(bag), Core.Bags.FindBagItemID(bag)
   if not (inventorySlot and itemID) then
@@ -179,6 +179,8 @@ function M.ClickBag(bag)
     M.PickUpBag(bag)
   end
 end
+
+--- Free slots
 
 --- Name a bag for the free-slots hover
 local function GetBagName(bag, index, isBank)
@@ -238,17 +240,17 @@ end
 function M.GetAllCharacterGold()
   local realmFaction, myName = Core.GetRealmFaction(), Core.GetPlayerFullName()
   local myCopperNow = GetMoney and GetMoney() or nil
-  local characters, foundMe = {}, false
+  local characters, isPlayerListed = {}, false
   for _, character in ipairs(TSM.GetCharacterGold(realmFaction)) do
     if character.name == myName then
-      foundMe = true
+      isPlayerListed = true
       characters[#characters + 1] = { name = myName, copper = myCopperNow or character.copper, isPlayer = true }
     elseif character.copper > 0 then
       characters[#characters + 1] = { name = character.name, copper = character.copper }
     end
   end
 
-  if not foundMe and myCopperNow then
+  if not isPlayerListed and myCopperNow then
     characters[#characters + 1] = { name = myName, copper = myCopperNow, isPlayer = true }
   end
 

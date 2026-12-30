@@ -230,7 +230,10 @@ local function DoesReadSubstituted(tree, pendingSources, sources, getSubstituteT
   return false
 end
 
---- Get callback(name), the TSM text to put in for a source TSM lacks, has older text of, or that reads one of those
+--[[
+  Create callback(name), which gives the TSM text to put in for a source: one TSM lacks or has older text of, or one
+  that reads such a source. It's nil when nothing needs putting in
+]]
 function M.CreateSubstitute(extraSources)
   local pendingSources = GetSuiteOnlySources()
   for name, text in pairs(extraSources or {}) do pendingSources[name] = text end
@@ -246,6 +249,7 @@ function M.CreateSubstitute(extraSources)
       return textByName[name] or nil
     end
 
+    -- Sources that read each other would go round for ever
     if visiting[name] then
       return nil
     end
@@ -464,14 +468,14 @@ end
 local function MarkDimLine(reader, line)
   for _, guard in ipairs(line.guards or {}) do
     if FindTakenBranch(reader, guard.node) ~= guard.branch then
-      line.dim = true
+      line.isDim = true
       return
     end
   end
 end
 
 --- Give an "if" line its two values and whether it's true
-local function AddVerdict(reader, line)
+local function AddComparisonResult(reader, line)
   local segment = line.comparison.segment
   local left, right = GetNodeValue(reader, segment.left), GetNodeValue(reader, segment.right)
 
@@ -491,26 +495,26 @@ local function AddVerdict(reader, line)
   line.value = ("%s %s %s"):format(M.FormatValue(left, kind), segment.operator, M.FormatValue(right, kind))
 end
 
---- Give a line its dimming, its value and its verdict
+--- Give a line its dimming, its value and whether its comparison is true
 local function AddLineValues(reader, line)
   MarkDimLine(reader, line)
 
   if line.node then
     local value = GetNodeValue(reader, line.node)
     line.value = M.FormatValue(value, M.GetValueKind(line.node, reader.formats))
-    line.empty = value == nil
+    line.hasNoValue = value == nil
   end
 
   if line.comparison then
-    AddVerdict(reader, line)
+    AddComparisonResult(reader, line)
   end
 end
 
---- Build a source's lines for the window, each with its value for the test item
-function M.BuildView(text, itemString, extraSources, findShortName, extraFormats)
-  local tree = text
-  if type(text) ~= "table" then
-    local entry = M.ParseTree(text)
+--- Build a source's lines for the window, from its text or its tree, each with its value for the test item
+function M.BuildView(textOrTree, itemString, extraSources, findShortName, extraFormats)
+  local tree = textOrTree
+  if type(textOrTree) ~= "table" then
+    local entry = M.ParseTree(textOrTree)
     if not entry.tree then
       return nil, entry.reason, entry.position
     end

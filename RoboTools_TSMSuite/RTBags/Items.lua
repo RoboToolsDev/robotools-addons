@@ -46,7 +46,7 @@ end
 
 M.CanDisenchant = Item.CanDisenchant
 
--- What it said at the last arrange, so learning Enchanting shows up
+-- What CanDisenchant said when the sections were last arranged, so learning Enchanting shows up
 M.couldDisenchant = true
 
 --- Get the core's Suggest for an item, asked once per scan
@@ -353,36 +353,36 @@ local function AddScannedItem(scan, key, entry, setSlots)
 end
 
 --- Read what's in the bags or the bank right now
-function M.Scan(bank)
+function M.Scan(isBank)
   local scan = { items = {}, byKey = {}, all = {}, free = 0, reagentFree = 0, slots = 0, special = {} }
   local setSlots = Item.GetEquipmentSetSlots()
-  local read = Bags.ReadSlots(bank and "bank" or "bags")
+  local read = Bags.ReadSlots(isBank and "bank" or "bags")
   local entryAt = GroupBySlot(read.entries)
   scan.slots = read.slots
   for _, bagInfo in ipairs(read.bags) do
-    local bag, keyring, reagent = bagInfo.id, bagInfo.isKeyring, bagInfo.isReagentBag
-    if not bank and not keyring and M.IsSpecialBag(bag) then
+    local bag, isKeyring, isReagentBag = bagInfo.id, bagInfo.isKeyring, bagInfo.isReagentBag
+    if not isBank and not isKeyring and M.IsSpecialBag(bag) then
       scan.special[bag] = true
     end
 
     for slot = 1, bagInfo.size do
       local key = M.GetSlotKey(bag, slot)
-      if not keyring then
+      if not isKeyring then
         scan.all[#scan.all + 1] = key
       end
 
       local entry = entryAt[bag] and entryAt[bag][slot]
       if entry then
         AddScannedItem(scan, key, entry, setSlots)
-      elseif reagent then
+      elseif isReagentBag then
         scan.reagentFree = scan.reagentFree + 1
-      elseif not keyring then
+      elseif not isKeyring then
         scan.free = scan.free + 1
       end
     end
   end
 
-  if not bank then
+  if not isBank then
     M.specialBags = scan.special
   end
 
@@ -452,9 +452,9 @@ local function KeepFullInventory(oldOrder, scan, slotExists)
 end
 
 --- Put Full Inventory's squares in order: every one when sorting, else each keeps its spot
-local function ArrangeAll(state, scan, sort)
+local function ArrangeAll(state, scan, shouldSort)
   local slotExists = BuildSlotSet(scan.all)
-  if sort or not state.allOrder then
+  if shouldSort or not state.allOrder then
     state.allOrder = SortFullInventory(scan, slotExists)
   else
     state.allOrder = KeepFullInventory(state.allOrder, scan, slotExists)
@@ -530,7 +530,7 @@ local function KeepOldSquares(state, scan, order, placedSlots)
   end
 end
 
---- Put a new item in its section's first open square, else at the end
+--- Put a new item in its section's first empty square, else at the end
 local function PlaceNewItem(squares, scan, slotKey)
   for index, key in ipairs(squares) do
     if M.IsHole(key) or not scan.byKey[key] then
@@ -543,16 +543,16 @@ local function PlaceNewItem(squares, scan, slotKey)
 end
 
 --- Put each section's squares in order. Between sorts they keep their spots, so nothing moves under the cursor
-function M.ArrangeSections(state, scan, sort)
+function M.ArrangeSections(state, scan, shouldSort)
   M.couldDisenchant = M.CanDisenchant()
-  ArrangeAll(state, scan, sort)
+  ArrangeAll(state, scan, shouldSort)
 
   for _, item in ipairs(scan.items) do item.section = M.GetItemSection(item) end
 
   local order = {} -- [section key] = { slot key, ... }
   for _, section in ipairs(M.GetAllSections()) do order[section.key] = {} end
 
-  if sort or not state.order then
+  if shouldSort or not state.order then
     SortSections(scan, order)
   else
     local placedSlots = {} -- [slot key] = true once it has a square

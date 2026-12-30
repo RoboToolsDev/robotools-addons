@@ -145,6 +145,8 @@ function UI.OnHoveredItem(callback)
   hoveredItemListeners.Add(callback)
 end
 
+--- The eye that shows a switch
+
 --- Paint an eye: lit while what it stands for is shown, dim while it isn't
 ---@param icon Texture
 ---@param isOn boolean

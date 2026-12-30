@@ -115,8 +115,8 @@ function M:OnSettingsLoaded()
     Backups.AdoptWaiting(SETUP, M.db.global)
   end
 
-  M.NoteOurs()
-  Core.ProfileMatch.OnGone(M.ForgetOurs) -- also tells what was found before these settings loaded
+  M.NoteOurProfile()
+  Core.ProfileMatch.OnGone(M.ForgetOurProfile) -- also tells what was found before these settings loaded
   Core.ProfileMatch.OnRenamed(M.FollowRename)
 end
 
@@ -152,8 +152,8 @@ function M.FindOutdatedBackupVersion()
   end
 end
 
---- Write when a backup was made, on the player's own clock. A date that isn't one of our stamps shows as it is
-function M.GetBackupWhen(save)
+--- Format when a backup was made, on the player's own clock. A date that isn't one of our stamps shows as it is
+function M.FormatBackupDate(save)
   local stamp = tostring(save.date)
   local year, month, day, hour, minute, second = stamp:match("^(%d+)%-(%d+)%-(%d+) (%d+):(%d+):(%d+) UTC$")
   if not (year and date and time) then
@@ -175,9 +175,9 @@ function M.GetBackupWhen(save)
   return date("%Y-%m-%d %H:%M", asIfLocal + (asIfLocal - time(utcFields)))
 end
 
---- Write a backup's name as the list shows it: its number, or the name it was given, and when it was made
-function M.GetBackupName(save, index)
-  local madeWhen = M.GetBackupWhen(save)
+--- Build a backup's name as the list shows it: its number, or the name it was given, and when it was made
+function M.BuildBackupName(save, index)
+  local madeWhen = M.FormatBackupDate(save)
   if save.label ~= nil and save.label ~= save.date then
     return ("%s - %s"):format(tostring(save.label), madeWhen)
   end
@@ -203,9 +203,9 @@ end
 
 --- Write a snapshot into TSM by its plan. merge adds and replaces, without it every part becomes what was saved
 local function WriteSnapshot(snapshot, merge, report, profile, mode)
-  local plan = M.PlanWrite(snapshot, merge, profile, mode)
-  M.WritePlan(plan, report)
-  return plan
+  local writePlan = M.PlanWrite(snapshot, merge, profile, mode)
+  M.WritePlan(writePlan, report)
+  return writePlan
 end
 
 --- Take out the listed old sources that nothing in TSM names, and return the ones that went
@@ -257,9 +257,9 @@ local function CancelWaitingMoves()
   end
 end
 
---- Write that the waiting group moves get cancelled, for the asks
+--- Build the note that the waiting group moves get cancelled, for the asks
 ---@return string
-function M.GetWaitingNote()
+function M.BuildWaitingNote()
   local count = TSM.CountWaiting()
   if count == 0 then
     return ""
@@ -306,10 +306,10 @@ function M.CanApply(snapshot, mode)
   end
 
   if snapshot == nil then
-    local plan = M.GetApplyPlan(mode)
-    if plan.rules == M.MODE_ADD then
+    local applyPlan = M.GetApplyPlan(mode)
+    if applyPlan.rules == M.MODE_ADD then
       -- Our groups have to fit the profile they go into, or the one it's copied from
-      local shape, refusal = Core.DNSGroup.PlanBuild(plan.basis)
+      local shape, refusal = Core.DNSGroup.PlanBuild(applyPlan.basis)
       if not shape then
         return false, refusal
       end
@@ -337,12 +337,12 @@ function M.CanWriteLevers()
     return false, reason
   end
 
-  local plan = M.PlanLeverWrite()
-  if not plan then
+  local leverPlan = M.PlanLeverWrite()
+  if not leverPlan then
     return false, CANT_READ_PREFERRED
   end
 
-  if not plan.outOfDate then
+  if not leverPlan.outOfDate then
     return false, SAME_LEVERS
   end
 
@@ -367,12 +367,12 @@ function M.WriteInReload(action, label, write)
 end
 
 --- Make our profile before the write: a copy of the player's for Keep my TSM groups, empty for Start fresh
-local function CreateTargetProfile(plan)
-  if plan.copyFrom then
-    return Core.DNSGroup.CopyProfile(plan.copyFrom, plan.profile)
+local function CreateTargetProfile(applyPlan)
+  if applyPlan.copyFrom then
+    return Core.DNSGroup.CopyProfile(applyPlan.copyFrom, applyPlan.profile)
   end
 
-  if plan.rules == M.MODE_FRESH then
+  if applyPlan.rules == M.MODE_FRESH then
     return PreparePreferredProfile()
   end
 
@@ -397,21 +397,27 @@ local function FinishPreferredApply(snapshot, report, mode, profile, listedNames
 end
 
 --- Write an Apply into TSM, once the backup is made. An imported setup has an empty plan and no mode
-local function WriteApply(snapshot, plan, mode, label)
-  local isPrepared, refusal = CreateTargetProfile(plan)
+local function WriteApply(snapshot, applyPlan, mode, label)
+  local isPrepared, refusal = CreateTargetProfile(applyPlan)
   if not isPrepared then
     return false, refusal
   end
 
-  local report =
-    { what = "applied", label = label, skipped = {}, mode = plan.rules, profile = plan.profile, copied = plan.copyFrom }
+  local report = {
+    what = "applied",
+    label = label,
+    skipped = {},
+    mode = applyPlan.rules,
+    profile = applyPlan.profile,
+    copied = applyPlan.copyFrom,
+  }
   -- What to take out is worked out here, before anything is written
-  local writePlan = WriteSnapshot(snapshot, true, report, plan.profile, plan.rules)
+  local writePlan = WriteSnapshot(snapshot, true, report, applyPlan.profile, applyPlan.rules)
   if mode then
-    FinishPreferredApply(snapshot, report, mode, plan.profile, writePlan.removed)
+    FinishPreferredApply(snapshot, report, mode, applyPlan.profile, writePlan.removed)
   end
 
-  M.SetAccountProfile(plan.profile or M.GetProfile())
+  M.SetAccountProfile(applyPlan.profile or M.GetProfile())
   M.db.global.report = report
   return true
 end
@@ -435,7 +441,7 @@ function M.Apply(snapshot, mode)
     mode = M.MODE_FRESH
   end
 
-  local plan = isPreferred and M.GetApplyPlan(mode) or {}
+  local applyPlan = isPreferred and M.GetApplyPlan(mode) or {}
   -- The old TSM knobs a player tuned become levers first, so the sources are made from them
   if isPreferred then
     Core.Prices.ImportOldLevers()
@@ -455,13 +461,13 @@ function M.Apply(snapshot, mode)
 
   -- Back up the profile that's about to change, which may not be the one this character is on
   local backupProfile
-  if isPreferred and not plan.copyFrom and TSM.HasProfile(plan.profile) then
-    backupProfile = plan.profile
+  if isPreferred and not applyPlan.copyFrom and TSM.HasProfile(applyPlan.profile) then
+    backupProfile = applyPlan.profile
   end
 
   local backupOptions = { auto = true, profile = backupProfile, context = "applying a setup to TSM" }
   return Backups.RunWithBackup(SETUP, nil, backupOptions, function()
-    return WriteApply(snapshot, plan, mode, label)
+    return WriteApply(snapshot, applyPlan, mode, label)
   end)
 end
 
@@ -472,17 +478,17 @@ function M.WriteLevers()
     return false, reason
   end
 
-  local plan = M.PlanLeverWrite()
+  local leverPlan = M.PlanLeverWrite()
   CancelWaitingMoves()
   -- Not marked auto: AdoptAccountProfile reads an automatic backup as an Apply's
   return Backups.RunWithBackup(SETUP, nil, { context = "updating TSM with your levers" }, function()
     local report = { what = "updated", skipped = {} }
-    local snapshot = { fields = plan.fields, levers = plan.levers }
+    local snapshot = { fields = leverPlan.fields, levers = leverPlan.levers }
     WriteSnapshot(snapshot, true, report)
-    FinishShortList(snapshot, report, plan.removed)
+    FinishShortList(snapshot, report, leverPlan.removed)
     -- The write never saw the player's own sources of the same name, so they come from the plan
-    if #plan.kept > 0 then
-      report.keptSources = plan.kept
+    if #leverPlan.kept > 0 then
+      report.keptSources = leverPlan.kept
     end
 
     M.db.global.report = report
@@ -499,7 +505,7 @@ ns.Suite.SetLeverWriter(M, {
       return M.WriteLevers()
     end)
   end,
-  waitingNote = M.GetWaitingNote,
+  waitingNote = M.BuildWaitingNote,
 })
 
 --- Put back what RoboTools kept for a backup's groups, only when TSM has those groups again
@@ -532,7 +538,7 @@ function M.Restore(index)
   -- Hold the backup, not its spot: the one made first shifts the list
   local save = M.GetSaves()[index]
   local snapshot = M.UpgradeSnapshot(save)
-  local label = M.GetBackupName(save) -- the name the list shows
+  local label = M.BuildBackupName(save) -- the name the list shows
   CancelWaitingMoves()
   return Backups.RunWithBackup(SETUP, nil, { auto = true, context = "restoring a TSM backup" }, function()
     local report = { what = "restored", label = label, skipped = {} }
@@ -553,6 +559,8 @@ function M.FindOtherBackupProfile(save)
     return profile, TSM.HasProfile(profile)
   end
 end
+
+--- The report after the reload
 
 --- Build the line for a write that was refused
 local function BuildRefusedLine(report)
@@ -606,7 +614,7 @@ local function BuildSkippedList(skippedParts)
   return table.concat(parts, ", ")
 end
 
---- Write the chat line for what the last write did, once: the report is cleared
+--- Build the chat line for what the last write did, once: the report is cleared
 ---@return string|nil
 function M.TakeReportLine()
   local report = M.db.global.report

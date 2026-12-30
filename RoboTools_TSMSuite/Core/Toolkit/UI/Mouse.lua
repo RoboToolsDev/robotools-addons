@@ -162,7 +162,7 @@ end
 
 --- The player's hands
 
-local waitingForMouseUp = 0 -- how many UI.RunAfterMouseUp calls still have to run
+local mouseUpWaitCount = 0 -- how many UI.RunAfterMouseUp calls still have to run
 
 --[[
   Run something now, or just after a held mouse button is let go. A text box loses its focus on a click's press, and
@@ -179,14 +179,14 @@ function UI.RunAfterMouseUp(run, module, context)
     else
       -- One frame more: nothing says the release's click comes before that frame's timers
       C_Timer.After(0, function()
-        waitingForMouseUp = waitingForMouseUp - 1
+        mouseUpWaitCount = mouseUpWaitCount - 1
         guardedRun()
       end)
     end
   end
 
   if IsMouseButtonDown and IsMouseButtonDown() and C_Timer then
-    waitingForMouseUp = waitingForMouseUp + 1
+    mouseUpWaitCount = mouseUpWaitCount + 1
     C_Timer.After(0, RunWhenUp)
   else
     guardedRun()
@@ -200,7 +200,7 @@ function UI.IsPlayerBusy()
     or (GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus() ~= nil)
     or (IsMouseButtonDown and IsMouseButtonDown())
     or (GetCursorInfo and GetCursorInfo() ~= nil)
-    or waitingForMouseUp > 0
+    or mouseUpWaitCount > 0
     or UI.IsListOpen()
     or UI.IsAsking()
     or (ColorPickerFrame and ColorPickerFrame:IsShown())

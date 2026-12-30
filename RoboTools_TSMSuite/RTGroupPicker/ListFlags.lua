@@ -105,7 +105,9 @@ function M.ToggleEquipment(itemString, link)
   return M.AddToEquipment(itemString, link)
 end
 
---- Check whether an item is in the Equipment group already. One in Blizzard's equipment sets is, by default
+--[[
+  Check whether an item is kept without a mark: it's in the Equipment group, or in one of Blizzard's equipment sets
+]]
 ---@param itemString string
 ---@return boolean
 local function IsKeptAsEquipment(itemString)
@@ -115,7 +117,7 @@ local function IsKeptAsEquipment(itemString)
   return Core.Item.IsInEquipmentSet(Core.Item.GetItemID(itemString))
 end
 
--- The flags the sidebar's item menu offers. inGroup leaves the flag out of the menu
+-- The flags the sidebar's item menu offers. One is left out when its inGroup(itemString) is true
 M.LIST_FLAGS = {
   equipment = {
     name = Config.EQUIPMENT_NAME,

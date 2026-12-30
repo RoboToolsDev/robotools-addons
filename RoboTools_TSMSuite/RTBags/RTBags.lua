@@ -110,7 +110,7 @@ local M = Core:NewModule("RTBags", {
 
       global.customSections, global.containers, global.order, global.labels, global.nextId = nil, nil, nil, nil, nil
     end,
-    -- A new install starts with "other" (now No Suggestion) on after all
+    -- A new install starts with "other" (now No Suggestion) on
     [4] = function(saved, startedAt)
       if (startedAt or 0) > 0 then
         return
@@ -121,7 +121,7 @@ local M = Core:NewModule("RTBags", {
         global.hidden.other = nil
       end
     end,
-    -- And off again
+    -- A new install starts with "other" off
     [5] = function(saved, startedAt)
       if (startedAt or 0) > 0 then
         return

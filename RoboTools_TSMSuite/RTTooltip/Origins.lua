@@ -1,4 +1,4 @@
---- RT Tooltip: where a source comes from, for the options page. By its key, since TSM translates its labels
+-- RT Tooltip: where a source comes from, for the options page. By its key, since TSM translates its labels
 
 local _, ns = ...
 local Core = ns.Core

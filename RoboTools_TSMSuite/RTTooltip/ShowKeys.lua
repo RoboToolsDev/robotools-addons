@@ -1,4 +1,4 @@
---- RT Tooltip: the top of its options page, "Visibility Settings", and the hover for where a source comes from
+-- RT Tooltip: the top of its options page, "Visibility Settings", and the hover for where a source comes from
 
 local _, ns = ...
 local Core, M, S = ns.Core, ns.RTTooltip, ns.Suite
@@ -10,10 +10,9 @@ M.SETTINGS_TITLE = "Tooltip Settings"
 
 -- The line under Visibility Settings while TSM shows a block that's on the player's lines too
 local TSM_ON_LINE = "TSM is showing its own Crafting or Disenchant block, so RoboTools' version of it is hidden. "
-local TSM_OFF_ANYWHERE, TSM_OFF_IN_TSM, TSM_OFF_ON_TOUR =
-  "Turn TSM's off in TSM's tooltip settings, or with Apply on the Suite page.",
-  "Turn TSM's off in TSM's tooltip settings.",
-  "Setup turns TSM's off when you pick a way to use your TSM groups."
+local TSM_OFF_ANYWHERE = "Turn TSM's off in TSM's tooltip settings, or with Apply on the Suite page."
+local TSM_OFF_IN_TSM = "Turn TSM's off in TSM's tooltip settings."
+local TSM_OFF_ON_TOUR = "Setup turns TSM's off when you pick a way to use your TSM groups."
 
 -- The hover of a source whose block is hidden
 local BLOCK_HIDDEN = "TSM is showing its own, so this one is hidden."
@@ -70,8 +69,8 @@ function M.CreateShowSection(page, anchor, getDraft, onChanged)
   end, stackRow
 end
 
---- Write the note that TSM's own block hides ours, empty when none of ours is hidden
-local function GetBlocksNoteText()
+--- Build the note that TSM's own block hides ours, empty when none of ours is hidden
+local function BuildBlocksNoteText()
   if not M.HasHiddenBlock() then
     return ""
   end
@@ -89,7 +88,7 @@ end
 ---@return RoboTools.Anchor
 function M.CreateBlocksNote(page, anchor)
   local note = page:AddNote(anchor, "")
-  page:AddLoader(function() note:Set(GetBlocksNoteText(), "warn") end)
+  page:AddLoader(function() note:Set(BuildBlocksNoteText(), "warn") end)
   M.blocksNote = note
   return note
 end

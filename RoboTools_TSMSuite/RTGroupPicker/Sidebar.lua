@@ -5,7 +5,7 @@ local Core, M = ns.Core, ns.RTGroupPicker
 local UI, Theme = Core.UI, Core.Theme
 local SIZE = Theme.SIZE
 local pickerParts = M.pickerParts
-local AddSyncFooter, GetCountText = pickerParts.AddSyncFooter, pickerParts.GetCountText
+local AddSyncFooter, BuildCountText = pickerParts.AddSyncFooter, pickerParts.BuildCountText
 local RefreshPanelTree = pickerParts.RefreshPanelTree
 local IsPanelOpen, ShouldOpenOnLeft = pickerParts.IsPanelOpen, pickerParts.ShouldOpenOnLeft
 local FOOT_HEIGHT = pickerParts.footHeight
@@ -21,7 +21,7 @@ local panel
 local DOCK_NAME = "bags" -- the window it docks on
 local PANEL_WIDTH = SIZE.windows.groupsSidebar.width
 local PANEL_EDGE = SIZE.pad -- the sidebar's edge to what's in it
-local OPEN_LEVELS = 0
+local OPEN_LEVELS = 0 -- how many levels of groups start open
 
 -- Right under the title strip, level with the bags' search row
 local PANEL_TREE_TOP = SIZE.windowTitle
@@ -85,6 +85,8 @@ local function LayoutPanel()
 
   panel.tree:ResizeTree(PANEL_WIDTH - 2 * PANEL_EDGE, height - PANEL_TREE_TOP - footRoom - 2 * PANEL_EDGE)
 end
+
+--- Folds and eyes
 
 --- Open every group above path, and path's own with shouldOpenPath
 local function OpenBranch(path, shouldOpenPath)
@@ -174,6 +176,8 @@ local function CopyOnNewPaths(valuesByPath, getNewPath)
   return movedValues
 end
 
+--- Moving items and groups
+
 --- Read the groups and their items again, with path's branch open
 local function ReloadTree(path)
   OpenBranch(path, true)
@@ -201,14 +205,15 @@ local function MoveItemFromPanel(itemString, link, path)
     return
   end
 
+  -- Chat says so, and its row still gets marked below
   if path == nil and M.GetCurrentGroup(itemString) == nil then
     M:Print(M.NO_GROUP_LINE:format(link or itemString))
   end
 
-  local _, refusal = M.AssignItem(itemString, path, link)
+  local _, isRefused = M.AssignItem(itemString, path, link)
 
   -- It stays where it was, and chat said why
-  if refusal then
+  if isRefused then
     return
   end
 
@@ -216,7 +221,7 @@ local function MoveItemFromPanel(itemString, link, path)
 end
 
 --- Get the link a row's item goes by, or its item string while the game hasn't loaded it
-local function GetFileLink(node)
+local function GetItemRowLink(node)
   return node.link or node.itemString
 end
 
@@ -231,6 +236,7 @@ end
 --- Move a group into another at the reload, with its folds and eyes, and show where it went
 local function MoveGroupFromPanel(from, toParent)
   local eyes = GetEyes(from)
+  -- Open works the folds out from new, so what's shut now is put back after it
   local shutPaths = {}
   for path, isShut in pairs(panel.tree.collapsed) do
     shutPaths[path] = isShut
@@ -278,6 +284,8 @@ local function PlaceGroupFromPanel(from, besidePath, isBelow)
   panel.tree:SetCurrent(panel.selected)
   LayoutPanel()
 end
+
+--- Opening, new groups and renames
 
 --- Scroll the tree to an item's row
 local function ScrollToItem(itemString)
@@ -410,6 +418,8 @@ local function AskRename(path)
   end)
 end
 
+--- Menus
+
 --- Build a group menu's Do Not Sell entry, which turns it on or off
 local function BuildDNSEntry(path)
   local isDNS = M.IsGroupDNS(path)
@@ -454,8 +464,8 @@ local function BuildGroupMenu(path)
 end
 
 --- Build an item's right-click menu
-local function BuildFileMenu(node)
-  local itemString, link = node.itemString, GetFileLink(node)
+local function BuildItemMenu(node)
+  local itemString, link = node.itemString, GetItemRowLink(node)
   local entries = {}
 
   local flag = M.LIST_FLAGS.equipment
@@ -489,6 +499,8 @@ local function BuildEmptyMenu()
   } }
 end
 
+--- Clicks and drops
+
 --- Mark a clicked group, or let go of it on a second click
 local function MarkGroup(path)
   panel.selectedItem = nil
@@ -503,7 +515,7 @@ end
 
 --- Mark a clicked item
 local function MarkItem(node)
-  SelectItem(node.itemString, GetFileLink(node))
+  SelectItem(node.itemString, GetItemRowLink(node))
   panel.tree:SetCurrent(nil)
 end
 
@@ -514,13 +526,15 @@ end
 
 --- Move a dragged item row to the group it's dropped on, or out of its group
 local function MoveItemRow(node, toPath)
-  MoveItemFromPanel(node.itemString, GetFileLink(node), toPath ~= "" and toPath or nil)
+  MoveItemFromPanel(node.itemString, GetItemRowLink(node), toPath ~= "" and toPath or nil)
 end
 
 --- Move an item dragged from the bags into the group it's dropped on
 local function DropItem(path, link)
   MoveItemFromPanel(M.GetItemString(link), link, path)
 end
+
+--- Making the sidebar
 
 --- Make the tree
 local function CreateTree(body)
@@ -541,7 +555,7 @@ local function CreateTree(body)
     rowFields = M.GetGroupDevFields,
     nodes = M.BuildFileTree,
     rowMenu = BuildGroupMenu,
-    fileMenu = BuildFileMenu,
+    fileMenu = BuildItemMenu,
     emptyMenu = BuildEmptyMenu,
 
     -- A click only marks a row
@@ -708,6 +722,8 @@ local function CreatePanel()
   panel.window:SetScript("OnSizeChanged", Core.Guard(M, "fitting the groups sidebar", OnPanelResized))
 end
 
+--- Docking and closing
+
 --- Show the sidebar or put it away. It's there only while the bags are open and the player has it open
 function M.OnPanelChanged()
   if IsPanelOpen() then
@@ -748,7 +764,7 @@ local function CancelAfterBagsClosed()
   local cancelledCount = waitingBefore - waitingNow
   if cancelledCount > 0 then
     local line = ("Bags closed: %s cancelled."):format(
-      GetCountText(cancelledCount, itemsBefore - M.CountWaitingItems())
+      BuildCountText(cancelledCount, itemsBefore - M.CountWaitingItems())
     )
     if waitingNow > 0 then
       line = line .. " " .. SYNC_WAITS

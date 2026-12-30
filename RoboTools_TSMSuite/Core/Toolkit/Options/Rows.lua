@@ -21,6 +21,8 @@ Options.PICK_ARROW_ROOM = PICK_ARROW_ROOM -- a module's own box with a pick arro
 Options.SECTION_SPACE = SECTION.space -- the extra room to leave above a header a page places itself
 Options.CHECKBOX_ROW = CHECKBOX_ROW -- the Enable row on a module's page is as tall
 
+--- Tips, text and notes
+
 --- Widen a button to fit its text, never under minWidth
 ---@param button Button
 ---@param minWidth number
@@ -168,16 +170,18 @@ function Page:AddNote(anchor, text, state, gap, width)
   return note
 end
 
+--- Sections and groups
+
 --- Put the Enable row under anchor, once. The first section calls it; a page with none calls it itself
 ---@param anchor RoboTools.Anchor
 ---@return RoboTools.Anchor lastRow what the next thing goes under
 function Page:PlaceEnableRow(anchor)
   local row = self.enableRow
-  if not row or self.enablePlaced then
+  if not row or self.isEnableRowPlaced then
     return anchor
   end
 
-  self.enablePlaced = true
+  self.isEnableRowPlaced = true
   row:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -8)
   return row
 end
@@ -286,6 +290,8 @@ function Page:AddMarker(anchor, x, y)
   return marker
 end
 
+--- Edit rows
+
 --- Set a row's status text, green when it's ok and red when it isn't
 ---@param status FontString
 ---@param ok boolean
@@ -349,9 +355,9 @@ end
   Put a pick arrow inside a row's box, so the player can type too.
   Returns the arrow, and what hides it while its list has nothing to show
 ]]
-local function AddRowPickArrow(page, row, choices, tip, layout)
+local function AddRowPickArrow(page, row, getChoices, tip, layout)
   local box = row.box
-  local arrow = AddPickArrow(box, choices, function(choice)
+  local arrow = AddPickArrow(box, getChoices, function(choice)
     box:SetText(choice)
     row.SaveTyped()
   end, page.M, layout and layout.pickHint)
@@ -363,7 +369,7 @@ local function AddRowPickArrow(page, row, choices, tip, layout)
 
   local function RefreshPickArrow()
     local hasPickHint = layout and layout.pickHint ~= nil
-    arrow:SetShown(hasPickHint or #(Core.RunSafely(page.M, "listing the choices", choices) or {}) > 0)
+    arrow:SetShown(hasPickHint or #(Core.RunSafely(page.M, "listing the choices", getChoices) or {}) > 0)
   end
 
   return arrow, RefreshPickArrow
@@ -463,10 +469,11 @@ end
 ---@param setter fun(text: string)
 ---@param check (fun(status: FontString))|nil
 ---@param tip string|nil
----@param choices (fun(): string[])|nil a pick arrow inside the box: picking one fills the box and saves it
+---@param getChoices (fun(): string[])|nil a pick arrow inside the box: picking one fills the box and saves it
 ---@param savedKey string|nil where the setting is kept, for the dev tooltip
----@param layout table|nil { labelWidth, statusBelow, hideLabel, pickHint, hint, width, button } (all optional)
-function Page:AddEditRow(anchor, label, getter, setter, check, tip, choices, savedKey, layout)
+---@param layout table|nil
+---@return RoboTools.Anchor
+function Page:AddEditRow(anchor, label, getter, setter, check, tip, getChoices, savedKey, layout)
   local panel = self.panel
   local text = CreateEditLabel(panel, anchor, label, layout)
 
@@ -485,13 +492,14 @@ function Page:AddEditRow(anchor, label, getter, setter, check, tip, choices, sav
   PlaceStatus(status, box, button, layout)
 
   local parts = { label = text, status = status }
-  if choices then
-    parts.pickArrow, parts.refreshPickArrow = AddRowPickArrow(self, row, choices, tip, layout)
+  if getChoices then
+    parts.pickArrow, parts.refreshPickArrow = AddRowPickArrow(self, row, getChoices, tip, layout)
   end
 
   AddShowToEditRow(row, parts)
   AddLoadToEditRow(row, parts, getter, check)
   AddSaveToEditRow(self, row, label, getter, setter)
+
   if tip then
     self:AddTextTip(text, nil, tip, box)
     Options.AddTip(box, nil, tip, self.M)
@@ -499,6 +507,8 @@ function Page:AddEditRow(anchor, label, getter, setter, check, tip, choices, sav
 
   return self:AddRow(text, row)
 end
+
+--- Info, check and slider rows
 
 --- Add a row with a value the player can't edit, lined up with the edit rows. fill runs each time the page loads
 ---@param anchor RoboTools.Anchor
@@ -555,6 +565,7 @@ local function AddCheckTip(page, checkbox, text, tip, getter)
   local function GetTitle()
     return Options.BuildToggleTitle(tip.toggles, getter())
   end
+
   local labelArea = CreateFrame("Frame", nil, page.panel)
   labelArea:SetAllPoints(text)
   text.rtTipHover = labelArea
@@ -569,13 +580,13 @@ end
 ---@param label string
 ---@param getter fun(): boolean
 ---@param setter fun(isOn: boolean)
----@param after (fun())|nil
+---@param onSaved (fun())|nil
 ---@param tip string|(fun(): string)|{ toggles: string, text: string|fun(): string, data: fun(): boolean }|nil
 ---@param savedKey string|nil where the setting is kept, for the dev tooltip
 ---@return Frame holder
-function Page:AddCheckRow(anchor, label, getter, setter, after, tip, savedKey)
+function Page:AddCheckRow(anchor, label, getter, setter, onSaved, tip, savedKey)
   local panel = self.panel
-  after = after or self.onChange
+  onSaved = onSaved or self.onChange
   local holder = CreateFrame("Frame", nil, panel)
   holder:SetSize(CHECKBOX_ROW, CHECKBOX_ROW)
   holder:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -4)
@@ -603,7 +614,7 @@ function Page:AddCheckRow(anchor, label, getter, setter, after, tip, savedKey)
     local isOn = self:GetChecked() and true or false
     RunSafely(page, "saving " .. label, function()
       setter(isOn)
-      after()
+      onSaved()
     end)
   end)
 
@@ -618,13 +629,13 @@ end
 ---@param step number
 ---@param getter fun(): number
 ---@param setter fun(value: number)
----@param after (fun())|nil
+---@param onSaved (fun())|nil
 ---@param tip string|nil
 ---@param savedKey string|nil where the setting is kept, for the dev tooltip
 ---@return RoboTools.Anchor
-function Page:AddSliderRow(anchor, label, minValue, maxValue, step, getter, setter, after, tip, savedKey)
+function Page:AddSliderRow(anchor, label, minValue, maxValue, step, getter, setter, onSaved, tip, savedKey)
   local panel = self.panel
-  after = after or self.onChange
+  onSaved = onSaved or self.onChange
   local row = {}
   local text = Core.Theme.StyleText(panel:CreateFontString(nil, "ARTWORK"), "text")
   text:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -12)
@@ -657,7 +668,7 @@ function Page:AddSliderRow(anchor, label, minValue, maxValue, step, getter, sett
 
     RunSafely(page, "saving " .. label, function()
       setter(value)
-      after()
+      onSaved()
     end)
   end)
 

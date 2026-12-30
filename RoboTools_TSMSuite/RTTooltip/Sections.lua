@@ -15,7 +15,7 @@ M.SECTIONS = {
 -- The page's two buttons, in order
 M.SECTION_SOURCES = { "rt:header", "rt:divider" }
 
--- The block's own heading while it's off, as an entry of the page's Add sources table
+-- The tooltip's heading while it's off, as an entry of the page's Add sources table
 M.HEADING_SOURCE = "rt:heading"
 
 --- Get which of M.SECTIONS a line's source names
@@ -33,12 +33,12 @@ function M.NewSection(source)
   return { source = source, label = section.label, format = section.formats[1], on = true, hideZero = true }
 end
 
---- Make the block's own heading a header line for the page. The saved list never has it
+--- Make the heading a header line for the page. The saved list never has it
 ---@param heading string
 ---@param color number[]|nil
 ---@param isOn boolean
 ---@return table line
-function M.BuildTopHeader(heading, color, isOn)
+function M.BuildHeadingLine(heading, color, isOn)
   local line = M.NewSection("rt:header")
   line.label, line.color, line.on = heading, color, isOn
   return line

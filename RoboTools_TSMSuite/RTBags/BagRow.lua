@@ -37,7 +37,7 @@ local function AddSlotLines(tooltip, view)
     AddColumnLine(tooltip, row.name, GetSlotsText(row.free, row.size))
   end
 
-  if not view.spec.bank and M.atBank then
+  if not view.spec.bank and M.isAtBank then
     local _, bankFree, bankSize = M.CountSlots("bank")
     AddColumnLine(tooltip, "Bank", GetSlotsText(bankFree, bankSize))
     free, size = free + bankFree, size + bankSize
@@ -59,7 +59,7 @@ local function AddFreeSlotsTip(tile, view)
       end
 
       return ("Click to %s your %s."):format(
-        view.bagRowOpen and "hide" or "show",
+        view.isBagRowOpen and "hide" or "show",
         view.spec.bank and "bank bags" or "bags"
       )
     end,
@@ -74,8 +74,10 @@ function View:CreateFreeSlots()
   window.freeTile = tile
   window.free = Theme.StyleText(tile:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
   window.free:SetPoint("LEFT", foot, "LEFT", 0, 0)
+
   tile:SetPoint("TOPLEFT", foot, "TOPLEFT", -Theme.SIZE.gap, 0)
   tile:SetPoint("BOTTOMRIGHT", window.free, "RIGHT", Theme.SIZE.gap, -ROW_HEIGHT / 2)
+
   UI.AddWindowMouse(tile, M) -- a right-click puts a held item back
   UI.AddHoverFill(tile)
   tile:HookScript("OnEnter", function(hoveredTile)
@@ -85,10 +87,12 @@ function View:CreateFreeSlots()
   tile:HookScript("OnLeave", function(hoveredTile)
     UI.SetHover(hoveredTile, false)
   end)
+
   tile:SetScript(
     "OnClick",
     Core.Guard(M, "opening the bag row", function() view:ToggleBagRow() end)
   )
+
   UI.AddDevInfo(tile, "button", M, function()
     return { { "Bag row open", tostring(view:GetBagRowRoom() > 0) } }
   end, "Free slots")
@@ -108,7 +112,7 @@ end
 
 --- Get the height the row takes, 0 while it's shut
 function View:GetBagRowRoom()
-  return self.bagRowOpen and self:HasBagRow() and BAG_ROW_ROOM or 0
+  return self.isBagRowOpen and self:HasBagRow() and BAG_ROW_ROOM or 0
 end
 
 --- Open or shut the row. The window grows down by it, so the boxes and the line under the mouse stay put
@@ -125,8 +129,8 @@ function View:ToggleBagRow()
 
   local window, savedSize = self.window, self:GetSavedSize()
   local height = (tonumber(window:GetHeight()) or 0) - self:GetBagRowRoom()
-  self.bagRowOpen = not self.bagRowOpen
-  if self.bagRowOpen then
+  self.isBagRowOpen = not self.isBagRowOpen
+  if self.isBagRowOpen then
     self.topBeforeRow = window:GetTop()
     self:KeepTop()
   else
@@ -193,7 +197,7 @@ end
 
 --- The bags you wear
 
---- Show the bag in a slot: grey while you hold it, a faint bag when it's open
+--- Show the bag in a slot: grey while you hold it, a faint bag when it's empty
 local function RefreshEquippedSquare(square)
   if square.bag == M.BACKPACK then -- always there, never swapped
     if square.icon then
@@ -204,20 +208,20 @@ local function RefreshEquippedSquare(square)
     return
   end
 
-  local heldBag = M.GetEquippedBag(square.bag)
-  square.rtEmpty = heldBag == nil
+  local equippedBag = M.GetEquippedBag(square.bag)
+  square.rtEmpty = equippedBag == nil
   if square.icon then
     local icon
-    if heldBag then
-      icon = heldBag.icon
+    if equippedBag then
+      icon = equippedBag.icon
     end
 
     square.icon:SetTexture(icon)
   end
 
-  square.rtBagIcon:SetShown(heldBag == nil)
-  CallGlobal("SetItemButtonDesaturated", square, heldBag ~= nil and heldBag.isLocked)
-  ShowQuality(square, heldBag and heldBag.quality, heldBag and heldBag.itemID)
+  square.rtBagIcon:SetShown(equippedBag == nil)
+  CallGlobal("SetItemButtonDesaturated", square, equippedBag ~= nil and equippedBag.isLocked)
+  ShowQuality(square, equippedBag and equippedBag.quality, equippedBag and equippedBag.itemID)
 end
 
 --- Make a square's handler for a click, a drag off or a drop, refused in combat
@@ -255,7 +259,7 @@ local function GetEmptySlotText(square)
   )
 end
 
---- Add a square's tip. An open slot's is help, a bag's is data
+--- Add a square's tip. An empty slot's is help, a bag's is data
 local function AddSquareTip(square)
   UI.AddTip(square, {
     kind = "item",
@@ -367,12 +371,15 @@ function View:CreateBuySlot()
   buySlot:SetAttribute("overrideBankType", bankType) -- tells Blizzard's script which bank to buy for
   buySlot:SetSize(SLOT_SIZE, SLOT_SIZE)
   buySlot:SetScale(SMALL_SCALE)
+
   AddSlotSquare(buySlot)
   buySlot.icon = AddHintIcon(buySlot)
   buySlot.icon:SetTexture(M.BAG_ICON)
   buySlot.icon:Show()
+
   buySlot.plus = Theme.StyleText(buySlot:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge"), "action")
   buySlot.plus:SetPoint("CENTER", 0, 0)
+
   -- A full-size +, though the square is small
   if buySlot.plus.SetTextScale then
     buySlot.plus:SetTextScale(1 / SMALL_SCALE)

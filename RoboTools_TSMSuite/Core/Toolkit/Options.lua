@@ -131,6 +131,7 @@ end
 ---@param context string what it does, in plain words
 ---@param callback function
 ---@param ... any what callback is given
+---@return any
 function Options.RunSafely(page, context, callback, ...)
   return Core.RunSafely(page.M, context, callback, ...)
 end
@@ -146,19 +147,20 @@ function Options.CreateSmallButton(parent, text, width)
   return button
 end
 
---- Make a button that opens a small menu under it. entries() is read at each click
+--- Make a button that opens a small menu under it. getEntries() is read at each click
 ---@param parent Frame
 ---@param text string
 ---@param width number
----@param entries fun(): table[]
+---@param getEntries fun(): table[]
 ---@param module RoboTools.Module
 ---@param context string
 ---@return Button
-function Options.CreateMenuButton(parent, text, width, entries, module, context)
+function Options.CreateMenuButton(parent, text, width, getEntries, module, context)
   local button = Options.CreateSmallButton(parent, text, width)
   button.caret = button:CreateTexture(nil, "ARTWORK")
   button.caret:SetPoint("RIGHT", button, "RIGHT", -MENU_CARET_INSET, 0)
   UI.SetIcon(button.caret, "caretDown", "textDim")
+
   button:SetScript(
     "OnClick",
     Core.Guard(module, context, function(self)
@@ -169,7 +171,7 @@ function Options.CreateMenuButton(parent, text, width, entries, module, context)
         return
       end
 
-      UI.OpenMenu(self, entries(), module, context, nil, true)
+      UI.OpenMenu(self, getEntries(), module, context, nil, true)
     end)
   )
   return button
@@ -277,11 +279,13 @@ function Options.CreateColorSwatch(parent, M, getColor, setColor)
       )
     end)
   )
+
   UI.AddTip(swatch, {
     text = "Select a color. Right-click to reset to default color.",
     module = M,
     context = "showing a color swatch's tip",
   })
+
   return swatch
 end
 
@@ -289,7 +293,7 @@ Options.pages = {} -- every page made, in order
 
 --- The Reload UI button at the bottom of every page, for a change that needs a reload
 
-Options.reloadNeeded = false
+Options.isReloadNeeded = false
 
 UI.CreateConfirm("ROBOTOOLS_RELOAD_UI", "Reload UI now?", function()
   UI.Reload()
@@ -298,9 +302,9 @@ end, { context = "reloading the UI" })
 --- Say if a change waits for a reload, which shows the Reload UI button on every page
 ---@param isNeeded boolean
 function Options.SetReloadNeeded(isNeeded)
-  Options.reloadNeeded = isNeeded and true or false
+  Options.isReloadNeeded = isNeeded and true or false
   -- The tour does its own reload, so the button stays off meanwhile
-  local isShown = Options.reloadNeeded and not (Options.GetGuide and Options.GetGuide())
+  local isShown = Options.isReloadNeeded and not (Options.GetGuide and Options.GetGuide())
   for _, page in ipairs(Options.pages) do
     if page.reloadButton then
       page.reloadButton:SetShown(isShown)
@@ -386,8 +390,8 @@ local function PlacePickHint(menu, box, shownCount)
 end
 
 --- Fill the list with the choices there are now and show it, unless it would be empty
-local function OpenPickList(menu, box, choices, module, onPick)
-  local list = Core.RunSafely(module, "listing the choices", choices) or {}
+local function OpenPickList(menu, box, getChoices, module, onPick)
+  local list = Core.RunSafely(module, "listing the choices", getChoices) or {}
   local shownCount = math.min(#list, PICK_MAX_ROWS)
   if shownCount == 0 and not menu.hint then
     return
@@ -423,14 +427,14 @@ local function CreateArrowButton(box)
   return arrow
 end
 
---- Put an arrow in a text box that opens a list of choices under it. hint shows under them, even with none
+--- Add an arrow to a text box that lists choices under it. hint shows under the choices, even when there are none
 ---@param box Frame the text box it sits in
----@param choices fun(): string[]
+---@param getChoices fun(): string[]
 ---@param onPick fun(name: string)
 ---@param module RoboTools.Module
 ---@param hint string|nil
 ---@return Button arrow
-function Options.AddPickArrow(box, choices, onPick, module, hint)
+function Options.AddPickArrow(box, getChoices, onPick, module, hint)
   local arrow = CreateArrowButton(box)
   local menu = CreatePickMenu(box, hint)
   arrow.menu = menu
@@ -439,7 +443,7 @@ function Options.AddPickArrow(box, choices, onPick, module, hint)
     if menu:IsShown() then
       menu:Hide()
     else
-      OpenPickList(menu, box, choices, module, onPick)
+      OpenPickList(menu, box, getChoices, module, onPick)
     end
   end)
 
@@ -495,7 +499,7 @@ local function AddReloadButton(page)
   end)
 
   Options.AddTip(reloadButton, "Reload UI", "Some changes on these pages take effect after a reload.", M)
-  reloadButton:SetShown(Options.reloadNeeded)
+  reloadButton:SetShown(Options.isReloadNeeded)
   page.reloadButton = reloadButton
 end
 
@@ -504,7 +508,7 @@ end
   options.title: its name, or nil for the module's
   options.shortTitle: a shorter name for the page list
   options.parent: the page it's listed after, or nil for the Suite's own
-  options.onChange(): runs after a text box saves or its button is clicked, and a checkbox or slider with no after()
+  options.onChange(): runs after a text box saves or its button is clicked, and a checkbox or slider with no onSaved()
   options.noEnable: no Enable checkbox and no Reset button
   options.noReset: no Reset button beside the Enable checkbox
   options.noReload: no Reload UI button
@@ -596,6 +600,8 @@ function Page:FitHeight()
     Options.ShowGuideUnit(self, top)
   end
 end
+
+--- Section boxes
 
 --- Paint one part of a section's box in its own color
 local function PaintPart(texture)

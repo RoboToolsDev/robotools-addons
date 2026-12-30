@@ -15,11 +15,11 @@ local BLIZZARD_BAG_FRAMES = 6 -- ContainerFrame1 to ContainerFrame6
 
 --- End the visit to the banker once our bank window closes, like Blizzard's does
 local function EndBankVisit()
-  if not M.atBank then
+  if not M.isAtBank then
     return
   end
 
-  M.atBank = false
+  M.isAtBank = false
   if C_Bank and C_Bank.CloseBankFrame then
     C_Bank.CloseBankFrame()
   elseif CloseBankFrame then
@@ -59,8 +59,8 @@ function M.IsOpen()
   return M.bags:IsOpen()
 end
 
-function M.Refresh(sort, fit)
-  M.bags:Refresh(sort, fit)
+function M.Refresh(shouldSort, shouldFit)
+  M.bags:Refresh(shouldSort, shouldFit)
 end
 
 function M.SetSearch(text)
@@ -70,10 +70,10 @@ function M.SetSearch(text)
 end
 
 --- Refresh every open window
-function M.RefreshAll(sort)
+function M.RefreshAll(shouldSort)
   for _, view in pairs(M.views) do
     if view:IsOpen() then
-      view:Refresh(sort)
+      view:Refresh(shouldSort)
     end
   end
 end
@@ -106,18 +106,18 @@ local function HideDefaultBags()
   end
 end
 
-local bankHidden = false
+local isBankHidden = false
 
 -- True from the first bank visit until Blizzard's bank window is put away: its bag calls would close our bags
-local bankSettling = false
+local isBankSettling = false
 
 --- Put Blizzard's bank window away for good, its scripts off so it never opens over ours
 local function HideDefaultBank()
-  if bankHidden or not BankFrame then
+  if isBankHidden or not BankFrame then
     return
   end
 
-  bankHidden = true
+  isBankHidden = true
   for _, script in ipairs({ "OnHide", "OnEvent", "OnShow" }) do
     BankFrame:SetScript(script, nil)
   end
@@ -126,12 +126,13 @@ local function HideDefaultBank()
   BankFrame:SetParent(GetHiddenParent())
 end
 
-local press -- { at, wasOpen, toggled }
+-- The key press being handled: { at, wasOpen, wasToggled }
+local press
 
 --- Open, shut or toggle our bags, once per key press
 local function RequestBags(request)
   -- The banker just opened them
-  if bankSettling then
+  if isBankSettling then
     return
   end
 
@@ -143,9 +144,9 @@ local function RequestBags(request)
 
   local shouldOpen
   if request == "toggle" then
-    press.toggled = true
+    press.wasToggled = true
     shouldOpen = not press.wasOpen
-  elseif press.toggled then
+  elseif press.wasToggled then
     return
   else
     shouldOpen = request == "open"
@@ -228,30 +229,30 @@ local function TakeOverBagKeys()
   end
 
   ToggleAllBags = Core.Guard(M, "opening your bags", ToggleOnce)
-  local function Hook(name, callback)
+  local function HookBagFunction(name, callback)
     if type(_G[name]) ~= "function" or not hooksecurefunc then
       return
     end
     hooksecurefunc(name, Core.Guard(M, "opening your bags", callback))
   end
 
-  Hook("ToggleBackpack", function()
+  HookBagFunction("ToggleBackpack", function()
     if not IsFromAllBags() then
       ToggleOnce()
     end
   end)
 
-  Hook("ToggleBag", function()
+  HookBagFunction("ToggleBag", function()
     if not IsFromAllBags() then
       ToggleOnce()
     end
   end)
 
-  Hook("OpenAllBags", function() RequestBags("open") end)
+  HookBagFunction("OpenAllBags", function() RequestBags("open") end)
   -- Esc runs this too, so one Esc closes the bags
-  Hook("CloseAllBags", function() RequestBags("shut") end)
+  HookBagFunction("CloseAllBags", function() RequestBags("shut") end)
 
-  Hook("OpenBackpack", function()
+  HookBagFunction("OpenBackpack", function()
     if not IsFromAllBags() then
       RequestBags("open")
     end
@@ -275,13 +276,13 @@ end
 --- Open our bank and bags together at the banker, and shut them together
 local function ListenForBank()
   M:RegisterEvent("BANKFRAME_OPENED", function()
-    M.atBank = true
+    M.isAtBank = true
     if C_Timer then
-      -- Blizzard's window needs a frame to set itself up. RunSafely, so bankSettling ends even if this fails
-      bankSettling = not bankHidden
+      -- Blizzard's window needs a frame to set itself up. RunSafely, so isBankSettling ends even if this fails
+      isBankSettling = not isBankHidden
       C_Timer.After(0, function()
         Core.RunSafely(M, "putting away Blizzard's bank window", HideDefaultBank)
-        bankSettling = false
+        isBankSettling = false
       end)
     end
 
@@ -291,14 +292,14 @@ local function ListenForBank()
   end, "opening your bank")
 
   M:RegisterEvent("BANKFRAME_CLOSED", function()
-    M.atBank = false
+    M.isAtBank = false
     M.bank:Close()
     M.bags:Close()
   end, "closing your bank")
 
   local function OnBankChanged()
     if M.IsTidying("bank") then
-      M.bank.dirty = true -- it redraws once, when its Sort is done
+      M.bank.isDirty = true -- it redraws once, when its Sort is done
     elseif M.bank:IsOpen() then
       M.bank:Refresh(false)
     end
@@ -337,11 +338,11 @@ local function ListenForBags()
     -- A dirty window redraws when it opens, or when its Sort is done
     for _, view in pairs(M.views) do
       if M.IsTidying(view.key) then
-        view.dirty = true
+        view.isDirty = true
       elseif view:IsOpen() then
         view:Refresh(false) -- never sorts while open, so nothing shifts
       else
-        view.dirty = true
+        view.isDirty = true
       end
     end
 
@@ -379,7 +380,7 @@ local function ListenForCharacter()
       if view:IsOpen() then
         view:Refresh(true)
       else
-        view.dirty = true
+        view.isDirty = true
       end
     end
   end, "updating your equipment sets")

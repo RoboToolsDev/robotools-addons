@@ -1,42 +1,42 @@
---- RT Mail: the options page's help with the mail lines
+-- RT Mail: copying the mail lines, and how each one reads on the options page
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTMail
 
---- Copy every filled row, with one blank row after them
----@param rows table[]|nil the rows to copy (nil = the saved ones)
+--- Copy every filled line, with one blank line after them
+---@param lines table[]|nil the lines to copy (nil = the saved ones)
 ---@return table[]
-function M.CopyTargets(rows)
-  local copy = {}
-  for _, row in ipairs(rows or Core.MailTargets.GetRows()) do
-    if not Core.MailTargets.IsBlank(row) then
+function M.CopyTargets(lines)
+  local copiedLines = {}
+  for _, line in ipairs(lines or Core.MailTargets.GetRows()) do
+    if not Core.MailTargets.IsBlank(line) then
       local picks = {}
-      for _, pick in ipairs(row.picks or {}) do
+      for _, pick in ipairs(line.picks or {}) do
         picks[#picks + 1] = { role = pick.role, group = pick.group }
       end
 
-      copy[#copy + 1] = { key = row.key, name = strtrim(row.name or ""), picks = picks }
+      copiedLines[#copiedLines + 1] = { key = line.key, name = strtrim(line.name or ""), picks = picks }
     end
   end
 
-  copy[#copy + 1] = { name = "", picks = {} }
-  return copy
+  copiedLines[#copiedLines + 1] = { name = "", picks = {} }
+  return copiedLines
 end
 
---- Copy the rows with one line taken out. slot is its place in the rows as given, before any blank line drops out
----@param rows table[]
+--- Copy the lines with one taken out. slot is its place in the lines as given, before any blank line drops out
+---@param lines table[]
 ---@param slot integer
 ---@return table[]
-function M.CopyWithoutLine(rows, slot)
-  local keptRows = {}
+function M.CopyWithoutLine(lines, slot)
+  local keptLines = {}
 
-  for index, row in ipairs(rows) do
+  for index, line in ipairs(lines) do
     if index ~= slot then
-      keptRows[#keptRows + 1] = row
+      keptLines[#keptLines + 1] = line
     end
   end
 
-  return M.CopyTargets(keptRows)
+  return M.CopyTargets(keptLines)
 end
 
 --- How a line reads on the page

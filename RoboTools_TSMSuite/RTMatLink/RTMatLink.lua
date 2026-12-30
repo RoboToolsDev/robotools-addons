@@ -1,4 +1,4 @@
---- RT Mat Link: Shift-click a craft line and its mats go in the chat box. Nothing is sent: the player presses Enter
+-- RT Mat Link: Shift-click a craft line and its mats go in the chat box. Nothing is sent: the player presses Enter
 
 local _, ns = ...
 local Core, S = ns.Core, ns.Suite

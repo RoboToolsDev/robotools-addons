@@ -17,7 +17,7 @@ local CELL_INDENT = "    "
 local MOST_DECIMALS = 20 -- in a number we write
 local ROUNDING_SLACK = 1e-14 -- how far off a number can be, for its size, from a division alone
 
--- the longest line the view writes before it breaks one into several
+-- width: the longest line the view writes before it breaks it into several
 local Python = { width = 72 }
 Lang.Python = Python
 
@@ -185,12 +185,12 @@ end
 
 --- Copy a line's guards, the branches it sits in, with one more
 local function CopyGuardsWith(guards, guard)
-  local extended = {}
+  local extendedGuards = {}
   for guardIndex, existingGuard in ipairs(guards) do
-    extended[guardIndex] = existingGuard
+    extendedGuards[guardIndex] = existingGuard
   end
-  extended[#extended + 1] = guard
-  return extended
+  extendedGuards[#extendedGuards + 1] = guard
+  return extendedGuards
 end
 
 local function DoesFitLine(text, depth)

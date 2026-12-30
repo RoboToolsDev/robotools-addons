@@ -120,7 +120,7 @@ end
 
 --- Get the line on where TSM stands with the levers, and its color's name (nil for a plain line)
 local function GetStateLine()
-  local waitingLevers, from = Prices.GetWaitingLevers(), Prices.GetLeversFrom()
+  local waitingLevers, leversFrom = Prices.GetWaitingLevers(), Prices.GetLeversFrom()
   if not updater then
     return "TSM can't be updated from here right now.", "bad"
   end
@@ -135,13 +135,13 @@ local function GetStateLine()
       "warn"
   end
 
-  if from == "unmatched" then
+  if leversFrom == "unmatched" then
     return "RoboTools' custom sources in TSM aren't the ones it wrote (an edit in TSM or an imported "
       .. "setup). Update TSM writes them from these levers.",
       "warn"
   end
 
-  if from == "wanted" then
+  if leversFrom == "wanted" then
     return "Your TSM has none of RoboTools' custom sources, so the Suggest uses these levers as you change them."
   end
 
@@ -190,7 +190,7 @@ local function BuildLeverTip(lever)
   )
 end
 
---- Save a typed value on its lever. Gives why it was refused, or nil
+--- Save a typed value on its lever. Returns why it was refused, or nil
 local function SaveTypedLever(name, text)
   local value, reason = Levers.Parse(name, text)
   if not value then
@@ -252,6 +252,7 @@ end
 function S.CreateLeversPage()
   local page = Options.NewPage(S, { title = PAGE_TITLE, parent = S.page, noEnable = true })
   S.leversPage = page
+
   local anchor =
     page:AddText(page.title, "The numbers RoboTools' default logic decides with, for your whole account.", nil, -8)
   anchor = AddUpdateSection(page, anchor)

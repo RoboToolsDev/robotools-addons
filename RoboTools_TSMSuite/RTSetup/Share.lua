@@ -21,8 +21,8 @@ local NEEDS_TSM = "That setup string can't be read until TradeSkillMaster is loa
 local DAMAGED = "That setup string is damaged. Copy the whole string and try again."
 local MAX_STRING = 4 * 1024 * 1024 -- characters, as pasted and once unpacked
 local MAX_LABEL_LENGTH, MAX_INFO_LENGTH = 60, 32 -- the label's, and the date's and TSM version's
--- TSM's modules whose operations are shared. Not Mailing: those name the player's characters
-M.OPERATION_MODULES = {
+-- The kinds of TSM operation that are shared. Not Mailing: those name the player's characters
+M.SHARED_KINDS = {
   Auctioning = true,
   Crafting = true,
   Shopping = true,
@@ -51,13 +51,13 @@ local function ClearIgnoreLists(operation)
   end
 end
 
---- Keep the shared modules' operations, with no character or realm named in them
-local function BuildSharedOperations(operationsByModule)
+--- Keep the shared kinds' operations, with no character or realm named in them
+local function BuildSharedOperations(operationsByKind)
   local sharedOperations = {}
-  for module, operations in pairs(operationsByModule) do
-    if M.OPERATION_MODULES[module] then
+  for kind, operations in pairs(operationsByKind) do
+    if M.SHARED_KINDS[kind] then
       for _, operation in pairs(operations) do ClearIgnoreLists(operation) end
-      sharedOperations[module] = operations
+      sharedOperations[kind] = operations
     end
   end
 
@@ -69,7 +69,7 @@ function M.CopyShareable(snapshot)
   local shareable = Core.Copy(snapshot)
   local fields = shareable.fields
   fields.operations = BuildSharedOperations(fields.operations or {})
-  for _, group in pairs(fields.groups or {}) do -- group = { [TSM module] = its operations }
+  for _, group in pairs(fields.groups or {}) do -- group = { [kind] = its operations }
     if type(group) == "table" and type(group.Mailing) == "table" then
       group.Mailing = group.Mailing.override and { override = true } or {}
     end
@@ -92,7 +92,7 @@ local function BuildBody(text)
   return ("%s:%d:R:%s"):format(PREFIX, M.FORMAT, text)
 end
 
---- Write the current setup as a string to share, or return nil and why
+--- Build the string that shares the current setup, or return nil and why
 function M.Export()
   local ok, reason = M.CanUseTSMData()
   if not ok then
@@ -142,12 +142,12 @@ local function IsAnything()
   return true
 end
 
---- Copy the shared modules' operations
-local function CopyOperations(operationsByModule)
+--- Copy the shared kinds' operations
+local function CopyOperations(operationsByKind)
   local copiedOperations = {}
-  for module, operations in pairs(operationsByModule) do
-    if M.OPERATION_MODULES[module] and type(operations) == "table" then
-      copiedOperations[module] = CopyValid(operations, IsString, IsTable)
+  for kind, operations in pairs(operationsByKind) do
+    if M.SHARED_KINDS[kind] and type(operations) == "table" then
+      copiedOperations[kind] = CopyValid(operations, IsString, IsTable)
     end
   end
 

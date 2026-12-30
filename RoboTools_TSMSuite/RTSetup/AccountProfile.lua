@@ -17,12 +17,12 @@ function M.GetAccountProfile()
   return type(name) == "string" and name ~= "" and name or nil
 end
 
---- Get which pick of the account profile this is
+--- Get how many times the account profile was picked
 local function GetProfilePick()
   return tonumber(M.db.global.profilePick) or 1
 end
 
---- Get the pick each character was last moved for, by character key
+--- Get the pick each character was last moved for, by character key. Made the first time
 local function GetPicksApplied()
   local global = M.db.global
   if type(global.pickApplied) ~= "table" then
@@ -115,6 +115,7 @@ end
 
 --- Put this character on the account's TSM profile. isQuiet leaves a switch for the caller to say
 ---@param isQuiet boolean|nil
+---@return string "off", "failed", "same", "kept", "missing" or "switched"
 function M.KeepAccountProfile(isQuiet)
   local accountProfile = M.GetAccountProfile()
   if not accountProfile then
@@ -145,14 +146,14 @@ function M.KeepAccountProfile(isQuiet)
 
   picksApplied[character] = pick
   if not isQuiet then
-    M:Print(M.GetSwitchedLine())
+    M:Print(M.BuildSwitchedLine())
   end
 
   return result
 end
 
---- Write the line for a character that moved to the account's TSM profile
+--- Build the line for a character that moved to the account's TSM profile
 ---@return string
-function M.GetSwitchedLine()
+function M.BuildSwitchedLine()
   return ('Switched TSM to profile "%s", same as your other characters.'):format(tostring(M.GetAccountProfile()))
 end

@@ -3,7 +3,7 @@
 local _, ns = ...
 local Core, M, S = ns.Core, ns.RTMail, ns.Suite
 local Options = Core.Options
-local MAX_TARGET_ROWS = 6 -- how many mail lines the page has room for
+local MAX_TARGET_LINES = 6 -- how many mail lines the page has room for
 
 -- A line reads like a sentence: Send [Item Groups] > To [Character]
 local PICKS_WIDTH = 230 -- a line's picks list
@@ -72,15 +72,18 @@ end
 
 --- Turn a list key back into its pick
 local function BuildPick(key)
-  local kind, value = key:match("^(%a+):(.+)$")
-  return kind == "role" and { role = value } or { group = value }
+  local keyType, value = key:match("^(%a+):(.+)$")
+  return keyType == "role" and { role = value } or { group = value }
 end
 
---- List a line's picks with one ticked or unticked. A group an older version let a line pick twice goes in one click
-local function BuildPicks(row, key, isTicked)
+--[[
+  List a line's picks with one ticked or unticked. An older version could save a group twice, so unticking takes out
+  both
+]]
+local function BuildPicks(line, key, isTicked)
   local untickedID = not isTicked and Core.MailTargets.GetPickID(BuildPick(key))
   local picks = {}
-  for _, pick in ipairs(row and row.picks or {}) do
+  for _, pick in ipairs(line and line.picks or {}) do
     local isSamePick = untickedID and Core.MailTargets.GetPickID(pick) == untickedID
     if GetPickKey(pick) ~= key and not isSamePick then
       picks[#picks + 1] = { role = pick.role, group = pick.group }
@@ -95,13 +98,13 @@ local function BuildPicks(row, key, isTicked)
 end
 
 --- Check whether a line shows, so there's one empty line at a time to fill in
-local function IsLineShown(rows, slot)
-  if rows[slot] == nil then
+local function IsLineShown(lines, slot)
+  if lines[slot] == nil then
     return false
   end
 
   for earlierSlot = 1, slot - 1 do
-    if (rows[earlierSlot].name or "") == "" then
+    if (lines[earlierSlot].name or "") == "" then
       return false
     end
   end
@@ -258,14 +261,14 @@ local function AddMinus(frame, spec, slot, box)
     "OnClick",
     Core.Guard(M, "removing a mail line", function()
       local typedNames = frame.GetTypedNames()
-      frame.removing = true -- else losing the focus saves that box by itself, which can move the lines
+      frame.isRemoving = true -- else losing the focus saves that box by itself, which can move the lines
       for _, otherEntry in ipairs(frame.lines) do
         if otherEntry.box:HasFocus() then
           otherEntry.box:ClearFocus()
         end
       end
 
-      frame.removing = false
+      frame.isRemoving = false
       spec.remove(slot, typedNames)
     end)
   )
@@ -290,7 +293,7 @@ local function SetNameScripts(frame, spec, slot, entry)
     click that took the focus is let go, and checks again, since a minus may have saved the name already.
   ]]
   local function SaveTypedName()
-    if not frame.removing and entry.GetTypedName() ~= entry.GetSavedName() then
+    if not frame.isRemoving and entry.GetTypedName() ~= entry.GetSavedName() then
       spec.setName(slot, entry.GetTypedName())
     end
   end
@@ -298,7 +301,7 @@ local function SetNameScripts(frame, spec, slot, entry)
   box:SetScript(
     "OnEditFocusLost",
     Core.Guard(M, "picking who gets the mail", function()
-      if frame.removing then
+      if frame.isRemoving then
         return
       end
 
@@ -364,7 +367,7 @@ local function CreateLineHeaders(frame)
   frame.sendHeader, frame.toHeader = sendHeader, toHeader
 end
 
---- Show a line filled from its saved row, or hide it, and say which
+--- Show a line filled from what's saved, or hide it, and say which
 local function RefreshLine(entry, currentLines, slot)
   local isShown = IsLineShown(currentLines, slot)
   entry.picksList:SetShown(isShown)
@@ -416,7 +419,7 @@ local function CreateLines(parent, spec)
     return typedNames
   end
 
-  for slot = 1, MAX_TARGET_ROWS do
+  for slot = 1, MAX_TARGET_LINES do
     lines[slot] = CreateLine(frame, spec, slot)
   end
 
@@ -463,8 +466,8 @@ local function AddWhoHeader(anchor)
   return anchor
 end
 
---- Get the saved row a line of the page shows
-local function GetRowAt(slot)
+--- Get the saved line a line of the page shows
+local function GetLineAt(slot)
   return Core.MailTargets.GetRows()[slot]
 end
 
@@ -477,20 +480,20 @@ end
 
 --- Save the groups picked on a line
 local function SetLinePicks(slot, picks)
-  local row = GetRowAt(slot)
-  if not row then
+  local line = GetLineAt(slot)
+  if not line then
     return
   end
 
-  row.picks = picks
+  line.picks = picks
   OnLinesChanged()
 end
 
 --- Save the character typed or picked on a line
 local function SetLineName(slot, name)
-  local row = GetRowAt(slot)
-  if row then
-    row.name = strtrim(name or "")
+  local line = GetLineAt(slot)
+  if line then
+    line.name = strtrim(name or "")
   end
 
   OnLinesChanged()
@@ -498,14 +501,14 @@ end
 
 --- Take a line out, keeping the names typed on other lines
 local function RemoveLine(slot, typedNames)
-  local rows = M.CopyTargets()
+  local lines = M.CopyTargets()
   for typedSlot, name in pairs(typedNames) do
-    if rows[typedSlot] then
-      rows[typedSlot].name = name
+    if lines[typedSlot] then
+      lines[typedSlot].name = name
     end
   end
 
-  M.db.profile.targets = M.CopyWithoutLine(rows, slot)
+  M.db.profile.targets = M.CopyWithoutLine(lines, slot)
   OnLinesChanged()
 end
 

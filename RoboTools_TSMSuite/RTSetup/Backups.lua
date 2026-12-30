@@ -7,7 +7,7 @@ local Options, UI = Core.Options, Core.UI
 local BACKUP_LIST_WIDTH = 330 -- the backups dropdown
 local RESTORE_WIDTH, RENAME_WIDTH, DELETE_WIDTH = 70, 75, 70 -- beside it
 local BACK_UP_WIDTH, MORE_WIDTH = 140, 90 -- under them
-local BACKUPS = "TSM Backups"
+local BACKUPS_TITLE = "TSM Backups"
 local NO_BACKUPS = "No backups yet."
 
 -- Whether More shows, with Export and Import. Off until players share RoboTools' own settings
@@ -27,8 +27,8 @@ local RESTORE_OTHER_PROFILE = '\n\nMade on TSM profile "%s": its groups go back 
 local RESTORE_GONE_PROFILE = '\n\nMade on TSM profile "%s", which TSM doesn\'t have anymore: its groups go into '
   .. '"%s", the profile you\'re on now.'
 
---- Write the line under a backup from another TSM version: what Restore skips, and the whole list of it for the hover
-local function GetOtherVersionLine(save)
+--- Build the line under a backup from another TSM version: what Restore skips, and the whole list of it for the hover
+local function BuildOtherVersionLine(save)
   if not (save.tsmVersion and save.tsmVersion ~= M.GetTSMVersion()) then
     return "", {}
   end
@@ -41,8 +41,8 @@ local function GetOtherVersionLine(save)
   return ("Other TSM version (%s): %s skipped."):format(tostring(save.tsmVersion), M.BuildSkippedText(names)), names
 end
 
---- Write what Restore's ask says: what goes back, into which profile, and how many group moves it cancels
-local function GetRestoreNote(save)
+--- Build what Restore's ask says: what goes back, into which profile, and how many group moves it cancels
+local function BuildRestoreNote(save)
   local otherProfile, isThere = M.FindOtherBackupProfile(save)
   local otherLine = ""
   if otherProfile then
@@ -50,24 +50,24 @@ local function GetRestoreNote(save)
     otherLine = template:format(otherProfile, tostring(M.GetProfile()))
   end
 
-  return RESTORE_ASK .. otherLine .. M.GetWaitingNote()
+  return RESTORE_ASK .. otherLine .. M.BuildWaitingNote()
 end
 
---- Ask about the picked backup, by the popup's name. getNote(save) writes the ask's second line
-local function AskAboutBackup(page, popupName, getNote)
+--- Ask about the picked backup, by the popup's name. buildNote(save) makes the ask's second line
+local function AskAboutBackup(page, popupName, buildNote)
   local save = M.GetSaves()[page.backupIndex]
   if not save then
     return
   end
 
   local note
-  if getNote then
-    note = getNote(save)
+  if buildNote then
+    note = buildNote(save)
   else
-    note = M.GetWaitingNote()
+    note = M.BuildWaitingNote()
   end
 
-  UI.ShowConfirm(popupName, M.GetBackupName(save, page.backupIndex), note, save)
+  UI.ShowConfirm(popupName, M.BuildBackupName(save, page.backupIndex), note, save)
 end
 
 --- Show the setup as text in a copy window, or say why there's none
@@ -101,7 +101,7 @@ end
 local function GetBackupEntries(page)
   local entries = {}
   for index, save in ipairs(M.GetSaves()) do
-    entries[index] = { text = M.GetBackupName(save, index), value = index }
+    entries[index] = { text = M.BuildBackupName(save, index), value = index }
   end
 
   return Options.MarkActive(entries, function(index)
@@ -125,17 +125,17 @@ end
 
 --- Ask to restore the picked backup, or say right away why it can't be
 local function AskRestore(page)
-  -- A Restore that would be refused says so now: after the ask it reloads first
   if not M.GetSaves()[page.backupIndex] then
     return
   end
 
+  -- Say no before the ask, since the reload comes right after it
   local ok, reason = M.CanRestore(page.backupIndex)
   if not ok then
     return M:Print(reason)
   end
 
-  AskAboutBackup(page, "ROBOTOOLS_RTSETUP_RESTORE", GetRestoreNote)
+  AskAboutBackup(page, "ROBOTOOLS_RTSETUP_RESTORE", BuildRestoreNote)
 end
 
 --- Make one of the buttons beside the dropdown, right of the region before it
@@ -214,7 +214,7 @@ end
 
 --- Add the header, the backups dropdown with its buttons, and Back up now
 local function AddBackupList(page, anchor)
-  local header = page:AddHeader(anchor, BACKUPS)
+  local header = page:AddHeader(anchor, BACKUPS_TITLE)
   page.backupLabel = header
   page.savesNote = page:AddNote(header, "", nil, -8)
   page.backupIndex = 1 -- a new backup lands at 1
@@ -241,7 +241,7 @@ local function RefreshPickedBackup(page)
 
   local versionText, wontFit = "", {}
   if save then
-    versionText, wontFit = GetOtherVersionLine(save)
+    versionText, wontFit = BuildOtherVersionLine(save)
   end
 
   page.backupWontFit = wontFit

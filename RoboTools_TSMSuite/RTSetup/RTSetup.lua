@@ -279,8 +279,8 @@ end
 --- Check whether a newer version of the Preferred settings is out, and would change something in TSM
 ---@return boolean
 function M.IsNewerThanApplied()
-  local lastApply, preferred = M.db.global.applied, ns.RTSetupData
-  if type(lastApply) ~= "table" or type(preferred) ~= "table" or lastApply.date == preferred.date then
+  local lastApply, preferredData = M.db.global.applied, ns.RTSetupData
+  if type(lastApply) ~= "table" or type(preferredData) ~= "table" or lastApply.date == preferredData.date then
     return false
   end
   return M.HasChanges(nil, M.GetChoice()) and true or false
@@ -341,12 +341,12 @@ function M.UpgradeSnapshot(snapshot)
     return nil
   end
 
-  local itsFormat = tonumber(snapshot.format) or 1
-  if itsFormat > M.FORMAT then
+  local snapshotFormat = tonumber(snapshot.format) or 1
+  if snapshotFormat > M.FORMAT then
     return nil
   end
 
-  for format = itsFormat + 1, M.FORMAT do
+  for format = snapshotFormat + 1, M.FORMAT do
     if SNAPSHOT_MIGRATIONS[format] then
       SNAPSHOT_MIGRATIONS[format](snapshot)
     end
@@ -416,7 +416,7 @@ function M:OnEnable()
   S.AddLoginLine(M, "saying what RT Setup did", M.TakeReportLine)
   S.AddLoginLine(M, "saying this character moved to your account's TSM profile", function()
     if hasSwitched then
-      return M.GetSwitchedLine()
+      return M.BuildSwitchedLine()
     end
   end, true)
 

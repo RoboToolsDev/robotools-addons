@@ -45,10 +45,10 @@ function View:GetHeader(index)
 
         M.ToggleCollapsed(clickedHeader.foldKey, view.key)
         -- Folding a box sizes the window to what's showing, but not in combat, nor over a size the player dragged it to
-        local sizesItself = not clickedHeader.inBox
+        local shouldFit = not clickedHeader.inBox
           and not (InCombatLockdown and InCombatLockdown())
           and not view:GetSavedSize()
-        view:Refresh(false, sizesItself)
+        view:Refresh(false, shouldFit)
 
         -- The bags window's folds are every group tree's too
         if view.key == "bags" then
@@ -199,18 +199,19 @@ function View:AddFoldedPartBlock(blocks, unit, section, foldKey)
 end
 
 --- Add the blocks of an open box: its own header where it needs one, then its sections
-function View:AddOpenBoxBlocks(blocks, unit, order, rtDefault)
+function View:AddOpenBoxBlocks(blocks, unit, order, isDefault)
   local shownSections = self:GetShownSections(unit, order)
 
   -- A box showing just one section of the same name is drawn as that section, not the name twice
-  local asBox = unit.container and not (#shownSections == 1 and shownSections[1].label:lower() == unit.label:lower())
-  if asBox then
+  local isDrawnAsBox = unit.container
+    and not (#shownSections == 1 and shownSections[1].label:lower() == unit.label:lower())
+  if isDrawnAsBox then
     blocks[#blocks + 1] = {
-      label = GetShownLabel(unit.label, rtDefault),
+      label = GetShownLabel(unit.label, isDefault),
       keys = {},
       unit = unit,
       heading = true,
-      rtDefault = rtDefault,
+      rtDefault = isDefault,
       foldKey = unit.key,
     }
   end
@@ -218,27 +219,27 @@ function View:AddOpenBoxBlocks(blocks, unit, order, rtDefault)
   for index, section in ipairs(shownSections) do
     -- A subgroup or a Suggest part folds on its own, and the box's own items fold with the box
     local foldKey
-    if not asBox then
+    if not isDrawnAsBox then
       foldKey = unit.key
     elseif section.depth ~= 1 and section.key ~= unit.key then
       foldKey = section.key
     end
 
-    if asBox and section.path and M.FindFoldedGroupAbove(section.path, self.key) then
+    if isDrawnAsBox and section.path and M.FindFoldedGroupAbove(section.path, self.key) then
       self:AddSpacerBlock(blocks, unit, section)
-    elseif asBox and foldKey and M.IsCollapsed(foldKey, self.key) then
+    elseif isDrawnAsBox and foldKey and M.IsCollapsed(foldKey, self.key) then
       self:AddFoldedPartBlock(blocks, unit, section, foldKey)
     else
       -- Open again
-      if asBox and foldKey and self.heldFolds then
+      if isDrawnAsBox and foldKey and self.heldFolds then
         self.heldFolds[section.key] = nil
       end
 
       -- Right under the box's header, which says this name already. Further down it needs its label
-      local bare, label
-      local isTagged = rtDefault and not asBox
-      if asBox and index == 1 and not foldKey and section.label:lower() == unit.label:lower() then
-        bare = true
+      local isBare, label
+      local isTagged = isDefault and not isDrawnAsBox
+      if isDrawnAsBox and index == 1 and not foldKey and section.label:lower() == unit.label:lower() then
+        isBare = true
       else
         label = GetShownLabel(section.label, isTagged)
       end
@@ -249,18 +250,18 @@ function View:AddOpenBoxBlocks(blocks, unit, order, rtDefault)
         area = "top",
         unit = unit,
         small = section.small,
-        plain = asBox,
-        bare = bare,
+        plain = isDrawnAsBox,
+        bare = isBare,
         rtDefault = isTagged,
         foldKey = foldKey,
-        inBox = asBox or nil,
+        inBox = isDrawnAsBox or nil,
       }
     end
   end
 end
 
 --- Add the block of Full Inventory, or of a folded box: a header, with squares only for an open Full Inventory
-function View:AddWholeBoxBlock(blocks, unit, isFolded, rtDefault)
+function View:AddWholeBoxBlock(blocks, unit, isFolded, isDefault)
   local keys
   if unit.all and not isFolded then
     keys = self:GetAllKeys()
@@ -269,12 +270,12 @@ function View:AddWholeBoxBlock(blocks, unit, isFolded, rtDefault)
   end
 
   blocks[#blocks + 1] = {
-    label = GetShownLabel(unit.label, rtDefault),
+    label = GetShownLabel(unit.label, isDefault),
     keys = keys,
     area = unit.all and "all" or nil,
     unit = unit,
     folded = isFolded,
-    rtDefault = rtDefault,
+    rtDefault = isDefault,
     foldKey = unit.key,
   }
 end
@@ -289,14 +290,14 @@ function View:BuildBlocks(order)
 
   for _, unit in ipairs(M.GetUnits()) do
     local isFolded = M.IsCollapsed(unit.key, self.key)
-    local rtDefault = M.IsDefaultBox(unit.key)
+    local isDefault = M.IsDefaultBox(unit.key)
     if unit.all then
-      self:AddWholeBoxBlock(blocks, unit, isFolded, rtDefault)
+      self:AddWholeBoxBlock(blocks, unit, isFolded, isDefault)
     elseif CountSquares(unit, order) > 0 then
       if isFolded then
-        self:AddWholeBoxBlock(blocks, unit, isFolded, rtDefault)
+        self:AddWholeBoxBlock(blocks, unit, isFolded, isDefault)
       else
-        self:AddOpenBoxBlocks(blocks, unit, order, rtDefault)
+        self:AddOpenBoxBlocks(blocks, unit, order, isDefault)
       end
     end
   end
@@ -318,8 +319,8 @@ function View:MeasureLabel(block)
     self.labelWidths = labelWidths
   end
 
-  local keptKey = role .. "\001" .. block.label
-  local width = labelWidths[keptKey]
+  local labelKey = role .. "\001" .. block.label
+  local width = labelWidths[labelKey]
   if not width then
     local measure = self.measureText
     if not measure then
@@ -335,7 +336,7 @@ function View:MeasureLabel(block)
       width = #block.label * LABEL_CHAR_WIDTH
     end
 
-    labelWidths[keptKey] = width
+    labelWidths[labelKey] = width
   end
 
   return width
@@ -424,8 +425,8 @@ local function MovePenPast(pen, block, place, columns)
 
   place.height = blockHeight
   pen.lineHeight = math.max(pen.lineHeight, blockHeight)
-  local ownLine = HasOwnLine(block) or (block.held and block.held.ownLine)
-  pen.column = ownLine and columns or (pen.column + place.span)
+  local isOnOwnLine = HasOwnLine(block) or (block.held and block.held.ownLine)
+  pen.column = isOnOwnLine and columns or (pen.column + place.span)
 end
 
 --- Work out where everything goes at self.columns. Draws nothing, so every window width can be tried

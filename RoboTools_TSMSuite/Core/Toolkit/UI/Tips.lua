@@ -56,14 +56,14 @@ local function PlaceBeside(tooltip, target)
   local gap = TIP.gap * scale
   local left, right, top = GetScreenEdges(target)
   local _, screenRight = GetScreenEdges(UIParent)
-  local onLeft = left and screenRight and right + gap + width > screenRight and left - gap - width >= 0
+  local isOnLeft = left and screenRight and right + gap + width > screenRight and left - gap - width >= 0
   local side = "TOP"
   if top and top - height < 0 then
     side = "BOTTOM"
   end
 
   tooltip:ClearAllPoints()
-  if onLeft then
+  if isOnLeft then
     tooltip:SetPoint(side .. "RIGHT", target, side .. "LEFT", -TIP.gap, 0)
   else
     tooltip:SetPoint(side .. "LEFT", target, side .. "RIGHT", TIP.gap, 0)
@@ -104,9 +104,9 @@ local function PlacePreview(tooltip, owner)
   local edgeLeft, edgeRight, edgeTop, edgeBottom = GetScreenEdges(edge)
   local _, screenRight = GetScreenEdges(UIParent)
   local _, _, ownerTop, ownerBottom = GetScreenEdges(owner)
-  local roomRight = not (edgeRight and screenRight) or screenRight - edgeRight >= width + gap
-  local roomLeft = not edgeLeft or edgeLeft >= width + gap
-  local onLeft = (IsJoined(edge, "RIGHT") or not roomRight) and roomLeft and not IsJoined(edge, "LEFT")
+  local hasRoomRight = not (edgeRight and screenRight) or screenRight - edgeRight >= width + gap
+  local hasRoomLeft = not edgeLeft or edgeLeft >= width + gap
+  local isOnLeft = (IsJoined(edge, "RIGHT") or not hasRoomRight) and hasRoomLeft and not IsJoined(edge, "LEFT")
 
   local side, offset = "TOP", 0
   if ownerTop and edgeTop then
@@ -117,7 +117,7 @@ local function PlacePreview(tooltip, owner)
   end
 
   tooltip:ClearAllPoints()
-  if onLeft then
+  if isOnLeft then
     tooltip:SetPoint(side .. "RIGHT", edge, side .. "LEFT", -TIP.gap, offset)
   else
     tooltip:SetPoint(side .. "LEFT", edge, side .. "RIGHT", TIP.gap, offset)
@@ -138,9 +138,9 @@ end
 --- Draw the tip that's up. Returns false when it has no lines, and then nothing shows
 local function DrawTooltip()
   local module, context = shownOptions.module, shownOptions.context or "showing a tooltip"
-  local atCursor = shownOptions.anchor == "cursor"
+  local isAtCursor = shownOptions.anchor == "cursor"
   local gameAnchor = "ANCHOR_NONE"
-  if atCursor then
+  if isAtCursor then
     gameAnchor = "ANCHOR_CURSOR"
   end
 
@@ -153,7 +153,7 @@ local function DrawTooltip()
 
   GameTooltip:Show()
   -- Only after Show does the game know how big it is
-  if not atCursor then
+  if not isAtCursor then
     Core.RunSafely(module, context, PlaceTooltip, GameTooltip, shownOwner, shownOptions.anchor)
   end
 
@@ -182,7 +182,7 @@ local function IsUnderMouse(frame)
 end
 
 -- The hovered frame with help on a held key, if the key was down at the last look, and whose data tip it covered
-local helpWatch = { owner = nil, isHeld = false, under = nil }
+local helpWatch = { owner = nil, isHeld = false, frameUnder = nil }
 
 --- Stop watching the help key. With an owner, only when it's that frame's watch
 ---@param owner Frame|nil
@@ -191,7 +191,7 @@ local function EndHelpWatch(owner)
     return
   end
 
-  helpWatch.owner, helpWatch.under = nil, nil
+  helpWatch.owner, helpWatch.frameUnder = nil, nil
   Core.UnregisterEvent(helpWatch, "MODIFIER_STATE_CHANGED")
 end
 
@@ -300,17 +300,17 @@ function Tooltip.AddWrapped(tooltip, text, role)
 end
 
 -- Texts a tip gave our font, each with the game's own to put back, or the next tip on GameTooltip would keep ours
-local restyled = {}
-local fontsHooked = false
+local gameFonts = {}
+local areFontsHooked = false
 
 --- Give the restyled texts the game's own fonts back
 local function PutFontsBack()
-  for fontString, font in pairs(restyled) do
+  for fontString, font in pairs(gameFonts) do
     if font then
       fontString:SetFontObject(font)
     end
 
-    restyled[fontString] = nil
+    gameFonts[fontString] = nil
   end
 end
 
@@ -321,16 +321,16 @@ local function RestyleText(fontString, role, r, g, b)
     return
   end
 
-  if not fontsHooked then
-    fontsHooked = true
+  if not areFontsHooked then
+    areFontsHooked = true
     GameTooltip:HookScript("OnHide", PutFontsBack)
     if GameTooltip.HasScript and GameTooltip:HasScript("OnTooltipCleared") then
       GameTooltip:HookScript("OnTooltipCleared", PutFontsBack)
     end
   end
 
-  if restyled[fontString] == nil then
-    restyled[fontString] = fontString:GetFontObject() or false
+  if gameFonts[fontString] == nil then
+    gameFonts[fontString] = fontString:GetFontObject() or false
   end
 
   fontString:SetFontObject(font)
@@ -439,7 +439,7 @@ local function ShowReveal(text)
   HideOnClick()
 end
 
---- UI.AddTip: the one way to give something a hover tip
+--- What a tip says
 
 --- Read a value that may be a function of the hovered frame
 local function ReadValue(value, owner)
@@ -457,7 +457,7 @@ local function GetOwnText(frame)
 end
 
 --- Add a tip's lines: title, text, the spec's own and the hint
-local function BuildLines(tooltip, spec, owner)
+local function AddTipLines(tooltip, spec, owner)
   local title = ReadValue(spec.title, owner)
   if title and title ~= "" and title ~= GetOwnText(owner) then
     tooltip:AddLine(title, Theme.GetColor("accent"))
@@ -482,7 +482,7 @@ end
 local function DrawTip(owner, spec)
   local kind = spec.kind or "control"
   Tooltip.Show(ReadValue(spec.owner, owner) or owner, function(tooltip)
-    BuildLines(tooltip, spec, owner)
+    AddTipLines(tooltip, spec, owner)
   end, {
     module = ReadValue(spec.module, owner),
     context = spec.context,
@@ -546,7 +546,7 @@ local ShowTip -- set below
 local function RestoreCoveredTip(owner)
   Tooltip.Hide()
 
-  local frameUnder = helpWatch.under
+  local frameUnder = helpWatch.frameUnder
   if frameUnder and IsUnderMouse(frameUnder) then
     local specUnder = frameUnder.rtTip
     if specUnder and not IsHelp(frameUnder, specUnder) and CanShow(frameUnder, specUnder) then
@@ -582,7 +582,7 @@ local function OnHelpKey()
 end
 
 local function WatchHelpKey(owner, frameUnder)
-  helpWatch.owner, helpWatch.isHeld, helpWatch.under = owner, IsHelpKeyHeld(), frameUnder
+  helpWatch.owner, helpWatch.isHeld, helpWatch.frameUnder = owner, IsHelpKeyHeld(), frameUnder
   Core.RegisterEvent(helpWatch, "MODIFIER_STATE_CHANGED", OnHelpKey, "showing help on a held key")
 end
 
@@ -609,6 +609,8 @@ function ShowTip(owner, spec)
     WatchHelpKey(owner, frameUnder)
   end
 end
+
+--- The mouse coming and going
 
 --- Run show() after a delay, unless something cancels it first
 local function RunAfterPause(owner, delay, show)
@@ -760,6 +762,8 @@ local function HookTip(owner, isText)
     owner:EnableMouse(true)
   end
 end
+
+--- UI.AddTip: the one way to give something a hover tip
 
 --- Draw a frame's tip again while it's up, for when what it says changed
 ---@param frame Frame

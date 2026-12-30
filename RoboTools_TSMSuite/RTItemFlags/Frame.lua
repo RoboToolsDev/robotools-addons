@@ -189,8 +189,8 @@ local function AddCellScripts(cell)
   cell:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
   cell:SetScript(
     "OnTextChanged",
-    Core.Guard(M, "editing a cell", function(_, typedByPlayer)
-      if typedByPlayer and M.GetSelectedSource() then
+    Core.Guard(M, "editing a cell", function(_, isTypedByPlayer)
+      if isTypedByPlayer and M.GetSelectedSource() then
         M.OnCellEdited()
       end
     end)

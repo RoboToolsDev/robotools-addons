@@ -31,14 +31,14 @@ local KEEP_ASK = 'Copy your TSM profile "%s" to a new one, "%s"?'
 local FRESH_ASK = 'Start fresh in a new TSM profile, "%s"?'
 -- Either choice, once TSM has that profile
 local UPDATE_ASK = 'Update your TSM profile "%s"?'
-local GONE = "That backup isn't there anymore." -- deleted, or pushed out by newer ones, while the popup was up
+local BACKUP_GONE = "That backup isn't there anymore." -- deleted, or pushed out by newer ones, while the popup was up
 
 -- Keep my TSM groups comes first, since it's the recommended one
 M.CHOICE_LABELS = { [M.MODE_ADD] = "Keep my TSM groups", [M.MODE_FRESH] = "Start fresh" }
 M.CHOICE_ORDER = { M.MODE_ADD, M.MODE_FRESH }
 local CHOICE_POPUPS = { [M.MODE_ADD] = "ROBOTOOLS_RTSETUP_ADD", [M.MODE_FRESH] = "ROBOTOOLS_RTSETUP_APPLY" }
 
--- Color codes for the page's text, read as each line is written, so a theme switched in TSM shows
+--- Color codes for the page's text, read as each line is written, so a theme switched in TSM shows
 
 local function GetGoldCode()
   return Options.GetCode("key")
@@ -52,8 +52,10 @@ local function GetGoodCode()
   return Options.GetCode("good")
 end
 
---- Write that a newer version of the Preferred settings is out, or ""
-function M.GetNewerNote()
+--- The page's words
+
+--- Build the note that a newer version of the Preferred settings is out, or ""
+function M.BuildNewerNote()
   local lastApply = M.db.global.applied
   if not (lastApply and M.IsNewerThanApplied()) then
     return ""
@@ -61,14 +63,14 @@ function M.GetNewerNote()
   return ("Newer than the version you applied (%s)."):format(tostring(lastApply.date))
 end
 
---- Write the version line, and the TSM profile it was applied to. That's from the last Apply, not the profile pick
-function M.GetInfoText()
-  local preferred = ns.RTSetupData
-  if type(preferred) ~= "table" then
+--- Build the version line, and the TSM profile it was applied to. That's from the last Apply, not the profile pick
+function M.BuildInfoText()
+  local preferredData = ns.RTSetupData
+  if type(preferredData) ~= "table" then
     return ""
   end
 
-  local text = ("Version %s"):format(tostring(preferred.date))
+  local text = ("Version %s"):format(tostring(preferredData.date))
   local lastApply = M.db.global.applied
   if lastApply and not M.IsNewerThanApplied() then
     local profileText = type(lastApply.profile) == "string" and (" to TSM profile: %s"):format(lastApply.profile) or ""
@@ -78,31 +80,31 @@ function M.GetInfoText()
   return text
 end
 
---- Write what an Apply by this choice would skip, when the installed TSM keeps its data another way, else nil
+--- Build what an Apply by this choice would skip, when the installed TSM keeps its data another way, else nil
 ---@param mode string|nil
 local function BuildSkippedNote(mode)
-  local preferred = ns.RTSetupData
+  local preferredData = ns.RTSetupData
   local installedDBVersion = M.GetDBVersion()
-  if not (mode and type(preferred) == "table" and installedDBVersion and preferred.tsmDBVersion) then
+  if not (mode and type(preferredData) == "table" and installedDBVersion and preferredData.tsmDBVersion) then
     return nil
   end
 
-  if installedDBVersion == preferred.tsmDBVersion then
+  if installedDBVersion == preferredData.tsmDBVersion then
     return nil
   end
 
   local names = M.GetPreferredSkippedParts(mode)
   if #names > 0 then
-    return ("%s skipped (made with TSM %s)."):format(M.BuildSkippedText(names), tostring(preferred.tsmVersion))
+    return ("%s skipped (made with TSM %s)."):format(M.BuildSkippedText(names), tostring(preferredData.tsmVersion))
   end
 end
 
---- Write the warning under the version line: a newer version, and what an Apply by this choice would skip
+--- Build the warning under the version line: a newer version, and what an Apply by this choice would skip
 ---@param mode string|nil
 ---@return string
-function M.GetInfoNote(mode)
+function M.BuildInfoNote(mode)
   local lines = {}
-  local newerNote = M.GetNewerNote()
+  local newerNote = M.BuildNewerNote()
   if newerNote ~= "" then
     lines[1] = newerNote
   end
@@ -111,8 +113,8 @@ function M.GetInfoNote(mode)
   return table.concat(lines, "\n")
 end
 
---- Write what Start fresh replaces for every profile, or ""
-local function GetReplacedNote()
+--- Build what Start fresh replaces for every profile, or ""
+local function BuildReplacedNote()
   local changes = M.CanUseTSMData() and M.GetPreferredPreview(M.MODE_FRESH)
   if not changes then
     return ""
@@ -143,19 +145,21 @@ local function GetReplacedNote()
   return ("\n\nReplaces your %s for every profile."):format(table.concat(replacedKinds, ", and "))
 end
 
---- Write the ask for a choice, by its plan
-local function GetAskText(mode)
-  local plan = M.GetApplyPlan(mode)
-  if plan.copyFrom then
-    return KEEP_ASK:format(tostring(plan.copyFrom), plan.profile)
+--- Build the ask for a choice, by its plan
+local function BuildAskText(mode)
+  local applyPlan = M.GetApplyPlan(mode)
+  if applyPlan.copyFrom then
+    return KEEP_ASK:format(tostring(applyPlan.copyFrom), applyPlan.profile)
   end
 
-  if plan.rules == M.MODE_ADD then
-    return UPDATE_ASK:format(plan.profile)
+  if applyPlan.rules == M.MODE_ADD then
+    return UPDATE_ASK:format(applyPlan.profile)
   end
 
-  return FRESH_ASK:format(plan.profile) .. GetReplacedNote()
+  return FRESH_ASK:format(applyPlan.profile) .. BuildReplacedNote()
 end
+
+--- Popups
 
 --- Ask before applying the Preferred settings, or say right away why they can't be
 local function AskApply(mode)
@@ -169,7 +173,7 @@ local function AskApply(mode)
     return M:Print(reason)
   end
 
-  UI.ShowConfirm(CHOICE_POPUPS[mode], GetAskText(mode), M.GetWaitingNote())
+  UI.ShowConfirm(CHOICE_POPUPS[mode], BuildAskText(mode), M.BuildWaitingNote())
 end
 
 --- Reload, and write inside that reload. A reload asked for after the write can be blocked (Saves.lua)
@@ -196,7 +200,7 @@ end
 
 --- Make the two choices' asks
 local function CreateChoicePopups()
-  -- The first %s is GetAskText, the second M.GetWaitingNote
+  -- The first %s is BuildAskText, the second M.BuildWaitingNote
   UI.CreateConfirm(
     "ROBOTOOLS_RTSETUP_APPLY",
     "%s%s" .. RELOADS,
@@ -230,7 +234,7 @@ end
 
 --- Make the ask before an imported setup is applied
 local function CreateImportPopup()
-  -- The first %s is the setup's name, the second M.GetWaitingNote
+  -- The first %s is the setup's name, the second M.BuildWaitingNote
   UI.CreateConfirm(
     "ROBOTOOLS_RTSETUP_APPLY_IMPORT",
     "Apply %s?\n\n" .. OVERWRITE .. "%s" .. RELOADS,
@@ -244,21 +248,21 @@ local function CreateImportPopup()
 end
 
 local function GetRestoredName(_, save)
-  return type(save) == "table" and M.GetBackupName(save) or "that backup"
+  return type(save) == "table" and M.BuildBackupName(save) or "that backup"
 end
 
 --- Restore the backup Restore's ask holds
 local function RestoreBackup(_, save)
   local index = M.FindSaveIndex(save)
   if not index then
-    return false, GONE
+    return false, BACKUP_GONE
   end
   return M.Restore(index)
 end
 
 --- Make Restore's ask
 local function CreateRestorePopup()
-  -- The second %s is GetRestoreNote (Backups.lua)
+  -- The second %s is BuildRestoreNote (Backups.lua)
   UI.CreateConfirm(
     "ROBOTOOLS_RTSETUP_RESTORE",
     'Restore "%s"?\n\n%s\n\nYour UI will reload.',
@@ -280,7 +284,7 @@ local function OnDeleteConfirmed(_, save)
   if index then
     M.DeleteBackup(index)
   else
-    M:Print(GONE)
+    M:Print(BACKUP_GONE)
   end
 
   ReloadPage()
@@ -293,7 +297,7 @@ local function OnRenameConfirmed(popup, save)
   if index then
     M.RenameBackup(index, box and box:GetText() or "")
   else
-    M:Print(GONE)
+    M:Print(BACKUP_GONE)
   end
 
   ReloadPage()
@@ -311,6 +315,8 @@ local function CreatePopups()
   local renameOptions = { editBox = true, module = M, context = "renaming a TSM backup" }
   UI.CreateConfirm("ROBOTOOLS_RTSETUP_RENAME", 'Rename backup "%s":', OnRenameConfirmed, renameOptions)
 end
+
+--- The import window
 
 --- Make the line under the paste box: the error, or which setup it is and what it changes
 local function CreateImportStatus(window)
@@ -363,7 +369,7 @@ local function AskApplyImported()
   end
 
   local name = ('%s"%s"|r'):format(GetGoldCode(), tostring(M.imported.label))
-  UI.ShowConfirm("ROBOTOOLS_RTSETUP_APPLY_IMPORT", name, M.GetWaitingNote())
+  UI.ShowConfirm("ROBOTOOLS_RTSETUP_APPLY_IMPORT", name, M.BuildWaitingNote())
 end
 
 --- Make the import window: the paste box, the summary under it, Import and Apply
@@ -413,6 +419,8 @@ function M.OpenImportWindow()
   window.box:SetFocus()
   return window
 end
+
+--- The profile pick
 
 --- List the profile pick's entries. Off is "", since a dropdown entry's value can't be nil
 local function GetProfileEntries()
@@ -474,8 +482,8 @@ function M.OnAccountProfileRenamed()
   end
 end
 
---- Write which TSM profile this character is on, when it isn't the account's pick
-local function GetOtherProfileLine()
+--- Build which TSM profile this character is on, when it isn't the account's pick
+local function BuildOtherProfileLine()
   local accountProfile, currentProfile = M.GetAccountProfile(), M.GetProfile()
   if not (accountProfile and currentProfile) or currentProfile == accountProfile then
     return ""
@@ -483,8 +491,10 @@ local function GetOtherProfileLine()
   return ('This character is on TSM profile "%s".'):format(currentProfile)
 end
 
+--- The section
+
 --- Add the tour's own box, shown in place of the page's while the tour runs
-local function AddSetupFace(page, infoNote)
+local function AddTourBox(page, infoNote)
   local setupBox = S.CreateSetupRowFrame("tsm", page.panel, function()
     page:Reload()
   end)
@@ -507,12 +517,13 @@ local function AddSetupFace(page, infoNote)
   end)
 end
 
---- Write the version line's hover: what the two choices do, and the TSM version the settings were made with
+--- Build the version line's hover: what the two choices do, and the TSM version the settings were made with
 local function BuildInfoTip()
   local profile = ('TSM profile "%s"'):format(M.GetTargetProfile())
   local infoTip = INFO_TIP:format(profile, profile, profile)
-  local preferred = ns.RTSetupData
-  local madeWithLine = type(preferred) == "table" and ("\n\nMade with TSM %s."):format(tostring(preferred.tsmVersion))
+  local preferredData = ns.RTSetupData
+  local madeWithLine = type(preferredData) == "table"
+      and ("\n\nMade with TSM %s."):format(tostring(preferredData.tsmVersion))
     or ""
   return infoTip .. madeWithLine
 end
@@ -539,6 +550,7 @@ local function CreatePageChoiceBox(page)
       end
       page:Reload()
     end,
+    --- The picked one can't be taken back, and the page has its own newer-version note
     function() return false end,
     true,
     function() return GetProfileRoom(page) end
@@ -565,7 +577,7 @@ local function RefreshPreferredNotes(page, isGuided)
     pickedMode = M.GetSetupPick()
   end
 
-  page.infoNote:Set(M.GetInfoNote(pickedMode), "warn")
+  page.infoNote:Set(M.BuildInfoNote(pickedMode), "warn")
   local reason = M.GetCantApplyReason()
   if reason then
     page.appliedNote:Set(reason, "bad")
@@ -603,7 +615,7 @@ end
 
 --- Redraw the section. While the tour runs, its own box stands in for the page's
 local function RefreshPreferredSection(page)
-  page.info:SetText(M.GetInfoText())
+  page.info:SetText(M.BuildInfoText())
   if page.pick ~= M.MODE_ADD and page.pick ~= M.MODE_FRESH then
     page.pick = M.GetChoice()
   end
@@ -613,7 +625,7 @@ local function RefreshPreferredSection(page)
   page.appliedNote:SetShown(not isGuided and not isOffered)
   page.choiceBox:SetShown(not isGuided and isOffered)
   page.applyButton:SetShown(not isGuided and isOffered)
-  page.profileNote:Set(isGuided and "" or GetOtherProfileLine(), "warn") -- before the box, whose room counts this note
+  page.profileNote:Set(isGuided and "" or BuildOtherProfileLine(), "warn") -- before the box, whose room counts it
   if isOffered then
     page.choiceBox.Refresh()
   end
@@ -659,8 +671,8 @@ local function AddPreferredSection(page, anchor)
   page.preferredEnd = sectionEnd
   page:AddLoader(function() RefreshPreferredSection(page) end)
 
-  AddSetupFace(page, infoNote)
-  -- Added after AddSetupFace, whose loader shows or hides the tour's box
+  AddTourBox(page, infoNote)
+  -- Added after AddTourBox, whose loader shows or hides the tour's box
   page:AddLoader(function() PlaceSectionEnd(page) end)
 
   return sectionEnd

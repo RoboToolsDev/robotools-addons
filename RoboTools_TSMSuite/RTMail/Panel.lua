@@ -41,7 +41,7 @@ local ANSWER_CONTEXT = "updating after the game asked about a mail"
 local ASKED_EVENT = "SECURE_TRANSFER_CONFIRM_SEND_MAIL" -- the game asks if you know who gets the mail
 
 local mailShownAt
-local stuckSince -- a new table each time it starts to look stuck, so the timer can check it's the same
+local stuckMark -- a new table each time it starts to look stuck, so the timer can check it's the same one
 local stuckSaid -- what chat said this visit: nil, "said", or "saidAgain" once the stuck inbox was closed
 
 -- Never a popup. The second one is for once that inbox is closed, when only a reload helps
@@ -52,7 +52,7 @@ local STUCK_AGAIN_LINE = "TSM's mail is still stuck, so this mailbox won't open 
 local NOBODY_LINE = "Nobody gets mail on this realm yet."
 local SET_WHO_BUTTON = "Set who gets mail"
 local NOBODY_TIP = "Pick who gets which groups of items on RT Mail's page."
-local EMPTY_TAB = { grouped = {}, additional = {}, all = {} } -- for a tab with no row. Never change it
+local EMPTY_TAB = { grouped = {}, additional = {}, all = {} } -- for a tab with no line. Never change it
 
 -- Ungrouped Items' sections, top to bottom. "grouped" is what the player held back with -
 local HELD_SECTIONS = { "grouped", "unpicked", "ungrouped" }
@@ -73,7 +73,7 @@ local drawnSignatures = {}
   without TSM's switch button, and once that's closed nothing opens until a reload. Only that inbox counts, since a
   normal close has no mail window for a moment too.
 ]]
-local function LooksLikeTSMMailStuck()
+local function DoesTSMMailLookStuck()
   if not (mailShownAt and Core.GetNow() - mailShownAt >= TSM_STUCK_AFTER_SECONDS and M.IsTSMLoaded()) then
     return false
   end
@@ -100,6 +100,8 @@ UI.CreateConfirm(
   }
 )
 
+--- The lists
+
 --- Make one line per item from the scan's one entry per stack
 local function GroupByItem(entries)
   local lines, lineByItem = {}, {}
@@ -114,7 +116,7 @@ local function GroupByItem(entries)
         reason = entry.reason,
         group = entry.group,
         hasBlankLine = entry.hasBlankLine,
-        kinds = entry.kinds,
+        tabLabels = entry.tabLabels,
       }
       lineByItem[entry.item] = line
       lines[#lines + 1] = line
@@ -132,7 +134,7 @@ local function BuildCountText(line)
 end
 
 --- Say why an item is in Ungrouped Items, for its tooltip
-local function GetReasonText(line)
+local function BuildReasonText(line)
   local reason
   if line.reason and line.hasBlankLine then
     reason = "The line that picks it has no character yet."
@@ -144,15 +146,15 @@ local function GetReasonText(line)
     reason = "You held it back with -."
   end
 
-  if line.kinds and #line.kinds > 0 then
-    reason = reason .. " Its line mails it to " .. table.concat(line.kinds, ", ") .. "."
+  if line.tabLabels and #line.tabLabels > 0 then
+    reason = reason .. " Its line mails it to " .. table.concat(line.tabLabels, ", ") .. "."
   end
 
   return reason
 end
 
 --- Say what a row's + or - does, for its tooltip
-local function GetActionTip(button)
+local function BuildActionTip(button)
   local row = button.row
   local line, section = row.data, row.section
   if not line or not section then
@@ -168,10 +170,10 @@ local function GetActionTip(button)
   end
 
   if section.key == "grouped" then
-    return "Send again: back to Grouped Items under " .. table.concat(line.kinds or {}, " and ") .. "."
+    return "Send again: back to Grouped Items under " .. table.concat(line.tabLabels or {}, " and ") .. "."
   end
 
-  if M.GetOpenKind().nobody then
+  if M.GetOpenKind().isNobody then
     return NOBODY_TIP
   end
 
@@ -190,7 +192,7 @@ local function OnActionClicked(button)
     M.SetMove(line.item, section.key == "grouped" and "ignored" or nil)
   elseif section.key == "grouped" then
     M.SetMove(line.item, nil) -- back to its own tab
-  elseif not M.GetOpenKind().nobody then
+  elseif not M.GetOpenKind().isNobody then
     -- With nobody set there's no tab to send it with
     M.SetMove(line.item, M.GetOpenKind().key)
   end
@@ -209,7 +211,7 @@ local function FillRowTooltip(tooltip, row)
   tooltip:SetHyperlink(line.link)
   if section.list == "held" then
     tooltip:AddLine(" ")
-    Tooltip.AddWrapped(tooltip, "Not mailed. " .. GetReasonText(line), "accent")
+    Tooltip.AddWrapped(tooltip, "Not mailed. " .. BuildReasonText(line), "accent")
   elseif section.key == "additional" then
     tooltip:AddLine(" ")
     Tooltip.AddWrapped(
@@ -222,7 +224,7 @@ end
 
 --- Make a row for a list: "send" rows have a - button, "held" rows a +
 local function CreateRow(rowType, child)
-  local row = UI.CreateListRow(child, LIST_WIDTH, ROW_HEIGHT, { action = true, actionTip = GetActionTip, module = M })
+  local row = UI.CreateListRow(child, LIST_WIDTH, ROW_HEIGHT, { action = true, actionTip = BuildActionTip, module = M })
   row.action.glyph:SetText(rowType == "held" and "+" or "-")
 
   UI.AddDevFields(row, function(self)
@@ -236,7 +238,7 @@ local function CreateRow(rowType, child)
       { "Section", section and section.key or "unknown" },
       { "Item", tostring(line.link) },
       { "Items / stacks", ("%s / %s"):format(tostring(line.count), tostring(line.stacks)) },
-      { "Mail to", table.concat(line.kinds or {}, " and ") },
+      { "Mail to", table.concat(line.tabLabels or {}, " and ") },
       { "Held back because", line.reason and tostring(line.reason) or "not held" },
     }
   end)
@@ -276,7 +278,7 @@ local function BuildLineSignature(line)
     tostring(line.reason),
     tostring(line.group),
     tostring(line.hasBlankLine),
-    table.concat(line.kinds or {}, ","),
+    table.concat(line.tabLabels or {}, ","),
   }, FIELD_SEPARATOR)
 end
 
@@ -303,6 +305,8 @@ local function DrawList(list, name, sections, emptyText)
   drawnSignatures[name] = signature
   list:Set(sections, emptyText)
 end
+
+--- The two boxes
 
 --- Get the room the two boxes share, and a folded box's height
 local function GetBoxRoom()
@@ -384,15 +388,17 @@ local function CreateBox(title, key)
   return box, header, list
 end
 
+--- Tabs and the Send button
+
 --- Write a tab's hover: its character, then the groups going to them
 local function BuildTabTip(kind)
-  if kind.nobody then
+  if kind.isNobody then
     return NOBODY_TIP
   end
 
-  local row = M.FindKindRow(kind)
+  local line = M.FindKindLine(kind)
   local picks = {}
-  for _, pick in ipairs(row and row.picks or {}) do
+  for _, pick in ipairs(line and line.picks or {}) do
     picks[#picks + 1] = Core.MailTargets.GetPickLabel(pick)
   end
 
@@ -411,7 +417,7 @@ local function GetTabList()
     list[#list + 1] = {
       key = kind.key,
       label = M.GetTabLabel(kind),
-      tipIsData = not kind.nobody,
+      tipIsData = not kind.isNobody,
       tip = function() return BuildTabTip(kind) end,
     }
   end
@@ -433,14 +439,14 @@ local function RefreshSendButton(kind, stackCount)
 end
 
 --- List the held back entries a tab shows: only Bind on Equip gear on a disenchant-only tab
-local function ListShownHeldEntries(entries, heldBoEOnly)
-  if not heldBoEOnly then
+local function ListShownHeldEntries(entries, isHeldBoEOnly)
+  if not isHeldBoEOnly then
     return entries
   end
 
   local boeOnly = {}
   for _, entry in ipairs(entries) do
-    if entry.boe then
+    if entry.isBoE then
       boeOnly[#boeOnly + 1] = entry
     end
   end
@@ -452,7 +458,7 @@ end
 local function DrawHeldList(view, kind)
   local heldSections = {}
   for _, key in ipairs(HELD_SECTIONS) do
-    local entries = ListShownHeldEntries(view.ignored[key], kind.heldBoEOnly)
+    local entries = ListShownHeldEntries(view.ignored[key], kind.isHeldBoEOnly)
     heldSections[#heldSections + 1] = BuildSection("held", key, SECTION_NAMES[key], entries)
   end
 
@@ -460,7 +466,7 @@ local function DrawHeldList(view, kind)
     heldList,
     "held",
     heldSections,
-    kind.heldBoEOnly and "No BoE items are being held back." or "Nothing is being held back."
+    kind.isHeldBoEOnly and "No BoE items are being held back." or "Nothing is being held back."
   )
 end
 
@@ -517,6 +523,8 @@ local function OnSendClicked()
 
   M.SendBatch(kind)
 end
+
+--- Making the panel
 
 --- Make the tab bar across the top
 local function CreateTabs()
@@ -592,6 +600,8 @@ local function CreateWindow()
   }
 end
 
+--- Finding the mail window
+
 --- Find the mail window the player sees. After a stuck TSM mail the game's can say it's shown when it isn't
 local function FindMailWindow()
   local tsmWindow = UI.FindTSMWindow(M.IsTSMMailOpen())
@@ -606,7 +616,7 @@ end
 
 --- Say in chat that TSM's mail is stuck, if it still looks that way since mark
 local function SayIfTSMMailStillStuck(mark)
-  if stuckSince == mark and not stuckSaid and LooksLikeTSMMailStuck() then
+  if stuckMark == mark and not stuckSaid and DoesTSMMailLookStuck() then
     stuckSaid = "said"
     M:Print(STUCK_LINE)
   end
@@ -618,13 +628,13 @@ local function CheckTSMMailStuck()
     return
   end
 
-  if LooksLikeTSMMailStuck() then
-    if stuckSince then
+  if DoesTSMMailLookStuck() then
+    if stuckMark then
       return
     end
 
     local mark = {}
-    stuckSince = mark
+    stuckMark = mark
     C_Timer.After(
       TSM_STUCK_FOR_SECONDS,
       Core.Guard(M, STUCK_CONTEXT, function() SayIfTSMMailStillStuck(mark) end)
@@ -632,7 +642,7 @@ local function CheckTSMMailStuck()
     return
   end
 
-  stuckSince = nil
+  stuckMark = nil
 
   -- That inbox was closed, and from now on this mailbox opens nothing
   if stuckSaid == "said" and not MailFrame:IsVisible() then
@@ -711,7 +721,7 @@ local function OnMailboxOpened()
   end
 
   isMailOpen = true
-  mailShownAt, stuckSince, stuckSaid = Core.GetNow(), nil, nil
+  mailShownAt, stuckMark, stuckSaid = Core.GetNow(), nil, nil
 
   -- TSM's window shows a frame later, and the core's watch catches it
   UI.WatchDockWindow(DOCK_NAME, FindMailWindow, M, DOCK_CONTEXT)
@@ -728,7 +738,7 @@ local function OnMailboxClosed()
     M.ForgetSent()
   end
 
-  isMailOpen, M.isPending, mailShownAt, stuckSince, stuckSaid = false, false, nil, nil, nil
+  isMailOpen, M.isPending, mailShownAt, stuckMark, stuckSaid = false, false, nil, nil, nil
   question = nil
   M.DropScan()
   drawnSignatures = {} -- the next mailbox draws both lists

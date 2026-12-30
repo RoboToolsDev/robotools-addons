@@ -1,12 +1,6 @@
 --[[
   The one sync between TSM and RoboTools. TSM's groups are the truth, and our windows are views of them.
-  An edit made in TSM just counts. A check point (login, the bags or the settings opening, the watcher below) reads it
-  and redraws our windows.
-  An edit made in one of our windows waits, and so does a repair of our groups. Sync writes them in one reload, after a
-  backup. Cancel drops every edit, but a repair still waits. Closing the bags, any other reload, a logout or a quit
-  drops the edits too, all but the Do Not Sell ones. An edit whose group TSM renamed or deleted since is skipped and
-  named in chat.
-  RT Group Picker's exit hook does the write (Core.Sync.SetExitWriter).
+  RT Group Picker's exit hook writes what waits (Core.Sync.SetExitWriter).
 ]]
 
 local _, ns = ...
@@ -21,7 +15,7 @@ local WATCH_EVERY = 1 -- seconds between two looks at TSM while one of our windo
 --- What waits for Sync
 
 --- Check whether our groups are in TSM on this profile. Only then does a Sync number what it made or moved
-local function IsManaged()
+local function AreOurGroupsInTSM()
   return Core.DNSGroup.GetRolePath("equipment") ~= nil
 end
 
@@ -34,6 +28,7 @@ local function CountRepairs()
   if S.IsSetupPending() then
     return { add = 0, strays = 0 }
   end
+
   local DNSGroup = Core.DNSGroup
   return { add = #DNSGroup.GetMissingRoles(), strays = #DNSGroup.GetStrays() }
 end
@@ -109,7 +104,7 @@ end
   blocks a reload asked for after a frame was shown or hidden. It reloads once the click's code is done, so everything
   is written in that reload.
 ]]
-local function DoSync()
+local function ReloadAndSync()
   Core.Sync.SetReloading(true) -- a reload that keeps what's waiting
   UI.Reload(nil, function()
     -- What waits is written under the name TSM has for the profile now
@@ -120,7 +115,7 @@ local function DoSync()
 end
 
 --- Drop the waiting edits. TSM stays as it is and nothing reloads
-local function DoCancel()
+local function CancelWaitingEdits()
   -- First, or after a rename in TSM the edits still name the old profile, and no item goes back
   Core.ProfileMatch.Run()
 
@@ -130,7 +125,7 @@ local function DoCancel()
   Core.FileSystem.Refresh()
 end
 
-Core.Sync.SetOffer({ sync = DoSync, cancel = DoCancel, footer = GetSyncFooter })
+Core.Sync.SetOffer({ sync = ReloadAndSync, cancel = CancelWaitingEdits, footer = GetSyncFooter })
 
 --- Run Sync from chat, for a player who can't see the footer
 local function RunSyncCommand()
@@ -254,7 +249,7 @@ Core.Options.OnWindowOpened(function() Core.Sync.Check("settings") end)
 
 --- The watcher: while one of our windows is open, it looks at TSM's groups. Our own waiting edits don't count
 
-local watch = { elapsed = 0 }
+local watchState = { elapsed = 0 }
 
 --- Check whether the bags or the settings are open. The groups sidebar only shows docked on the bags
 local function IsAnyWindowOpen()
@@ -269,33 +264,33 @@ end
 
 --- Once a second while a window is open, check again when TSM's groups changed since the last look
 local function OnWatcherUpdate(_, elapsed)
-  watch.elapsed = watch.elapsed + (elapsed or 0)
-  if watch.elapsed < WATCH_EVERY then
+  watchState.elapsed = watchState.elapsed + (elapsed or 0)
+  if watchState.elapsed < WATCH_EVERY then
     return
   end
 
-  watch.elapsed = 0
+  watchState.elapsed = 0
   if not IsAnyWindowOpen() then
-    watch.lastSeen = nil
+    watchState.lastGroupsSeen = nil
     return
   end
 
   -- With the profile's name, since two profiles can have the same groups and items but not the same jobs
   local fingerprint = Core.Sync.CalculateFingerprint()
-  local seen = fingerprint and (TSM.GetProfileName() .. "|" .. fingerprint)
-  if watch.lastSeen and seen and seen ~= watch.lastSeen then
+  local groupsSeen = fingerprint and (TSM.GetProfileName() .. "|" .. fingerprint)
+  if watchState.lastGroupsSeen and groupsSeen and groupsSeen ~= watchState.lastGroupsSeen then
     Core.Sync.Check("tsm")
   end
 
-  watch.lastSeen = seen
+  watchState.lastGroupsSeen = groupsSeen
 end
 
-local watcher = CreateFrame("Frame")
-watcher:SetScript(
+local watchFrame = CreateFrame("Frame")
+watchFrame:SetScript(
   "OnUpdate",
   Core.Guard(S, "watching TSM for changes while a RoboTools window is open", OnWatcherUpdate)
 )
-S.syncWatcher = watcher -- for the tests
+S.syncWatcher = watchFrame -- for the tests
 
 -- Sync's reload also numbers what it made or moved. The player's own groups are never renamed
 UI.OnReload(function()
@@ -303,7 +298,7 @@ UI.OnReload(function()
     return
   end
 
-  if IsManaged() then
+  if AreOurGroupsInTSM() then
     local plan = Core.Order.PlanOrder()
     if #plan.renames > 0 then
       Core.Order.Apply(plan)

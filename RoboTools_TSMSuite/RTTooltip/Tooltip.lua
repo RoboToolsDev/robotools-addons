@@ -1,4 +1,4 @@
---- RT Tooltip: turns the lines' values into rows on the item tooltips. Drawing.lua puts them there
+-- RT Tooltip: turns the lines' values into rows on the item tooltips. Drawing.lua puts them there
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTTooltip
@@ -55,7 +55,7 @@ end
 
 --- Formatting a value
 
---- Write a number: one decimal for a small fraction, else rounded with thousands separators
+--- Format a number: one decimal for a small fraction, else rounded with thousands separators
 local function FormatNumber(value)
   if value ~= math.floor(value) and math.abs(value) < 100 then
     return ("%.1f"):format(value)
@@ -66,7 +66,7 @@ local function FormatNumber(value)
   return addSeparators and addSeparators(value) or tostring(value)
 end
 
---- Write a trend: "[^3%]" in TSM's green (0% counts as up, like TSM), "[v1%]" in its red
+--- Format a trend: "[^3%]" in TSM's green (0% counts as up, like TSM), "[v1%]" in its red
 function M.FormatTrend(trend)
   if not trend then
     return NO_TREND
@@ -80,7 +80,7 @@ function M.FormatTrend(trend)
   return "[" .. caret .. Theme.GetCode(isUp and "positive" or "negative") .. ("%d%%|r"):format(math.abs(trend)) .. "]"
 end
 
---- Write one value, or return nil when the line should be hidden. quantity multiplies gold values only
+--- Format one value, or return nil when the line should be hidden. quantity multiplies gold values only
 function M.FormatValue(line, value, quantity, reference)
   if type(value) ~= "number" then
     return nil
@@ -114,10 +114,10 @@ function M.FormatValue(line, value, quantity, reference)
   return FormatNumber(value)
 end
 
---- The block on item tooltips
+--- Our lines on item tooltips
 
---- Check whether the block shows now. A Custom key with nothing bound yet shows it, so it never vanishes silently
-local function ShouldShowBlock()
+--- Check whether our lines show now. A Custom key with nothing bound yet shows them, so they never vanish silently
+local function ShouldShowLines()
   local show = M.db.global.show
   if not M.KEY_OFFERED[show] then
     return true
@@ -203,7 +203,7 @@ function M.BuildSuggestRow(line, suggest, hasValue)
     if not hasValue then
       return nil
     end
-    return { label = Core.Config.NO_SUGGESTION, flag = true, color = { Theme.GetColor("textDim") } }
+    return { label = Core.Config.NO_SUGGESTION, isLabelOnly = true, color = { Theme.GetColor("textDim") } }
   end
 
   local flag = not suggest.isKept and Core.Flags.GetRow(suggest.kind)
@@ -215,7 +215,11 @@ function M.BuildSuggestRow(line, suggest, hasValue)
   end
 
   local name = line.label ~= "" and line.label or Core.Config.SUGGEST_NAME
-  return { label = name .. ": " .. Core.Suggest.GetSuggestText(suggest), flag = true, color = line.color or ownColor }
+  return {
+    label = name .. ": " .. Core.Suggest.GetSuggestText(suggest),
+    isLabelOnly = true,
+    color = line.color or ownColor,
+  }
 end
 
 --- Get a line's value for the copy in a bag slot: with used charges the game pays less than TSM's Vendor Sell says
@@ -263,11 +267,11 @@ local function BuildValueRow(lineEntry, text, quantity)
     label = label .. " x" .. quantity
   end
 
-  return { label = label, text = text, flag = line.format == "flag", color = M.GetLineColor(line) }
+  return { label = label, text = text, isLabelOnly = line.format == "flag", color = M.GetLineColor(line) }
 end
 
 --[[
-  Make what gets drawn: { label, text, flag, color } for a line, { section, label, color, format } for a header or
+  Make what is drawn: { label, text, isLabelOnly, color } for a line, { section, label, color, format } for a header or
   divider, and M.BuildTableRow's for a block
 ]]
 local function BuildRows(tooltipData, itemString, link, quantity)
@@ -319,12 +323,12 @@ local function BuildRows(tooltipData, itemString, link, quantity)
 end
 
 --- Work out the rows for the item on a tooltip, and draw them
-local function AddBlock(tooltip, tooltipData)
+local function AddLinesToTooltip(tooltip, tooltipData)
   if tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip then
     return
   end
 
-  if not ShouldShowBlock() then
+  if not ShouldShowLines() then
     return
   end
 
@@ -377,9 +381,9 @@ local function OnModifierChanged(_, key)
   end
 end
 
---- Put the block on item tooltips. A tooltip hook can't be taken off, so turning the module off takes a reload
+--- Put our lines on item tooltips. A tooltip hook can't be taken off, so turning the module off takes a reload
 function M.EnableHook()
-  HookItemTooltips(Core.Guard(M, "adding prices to an item tooltip", AddBlock))
+  HookItemTooltips(Core.Guard(M, "adding prices to an item tooltip", AddLinesToTooltip))
 
   -- Another of the player's accounts changed the lines, or what the Suggest is worked out from
   Core.AccountSync.OnSettingsArrived(function()

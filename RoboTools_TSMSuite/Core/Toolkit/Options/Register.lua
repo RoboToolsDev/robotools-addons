@@ -31,9 +31,9 @@ function Options.RegisterChildren(isListedFirst, restHeading)
 
   local pages = Options.pendingChildren
   table.sort(pages, function(a, b)
-    local aGoesFirst, bGoesFirst = IsFirstPage(a), IsFirstPage(b)
-    if aGoesFirst ~= bGoesFirst then
-      return aGoesFirst
+    local isAFirst, isBFirst = IsFirstPage(a), IsFirstPage(b)
+    if isAFirst ~= isBFirst then
+      return isAFirst
     end
     return Core.CompareModules(a.M, b.M, a.outer.name, b.outer.name)
   end)
@@ -50,7 +50,7 @@ function Options.RegisterChildren(isListedFirst, restHeading)
   Options.pendingChildren = {}
 end
 
---- List or unlist a page that is never Registered, like Debug. The window's list catches up the next time it opens
+--- List or unlist a page that never calls Page:Register, like Debug's. The window's list catches up when next opened
 ---@param page RoboTools.Page
 ---@param isListed boolean
 function Options.SetPageListed(page, isListed)

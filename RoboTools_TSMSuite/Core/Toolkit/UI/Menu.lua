@@ -10,7 +10,7 @@ local UI = Core.UI
 local ROW_HEIGHT, EDGE = UI.DROPDOWN_ROW_HEIGHT, UI.MENU_EDGE
 local MENU_NAME, MENU_ROW_WIDTH = "RoboTools_Menu", 170
 local ESC_BUTTON = "RoboTools_MenuEscape"
-local UNDER_GAP = 2 -- to its owner, like a dropdown's list
+local UNDER_GAP = 2 -- between the menu and its owner, like a dropdown's list
 local ROW_TEXT_MARGIN = 6 -- a row's words, from each side
 
 --- The menu
@@ -34,12 +34,12 @@ end
 
 --- Unbind Esc from the hidden button, or in combat note that it has to happen after
 local function ReleaseEsc()
-  if not (menu and menu.escBound) then
+  if not (menu and menu.isEscBound) then
     return
   end
 
   if InCombatLockdown and InCombatLockdown() then
-    menu.escRelease = true
+    menu.needsEscRelease = true
     return
   end
 
@@ -47,12 +47,12 @@ local function ReleaseEsc()
     ClearOverrideBindings(menu)
   end
 
-  menu.escBound, menu.escRelease = false, false
+  menu.isEscBound, menu.needsEscRelease = false, false
 end
 
 --- Get an entry's tip: why it's off, else its own
 local function GetEntryTip(row)
-  if row.disabled then
+  if row.isDisabled then
     return row.reason
   end
   return row.tip
@@ -89,7 +89,7 @@ end
 
 --- Bind Esc to the hidden button, out of combat only
 local function BindEsc()
-  if menu.escBound or not (SetOverrideBindingClick and CreateFrame) then
+  if menu.isEscBound or not (SetOverrideBindingClick and CreateFrame) then
     return
   end
 
@@ -106,16 +106,16 @@ local function BindEsc()
   end
 
   SetOverrideBindingClick(menu, true, "ESCAPE", ESC_BUTTON)
-  menu.escBound = true
+  menu.isEscBound = true
 end
 
 --- Hook the menu's owner once, so the menu shuts when it hides
 local function HookOwnerHide(owner)
-  if owner.menuCloseHooked or not owner.HookScript then
+  if owner.isMenuCloseHooked or not owner.HookScript then
     return
   end
 
-  owner.menuCloseHooked = true
+  owner.isMenuCloseHooked = true
   owner:HookScript("OnHide", function(self)
     if menu and menu.owner == self then
       CloseMenu()
@@ -145,20 +145,23 @@ local function GetMenuRow(index)
   row.text:SetPoint("RIGHT", row, "RIGHT", -ROW_TEXT_MARGIN, 0)
   row.text:SetJustifyH("LEFT")
   row.text:SetWordWrap(false)
+
   row:SetScript("OnEnter", function(self)
-    if not self.disabled then
+    if not self.isDisabled then
       UI.SetHover(self, true)
     end
   end)
 
   row:SetScript("OnLeave", function(self) UI.SetHover(self, false) end)
+
   -- A grayed entry says why it's off, and a cut one shows in full on a pause
   UI.AddTip(
     row,
     { text = GetEntryTip, reveals = row.text, module = GetMenuModule, context = "showing a menu entry's tip" }
   )
+
   row:SetScript("OnClick", function(self)
-    if self.disabled then
+    if self.isDisabled then
       return
     end
     CloseMenu()
@@ -172,7 +175,7 @@ end
 --- Fill a row. Every menu shares the rows, so each open sets all of a row again
 local function FillRow(row, entry)
   local isDisabled = entry.disabled == true
-  row.onPick, row.disabled, row.reason = entry.onPick, isDisabled, isDisabled and entry.reason or nil
+  row.onPick, row.isDisabled, row.reason = entry.onPick, isDisabled, isDisabled and entry.reason or nil
   row.tip = entry.tip
   row.text:SetText(entry.label)
   row.text:SetTextColor(Theme.GetColor(isDisabled and "textDim" or "text"))
@@ -193,9 +196,9 @@ end
 --- After combat, let go of a binding left behind, or bind Esc for a menu opened in combat
 local function OnCombatEnd()
   if menu:IsShown() then
-    menu.escRelease = false
+    menu.needsEscRelease = false
     BindEsc()
-  elseif menu.escRelease then
+  elseif menu.needsEscRelease then
     ReleaseEsc()
   end
 end

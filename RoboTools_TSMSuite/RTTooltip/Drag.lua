@@ -1,4 +1,4 @@
---- RT Tooltip: dragging the line editor's rows. "down" is how far below the editor's top something is
+-- RT Tooltip: dragging the line editor's rows. "down" is how far below the editor's top something is
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTTooltip
@@ -7,8 +7,8 @@ local Options, UI = Core.Options, Core.UI
 -- The editor's rows, which Options.lua and AddList.lua lay out by too
 M.EDITOR_LAYOUT = {
   rowWidth = 560, -- a row in either list
-  headingTop = 24, -- the first header's row
-  linesTop = 50, -- the first line's row, below the first header
+  headingTop = 24, -- the heading's row
+  linesTop = 50, -- the first line's row, below the heading
   lineRowHeight = 26, -- a row of your lines
 }
 local LAYOUT = M.EDITOR_LAYOUT
@@ -37,7 +37,7 @@ function M.GetDropTarget(down, line)
 end
 
 --- Stop a drag without dropping it
-function M.EndDrag()
+function M.CancelDrag()
   if drag then
     drag:Stop()
   elseif ResetCursor then
@@ -50,7 +50,7 @@ local function MarkLanding(item)
   local down = UI.GetCursorBelowTop(editor)
   local target = down and M.GetDropTarget(down, item.line)
   if type(target) == "number" then
-    -- The block's own heading always goes on top
+    -- The heading always goes on top
     if item.source and item.source.key == M.HEADING_SOURCE then
       target = 1
     end
@@ -96,7 +96,8 @@ local function StartDrag(item, text)
   drag:Start(item, text)
 end
 
-local function StopDrag()
+--- End the drag, and drop what it held where the cursor is
+local function DropDrag()
   local item = drag:Stop()
   if item then
     M.DropDraggedItem(item, UI.GetCursorBelowTop(editor))
@@ -104,20 +105,20 @@ local function StopDrag()
 end
 
 --- Make a row drag by the row itself. Its empty space takes the mouse like a window's, so the side buttons still work
-function M.DragByRow(row, getItem)
+function M.EnableRowDrag(row, getItem)
   UI.AddWindowMouse(row, M)
   row.dragStart = Core.Guard(M, "dragging a tooltip line", function()
     StartDrag(getItem())
   end)
 
-  row.dragStop = Core.Guard(M, "dropping a tooltip line", StopDrag)
+  row.dragStop = Core.Guard(M, "dropping a tooltip line", DropDrag)
   row:RegisterForDrag("LeftButton")
   row:SetScript("OnDragStart", row.dragStart)
   row:SetScript("OnDragStop", row.dragStop)
 end
 
 --- Let a text on the row with a hover of its own start the row's drag too
-function M.DragFromText(row, fontString)
+function M.EnableTextDrag(row, fontString)
   local hover = fontString.rtTipHover
   if not hover then
     return

@@ -11,7 +11,7 @@ local INDENT = "  "
 local TEXT_INSET = 10 -- the game's own number, from the tooltip's edge to its text
 local COLUMN_GAP = 8 -- between two columns of a table
 local PAIR_GAP = 4 -- between a mat's name and the price of one, and a chance and how many drop
-local SMALLER = 2 -- how much smaller the price of one is
+local PER_ITEM_SIZE_DROP = 2 -- how much smaller the price of one is
 local SECRET_WIDTH = 150 -- a thin line's width where the game keeps the tooltip's secret and no table says how wide
 
 local MATS_UNKNOWN = "Mats not known for this item level"
@@ -146,13 +146,13 @@ end
 
 --- The Crafting and Disenchant blocks, as tables
 
---- Write a count with no zeros to spare
-local function WriteCount(count)
+--- Format a count with no zeros to spare
+local function FormatCount(count)
   return ("%.10g"):format(math.floor(count * COUNT_STEP + 0.5) / COUNT_STEP)
 end
 
---- Write a mat's chance and how many drop: "75%" and "[2-5]"
-local function GetChanceTexts(mat)
+--- Build a mat's chance and how many drop: "75%" and "[2-5]"
+local function BuildChanceTexts(mat)
   local lead = ""
   if mat.isUnder then
     lead = "under "
@@ -161,24 +161,24 @@ local function GetChanceTexts(mat)
   end
 
   local range = mat.least == mat.most and tostring(mat.least) or ("%d-%d"):format(mat.least, mat.most)
-  return lead .. WriteCount(mat.chance) .. "%", "[" .. range .. "]"
+  return lead .. FormatCount(mat.chance) .. "%", "[" .. range .. "]"
 end
 
---- Write an amount in a table: "7s 08c", so the coins line up under each other
-local function WriteAmount(copper)
+--- Format an amount in a table: "7s 08c", so the coins line up under each other
+local function FormatAmount(copper)
   return copper and Core.Item.GetMoneyColumns(copper, true) or M.NO_VALUE
 end
 
 --- Make a table's row for a mat. quantity never multiplies the price of one or a chance
 local function BuildMatRow(mat, isCrafting, quantity, color)
-  local row = { left = mat.name, perItem = mat.price and "(" .. WriteAmount(mat.price) .. ")", color = color }
+  local row = { left = mat.name, perItem = mat.price and "(" .. FormatAmount(mat.price) .. ")", color = color }
   if isCrafting then
     local count = mat.quantity * quantity
-    row.middle = WriteCount(count)
-    row.right = WriteAmount(mat.price and mat.price * count)
+    row.middle = FormatCount(count)
+    row.right = FormatAmount(mat.price and mat.price * count)
   else
-    row.chance, row.middle = GetChanceTexts(mat)
-    row.right = WriteAmount(mat.worth and mat.worth * quantity)
+    row.chance, row.middle = BuildChanceTexts(mat)
+    row.right = FormatAmount(mat.worth and mat.worth * quantity)
   end
 
   return row
@@ -187,17 +187,17 @@ end
 --- Add the rows under the mats: the total, and a craft's profit
 local function AddTotalRows(lines, block, quantity, color)
   local totalLabel = block.isCrafting and "Total Cost" or "Total Value"
-  local total = WriteAmount(M.CalculateBlockTotal(block, quantity))
+  local total = FormatAmount(M.CalculateBlockTotal(block, quantity))
   lines[#lines + 1] = { left = totalLabel, right = total, color = color }
 
   if block.profit then
     local code = Theme.GetCode(block.profit >= 0 and "positive" or "negative")
-    local profit = code .. WriteAmount(block.profit * quantity) .. "|r"
+    local profit = code .. FormatAmount(block.profit * quantity) .. "|r"
     lines[#lines + 1] = { left = "Profit", right = profit, color = color }
   end
 end
 
---- Make a block's line one row to draw: { table, label, color }
+--- Turn a block's line into one row to draw: { table, label, color }
 ---@param lineEntry table a block's entry in M.BuildLineEntries' list
 ---@param quantity number
 ---@return table
@@ -240,7 +240,7 @@ local function AddCell(tooltip, lineText, text, color, isSmall)
   if (isSmall or not font) and lineText.GetFont then
     local file, size, flags = lineText:GetFont()
     if file and size then
-      cell:SetFont(file, size - (isSmall and SMALLER or 0), flags)
+      cell:SetFont(file, size - (isSmall and PER_ITEM_SIZE_DROP or 0), flags)
     end
   end
 
@@ -299,7 +299,7 @@ local function AddGameLine(tooltip, line)
   return GetLastLine(tooltip)
 end
 
---- Write the price of one after a mat's name. Returns how wide the two are together
+--- Put the price of one after a mat's name. Returns how wide the two are together
 local function AddPerItem(tooltip, leftText, perItem, nameWidth, color)
   local cell = AddCell(tooltip, leftText, perItem, color, true)
   cell:SetPoint("LEFT", leftText, "LEFT", nameWidth + PAIR_GAP, 0)
@@ -387,6 +387,7 @@ function M.DrawRows(tooltip, rows)
     if kind == "divider" then
       AddDivider(tooltip, row.format)
     elseif kind then
+      -- A gap above, unless it follows a divider, or it's a table right under a header
       if previous ~= "divider" and not (kind == "table" and previous == "header") then
         tooltip:AddLine(" ")
       end
@@ -396,12 +397,13 @@ function M.DrawRows(tooltip, rows)
         AddTable(tooltip, row.table)
       end
     else
+      -- A gap before the first line, and after a table
       if index == 1 or previous == "table" then
         tooltip:AddLine(" ")
       end
 
       local r, g, b = unpack(row.color)
-      if row.flag then
+      if row.isLabelOnly then
         tooltip:AddLine(INDENT .. row.label, r, g, b)
       else
         tooltip:AddDoubleLine(INDENT .. row.label, row.text, r, g, b, r, g, b)

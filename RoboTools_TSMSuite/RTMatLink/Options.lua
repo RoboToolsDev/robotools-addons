@@ -1,4 +1,4 @@
---- RT Mat Link: options page
+-- RT Mat Link: options page
 
 local _, ns = ...
 local Core, M, S = ns.Core, ns.RTMatLink, ns.Suite

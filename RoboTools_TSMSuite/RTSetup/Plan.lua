@@ -13,24 +13,28 @@ local WHY_NO_MODULE = "this TSM doesn't have that module"
 -- The parts a merge writes entry by entry. The gathering order is one list, so it's written whole
 local MERGED_PARTS = { sources = true, sourceFormats = true, groups = true, items = true, operations = true }
 
+--- Notes for the report
+
 --- Note in the report that something wasn't written, and why
 local function NoteSkipped(report, name, reason)
   report.skipped[#report.skipped + 1] = { name, reason }
 end
 
---- Note in the report that a write was refused
+--- Note a write in the report, if it was refused
 local function NoteRefusal(report, name, isWritten, reason)
   if not isWritten then
     NoteSkipped(report, name, reason)
   end
 end
 
---- Get a module's operations that TSM doesn't hold as they are, or nil when it holds them all
+--- What a merge would change
+
+--- Get a kind's operations that TSM doesn't hold as they are, or nil when it holds them all
 local function GetChangedOperations(operations, ownOperations)
-  local ownModuleOperations = type(ownOperations) == "table" and ownOperations or {}
+  local ownKindOperations = type(ownOperations) == "table" and ownOperations or {}
   local changedOperations = {}
   for name, operation in pairs(type(operations) == "table" and operations or {}) do
-    if not IsSame(ownModuleOperations[name], operation) then
+    if not IsSame(ownKindOperations[name], operation) then
       changedOperations[name] = operation
     end
   end
@@ -64,6 +68,8 @@ local function GetChangedEntries(field, value, ownEntries, shippedOperations)
   return next(changedEntries) and changedEntries or nil
 end
 
+--- The preview's counts
+
 --- Count a custom source the merge writes: new, an update of ours, or one of the player's replaced
 local function CountSource(sourceCounts, name, ownText)
   if ownText == nil then
@@ -75,14 +81,14 @@ local function CountSource(sourceCounts, name, ownText)
   end
 end
 
---- Count the operations the merge writes into one module
-local function CountOperations(operationCounts, module, operations, ownOperations)
-  local ownModuleOperations = type(ownOperations) == "table" and ownOperations or {}
+--- Count the operations the merge writes of one kind
+local function CountOperations(operationCounts, kind, operations, ownOperations)
+  local ownKindOperations = type(ownOperations) == "table" and ownOperations or {}
   for operationName in pairs(operations) do
-    if ownModuleOperations[operationName] == nil then
+    if ownKindOperations[operationName] == nil then
       operationCounts.new = operationCounts.new + 1
     else
-      operationCounts.replaced[#operationCounts.replaced + 1] = module .. ": " .. operationName
+      operationCounts.replaced[#operationCounts.replaced + 1] = kind .. ": " .. operationName
     end
   end
 end
@@ -133,21 +139,23 @@ local function CreateNoChanges()
   }
 end
 
+--- The plan's steps
+
 --- Add a step that writes nothing, and why
 local function SkipStep(plan, name, reason)
   plan.steps[#plan.steps + 1] = { name = name, reason = reason }
 end
 
---- Take out the modules TSM keeps no operations for, and name each in the plan
-local function SkipUnknownModules(plan, currentPart, entries)
-  local modules = {}
-  for module in pairs(entries) do modules[#modules + 1] = module end
-  table.sort(modules)
+--- Take out the kinds TSM keeps no operations for, and name each in the plan
+local function SkipUnknownKinds(plan, currentPart, entries)
+  local kinds = {}
+  for kind in pairs(entries) do kinds[#kinds + 1] = kind end
+  table.sort(kinds)
 
-  for _, module in ipairs(modules) do
-    if not TSM.CanKeepOperations(currentPart, module) then
-      SkipStep(plan, module .. " operations", WHY_NO_MODULE)
-      entries[module] = nil
+  for _, kind in ipairs(kinds) do
+    if not TSM.CanKeepOperations(currentPart, kind) then
+      SkipStep(plan, kind .. " operations", WHY_NO_MODULE)
+      entries[kind] = nil
     end
   end
 end
@@ -168,7 +176,7 @@ local function PlanMergedPart(plan, field, value, key, shippedOperations)
   end
 
   if field == "operations" then
-    SkipUnknownModules(plan, currentPart, entries)
+    SkipUnknownKinds(plan, currentPart, entries)
     if not next(entries) then
       return
     end
@@ -269,7 +277,7 @@ local function PlanSettings(plan, setupFields)
   end
 end
 
---- Count our own groups a Keep makes or takes, and the items that wait for them
+--- Count our own groups that Keep my TSM groups makes or takes, and the items that wait for them
 local function CountShape(shapeCounts, shape)
   shapeCounts.made, shapeCounts.taken = #shape.groupsToCreate, #shape.takenGroups
   for _, group in ipairs(shape.groupsToCreate) do
@@ -346,15 +354,17 @@ function M.PlanWrite(snapshot, merge, profile, mode)
   return plan
 end
 
---- Merge operations into TSM, and note the modules it left out
+--- Writing it
+
+--- Merge operations into TSM, and note the kinds it left out
 local function WriteOperations(step, report)
-  local skippedModules, reason = TSM.MergeOperations(step.key, step.value)
-  if not skippedModules then
+  local skippedKinds, reason = TSM.MergeOperations(step.key, step.value)
+  if not skippedKinds then
     NoteSkipped(report, step.name, reason)
   end
 
-  for _, module in ipairs(skippedModules or {}) do
-    NoteSkipped(report, module .. " operations", WHY_NO_MODULE)
+  for _, kind in ipairs(skippedKinds or {}) do
+    NoteSkipped(report, kind .. " operations", WHY_NO_MODULE)
   end
 end
 
@@ -378,6 +388,8 @@ end
 function M.WritePlan(plan, report)
   for _, step in ipairs(plan.steps) do WriteStep(plan, step, report) end
 end
+
+--- Previews
 
 --- Count what applying a setup would change, by the plan of its write
 function M.PreviewChanges(snapshot, profile, mode)
@@ -415,8 +427,8 @@ function M.GetPreferredSkippedParts(mode)
     return {}
   end
 
-  local plan = M.GetApplyPlan(mode)
-  return GetPlanSkips(M.PlanWrite(snapshot, true, plan.basis, plan.rules))
+  local applyPlan = M.GetApplyPlan(mode)
+  return GetPlanSkips(M.PlanWrite(snapshot, true, applyPlan.basis, applyPlan.rules))
 end
 
 -- What Saves.lua takes from this file too
