@@ -662,6 +662,7 @@ local function OnMailDone()
   end
 
   M.isPending = false
+  M.ForgetSent()
   M.Refresh()
 end
 
@@ -722,6 +723,11 @@ end
 
 --- Forget this visit and put the panel away
 local function OnMailboxClosed()
+  -- No yes, or no mail on its way: it never goes
+  if question and (question.isOpen or not C_Mail.IsCommandPending()) then
+    M.ForgetSent()
+  end
+
   isMailOpen, M.isPending, mailShownAt, stuckSince, stuckSaid = false, false, nil, nil, nil
   question = nil
   M.DropScan()
@@ -746,6 +752,11 @@ local function RefreshUnlessPending()
 end
 
 local function OnMailSent()
+  -- Ours can't have gone while the game still asks
+  if question and question.isOpen then
+    return
+  end
+
   question = nil
   M.SaySent()
   OnMailDone()

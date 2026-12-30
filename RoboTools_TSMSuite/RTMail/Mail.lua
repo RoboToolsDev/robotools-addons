@@ -240,7 +240,7 @@ function M.SaySent()
   end
 end
 
---- Forget our last mail as any mail goes out, so a mail of the player's own is never called ours
+--- Forget our last mail, so nothing else is ever called ours
 function M.ForgetSent()
   sentLine = nil
 end
@@ -248,6 +248,9 @@ end
 --- Take our mail's items back out of the window, once the player didn't want to send it
 function M.TakeBack()
   M.isPending = false
+
+  -- First, because the game seems to call an emptied mail window a sent mail too
+  M.ForgetSent()
   ClearSendMail()
 end
 
