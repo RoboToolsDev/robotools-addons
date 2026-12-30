@@ -1,4 +1,4 @@
---- RT Group Picker: the sidebar beside the bags. Picker.lua has its footer
+-- RT Group Picker: the sidebar beside the bags. Picker.lua has its footer
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTGroupPicker

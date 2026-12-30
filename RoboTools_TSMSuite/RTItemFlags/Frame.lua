@@ -1,4 +1,4 @@
---- The Flag Editor: builds the window once. Window.lua says what it shows
+-- The Flag Editor: builds the window once. Window.lua says what it shows
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTItemFlags

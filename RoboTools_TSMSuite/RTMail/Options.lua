@@ -1,4 +1,4 @@
---- RT Mail: options page
+-- RT Mail: options page
 
 local _, ns = ...
 local Core, M, S = ns.Core, ns.RTMail, ns.Suite

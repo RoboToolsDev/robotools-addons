@@ -1,4 +1,4 @@
---- RT Group Picker: options page
+-- RT Group Picker: options page
 
 local _, ns = ...
 local Core, M, S = ns.Core, ns.RTGroupPicker, ns.Suite

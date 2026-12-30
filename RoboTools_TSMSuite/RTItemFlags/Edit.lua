@@ -1,4 +1,4 @@
---- RT Item Flags: names, cells, running, saving and undo
+-- RT Item Flags: names, cells, running, saving and undo
 
 local _, ns = ...
 local TSM, Prices, Backups = ns.Core.TSM, ns.Core.Prices, ns.Core.Backups
