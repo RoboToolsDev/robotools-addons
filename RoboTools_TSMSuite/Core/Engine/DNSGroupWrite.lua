@@ -36,7 +36,7 @@ local function GetSavedRole(path, profile)
     return nil
   end
 
-  return FileSystem.GetFolderAttr(shownPath, FileSystem.ROLE_ATTR, profile) or nil
+  return FileSystem.GetGroupAttr(shownPath, FileSystem.ROLE_ATTR, profile) or nil
 end
 
 --[[
@@ -298,7 +298,7 @@ function DNSGroup.BuildInto(profile)
 
   -- Saved directly, not queued, since TSM has the groups after the reload
   for role, path in pairs(plan.pathOf) do
-    FileSystem.SaveFolderAttr(path, FileSystem.ROLE_ATTR, role, profile)
+    FileSystem.SaveGroupAttr(path, FileSystem.ROLE_ATTR, role, profile)
   end
 
   local isWritten, refusal = TSM.WriteGroupData(profile, "groupItems", plan.items, true)

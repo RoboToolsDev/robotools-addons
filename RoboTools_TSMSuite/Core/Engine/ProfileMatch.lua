@@ -722,7 +722,7 @@ end
 local function MatchProfiles(names)
   local match = NewMatch(names)
   if #match.gone > 0 or #match.fresh > 0 then
-    undo = Core.ProfileData.Keep()
+    undo = Core.ProfileData.CreateUndo()
     match:FindExact()
     match:CarryExact()
     match:CarryEdited(match:CarryDuplicates())

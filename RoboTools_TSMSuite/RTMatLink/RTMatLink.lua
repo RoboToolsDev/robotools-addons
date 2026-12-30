@@ -97,8 +97,8 @@ function M.WatchCraftingWindow(callback)
 end
 
 --- Find TSM's queue line under the mouse and its craft
-function M.FindQueueRow(describe)
-  return TSM.FindQueueRow(describe)
+function M.FindQueueRow(shouldDescribe)
+  return TSM.FindQueueRow(shouldDescribe)
 end
 
 --- Check whether Shift-click on a recipe links its mats

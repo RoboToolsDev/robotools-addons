@@ -68,7 +68,7 @@ local function RefreshInfo(holder)
   holder.keyButton:SetShown(isCustom)
   holder.keyLine:SetShown(isCustom)
   if isCustom then
-    holder.keyLine:SetText(Keybinds.GetKeyText(options.action) or "No key bound yet")
+    holder.keyLine:SetText(Keybinds.FindKeyText(options.action) or "No key bound yet")
   end
 
   local otherSetting

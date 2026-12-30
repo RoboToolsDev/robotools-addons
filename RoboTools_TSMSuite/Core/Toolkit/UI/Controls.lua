@@ -321,9 +321,8 @@ end
 
 --- End a scrollbar's drag
 ---@param grab Frame
----@param bar Slider
 ---@param paint fun(hovered: boolean) the thumb's color, hovered or not
-function UI.StopScrollDrag(grab, bar, paint)
+function UI.StopScrollDrag(grab, paint)
   if not grab.dragging then
     return
   end
@@ -427,12 +426,10 @@ local function CreateThumbGrab(bar, paintThumb)
   end)
 
   grab:SetScript("OnMouseUp", function()
-    UI.StopScrollDrag(grab, bar, paintThumb)
+    UI.StopScrollDrag(grab, paintThumb)
   end)
 
-  grab:SetScript("OnHide", function()
-    UI.StopScrollDrag(grab, bar, paintThumb)
-  end)
+  grab:SetScript("OnHide", function() UI.StopScrollDrag(grab, paintThumb) end)
 
   return grab
 end

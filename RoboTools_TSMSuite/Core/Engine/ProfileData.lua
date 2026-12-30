@@ -60,9 +60,10 @@ end
 
 --- Take a copy of every store. Gives a function that puts them all back
 ---@return fun() undo
-function ProfileData.Keep()
-  local undoFiles, undoSync = Core.KeepTable(FileSystem.parts.GetStore()), Core.KeepTable(Sync.parts.GetStore())
-  local undoWaiting = TSM.KeepWaiting()
+function ProfileData.CreateUndo()
+  local undoFiles, undoSync =
+    Core.CreateTableUndo(FileSystem.parts.GetStore()), Core.CreateTableUndo(Sync.parts.GetStore())
+  local undoWaiting = TSM.CreateWaitingUndo()
   return function()
     undoFiles()
     undoSync()
@@ -90,7 +91,7 @@ function ProfileData.PutBack(profile, groupData)
     return false, WHY_NOT_SAVED
   end
 
-  local undo = ProfileData.Keep()
+  local undo = ProfileData.CreateUndo()
   local context = "putting back what a backup kept of your groups"
   local isDone = Core.RunSafely("TSM profiles", context, PutParts, profile, groupData)
   if not isDone then

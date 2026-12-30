@@ -252,7 +252,7 @@ end
 ---@param frame Frame
 ---@param options table
 ---@return Frame frame
-function UI.BuildSyncFooter(frame, options)
+function UI.CreateSyncFooter(frame, options)
   local isFoot = options.layout == "foot"
   if isFoot then
     options.buttonWidth = UI.GetFooterButtonWidth(options.width, options.edge)

@@ -338,7 +338,7 @@ end
 
 --- Fill a button from its bag slot. An empty slot of a special bag shows that bag's icon, faint
 local function RefreshButton(button)
-  local slotInfo = Core.Bags.GetSlot(button.bag, button.slot) -- nil for an empty slot
+  local slotInfo = Core.Bags.FindSlot(button.bag, button.slot) -- nil for an empty slot
   ShowEmptyHint(button, slotInfo)
   CallGlobal("ClearItemButtonOverlay", button)
   SetNewGlow(button, slotInfo ~= nil and M.IsNewItem(button.bag, button.slot), slotInfo and slotInfo.quality)
@@ -411,7 +411,7 @@ function View:GetHolder(bag)
   if not holder then
     -- The bank's bag slots sit in the bag row, every other square in the part that scrolls
     local parent = self.window.child
-    if bag == Core.Bags.GetBankBagContainer() then
+    if bag == Core.Bags.FindBankBagContainer() then
       parent = self.window.bagRow
     end
 
@@ -696,7 +696,7 @@ function View:CreateSyncNow()
   holder:SetPoint("CENTER", window.foot, "CENTER", 0, 0)
   holder:SetSize(2 * (SYNC_NOW_WIDTH + Theme.SIZE.gap), ROW_HEIGHT)
 
-  UI.BuildSyncFooter(holder, {
+  UI.CreateSyncFooter(holder, {
     module = M,
     layout = "row",
     buttonWidth = SYNC_NOW_WIDTH,

@@ -228,7 +228,7 @@ local function ListExistingPaths(name, rawPaths)
   for _, path in ipairs(rawPaths) do existingPaths[path] = true end
   -- The waiting changes only show in the profile in use
   if name == TSM.GetProfileName() then
-    for _, path in ipairs(FileSystem.GetFolderPaths()) do
+    for _, path in ipairs(FileSystem.GetGroupPaths()) do
       existingPaths[path] = true
     end
   end

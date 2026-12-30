@@ -116,7 +116,7 @@ end
 --- Word a settings tip, the same on every gear and in the settings window's page list
 ---@param name string what it opens, in words ("RT Bags", "TSM Groups")
 ---@return string
-function UI.OpenSettingsTip(name)
+function UI.GetSettingsTip(name)
   return ("Open %s settings."):format(name)
 end
 
@@ -202,7 +202,7 @@ function UI.CreateSettingsButton(parent, target, options)
 
   button.target = target
   button:SetScript("OnClick", Core.Guard(module, options.context or "opening a settings page", options.onClick))
-  local tipText = options.opens and UI.OpenSettingsTip(options.opens) or settingsTarget.title
+  local tipText = options.opens and UI.GetSettingsTip(options.opens) or settingsTarget.title
   UI.AddTip(button, { text = tipText, module = module })
   UI.AddDevInfo(button, "settings button", module, function()
     return { { "Opens", tostring(options.opens or settingsTarget.title) }, { "Target", target } }

@@ -111,7 +111,7 @@ function M.Scan(isFresh)
   scan.rows = Core.MailTargets.GetRows()
   scan.labelsByKey = ListKindLabels()
 
-  for _, slotEntry in ipairs(Core.Bags.Read("bags", isFresh).entries) do
+  for _, slotEntry in ipairs(Core.Bags.ReadSlots("bags", isFresh).entries) do
     AddStack(slotEntry, scan)
   end
 
@@ -152,7 +152,7 @@ local function SortEntry(view, entry)
 end
 
 --- Sort the entries into what the panel shows, with the player's + and - moves applied
-function M.Sort(entries)
+function M.BuildView(entries)
   local view = { send = {}, ignored = { grouped = {}, unpicked = {}, ungrouped = {} } }
   for _, kind in ipairs(M.GetKinds()) do
     view.send[kind.key] = { grouped = {}, additional = {}, all = {} }
@@ -170,7 +170,7 @@ end
 
 --- List what this kind's Send button has to mail. It always walks the bags now, never the kept scan
 function M.Collect(kind)
-  local tab = M.Sort((M.Scan(true))).send[kind.key]
+  local tab = M.BuildView((M.Scan(true))).send[kind.key]
   return tab and tab.all or {}
 end
 
@@ -204,7 +204,7 @@ function M.GetView()
     cachedEntries = entries
   end
 
-  return M.Sort(cachedEntries)
+  return M.BuildView(cachedEntries)
 end
 
 --- Sending

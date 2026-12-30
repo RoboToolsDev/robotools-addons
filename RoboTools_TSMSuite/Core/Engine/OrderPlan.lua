@@ -24,7 +24,7 @@ end
 ---@param isTop boolean
 ---@return integer rank
 local function GetPathRank(path, isTop)
-  local rank = GetRoleRank(FileSystem.GetFolderAttr(path, FileSystem.ROLE_ATTR))
+  local rank = GetRoleRank(FileSystem.GetGroupAttr(path, FileSystem.ROLE_ATTR))
   if rank then
     return rank
   end
@@ -194,7 +194,7 @@ end
 --- List the groups right under each parent, as { [parent] = { path } }. "" is the top level
 local function GetGroupsByParent()
   local children = {}
-  for _, path in ipairs(FileSystem.GetFolderPaths()) do
+  for _, path in ipairs(FileSystem.GetGroupPaths()) do
     if type(path) == "string" then
       local parent = FileSystem.GetParent(path)
       children[parent] = children[parent] or {}
@@ -320,7 +320,7 @@ end
 local function GetSiblings(path)
   local parent = FileSystem.GetParent(path)
   local siblings = {}
-  for _, otherPath in ipairs(FileSystem.GetFolderPaths()) do
+  for _, otherPath in ipairs(FileSystem.GetGroupPaths()) do
     if type(otherPath) == "string" and FileSystem.GetParent(otherPath) == parent then
       siblings[#siblings + 1] = otherPath
     end
@@ -463,7 +463,7 @@ end
 function Order.Apply(plan)
   local queuedCount = 0
   for _, rename in ipairs(plan.renames) do
-    local isRenamed, reason = FileSystem.RenameFolder(rename.from, GetLastLevel(rename.to), true)
+    local isRenamed, reason = FileSystem.RenameGroup(rename.from, GetLastLevel(rename.to), true)
     if not isRenamed then
       return queuedCount, reason
     end

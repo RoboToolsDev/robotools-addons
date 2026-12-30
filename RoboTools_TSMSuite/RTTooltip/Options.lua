@@ -661,10 +661,10 @@ function M.CreateOptions()
   page:EndGroup(editor)
 
   editorRow = { Load = LoadEditor, IsDirty = IsEditorDirty, SaveEditor = SaveEditor }
-  page:Add(editor, editorRow)
+  page:AddRow(editor, editorRow)
 
   -- New lines came from another account. A shut page drops its old copy, so no late edit writes it back
-  Core.AccountSync.OnArrived(function()
+  Core.AccountSync.OnSettingsArrived(function()
     if draft and not page.outer:IsShown() then
       editorRow.Load()
     end

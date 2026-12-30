@@ -131,7 +131,7 @@ end
 
 --- Get the bag in a bag slot, or nil for an open one
 function M.GetEquippedBag(bag)
-  local inventorySlot, itemID = M.GetBagInventorySlot(bag), Core.Bags.GetBagItemID(bag)
+  local inventorySlot, itemID = M.GetBagInventorySlot(bag), Core.Bags.FindBagItemID(bag)
   if not (inventorySlot and itemID) then
     return nil
   end
@@ -186,7 +186,7 @@ local function GetBagName(bag, index, isBank)
     return isBank and "Bank" or "Backpack"
   end
 
-  local itemID = Core.Bags.GetBagItemID(bag)
+  local itemID = Core.Bags.FindBagItemID(bag)
   local itemInfo = itemID and Core.Item.GetInfo(itemID)
   if itemInfo and itemInfo.name then
     return itemInfo.name
@@ -197,7 +197,7 @@ end
 
 --- Count every bag's free and total slots: a row for each bag in order, then both totals
 function M.CountSlots(place)
-  local read = Core.Bags.Read(place)
+  local read = Core.Bags.ReadSlots(place)
   local filledSlots = {} -- [bag] = its slots with an item in them
   for _, entry in ipairs(read.entries) do
     filledSlots[entry.bag] = (filledSlots[entry.bag] or 0) + 1
@@ -218,11 +218,11 @@ end
 --- Gold
 
 -- Copper as text with coin icons
-M.WriteMoney = Core.Item.GetMoneyText
+M.GetMoneyText = Core.Item.GetMoneyText
 
 --- Get this character's gold as text
-function M.GetMoneyText()
-  return M.WriteMoney(GetMoney and GetMoney() or 0)
+function M.GetOwnMoneyText()
+  return M.GetMoneyText(GetMoney and GetMoney() or 0)
 end
 
 --- Put the richest first, then by name
@@ -302,7 +302,7 @@ end
 --- List the bank bag slots you bought, as slot keys. The game keeps tab N's bag in slot N of its own container
 function M.GetBankBagSlots()
   local slotKeys = {}
-  local bankType, container = M.GetBankType(), Core.Bags.GetBankBagContainer()
+  local bankType, container = M.GetBankType(), Core.Bags.FindBankBagContainer()
   if not (bankType and container and C_Bank.FetchPurchasedBankTabData) then
     return slotKeys
   end

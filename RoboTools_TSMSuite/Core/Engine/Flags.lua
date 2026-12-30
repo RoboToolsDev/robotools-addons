@@ -545,9 +545,9 @@ function Flags.GetSuggestion(key)
   return key and rows[key] and rows[key].suggestion
 end
 
---- Get the row a grey item says
+--- Find the row a grey item says
 ---@return string|nil
-function Flags.GetJunkKey()
+function Flags.FindJunkKey()
   for _, key in ipairs(keysByPriority) do
     if rows[key].takesJunk then
       return key

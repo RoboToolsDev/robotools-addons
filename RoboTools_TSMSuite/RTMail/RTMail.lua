@@ -521,7 +521,7 @@ end
 
 --- Keep one blank row at the end and none elsewhere, and give every filled row its key
 function M.NormalizeTargets()
-  local rows = Core.MailTargets.Normalize()
+  local rows = Core.MailTargets.KeepOneBlankRow()
   for _, row in ipairs(rows) do
     if (row.key == nil or row.key == "") and not Core.MailTargets.IsBlank(row) then
       row.key = NewRowKey(rows)
@@ -639,7 +639,7 @@ end
 local function BuildKind(row)
   local onlyDisenchant = #(row.picks or {}) > 0
   for _, pick in ipairs(row.picks or {}) do
-    if Core.MailTargets.GetPickMove(pick) ~= Core.Flags.MOVE.disenchant then
+    if Core.MailTargets.FindPickMove(pick) ~= Core.Flags.MOVE.disenchant then
       onlyDisenchant = false
     end
   end

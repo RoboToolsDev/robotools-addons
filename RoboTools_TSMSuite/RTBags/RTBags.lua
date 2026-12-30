@@ -323,7 +323,7 @@ function M:OnEnable()
   Core.EquipmentList.OnChanged(function() M.RefreshAll(true) end)
 
   -- Another of the player's accounts sent a change
-  Core.AccountSync.OnArrived(function() M.RefreshAll(true) end)
+  Core.AccountSync.OnSettingsArrived(function() M.RefreshAll(true) end)
 
   -- New prices, so an open window shows what RT Mail lists
   Core.Suggest.OnRefreshed(function() M.RefreshAll(false) end)

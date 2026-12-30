@@ -183,7 +183,7 @@ end
 --- Put the Enable row under anchor, for a page with no sections
 ---@param anchor RoboTools.Anchor
 ---@return RoboTools.Anchor
-function Page:EnableUnder(anchor)
+function Page:AddEnableRow(anchor)
   return PlaceEnableRow(self, anchor)
 end
 
@@ -502,7 +502,7 @@ function Page:AddEditRow(anchor, label, getter, setter, check, tip, choices, sav
     Options.AddTip(box, nil, tip, self.M)
   end
 
-  return self:Add(text, row)
+  return self:AddRow(text, row)
 end
 
 --- Add a row with a value the player can't edit, lined up with the edit rows. fill runs each time the page loads
@@ -542,7 +542,7 @@ function Page:AddInfoRow(anchor, label, fill, tip)
   end
 
   local page = self
-  return self:Add(text, {
+  return self:AddRow(text, {
     Load = function()
       RunSafely(page, "showing " .. label, fill, value, status)
     end,
@@ -612,7 +612,7 @@ function Page:AddCheckRow(anchor, label, getter, setter, after, tip, savedKey)
     end)
   end)
 
-  return self:Add(holder, row)
+  return self:AddRow(holder, row)
 end
 
 --- Add a row with a slider and its percent, saving as it moves
@@ -674,5 +674,5 @@ function Page:AddSliderRow(anchor, label, minValue, maxValue, step, getter, sett
   end
 
   text.row = row -- callers get the label back, and its row goes along on it
-  return self:Add(text, row)
+  return self:AddRow(text, row)
 end

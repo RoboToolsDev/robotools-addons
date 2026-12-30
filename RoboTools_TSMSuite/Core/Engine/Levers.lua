@@ -302,10 +302,10 @@ for _, lever in ipairs(Levers.LIST) do leversByName[lever.name] = lever end
 
 local getStore -- callback() -> { [name] = value }, only what the player changed
 
---- Get a lever by its name
+--- Find a lever by its name
 ---@param name string
 ---@return table|nil
-function Levers.GetLever(name)
+function Levers.FindLever(name)
   return leversByName[name]
 end
 

@@ -123,7 +123,7 @@ local function ShouldShowBlock()
     return true
   end
 
-  if show == "custom" and not Core.Keybinds.GetKeyText(M.SHOW_ACTION) then
+  if show == "custom" and not Core.Keybinds.FindKeyText(M.SHOW_ACTION) then
     return true
   end
 
@@ -153,7 +153,7 @@ local function CountStack(tooltip, tooltipData)
       return C_Item.GetStackCount(location)
     end
 
-    local entry = Core.Bags.GetSlot(location.bagID, location.slotIndex)
+    local entry = Core.Bags.FindSlot(location.bagID, location.slotIndex)
     return entry and entry.count
   end
 
@@ -173,7 +173,7 @@ local function CountStack(tooltip, tooltipData)
   end
 
   if getterName == "GetBagItem" then
-    local entry = Core.Bags.GetSlot(getterArguments[1], getterArguments[2])
+    local entry = Core.Bags.FindSlot(getterArguments[1], getterArguments[2])
     return entry and entry.count
   end
 
@@ -237,7 +237,7 @@ local function FindHoveredEntry(tooltipData, itemString)
     return nil
   end
 
-  local entry = Core.Bags.GetSlot(location:GetBagAndSlot())
+  local entry = Core.Bags.FindSlot(location:GetBagAndSlot())
 
   -- The slot changed under the tooltip
   if entry and M.GetItemString(entry.link) ~= itemString then
@@ -382,7 +382,7 @@ function M.EnableHook()
   HookItemTooltips(Core.Guard(M, "adding prices to an item tooltip", AddBlock))
 
   -- Another of the player's accounts changed the lines, or what the Suggest is worked out from
-  Core.AccountSync.OnArrived(function()
+  Core.AccountSync.OnSettingsArrived(function()
     M.OnSettingsChanged()
     RefreshTooltip()
   end)

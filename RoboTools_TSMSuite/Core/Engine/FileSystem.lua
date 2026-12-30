@@ -257,7 +257,7 @@ end)
 
 --- List every group's path as shown now
 ---@return string[]
-function FileSystem.GetFolderPaths()
+function FileSystem.GetGroupPaths()
   return TSM.GetGroupPaths()
 end
 
@@ -272,7 +272,7 @@ end
 --- List the items for the tree: what's in your bags, and everything waiting to move, so a change shows until TSM has it
 local function GetTreeItems()
   local items, listedMoves = {}, {} -- listedMoves: the waiting moves of items in the bags
-  for _, entry in ipairs(Core.Bags.Read("bags").entries) do
+  for _, entry in ipairs(Core.Bags.ReadSlots("bags").entries) do
     local itemString = TSM.GetItemString(entry.link)
     if itemString then
       items[itemString] = entry.link
@@ -325,7 +325,7 @@ end
 local function ListFileNodes(loadingItems)
   local files = {}
   for itemString, link in pairs(GetTreeItems()) do
-    local folder = FileSystem.GetItemFolder(itemString)
+    local folder = FileSystem.GetItemGroup(itemString)
     -- Grey items are junk, whatever group they're in
     if folder and not Item.IsJunk(itemString) then
       local list = files[folder] or {}
@@ -423,7 +423,7 @@ end
 ---@param name string
 ---@param parent string|nil
 ---@return string|nil path, string|nil reason
-function FileSystem.NewFolder(name, parent)
+function FileSystem.CreateGroup(name, parent)
   parent = parent or ""
   if parent ~= "" and not FileSystem.DoesGroupExist(parent) then
     return nil, PARENT_GONE
@@ -442,7 +442,7 @@ end
 ---@param name string the new name
 ---@param isExact boolean|nil the name is the whole level, number too (the order's numbering, Core/Engine/OrderPlan.lua)
 ---@return string|nil path, string|nil reason
-function FileSystem.RenameFolder(path, name, isExact)
+function FileSystem.RenameGroup(path, name, isExact)
   local store = GetStore()
   if not store then
     return nil, NOT_LOADED
@@ -462,7 +462,7 @@ end
 ---@param path string
 ---@param toParent string
 ---@return string|nil path, string|nil reason
-function FileSystem.MoveFolder(path, toParent)
+function FileSystem.MoveGroupInto(path, toParent)
   local store = GetStore()
   if not store then
     return nil, NOT_LOADED
@@ -482,14 +482,14 @@ end
 ---@param path string
 ---@param toParent string
 ---@return string|nil path, string|nil reason
-function FileSystem.CheckMoveFolder(path, toParent)
+function FileSystem.CheckMoveGroupInto(path, toParent)
   return TSM.CheckGroupMove(path, toParent)
 end
 
 --- Delete a group and the groups in it, waiting for Sync. Its attributes stay saved, so a Cancel brings it all back
 ---@param path string
 ---@return boolean deleted, string|nil reason
-function FileSystem.DeleteFolder(path)
+function FileSystem.DeleteGroup(path)
   if not FileSystem.DoesGroupExist(path) then
     return false, GONE
   end
@@ -509,7 +509,7 @@ end
 ---@param name string
 ---@param profile string|nil
 ---@return any
-function FileSystem.GetFolderAttr(path, name, profile)
+function FileSystem.GetGroupAttr(path, name, profile)
   local jobs = FindJobs(profile)
   local attrs = jobs and jobs[path]
   if type(attrs) == "table" then
@@ -534,13 +534,13 @@ end
 
 --[[
   Save a group's attribute with no check, for a group TSM only has after this same write, and for one we take back.
-  Everything else uses SetFolderAttr.
+  Everything else uses SetGroupAttr.
 ]]
 ---@param path string
 ---@param name string
 ---@param value any
 ---@param profile string|nil
-function FileSystem.SaveFolderAttr(path, name, value, profile)
+function FileSystem.SaveGroupAttr(path, name, value, profile)
   if name == FileSystem.DNS_ATTR then
     return
   end
@@ -592,7 +592,7 @@ end
 ---@param name string
 ---@param value any
 ---@return boolean, string|nil
-function FileSystem.SetFolderAttr(path, name, value)
+function FileSystem.SetGroupAttr(path, name, value)
   if name == FileSystem.DNS_ATTR then
     return false, NOT_AN_ATTR
   end
@@ -651,7 +651,7 @@ end
 --- Get the group an item is in as shown now, or nil
 ---@param itemString string|nil
 ---@return string|nil
-function FileSystem.GetItemFolder(itemString)
+function FileSystem.GetItemGroup(itemString)
   if type(itemString) ~= "string" then
     return nil
   end
@@ -700,7 +700,7 @@ end
 ---@return table
 function FileSystem.GetItemRecord(itemString, facts)
   facts = facts or {}
-  local folder = FileSystem.GetItemFolder(itemString)
+  local folder = FileSystem.GetItemGroup(itemString)
   local isDNS, dnsFrom = FileSystem.CheckDNS(itemString, facts.isBound)
   local record = {
     key = Item.GetKey(itemString),

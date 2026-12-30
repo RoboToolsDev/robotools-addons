@@ -213,7 +213,7 @@ function FileSystem.CheckDNS(itemString, isBound)
   if FileSystem.IsDefaultDNS(itemString, isBound) then
     return true, FileSystem.DNS_BLIZZARD
   end
-  local isDNS, from = FileSystem.IsDNSGroup(FileSystem.GetItemFolder(itemString))
+  local isDNS, from = FileSystem.IsDNSGroup(FileSystem.GetItemGroup(itemString))
   return isDNS, from
 end
 

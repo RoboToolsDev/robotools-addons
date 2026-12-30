@@ -93,7 +93,7 @@ end
 
 --- Tick or untick a row's box, and keep that for OK
 local function ClickBox(row)
-  if not row.box.can then
+  if not row.box.canSet then
     return
   end
 
@@ -102,18 +102,20 @@ local function ClickBox(row)
   touchedBoxes[row.box.key] = isChecked
 
   -- The note says where the setting comes from, so it goes while the box says something else
-  row.note:SetShown(isChecked == row.box.on)
+  row.note:SetShown(isChecked == row.box.isOn)
 end
 
 --- Give a checkbox row its hover, click and tip
 local function AddBoxRowScripts(row)
-  row:SetScript("OnEnter", function(self) UI.SetHover(self, self.box.can) end)
+  row:SetScript("OnEnter", function(self)
+    UI.SetHover(self, self.box.canSet)
+  end)
   row:SetScript("OnLeave", function(self) UI.SetHover(self, false) end)
   row:SetScript("OnClick", Core.Guard(M, "changing a property", ClickBox))
 
   UI.AddTip(row, {
     text = function()
-      if row.box.can and row.box.tip then
+      if row.box.canSet and row.box.tip then
         return row.box.tip
       end
       return row.box.reason
@@ -178,19 +180,19 @@ end
 local function DrawBox(row, box, top)
   row.box = box
   local isChecked = touchedBoxes[box.key]
-  if isChecked == nil or not box.can then
-    isChecked = box.on
+  if isChecked == nil or not box.canSet then
+    isChecked = box.isOn
   end
 
   row.check:SetChecked(isChecked)
 
-  -- Grayed, not disabled: the game may draw a disabled box with no check mark. The row's click asks box.can
-  row.check:SetAlpha(box.can and 1 or Theme.DISABLED_ALPHA)
+  -- Grayed, not disabled: the game may draw a disabled box with no check mark. The row's click asks box.canSet
+  row.check:SetAlpha(box.canSet and 1 or Theme.DISABLED_ALPHA)
 
-  Theme.StyleText(row.label, box.can and "text" or "dim")
+  Theme.StyleText(row.label, box.canSet and "text" or "dim")
   row.label:SetText(box.label)
   row.note:SetText(box.note or "")
-  row.note:SetShown(isChecked == box.on)
+  row.note:SetShown(isChecked == box.isOn)
   PlaceAcross(row, top)
 end
 
@@ -226,8 +228,8 @@ local function GetChanges()
   local properties, changes = readProperties(), {}
   for _, box in ipairs(properties and properties.boxes or {}) do
     local isChecked = touchedBoxes[box.key]
-    if box.can and isChecked ~= nil and isChecked ~= box.on then
-      changes[#changes + 1] = { box = box, on = isChecked }
+    if box.canSet and isChecked ~= nil and isChecked ~= box.isOn then
+      changes[#changes + 1] = { box = box, isOn = isChecked }
     end
   end
 
@@ -240,7 +242,7 @@ local function Accept()
 
   window:Hide()
   for _, change in ipairs(changes) do
-    Core.RunSafely(change.box.module or M, "changing " .. change.box.label, change.box.set, change.on)
+    Core.RunSafely(change.box.module or M, "changing " .. change.box.label, change.box.set, change.isOn)
   end
 
   -- Not every change is one TSM waits for, so the tree is drawn here too
@@ -345,8 +347,8 @@ local function BuildInBagsBox(path)
   return {
     key = "eye",
     label = "Show in bags",
-    on = isOn,
-    can = true,
+    isOn = isOn,
+    canSet = true,
     module = toggle.module,
     tip = tip,
     set = function(isChecked)

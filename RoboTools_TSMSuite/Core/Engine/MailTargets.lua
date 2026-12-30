@@ -61,7 +61,7 @@ end
 
 --- Keep exactly one blank row, at the end. Call it after any change to a row
 ---@return table[]
-function MailTargets.Normalize()
+function MailTargets.KeepOneBlankRow()
   local rows = MailTargets.GetRows()
   if not (getStore and getStore()) then
     return rows
@@ -95,7 +95,7 @@ local function FindSuggestRole(path)
     return nil
   end
 
-  local role = Core.FileSystem.GetFolderAttr(path, Core.FileSystem.ROLE_ATTR)
+  local role = Core.FileSystem.GetGroupAttr(path, Core.FileSystem.ROLE_ATTR)
   if IsSuggestRole(role) then
     return role
   end
@@ -115,10 +115,10 @@ function MailTargets.BuildGroupPick(path)
   return { group = path }
 end
 
---- Get the Suggest group's job a pick stands for, or nil for a group of the player's. An old pick by path counts too
+--- Find the Suggest group's job a pick stands for, or nil for a group of the player's. An old pick by path counts too
 ---@param pick table
 ---@return string|nil
-function MailTargets.GetPickRole(pick)
+function MailTargets.FindPickRole(pick)
   if type(pick) ~= "table" then
     return nil
   end
@@ -130,18 +130,18 @@ function MailTargets.GetPickRole(pick)
   return FindSuggestRole(pick.group)
 end
 
---- Get what doing a pick's Suggest group is (Core.Flags.MOVE), or nil for Suggest itself or the player's own group
+--- Find what doing a pick's Suggest group is (Core.Flags.MOVE), or nil for Suggest itself or the player's own group
 ---@param pick table
 ---@return string|nil
-function MailTargets.GetPickMove(pick)
-  return Core.Flags.GetMove(MailTargets.GetPickRole(pick))
+function MailTargets.FindPickMove(pick)
+  return Core.Flags.GetMove(MailTargets.FindPickRole(pick))
 end
 
 --- Get the text that says whether two picks are the same one
 ---@param pick table
 ---@return string
 function MailTargets.GetPickID(pick)
-  local role = MailTargets.GetPickRole(pick)
+  local role = MailTargets.FindPickRole(pick)
   if role then
     return "role:" .. role
   end
@@ -152,7 +152,7 @@ end
 ---@param pick table { group = path } or { role = job }
 ---@return integer
 function MailTargets.GetSpecificity(pick)
-  local role = MailTargets.GetPickRole(pick)
+  local role = MailTargets.FindPickRole(pick)
   if role then
     return role == SUGGEST and SUGGEST_RANK or PART_RANK
   end
@@ -213,7 +213,7 @@ end
 
 --- Check whether a pick claims an item. record = Core.FileSystem.GetItemRecord's
 local function DoesPickMatch(pick, record)
-  local role = MailTargets.GetPickRole(pick)
+  local role = MailTargets.FindPickRole(pick)
   if role then
     return DoesRolePickMatch(role, record)
   end

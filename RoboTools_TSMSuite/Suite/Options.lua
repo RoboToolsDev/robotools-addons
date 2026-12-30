@@ -476,7 +476,7 @@ function S.CreateOffPage(M)
   local page = Options.NewPage(M, { parent = S.page, noReset = true })
   M.offPage = page
   local note = page:AddText(page.title, "", "header", -12)
-  page:EnableUnder(note)
+  page:AddEnableRow(note)
   page:AddLoader(function() note:SetText(GetOffMessage(M) or "") end)
   page:Register()
 end

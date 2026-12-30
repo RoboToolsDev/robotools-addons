@@ -4,7 +4,7 @@ local _, ns = ...
 local Core, M = ns.Core, ns.RTBags
 local UI = Core.UI
 local RefreshButton, BUTTON_AREAS = M.windowParts.RefreshButton, M.windowParts.buttonAreas
-local GetMoneyText = M.GetMoneyText
+local GetOwnMoneyText = M.GetOwnMoneyText
 local GetSlotKey, GetButtonKey = M.GetSlotKey, M.GetButtonKey
 
 -- The login line while another bag addon has the bags
@@ -399,7 +399,7 @@ local function ListenForCharacter()
   M:RegisterEvent("PLAYER_MONEY", function()
     for _, view in pairs(M.views) do
       if view:IsOpen() then
-        view.window.money:SetText(GetMoneyText())
+        view.window.money:SetText(GetOwnMoneyText())
         view:RefreshTopRow()
       end
     end

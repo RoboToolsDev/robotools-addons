@@ -768,7 +768,7 @@ function M.EnablePanel()
 
   -- The bags changed, or a linked account sent new settings
   Core.Bags.OnChanged(Core.Guard(M, "updating the mailbox window after your bags changed", RefreshUnlessPending))
-  Core.AccountSync.OnArrived(RefreshUnlessPending)
+  Core.AccountSync.OnSettingsArrived(RefreshUnlessPending)
 
   M:RegisterEvent("MAIL_SEND_SUCCESS", OnMailSent, "updating after a mail was sent")
   M:RegisterEvent("MAIL_FAILED", OnMailDone, "updating after a mail failed to send")

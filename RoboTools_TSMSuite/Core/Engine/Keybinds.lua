@@ -179,7 +179,7 @@ end
 ---@return string
 function Keybinds.GetChoiceText(choice, action)
   if choice == "custom" then
-    return Keybinds.GetKeyText(action) or "your custom key"
+    return Keybinds.FindKeyText(action) or "your custom key"
   end
   return CHOICE_KEYS[choice] or Keybinds.CHOICES[choice] or tostring(choice)
 end
@@ -238,10 +238,10 @@ function Keybinds.IsHeld(action)
   return true
 end
 
---- Get an action's key as the game writes it, two of them joined with " or ", or nil while nothing is bound
+--- Find an action's key as the game writes it, two of them joined with " or ", or nil while nothing is bound
 ---@param action string
 ---@return string|nil
-function Keybinds.GetKeyText(action)
+function Keybinds.FindKeyText(action)
   if not GetBindingKey then
     return nil
   end

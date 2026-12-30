@@ -213,8 +213,7 @@ end
   Read what changed in TSM since the last snapshot, keep what RoboTools saves in step with it, and redraw our windows.
   Nothing is asked, and nothing is written into TSM.
 ]]
----@param reason string where it was called from ("login", "bags")
-function S.CheckSync(reason)
+function S.CheckSync()
   -- First, since everything below reads by the profile's name
   Core.ProfileMatch.Run()
 

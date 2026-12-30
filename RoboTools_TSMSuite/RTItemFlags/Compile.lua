@@ -7,8 +7,8 @@
 local _, ns = ...
 local Lang = ns.Core.Logic.Lang
 local Python = Lang.Python
-local GetArgumentCountText, IsItemParam, ReadMoney =
-  Lang.parts.GetArgumentCountText, Lang.parts.IsItemParam, Lang.parts.ReadMoney
+local GetArgumentCountText, IsItemParameter, ReadMoney =
+  Lang.parts.GetArgumentCountText, Lang.parts.IsItemParameter, Lang.parts.ReadMoney
 
 -- TSM's function for each Python comparison
 local PYTHON_COMPARE = {}
@@ -241,7 +241,7 @@ local function ReadArgument(parser)
   if token and token.kind == "str" then
     parser.index = parser.index + 1
     local itemName = token.value:lower()
-    if not IsItemParam(itemName) then
+    if not IsItemParameter(itemName) then
       RaiseError(parser, ('"%s" isn\'t an item like "i:123"'):format(token.value), token)
     end
 

@@ -27,7 +27,7 @@ Suggest.WHY_JUNK = "junk"
 local NO_FLAGS = { flagged = {}, says = {} } -- for an item TSM has no item string for
 local NO_FACTS = {} -- for an item with no copy to ask about
 -- A junk item's flags say only Vendor, so a Suggest > AH or Disenchant pick in RT Mail never takes a grey item
-local JUNK_SAYS = { [Core.Flags.GetJunkKey()] = true }
+local JUNK_SAYS = { [Core.Flags.FindJunkKey()] = true }
 
 --[[
   What the flags say, kept for the session because it's slow to work out: a tree of formulas over TSM's prices, per item
@@ -161,7 +161,7 @@ local function PickKind(keepReason, isJunk, flags)
   if keepReason then
     return Suggest.KEEP, keepReason
   elseif isJunk then
-    return Core.Flags.GetJunkKey(), Suggest.WHY_JUNK
+    return Core.Flags.FindJunkKey(), Suggest.WHY_JUNK
   end
 
   return flags.first, flags.first
@@ -173,7 +173,7 @@ end
     every window gives it the same answer. Left out = not bound, in no set, not worn, no quest item and no key
   kind: "keep", a flag row's key, or nil for no suggestion. reason: one of Suggest.WHY_..., or the flag row's key
   isKept, isDNS = kept because it's Do Not Sell, isJunk
-  sub: what a kept item is kept as, "equipment", "key" or "quest", nil for plain Do Not Sell
+  keptAs: what a kept item is kept as, "equipment", "key" or "quest", nil for plain Do Not Sell
   says: { [row key] = boolean }, each flag after Blizzard's limits, for a kept item too. Junk says only Vendor
   flagged: the same before the limits
 ]]
@@ -198,9 +198,9 @@ function Suggest.GetItemSuggest(itemString, facts)
   end
 
   local kind, reason = PickKind(keepReason, isJunk, flags)
-  local sub = nil
+  local keptAs = nil
   if isKept then
-    sub = FindKeptAs(facts, isEquipment, role)
+    keptAs = FindKeptAs(facts, isEquipment, role)
   end
 
   return {
@@ -209,7 +209,7 @@ function Suggest.GetItemSuggest(itemString, facts)
     isKept = isKept,
     isDNS = isDNS,
     isJunk = isJunk,
-    sub = sub,
+    keptAs = keptAs,
     says = says,
     flagged = flags.flagged,
   }

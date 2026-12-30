@@ -107,7 +107,7 @@ end
 --- Write one group move or delete into TSM. Kept operations follow a moved group. False when it didn't fit
 local function WriteGroupMove(profile, move, keepItems, problems)
   if move.to == false then
-    -- A deleted group's kept operations are dropped later, in SyncGroupOperations
+    -- A deleted group's kept operations are dropped later, in ApplyDNSEdits
     local ok, reason = TSM.DeleteGroup(move.from, keepItems, profile)
     if not ok then
       problems[#problems + 1] = ("Couldn't delete the group %s: %s"):format(
@@ -166,7 +166,7 @@ end
 --- Write the Do Not Sell edits into TSM
 local function WriteDNSEdits(store, profile, problems)
   local edits = FindFinalEdits(store, profile, problems)
-  local ok, reason, notGiven = TSM.SyncGroupOperations(profile, edits, store.dnsStash[profile], store.dnsGiven[profile])
+  local ok, reason, notGiven = TSM.ApplyDNSEdits(profile, edits, store.dnsStash[profile], store.dnsGiven[profile])
   if not ok then
     problems[#problems + 1] = ("Couldn't write the Do Not Sell changes: %s"):format(tostring(reason))
   end
@@ -375,9 +375,9 @@ end
 
 --- Take a copy of what waits and of the kept operations. Gives a function that puts them back
 ---@return fun() undo
-function TSM.KeepWaiting()
+function TSM.CreateWaitingUndo()
   local store, verifying = GetStore(), toVerify
-  local undo, verifiedProfile = Core.KeepTable(store), verifying and verifying.profile
+  local undo, verifiedProfile = Core.CreateTableUndo(store), verifying and verifying.profile
   return function()
     toVerify = verifying
     if verifying then

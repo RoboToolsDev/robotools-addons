@@ -52,7 +52,7 @@ end
 local refusedBags = {} -- this session, by the bag's spot and item, so one swapped in is read afresh
 
 local function GetBagSessionKey(bag)
-  return bag .. ":" .. (Bags.GetBagItemID(bag) or 0)
+  return bag .. ":" .. (Bags.FindBagItemID(bag) or 0)
 end
 
 --- Get the bag items that ever refused an item, as saved
@@ -74,14 +74,14 @@ local function IsRefusingBag(bag)
   if refusedBags[GetBagSessionKey(bag)] then
     return true
   end
-  local bagItemID = Bags.GetBagItemID(bag)
+  local bagItemID = Bags.FindBagItemID(bag)
   return bagItemID ~= nil and GetRefusingBagItems()[bagItemID] == true
 end
 
 --- Remember a bag that refused an item: its spot for this session, its item for good
 local function RememberRefusingBag(bag)
   refusedBags[GetBagSessionKey(bag)] = true
-  local bagItemID = Bags.GetBagItemID(bag)
+  local bagItemID = Bags.FindBagItemID(bag)
   if bagItemID then
     GetRefusingBagItems()[bagItemID] = true
   end
@@ -98,7 +98,7 @@ end
 --- Read the bags or the bank as they are now: the bags in order, and the items by slot key
 function M.ReadTidyState(place)
   local state = { bags = {}, items = {} }
-  local read = Bags.Read(place == "bank" and "bank" or "bags", true)
+  local read = Bags.ReadSlots(place == "bank" and "bank" or "bags", true)
   local tidied = {} -- [bag] = true for one the tidy works on
   for _, bagInfo in ipairs(read.bags) do
     local bag = bagInfo.id

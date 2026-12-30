@@ -231,12 +231,12 @@ function Sources.CalculateValue(text, itemString)
   return type(value) == "number" and value or nil
 end
 
---- Check whether a price string can be worked out. stringsOnly = it goes to the provider that works out strings
+--- Check whether a price string can be worked out. isForTSM = it goes to the provider that works out strings
 ---@param text string
----@param stringsOnly boolean|nil
+---@param isForTSM boolean|nil
 ---@return boolean valid, string|nil reason
-function Sources.IsValid(text, stringsOnly)
-  if not stringsOnly and FindColumnOwner(text) then
+function Sources.IsValid(text, isForTSM)
+  if not isForTSM and FindColumnOwner(text) then
     return true
   end
 
@@ -264,12 +264,12 @@ local function AddProviderColumns(list, seenKeys, provider)
   end
 end
 
---- List the columns to pick from, each key once. stringsOnly = only those of the provider that works out strings
----@param stringsOnly boolean|nil
+--- List the columns to pick from, each key once. isForTSM = only those of the provider that works out strings
+---@param isForTSM boolean|nil
 ---@return { key: string, label: string|nil, provider: string }[]
-function Sources.GetColumns(stringsOnly)
+function Sources.GetColumns(isForTSM)
   local askedProviders
-  if stringsOnly then
+  if isForTSM then
     askedProviders = { FindExpressionProvider() } -- empty when none can
   else
     askedProviders = ListActiveProviders()

@@ -44,7 +44,7 @@ end
 --- Keep a table as it is now. The function returned puts that back into the same table
 ---@param target table|nil
 ---@return fun() undo
-function Core.KeepTable(target)
+function Core.CreateTableUndo(target)
   local keptValues = Core.Copy(target)
   return function()
     if not target then
