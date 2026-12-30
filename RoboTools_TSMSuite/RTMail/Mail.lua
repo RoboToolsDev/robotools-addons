@@ -281,11 +281,14 @@ local function HasAttachedItem()
   return false
 end
 
---- Attach as many of the stacks as one mail fits. Counts them, and the ones the game wouldn't take
+--[[
+  Attach as many of the stacks as one mail fits. Counts them, the ones the game wouldn't take, and the ones that didn't
+  stay: TSM's Send page moves each one to its own list and empties the mail
+]]
 local function AddAttachments(toSend)
-  local attached, refused = 0, 0
+  local attached, refused, taken = 0, 0, 0
   for _, entry in ipairs(toSend) do
-    if attached >= MAX_ATTACH then
+    if attached + taken >= MAX_ATTACH then
       break
     end
 
@@ -295,12 +298,14 @@ local function AddAttachments(toSend)
     if CursorHasItem() then
       ClearCursor() -- it can't be mailed, so it's skipped
       refused = refused + 1
-    else
+    elseif GetSendMailItem(attached + 1) then
       attached = attached + 1
+    else
+      taken = taken + 1
     end
   end
 
-  return attached, refused
+  return attached, refused, taken
 end
 
 --- Write what chat says once a mail went
@@ -342,9 +347,14 @@ function M.SendBatch(kind)
     return
   end
 
-  local attached, refused = AddAttachments(toSend)
-  if attached == 0 then
-    M:Print("The game won't let any of these be mailed.")
+  local attached, refused, taken = AddAttachments(toSend)
+  if not HasAttachedItem() then
+    if taken > 0 then
+      local text = "Nothing was mailed: TSM's Send page took the items. Click Inbox in TSM's window, then Send %s."
+      M:Print(text:format(alt))
+    else
+      M:Print("The game won't let any of these be mailed.")
+    end
     return
   end
 
