@@ -348,13 +348,13 @@ function M.SendBatch(kind)
   end
 
   local attached, refused, taken = AddAttachments(toSend)
-  if attached == 0 and taken > 0 then
-    M:Print("Nothing was mailed: TSM's Send page took the items. Click Inbox in TSM's window, then Send again.")
-    return
-  end
-
-  if attached == 0 then
-    M:Print("The game won't let any of these be mailed.")
+  if not HasAttachedItem() then
+    if taken > 0 then
+      local text = "Nothing was mailed: TSM's Send page took the items. Click Inbox in TSM's window, then Send %s."
+      M:Print(text:format(alt))
+    else
+      M:Print("The game won't let any of these be mailed.")
+    end
     return
   end
 
