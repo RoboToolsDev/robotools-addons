@@ -134,7 +134,7 @@ end
 local function RefreshTooltip()
   for _, itemTooltip in ipairs({ GameTooltip, ItemRefTooltip }) do
     -- Only with an item on it: a player's or a mob's can hold secret colors in a fight, and our redraw errors on them
-    local hasItem = itemTooltip:IsShown() and Core.Item.GetTooltipLink(itemTooltip)
+    local hasItem = Core.GetReadable(itemTooltip:IsShown()) and Core.Item.GetTooltipLink(itemTooltip)
     if hasItem and itemTooltip.RefreshData then
       itemTooltip:RefreshData()
     end

@@ -274,18 +274,20 @@ end
 --- Place the box above the game's tooltip or the frame, or below when there's no room
 local function PlaceBox(frame)
   box:ClearAllPoints()
-  local isTooltipShown = GameTooltip and GameTooltip.IsShown and GameTooltip:IsShown()
+  local isTooltipShown = GameTooltip and GameTooltip.IsShown and Core.GetReadable(GameTooltip:IsShown())
   local anchor = isTooltipShown and GameTooltip or frame
   box:SetPoint("BOTTOMLEFT", anchor, "TOPLEFT", 0, BOX_GAP)
 
-  local top, screenTop = tonumber(box.GetTop and box:GetTop()), UIParent.GetTop and tonumber(UIParent:GetTop())
+  -- On a tooltip whose size is secret, so is where the box ends up
+  local top = tonumber(box.GetTop and Core.GetReadable(box:GetTop()))
+  local screenTop = UIParent.GetTop and tonumber(UIParent:GetTop())
   if top and screenTop and top > screenTop then
     box:ClearAllPoints()
     box:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -BOX_GAP)
   end
 
   if box.SetFrameLevel and anchor.GetFrameLevel then
-    box:SetFrameLevel((tonumber(anchor:GetFrameLevel()) or 0) + 1)
+    box:SetFrameLevel((tonumber(Core.GetReadable(anchor:GetFrameLevel())) or 0) + 1)
   end
 end
 

@@ -272,7 +272,7 @@ end
 --- Check if one of the frame's regions says this text
 local function HasText(frame, text)
   for _, region in ipairs({ frame:GetRegions() }) do
-    if region.GetText and region:GetText() == text then
+    if region.GetText and Core.GetReadable(region:GetText()) == text then
       return true
     end
   end
@@ -300,7 +300,7 @@ function UI.FindTSMSwitchButton(frame)
   end
 
   for _, child in ipairs({ frame:GetChildren() }) do
-    if child.IsShown and child:IsShown() and child.GetRegions then
+    if child.IsShown and Core.GetReadable(child:IsShown()) and child.GetRegions then
       if HasText(child, TSM_SWITCH_TEXT) or HasChildWithText(child, TSM_SWITCH_TEXT) then
         return child
       end
@@ -315,7 +315,8 @@ local function FindButtonWithText(frame, text, depth)
   end
 
   for _, child in ipairs({ frame:GetChildren() }) do
-    if child.Click and child.IsShown and child:IsShown() and child.GetRegions and HasText(child, text) then
+    local isShown = child.IsShown and Core.GetReadable(child:IsShown())
+    if isShown and child.Click and child.GetRegions and HasText(child, text) then
       return child
     end
 
