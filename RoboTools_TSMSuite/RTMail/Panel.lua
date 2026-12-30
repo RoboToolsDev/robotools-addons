@@ -69,15 +69,44 @@ local drawnSignatures = {}
 
 M.frames = {}
 
+--- Ask before mailing a kind's character. The question keeps the name it shows
+local function AskAboutStranger(kind)
+  local alt = M.GetAlt(kind)
+  UI.ShowConfirm(NOT_YOURS_POPUP, alt, nil, { kind = kind, alt = alt })
+end
+
+--- Mail the character the question named. Its line can go to somebody else by now, and then nothing is sent
+local function OnStrangerAccepted(_, asked)
+  if M.GetAlt(asked.kind) == asked.alt then
+    M.SendBatch(asked.kind)
+    return
+  end
+
+  if not M.ShouldConfirmRecipient(asked.kind) then
+    M:Print(
+      ("Nothing was sent: that line doesn't go to %s anymore. Check the name on the Send button first."):format(
+        asked.alt
+      )
+    )
+    return
+  end
+
+  -- A frame later, since the popup hides once it's answered
+  C_Timer.After(
+    0,
+    Core.Guard(M, "asking again before a mail to a new name", function()
+      if isMailOpen and M.ShouldConfirmRecipient(asked.kind) then
+        AskAboutStranger(asked.kind)
+      end
+    end)
+  )
+end
+
 UI.CreateConfirm(
   NOT_YOURS_POPUP,
   "The character you're attempting to send Mail to is not an alt on this "
     .. "account. Are you sure you want to send this?\n\nTo: %s",
-  function(_, kind)
-    if kind then
-      M.SendBatch(kind)
-    end
-  end,
+  OnStrangerAccepted,
   {
     accept = SEND_LABEL or "Send",
     module = M,
@@ -504,7 +533,7 @@ local function OnSendClicked()
   end
 
   if M.ShouldConfirmRecipient(kind) then
-    UI.ShowConfirm(NOT_YOURS_POPUP, M.GetAlt(kind), nil, kind)
+    AskAboutStranger(kind)
     return
   end
 
@@ -736,6 +765,7 @@ local function OnMailboxClosed()
 
   isMailOpen, M.isPending, mailShownAt, stuckMark, stuckSaid = false, false, nil, nil, nil
   question = nil
+  UI.HideConfirm(NOT_YOURS_POPUP)
   M.DropScan()
   drawnSignatures = {} -- the next mailbox draws both lists
   UI.StopWatchingDockWindow(DOCK_NAME) -- this hides the panel too
