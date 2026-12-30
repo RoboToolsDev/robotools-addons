@@ -144,7 +144,7 @@ local function SaveError(entry)
   while #log > MAX_SAVED do table.remove(log) end
 end
 
---- Drop saved errors older than KEEP_DAYS, and ones from before errors had a time
+--- Drop saved errors older than KEEP_DAYS, ones from before errors had a time, and what isn't an error at all
 local function PruneLog(log)
   local now = Time and Time()
   if not now then
@@ -152,7 +152,8 @@ local function PruneLog(log)
   end
 
   for index = #log, 1, -1 do
-    local caughtAt = log[index].t
+    local entry = log[index]
+    local caughtAt = type(entry) == "table" and entry.t
     if type(caughtAt) ~= "number" or now - caughtAt > KEEP_DAYS * SECONDS_PER_DAY then
       table.remove(log, index)
     end

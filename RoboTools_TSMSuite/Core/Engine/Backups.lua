@@ -66,6 +66,7 @@ function Backups.OpenFile()
     _G[fileName] = saved
   end
 
+  saved.schema = tonumber(saved.schema)
   if not Core.MigrateSettings(saved, FILE_SCHEMA, FILE_MIGRATIONS) then
     fileRefusal = NEWER_FILE
     return
