@@ -12,12 +12,17 @@ Core.ProfileData = ProfileData
 
 local WHY_NOT_SAVED = "RoboTools' saved settings couldn't be read"
 
-local isSaved -- says whether the stores are the saved ones
+local checkSaved -- says whether the stores are the saved ones
 
 --- Take the check from the Suite. When its settings can't be read, the stores are empty tables that go at logout
 ---@param callback fun(): boolean
 function ProfileData.UseSavedCheck(callback)
-  isSaved = callback
+  checkSaved = callback
+end
+
+--- Check whether what the stores hold is what gets saved
+local function AreStoresSaved()
+  return checkSaved and checkSaved()
 end
 
 ---@class RoboTools.ProfileData
@@ -43,14 +48,14 @@ end
 ---@param profile string
 ---@return RoboTools.ProfileData|nil
 function ProfileData.Capture(profile)
-  if not (isSaved and isSaved()) then
+  if not AreStoresSaved() then
     return nil
   end
 
-  local data = ProfileData.GetSavedForProfile(profile) or { files = {}, kept = {} }
-  data.files.settings = data.files.settings or FileSystem.GetUnsplitDNSSettings()
-  data.snapshot = Sync.Capture(profile)
-  return data
+  local groupData = ProfileData.GetSavedForProfile(profile) or { files = {}, kept = {} }
+  groupData.files.settings = groupData.files.settings or FileSystem.GetUnsplitDNSSettings()
+  groupData.snapshot = Sync.Capture(profile)
+  return groupData
 end
 
 --- Take a copy of every store. Gives a function that puts them all back
@@ -65,26 +70,29 @@ function ProfileData.Keep()
   end
 end
 
+--- Put each store's part of a captured piece in place
+local function PutParts(profile, groupData)
+  FileSystem.PutForProfile(profile, type(groupData.files) == "table" and groupData.files or {})
+  TSM.PutKept(profile, type(groupData.kept) == "table" and groupData.kept or {})
+  if type(groupData.snapshot) == "table" then
+    Sync.PutSnapshot(profile, groupData.snapshot)
+  end
+
+  return true
+end
+
 --- Put a captured piece in place of all that's saved for a profile, or none of it when it hits an error
 ---@param profile string
----@param data RoboTools.ProfileData
+---@param groupData RoboTools.ProfileData
 ---@return boolean, string|nil
-function ProfileData.PutBack(profile, data)
-  if not (isSaved and isSaved()) then
+function ProfileData.PutBack(profile, groupData)
+  if not AreStoresSaved() then
     return false, WHY_NOT_SAVED
   end
 
   local undo = ProfileData.Keep()
-  local isDone = Core.RunSafely("TSM profiles", "putting back what a backup kept of your groups", function()
-    FileSystem.PutForProfile(profile, type(data.files) == "table" and data.files or {})
-    TSM.PutKept(profile, type(data.kept) == "table" and data.kept or {})
-    if type(data.snapshot) == "table" then
-      Sync.PutSnapshot(profile, data.snapshot)
-    end
-
-    return true
-  end)
-
+  local context = "putting back what a backup kept of your groups"
+  local isDone = Core.RunSafely("TSM profiles", context, PutParts, profile, groupData)
   if not isDone then
     undo()
   end

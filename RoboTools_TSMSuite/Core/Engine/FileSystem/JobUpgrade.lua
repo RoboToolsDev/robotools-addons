@@ -23,8 +23,53 @@ end
 ]]
 local isBusy, hasFailed, isUnlisted = false, false, false
 
-local function Has(values)
+local function HasJob(values)
   return type(values) == "table" and values[ROLE] ~= nil
+end
+
+--- List the jobs a profile's groups have already: after a downgrade and back, this hands out again
+local function ListTakenRoles(jobs, groups)
+  local isTaken = {}
+  for path, values in pairs(jobs) do
+    if type(groups[path]) == "table" and HasJob(values) then
+      isTaken[values[ROLE]] = true
+    end
+  end
+
+  return isTaken
+end
+
+--- List the jobs a share offers on paths the profile has, the groups above first, and how often each job is offered
+local function ListOffers(share, groups, jobs)
+  local paths = {}
+  for path in pairs(share) do
+    if type(path) == "string" and path ~= "" and type(groups[path]) == "table" then
+      paths[#paths + 1] = path
+    end
+  end
+
+  table.sort(paths, TSM.IsHigherGroup)
+  local offers, offerCounts = {}, {}
+  for _, path in ipairs(paths) do
+    local role = type(share[path]) == "table" and share[path][ROLE] or nil
+    -- "class:<item class ID>" was an older build's job. It's none now, so that group is the player's own
+    if type(role) == "string" and not role:find("^class:") and not HasJob(jobs[path]) then
+      offers[#offers + 1] = { path = path, role = role }
+      offerCounts[role] = (offerCounts[role] or 0) + 1
+    end
+  end
+
+  return offers, offerCounts
+end
+
+--- Check whether a group can take the offered job, a Suggest part only under Suggest's group unless isBuilt
+local function CanTakeOffer(offer, profile, jobs, isBuilt)
+  local partOf = GetParentRole(offer.role)
+  local parent = partOf and jobs[TSM.GetParentGroup(offer.path)]
+  if not Core.DNSGroup.CanTakeJob(offer.path, offer.role, true, profile, true) then
+    return false
+  end
+  return isBuilt or not partOf or (type(parent) == "table" and parent[ROLE] == partOf)
 end
 
 --[[
@@ -34,89 +79,76 @@ end
   In any other profile the group has to be able to take the job, and a Suggest part has to sit under Suggest's group.
 ]]
 local function HandOutShare(share, profile, groups, jobs, isBuilt)
-  -- The jobs its groups have already: after a downgrade and back, this hands out again
-  local has = {}
-  for path, values in pairs(jobs) do
-    if type(groups[path]) == "table" and Has(values) then
-      has[values[ROLE]] = true
-    end
+  local isTaken = ListTakenRoles(jobs, groups)
+  local offers, offerCounts = ListOffers(share, groups, jobs)
+  local passCount = 1
+  if isBuilt then
+    passCount = 2
   end
 
-  local paths = {}
-  for path in pairs(share) do
-    if type(path) == "string" and path ~= "" and type(groups[path]) == "table" then
-      paths[#paths + 1] = path
-    end
-  end
-
-  table.sort(paths, TSM.IsHigherGroup)
-  local offers, count = {}, {}
-  for _, path in ipairs(paths) do
-    local role = type(share[path]) == "table" and share[path][ROLE] or nil
-    -- "class:<item class ID>" was an older build's job. It's none now, so that group is the player's own
-    if type(role) == "string" and not role:find("^class:") and not Has(jobs[path]) then
-      offers[#offers + 1] = { path = path, role = role }
-      count[role] = (count[role] or 0) + 1
-    end
-  end
-
-  for pass = 1, isBuilt and 2 or 1 do
+  for pass = 1, passCount do
     for _, offer in ipairs(offers) do
       local path, role = offer.path, offer.role
-      if not has[role] and not Has(jobs[path]) then
-        local fits = pass == 2 or (isBuilt and count[role] == 1)
-        if not fits then
-          local partOf = GetParentRole(role)
-          local parent = partOf and jobs[TSM.GetParentGroup(path)]
-          fits = Core.DNSGroup.CanTakeJob(path, role, true, profile, true)
-            and (isBuilt or not partOf or (type(parent) == "table" and parent[ROLE] == partOf))
-        end
-
-        if fits then
-          local ownValues = type(jobs[path]) == "table" and jobs[path] or {}
-          ownValues[ROLE] = role
-          jobs[path], has[role] = ownValues, true
-        end
+      local isOpen = not isTaken[role] and not HasJob(jobs[path])
+      local isSure = pass == 2 or (isBuilt and offerCounts[role] == 1)
+      if isOpen and (isSure or CanTakeOffer(offer, profile, jobs, isBuilt)) then
+        local ownValues = type(jobs[path]) == "table" and jobs[path] or {}
+        ownValues[ROLE] = role
+        jobs[path], isTaken[role] = ownValues, true
       end
     end
   end
 end
 
---- Work on copies and save them at the end, so an error leaves every saved table as it was
-local function Run(store, names)
-  local before = type(store.attrs) == "table" and next(store.attrs) and store.attrs or nil
+--- Hand a profile's shares out into its jobs. Gives the jobs, or nil when it has none
+local function HandOutToProfile(shares, profile, groups, savedJobs, isBuilt)
+  local jobs = type(savedJobs) == "table" and savedJobs or {}
+  -- Not ipairs: the first share is nil when nothing was held
+  for index = 1, 2 do
+    if type(shares[index]) == "table" then
+      HandOutShare(shares[index], profile, groups, jobs, isBuilt)
+    end
+  end
+
+  return next(jobs) and jobs or nil
+end
+
+--- Join a profile's shares into one copy to hold, the first one winning. Nil when there's nothing to hold
+local function MergeShares(shares)
+  local mergedShare = {}
+  -- Not ipairs: the first share is nil when nothing was held
+  for index = 1, 2 do
+    for path, values in pairs(type(shares[index]) == "table" and shares[index] or {}) do
+      if mergedShare[path] == nil and type(values) == "table" then
+        mergedShare[path] = Core.Copy(values)
+      end
+    end
+  end
+
+  if next(mergedShare) then
+    return mergedShare
+  end
+  return nil
+end
+
+--- Hand the older jobs out to every profile, on copies saved at the end, so an error leaves each saved table as it was
+local function HandOutJobs(store, names)
+  local accountJobs = type(store.attrs) == "table" and next(store.attrs) and store.attrs or nil
   local heldJobs = type(store.jobsHeld) == "table" and Core.Copy(store.jobsHeld) or {}
   local allJobs = type(store.groupAttrs) == "table" and Core.Copy(store.groupAttrs) or {}
   local shape = FileSystem.GetSection("dnsGroup")
   local states = shape and type(shape.profiles) == "table" and shape.profiles or {}
+
   local listedProfiles = {}
   for _, profile in ipairs(names) do
     listedProfiles[profile] = true
-    local shares = { heldJobs[profile], before }
+    local shares = { heldJobs[profile], accountJobs }
     heldJobs[profile] = nil
     local groups = TSM.GetProfileTable("groups", profile)
     if type(groups) == "table" then
-      local jobs = type(allJobs[profile]) == "table" and allJobs[profile] or {}
-      for index = 1, 2 do
-        if type(shares[index]) == "table" then
-          HandOutShare(shares[index], profile, groups, jobs, states[profile] ~= nil)
-        end
-      end
-
-      allJobs[profile] = next(jobs) and jobs or nil
+      allJobs[profile] = HandOutToProfile(shares, profile, groups, allJobs[profile], states[profile] ~= nil)
     else
-      local keep = {}
-      for index = 1, 2 do
-        for path, values in pairs(type(shares[index]) == "table" and shares[index] or {}) do
-          if keep[path] == nil and type(values) == "table" then
-            keep[path] = Core.Copy(values)
-          end
-        end
-      end
-
-      if next(keep) then
-        heldJobs[profile] = keep
-      end
+      heldJobs[profile] = MergeShares(shares)
     end
   end
 
@@ -168,10 +200,55 @@ function FileSystem.UpgradeJobs(check)
   end
 
   isBusy = true
-  local ok = Core.RunSafely(FileSystem, "handing your groups' jobs out to your TSM profiles", Run, store, names)
+  local ok = Core.RunSafely(FileSystem, "handing your groups' jobs out to your TSM profiles", HandOutJobs, store, names)
   isBusy = false
   if not ok then
     hasFailed = true
+  end
+end
+
+--- Drop the jobs of TSM profiles that are gone, once the renamed ones have taken theirs along
+local function DropGoneProfiles(store)
+  if not Core.ProfileMatch.Run() then
+    return
+  end
+
+  local listedProfiles = {}
+  for _, name in ipairs(TSM.GetProfiles()) do listedProfiles[name] = true end
+  for name in pairs(store.groupAttrs) do
+    if not listedProfiles[name] then
+      store.groupAttrs[name] = nil
+    end
+  end
+end
+
+--- List the paths a profile has a group at, those waiting for Sync too
+local function ListExistingPaths(name, rawPaths)
+  local existingPaths = {}
+  for _, path in ipairs(rawPaths) do existingPaths[path] = true end
+  -- The waiting changes only show in the profile in use
+  if name == TSM.GetProfileName() then
+    for _, path in ipairs(FileSystem.GetFolderPaths()) do
+      existingPaths[path] = true
+    end
+  end
+
+  return existingPaths
+end
+
+--- Drop the jobs of groups that are gone, but keep a job no other group has
+local function DropGoneGroups(jobs, existingPaths)
+  local heldRoles = {} -- the jobs of the groups that are there
+  for path, values in pairs(jobs) do
+    if existingPaths[path] and type(values) == "table" and values[ROLE] ~= nil then
+      heldRoles[values[ROLE]] = true
+    end
+  end
+
+  for path, values in pairs(jobs) do
+    if not existingPaths[path] and (type(values) ~= "table" or values[ROLE] == nil or heldRoles[values[ROLE]]) then
+      jobs[path] = nil
+    end
   end
 end
 
@@ -188,15 +265,7 @@ function FileSystem.PruneJobs(profile)
     return
   end
 
-  if Core.ProfileMatch.Run() then
-    local listedProfiles = {}
-    for _, name in ipairs(TSM.GetProfiles()) do listedProfiles[name] = true end
-    for name in pairs(store.groupAttrs) do
-      if not listedProfiles[name] then
-        store.groupAttrs[name] = nil
-      end
-    end
-  end
+  DropGoneProfiles(store)
 
   local name = TSM.GetProfileName(profile)
   local jobs, rawPaths = store.groupAttrs[name], TSM.GetRawGroupPaths(name)
@@ -204,28 +273,7 @@ function FileSystem.PruneJobs(profile)
     return
   end
 
-  local existingPaths = {}
-  for _, path in ipairs(rawPaths) do existingPaths[path] = true end
-  -- The waiting changes only show in the profile in use
-  if name == TSM.GetProfileName() then
-    for _, path in ipairs(FileSystem.GetFolderPaths()) do
-      existingPaths[path] = true
-    end
-  end
-
-  local heldRoles = {} -- the jobs of the groups that are there
-  for path, values in pairs(jobs) do
-    if existingPaths[path] and type(values) == "table" and values[ROLE] ~= nil then
-      heldRoles[values[ROLE]] = true
-    end
-  end
-
-  for path, values in pairs(jobs) do
-    if not existingPaths[path] and (type(values) ~= "table" or values[ROLE] == nil or heldRoles[values[ROLE]]) then
-      jobs[path] = nil
-    end
-  end
-
+  DropGoneGroups(jobs, ListExistingPaths(name, rawPaths))
   if not next(jobs) then
     store.groupAttrs[name] = nil
   end
@@ -295,10 +343,14 @@ function FileSystem.CopySavedForProfile(profile)
   for name, byProfile in pairs(EnsureProfileTables()) do
     local ownState = byProfile[profile]
     if name == "state" then
-      saved.state = ownState == "built" and ownState or nil
+      if ownState == "built" then
+        saved.state = ownState
+      end
     elseif name ~= "made" and type(ownState) == "table" then
       ownState = Core.Copy(name == "jobs" and GetJobsInTSM(ownState, profile) or ownState)
-      saved[name] = next(ownState) and ownState or nil
+      if next(ownState) then
+        saved[name] = ownState
+      end
     end
   end
 
@@ -316,10 +368,10 @@ function FileSystem.GetProfilesWithJobs()
 end
 
 --- Copy what's saved for a profile to another, in place of anything left under that name
----@param from string
----@param to string
-function FileSystem.CopyProfile(from, to)
-  FileSystem.PutForProfile(to, FileSystem.CopySavedForProfile(from))
+---@param fromProfile string
+---@param toProfile string
+function FileSystem.CopyProfile(fromProfile, toProfile)
+  FileSystem.PutForProfile(toProfile, FileSystem.CopySavedForProfile(fromProfile))
 end
 
 --- Replace all that's saved for a profile with a copy of this, shaped like FileSystem.CopySavedForProfile's
@@ -328,21 +380,24 @@ end
 function FileSystem.PutForProfile(profile, saved)
   for name, byProfile in pairs(EnsureProfileTables(saved)) do
     local value = saved[name]
-    byProfile[profile] = type(value) == "table" and Core.Copy(value) or value
+    if type(value) == "table" then
+      value = Core.Copy(value)
+    end
+    byProfile[profile] = value
   end
 end
 
 --- Move all that's saved for a profile to another, over anything there. Without what waits, jobs go by TSM's paths
----@param from string
----@param to string
+---@param fromProfile string
+---@param toProfile string
 ---@param withoutWaiting boolean|nil
-function FileSystem.MoveProfile(from, to, withoutWaiting)
+function FileSystem.MoveProfile(fromProfile, toProfile, withoutWaiting)
   for name, byProfile in pairs(EnsureProfileTables()) do
-    local ownTable = byProfile[from]
+    local ownTable = byProfile[fromProfile]
     if name == "jobs" and withoutWaiting and type(ownTable) == "table" then
-      ownTable = GetJobsInTSM(ownTable, from)
+      ownTable = GetJobsInTSM(ownTable, fromProfile)
     end
 
-    byProfile[to], byProfile[from] = ownTable, nil
+    byProfile[toProfile], byProfile[fromProfile] = ownTable, nil
   end
 end
