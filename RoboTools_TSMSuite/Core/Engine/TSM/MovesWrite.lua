@@ -533,9 +533,9 @@ function TSM.StartMoves()
   cancelledLast, store.cancelledOnExit = tonumber(store.cancelledOnExit) or 0, nil
 
   if next(pendingMoves) then
-    -- An item in a group that moved is under the group's new path now
+    -- An item in a group that moved is under the group's new path now. In a deleted top one, it's in no group
     for _, move in pairs(pendingMoves) do
-      move.to = TSM.GetMovedPath(move.to, groupMoves, move.rev or 0)
+      move.to = TSM.GetMovedPath(move.to, groupMoves, move.rev or 0) or false
     end
 
     toVerify = { moves = pendingMoves, profile = profile }

@@ -352,15 +352,18 @@ local function FindInsertPlace(order, besidePath, isBelow)
   return place
 end
 
---- Get the siblings' order with `path` moved next to `besidePath`, or nil and why not. No why = it's already there
+--[[
+  Get the siblings' order with `path` moved next to `besidePath`, and its place in it. With no order, the third value
+  is why not. No why = it's already there
+]]
 local function GetReorderedSiblings(path, besidePath, isBelow)
   if type(path) ~= "string" or type(besidePath) ~= "string" then
-    return nil, "Nothing to move."
+    return nil, nil, "Nothing to move."
   end
 
   local siblings, place, parent = GetSiblings(path)
   if not place then
-    return nil, Core.Config.WHY_GROUP_GONE
+    return nil, nil, Core.Config.WHY_GROUP_GONE
   end
 
   if besidePath == path then
@@ -368,7 +371,7 @@ local function GetReorderedSiblings(path, besidePath, isBelow)
   end
 
   if FileSystem.GetParent(besidePath) ~= parent then
-    return nil, "A group only moves among the groups beside it."
+    return nil, nil, "A group only moves among the groups beside it."
   end
 
   local order = {}
@@ -380,7 +383,7 @@ local function GetReorderedSiblings(path, besidePath, isBelow)
 
   local target = FindInsertPlace(order, besidePath, isBelow)
   if not target then
-    return nil, Core.Config.WHY_GROUP_GONE
+    return nil, nil, Core.Config.WHY_GROUP_GONE
   end
 
   table.insert(order, target, path)
@@ -397,7 +400,7 @@ end
 ---@param isBelow boolean|nil
 ---@return boolean can, string|nil why (nil when it's already there)
 function Order.CanMove(path, besidePath, isBelow)
-  local order, reason = GetReorderedSiblings(path, besidePath, isBelow)
+  local order, _, reason = GetReorderedSiblings(path, besidePath, isBelow)
   return order ~= nil, reason
 end
 
@@ -444,17 +447,16 @@ end
 ---@param isBelow boolean|nil
 ---@return integer queued, string|nil reason, table renames
 function Order.Move(path, besidePath, isBelow)
-  local order, target = GetReorderedSiblings(path, besidePath, isBelow)
+  local order, target, reason = GetReorderedSiblings(path, besidePath, isBelow)
   if not order then
-    -- With no order, the second value is why not
-    return 0, target, {}
+    return 0, reason, {}
   end
 
   local plan = PlanMoveRenames(order, target, FileSystem.GetParent(path))
-  local queuedCount, reason = Order.Apply(plan)
+  local queuedCount, applyReason = Order.Apply(plan)
   local doneRenames = {}
   for index = 1, queuedCount do doneRenames[index] = plan.renames[index] end
-  return queuedCount, reason, doneRenames
+  return queuedCount, applyReason, doneRenames
 end
 
 --- Queue a plan's renames, in order. The first one that can't be stops it, and the ones before it wait like any change
