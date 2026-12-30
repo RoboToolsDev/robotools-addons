@@ -302,6 +302,8 @@ for _, lever in ipairs(Levers.LIST) do leversByName[lever.name] = lever end
 
 local getStore -- callback() -> { [name] = value }, only what the player changed
 
+--- Reading and saving
+
 --- Find a lever by its name
 ---@param name string
 ---@return table|nil
@@ -350,9 +352,9 @@ function Levers.Check(name, value)
 end
 
 --- Set where the player's values are kept. Without it every lever is its default
----@param get fun(): table|nil
-function Levers.UseStore(get)
-  getStore = get
+---@param callback fun(): table|nil
+function Levers.UseStore(callback)
+  getStore = callback
 end
 
 --- Get what the player set a lever to, or its default. A saved value the lever no longer takes counts as not set
@@ -373,7 +375,10 @@ function Levers.Get(name)
   return lever.default
 end
 
---- Save a lever. The Suite uses it after the next write into TSM, or now if GetLeversFrom is "wanted" or "unmatched"
+--[[
+  Save a lever. The Suite uses it at once while Prices.GetLeversFrom says "wanted" or "unmatched", else after the next
+  write into TSM
+]]
 ---@param name string
 ---@param value number
 ---@return boolean ok
@@ -428,6 +433,8 @@ function Levers.GetShippedValues()
   end
   return values
 end
+
+--- As text
 
 --- Write a lever's value as players read it: "5g", "120%" or a plain number
 ---@param name string

@@ -7,7 +7,7 @@
 local _, ns = ...
 local Core = ns.Core
 local Lang, Levers = Core.Logic.Lang, Core.Levers
-local COPPER_PER_SILVER, COPPER_PER_GOLD = Lang.parts.COPPER_PER_SILVER, Lang.parts.COPPER_PER_GOLD
+local COPPER_PER_SILVER, COPPER_PER_GOLD = Lang.parts.copperPerSilver, Lang.parts.copperPerGold
 local Eval = {}
 Core.Logic.Eval = Eval
 
@@ -21,6 +21,8 @@ local COMPARE = {
   ifgte = function(a, b) return a >= b end,
   ifeq = function(a, b) return a == b end,
 }
+
+--- The math
 
 --- Do an operator's math. Any other operator than these five is ^
 local function ApplyOperator(operator, left, right)
@@ -108,18 +110,18 @@ end
 local CalculateRaw
 
 --- Work out an operator. TSM folds constants first: 0 times nothing is 0. After that, nothing in = nothing out
-local function CalculateOperation(node, price)
+local function CalculateOperation(node, readPrice)
   local foldedValue = FindFoldedValue(node)
   if foldedValue ~= nil then
     return foldedValue
   end
 
-  local left = CalculateRaw(node.left, price)
+  local left = CalculateRaw(node.left, readPrice)
   if left == nil then
     return nil
   end
 
-  local right = CalculateRaw(node.right, price)
+  local right = CalculateRaw(node.right, readPrice)
   if right == nil then
     return nil
   end
@@ -128,9 +130,9 @@ local function CalculateOperation(node, price)
 end
 
 --- Work out round, rounddown or roundup, to a step of 1 when it's left out
-local function CalculateRounded(name, arguments, price)
-  local value = CalculateRaw(arguments[1], price)
-  local step = arguments[2] and CalculateRaw(arguments[2], price) or 1
+local function CalculateRounded(name, arguments, readPrice)
+  local value = CalculateRaw(arguments[1], readPrice)
+  local step = arguments[2] and CalculateRaw(arguments[2], readPrice) or 1
   if value == nil or step == nil then
     return nil
   end
@@ -147,13 +149,13 @@ local function CalculateRounded(name, arguments, price)
 end
 
 --- Work out a comparison: nothing when either side of the test is, or when the branch it takes is missing
-local function CalculateComparison(passesTest, arguments, price)
-  local left = CalculateRaw(arguments[1], price)
+local function CalculateComparison(passesTest, arguments, readPrice)
+  local left = CalculateRaw(arguments[1], readPrice)
   if left == nil then
     return nil
   end
 
-  local right = CalculateRaw(arguments[2], price)
+  local right = CalculateRaw(arguments[2], readPrice)
   if right == nil then
     return nil
   end
@@ -164,15 +166,15 @@ local function CalculateComparison(passesTest, arguments, price)
   end
 
   if branch then
-    return CalculateRaw(branch, price)
+    return CalculateRaw(branch, readPrice)
   end
   return nil
 end
 
 --- Find the first value that isn't missing
-local function FindFirstValue(arguments, price)
+local function FindFirstValue(arguments, readPrice)
   for _, argument in ipairs(arguments) do
-    local value = CalculateRaw(argument, price)
+    local value = CalculateRaw(argument, readPrice)
     if value ~= nil then
       return value
     end
@@ -182,10 +184,10 @@ local function FindFirstValue(arguments, price)
 end
 
 --- Find the value that beats the others, skipping the missing ones. isBetter = COMPARE.iflt for min, ifgt for max
-local function FindBestValue(isBetter, arguments, price)
+local function FindBestValue(isBetter, arguments, readPrice)
   local bestValue
   for _, argument in ipairs(arguments) do
-    local value = CalculateRaw(argument, price)
+    local value = CalculateRaw(argument, readPrice)
     if value ~= nil and (bestValue == nil or isBetter(value, bestValue)) then
       bestValue = value
     end
@@ -195,10 +197,10 @@ local function FindBestValue(isBetter, arguments, price)
 end
 
 --- Average the values that aren't missing
-local function CalculateAverage(arguments, price)
+local function CalculateAverage(arguments, readPrice)
   local total, count = 0, 0
   for _, argument in ipairs(arguments) do
-    local value = CalculateRaw(argument, price)
+    local value = CalculateRaw(argument, readPrice)
     if value ~= nil then
       total, count = total + value, count + 1
     end
@@ -211,7 +213,7 @@ local function CalculateAverage(arguments, price)
 end
 
 --- Work out a function, or nothing for one that isn't read here: a source with an item argument, or convert()
-local function CalculateCall(node, price)
+local function CalculateCall(node, readPrice)
   local name, arguments = node.value, node.args
   -- check(a, x, y) is ifgt(a, 0, x, y)
   if name == "check" then
@@ -220,27 +222,27 @@ local function CalculateCall(node, price)
 
   local passesTest = COMPARE[name]
   if passesTest then
-    return CalculateComparison(passesTest, arguments, price)
+    return CalculateComparison(passesTest, arguments, readPrice)
   end
 
   if name == "first" then
-    return FindFirstValue(arguments, price)
+    return FindFirstValue(arguments, readPrice)
   end
 
   if name == "min" then
-    return FindBestValue(COMPARE.iflt, arguments, price)
+    return FindBestValue(COMPARE.iflt, arguments, readPrice)
   end
 
   if name == "max" then
-    return FindBestValue(COMPARE.ifgt, arguments, price)
+    return FindBestValue(COMPARE.ifgt, arguments, readPrice)
   end
 
   if name == "avg" then
-    return CalculateAverage(arguments, price)
+    return CalculateAverage(arguments, readPrice)
   end
 
   if name == "round" or name == "rounddown" or name == "roundup" then
-    return CalculateRounded(name, arguments, price)
+    return CalculateRounded(name, arguments, readPrice)
   end
 
   return nil
@@ -248,36 +250,36 @@ end
 
 --- Work out any part of a tree, before TSM's last rounding. nil = nothing
 ---@param node table a tree
----@param price fun(name: string): number|nil
+---@param readPrice fun(name: string): number|nil
 ---@return number|nil
-function CalculateRaw(node, price)
+function CalculateRaw(node, readPrice)
   local kind = node.kind
   if kind == "num" or kind == "money" then
     return node.value
   end
 
   if kind == "var" then
-    return price(node.value)
+    return readPrice(node.value)
   end
 
   if kind == "neg" then
-    local value = CalculateRaw(node.arg, price)
+    local value = CalculateRaw(node.arg, readPrice)
     return value and -value
   end
 
   if kind == "op" then
-    return CalculateOperation(node, price)
+    return CalculateOperation(node, readPrice)
   end
 
-  return CalculateCall(node, price)
+  return CalculateCall(node, readPrice)
 end
 
 --- Work out a tree without TSM's last rounding. nil = nothing
 ---@param tree table a tree (Lang.Parse)
----@param price fun(name: string): number|nil a source's value, nil when it has none
+---@param readPrice fun(name: string): number|nil a source's value, nil when it has none
 ---@return number|nil
-function Eval.CalculateRaw(tree, price)
-  return CalculateRaw(tree, price)
+function Eval.CalculateRaw(tree, readPrice)
+  return CalculateRaw(tree, readPrice)
 end
 
 --- Round a value the way TSM ends a string: whole copper, and nothing when it's below 0, endless or not a number
@@ -297,11 +299,13 @@ end
 
 --- Work out what TSM gives for a string, 0 included
 ---@param tree table a tree (Lang.Parse)
----@param price fun(name: string): number|nil
+---@param readPrice fun(name: string): number|nil
 ---@return number|nil
-function Eval.CalculateValue(tree, price)
-  return Eval.RoundResult(CalculateRaw(tree, price))
+function Eval.CalculateValue(tree, readPrice)
+  return Eval.RoundResult(CalculateRaw(tree, readPrice))
 end
+
+--- Writing numbers
 
 --- Write one coin of an amount ("5g"), or nothing when there's none of it
 local function WriteCoin(amount, unit)
@@ -349,6 +353,8 @@ end
 function Eval.CalculateConstant(node)
   return CalculateConstant(node)
 end
+
+--- Levers and sources
 
 --- Create the number node a lever is typed in as
 local function CreateLeverNode(leverName, value)
@@ -414,16 +420,16 @@ end
 
 --[[
   Create a read function for one item's sources, as TSM reads them. A name in `sources` is a custom source: worked out,
-  rounded, 0 = nothing. Any other name goes to `builtIn`, TSM's own prices: as it comes, only below 0 = nothing
+  rounded, 0 = nothing. Any other name goes to `readBuiltIn`, TSM's own prices: as it comes, only below 0 = nothing
   levers: the values TSM's strings were written with, so the Suite and TSM agree
   sourceTrees: a table the caller keeps for the same sources and levers, so a new item doesn't parse every formula again
 ]]
 ---@param sources table<string, string> custom source name -> TSM string
----@param builtIn fun(name: string): number|nil
+---@param readBuiltIn fun(name: string): number|nil
 ---@param levers table<string, number> lever name -> value
 ---@param sourceTrees table<string, table>|nil
 ---@return fun(name: string): number|nil read
-function Eval.CreateReader(sources, builtIn, levers, sourceTrees)
+function Eval.CreateReader(sources, readBuiltIn, levers, sourceTrees)
   assert(type(levers) == "table", "Eval.CreateReader needs the levers")
   local values, depth = {}, 0
   sourceTrees = sourceTrees or {}
@@ -450,7 +456,7 @@ function Eval.CreateReader(sources, builtIn, levers, sourceTrees)
         value = nil
       end
     else
-      value = builtIn(name)
+      value = readBuiltIn(name)
       if value ~= nil and value < 0 then
         value = nil
       end

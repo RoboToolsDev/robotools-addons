@@ -43,6 +43,8 @@ local function GetSaved()
   return type(saved) == "table" and saved or nil
 end
 
+--- The levers in use
+
 --- Get TSM's custom sources (name -> text), or nil when TSM's saved data can't be read
 local function GetTSMTexts()
   local texts = TSM.GetGlobal("customSources")
@@ -155,7 +157,7 @@ end
   "unmatched": TSM has short-list names we never wrote like that (a hand edit, an import). The player's, as a guess
   "wanted": TSM has none of ours, or can't be read. The player's
 ]]
-local function WorkOutLevers(texts, saved)
+local function CalculateLevers(texts, saved)
   if not texts then
     return Levers.GetValues(), "wanted"
   end
@@ -209,7 +211,7 @@ local function GetLeversMemo()
   local wantedLevers, lastWrite = saved and saved.levers, saved and saved.tsmWritten
   local memo = leversMemo
   if not IsMemoFresh(texts, wantedLevers, lastWrite, now) then
-    memo.values, memo.from, memo.heldWrite = WorkOutLevers(texts, saved)
+    memo.values, memo.from, memo.heldWrite = CalculateLevers(texts, saved)
     memo.haveFormulasChanged = nil
     memo.time, memo.texts, memo.wantedLevers, memo.lastWrite = now, texts, wantedLevers, lastWrite
   end
@@ -218,12 +220,12 @@ local function GetLeversMemo()
 end
 
 --- Get the lever values in use. Read the table, never change it
----@return table<string, number> lever name -> value (read it, don't change it)
+---@return table<string, number> lever name -> value
 function Prices.GetLevers()
   return GetLeversMemo().values
 end
 
---- Get where the lever values in use come from: "written", "old", "unmatched" or "wanted" (WorkOutLevers)
+--- Get where the lever values in use come from: "written", "old", "unmatched" or "wanted" (CalculateLevers)
 ---@return string
 function Prices.GetLeversFrom()
   return GetLeversMemo().from
@@ -265,16 +267,18 @@ end
 --- List the levers TSM's strings were made with another value of, a moved default too. Empty when TSM has none of ours
 ---@return { name: string, wanted: number, inTSM: number }[]
 function Prices.GetWaitingLevers()
-  local inTSM, waitingLevers = Prices.GetLevers(), {}
+  local tsmValues, waitingLevers = Prices.GetLevers(), {}
   for _, lever in ipairs(Levers.LIST) do
     local wantedValue = Levers.Get(lever.name)
-    if wantedValue ~= inTSM[lever.name] then
-      waitingLevers[#waitingLevers + 1] = { name = lever.name, wanted = wantedValue, inTSM = inTSM[lever.name] }
+    if wantedValue ~= tsmValues[lever.name] then
+      waitingLevers[#waitingLevers + 1] = { name = lever.name, wanted = wantedValue, inTSM = tsmValues[lever.name] }
     end
   end
 
   return waitingLevers
 end
+
+--- What was written into TSM
 
 --- Remember what was just written into TSM. Call it after the write and before the reload
 ---@param sources table<string, string> name -> the text written
@@ -321,6 +325,8 @@ function Prices.DidWriteText(name, text)
 
   return false
 end
+
+--- The old knobs
 
 --- Put the old knobs' numbers into the levers nobody has changed, and note in imported the ones that were
 local function SetImportedLevers(values, wantedLevers, imported)
@@ -408,6 +414,8 @@ function Prices.TakeImportLine()
 
   return table.concat(sentences, " ")
 end
+
+--- Reading an item's values
 
 -- The formulas with the levers typed in, kept for these lever values: one parse per formula, not one per item
 local boundFormulas = { key = nil, trees = nil }

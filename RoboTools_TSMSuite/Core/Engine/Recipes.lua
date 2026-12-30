@@ -96,20 +96,20 @@ end
 
 --- Pick which of our own recipes to show: the cheapest without a cooldown, or the cheapest when they all have one
 local function PickOwnRecipe(recipes, getPrice)
-  local plainRecipes = {}
+  local candidates = {}
   for _, recipe in ipairs(recipes) do
     if not recipe.hasCooldown then
-      plainRecipes[#plainRecipes + 1] = recipe
+      candidates[#candidates + 1] = recipe
     end
   end
 
-  if #plainRecipes == 0 then
-    plainRecipes = recipes
+  if #candidates == 0 then
+    candidates = recipes
   end
 
   -- With no cost at all, the oldest one: what an item is made of always shows
-  local canHaveCooldown = true -- the list is only those without one, unless they all have one
-  return FindCheapestRecipe(plainRecipes, getPrice, canHaveCooldown) or plainRecipes[1]
+  local canHaveCooldown = true -- candidates is sorted out already
+  return FindCheapestRecipe(candidates, getPrice, canHaveCooldown) or candidates[1]
 end
 
 --[[

@@ -252,10 +252,10 @@ end
 
 --- Get what a written plan did, as counts, with the groups made under the (RT) tag
 local function CountBuild(plan)
-  local renamed = {}
+  local renamedPaths = {}
   for _, group in ipairs(plan.groupsToCreate) do
     if plan.clashPaths[group.role] then
-      renamed[#renamed + 1] = group.path
+      renamedPaths[#renamedPaths + 1] = group.path
     end
   end
 
@@ -265,7 +265,7 @@ local function CountBuild(plan)
     clashes = CountEntries(plan.clashPaths),
     left = #plan.leftOutRoles,
     items = CountEntries(plan.items),
-    renamed = renamed,
+    renamed = renamedPaths,
   }
 end
 

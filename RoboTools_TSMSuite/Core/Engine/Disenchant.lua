@@ -231,14 +231,14 @@ function Disenchant.GetMats(quality, classID, itemLevel)
       shardBands = EPIC_BANDS
     end
 
-    local band = shardBands and FindBand(shardBands, itemLevel)
-    if not band then
+    local shardBand = shardBands and FindBand(shardBands, itemLevel)
+    if not shardBand then
       return nil
     end
 
-    local mats = {}
-    for index, mat in ipairs(band) do mats[index] = mat end
-    return mats
+    local shardMats = {}
+    for index, mat in ipairs(shardBand) do shardMats[index] = mat end
+    return shardMats
   end
 
   local band = FindBand(GREEN_BANDS, itemLevel)

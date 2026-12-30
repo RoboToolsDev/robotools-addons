@@ -170,7 +170,7 @@ local function GetCraftingOperation(operations, itemString)
   return nil
 end
 
---- Get the price string TSM values what an item breaks down into by
+--- Get the price string TSM uses for the mats an item breaks down into
 ---@return string
 function TSM.GetDestroyPriceMethod()
   local method = TSM.GetGlobal("destroyPriceMethod")

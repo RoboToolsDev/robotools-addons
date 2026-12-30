@@ -66,9 +66,9 @@ local getStore -- gives the saved table above, or nil
 local listeners = Core.Listeners.NewList(FileSystem, "redrawing after your groups changed")
 
 --- Take where the file system is saved from the Suite, once as it loads
----@param get fun(): table|nil
-function Core.UseFileSystemStore(get)
-  getStore = get
+---@param callback fun(): table|nil
+function Core.UseFileSystemStore(callback)
+  getStore = callback
 end
 
 --- Run callback() after a group, an item's group or an attribute changed
@@ -174,6 +174,7 @@ local function RepathJobs(jobs, getNewPath)
   for path, values in pairs(movedJobs) do jobs[path] = values end
 end
 
+-- For the files in FileSystem/, ProfileData.lua and ProfileMatch.lua
 FileSystem.parts = { GetStore = GetStore, TellChanged = TellChanged }
 
 --- Get a saved table for one of the core's own pieces, made when it's missing
@@ -571,6 +572,7 @@ function FileSystem.CopyJobs(fromProfile, toProfile)
     return
   end
 
+  -- First, since it may hand the older jobs out, and that clears store.attrs
   local jobs = FindJobs(fromProfile)
   if type(store.attrs) ~= "table" then
     if type(store.groupAttrs) ~= "table" then

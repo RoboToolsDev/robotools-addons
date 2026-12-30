@@ -116,7 +116,8 @@ function Listeners.TellEvent(event, ...)
   end
 
   local byOwner = registry.byOwner
-  if count == 1 then -- most events: no copy needed
+  -- Most events have one handler: no copy needed
+  if count == 1 then
     local entry = order[1]
     Core.RunSafely(entry.owner, entry.context, entry.callback, event, ...)
     return

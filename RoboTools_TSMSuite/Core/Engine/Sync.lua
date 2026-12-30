@@ -82,7 +82,7 @@ end
 --[[
   Run callback(itemString, path) for every item in a group in TSM. A move that waits for Sync is already in TSM's table,
   so an item with one counts in the group it came from, or our own edits would read as TSM's. waitingIn = the profile
-  whose waiting moves count, when it isn't this one
+  whose waiting moves count, when it isn't this one.
 ]]
 local function ForEachItemInTSM(profile, callback, waitingIn)
   local items = TSM.GetProfileTable("groupItems", profile)
@@ -158,7 +158,7 @@ end
 
 --[[
   Get a short text that changes with TSM's groups, which of them are Do Not Sell, and which group an item is in. Not
-  with other operation changes, nor with our own waiting moves. The watcher asks every second, so keep it cheap
+  with other operation changes, nor with our own waiting moves. The watcher asks every second, so keep it cheap.
 ]]
 ---@param profile string|nil
 ---@return string|nil
@@ -271,6 +271,8 @@ function Sync.ForgetProfile(profile)
   end
 end
 
+--- Our own reload
+
 -- A write of ours is reloading: TSM has it at the next login, and nothing of it counts as a change made in TSM
 local markedNow = {} -- [TSM profile] = true: marked this session, so TSM hasn't loaded that write yet
 
@@ -328,9 +330,9 @@ end
 local exitWriter -- callback() -> boolean
 
 --- Set the module that writes on exit, one at a time. nil = none
----@param isOn (fun(): boolean)|nil
-function Sync.SetExitWriter(isOn)
-  exitWriter = isOn
+---@param callback (fun(): boolean)|nil
+function Sync.SetExitWriter(callback)
+  exitWriter = callback
 end
 
 ---@return boolean
@@ -344,7 +346,7 @@ local offer = {} -- { sync = callback, cancel = callback, footer = callback() ->
 local footerListeners = Core.Listeners.NewList("Sync", "showing what waits for Sync")
 --[[
   What every footer shows. isDirty = work it out at the next read. busyCount = inside Sync, Cancel or a check: redraw
-  after it
+  after it.
 ]]
 local footer = { isDirty = true, state = nil, busyCount = 0 }
 
@@ -369,7 +371,7 @@ end
 
 --[[
   The file system tells after a renamed group's job went with it: before that the group would still read as missing. It
-  also signed up for a Cancel before this file did (it loads first), so the jobs are back when this redraws
+  also signed up for a Cancel before this file did (it loads first), so the jobs are back when this redraws.
 ]]
 TSM.OnWaitingChanged(RefreshFooters)
 TSM.OnWaitingCancelled(RefreshFooters)
@@ -420,14 +422,14 @@ end
 --- Ask the Suite what the footer says, or count what waits when it can't say. nil = nothing waits and nothing to repair
 local function AskFooter()
   local footerWords = offer.footer and Core.RunSafely("Sync", "saying what Sync writes", offer.footer)
-  local waitingMoves = TSM.CountWaiting()
+  local waitingCount = TSM.CountWaiting()
   if type(footerWords) ~= "table" then
-    if waitingMoves == 0 then
+    if waitingCount == 0 then
       return nil
     end
 
     footerWords = {
-      title = ("%d TSM group %s waiting"):format(waitingMoves, waitingMoves == 1 and "change" or "changes"),
+      title = ("%d TSM group %s waiting"):format(waitingCount, waitingCount == 1 and "change" or "changes"),
       lines = {},
     }
   end
@@ -435,7 +437,7 @@ local function AskFooter()
   return {
     title = tostring(footerWords.title or ""),
     lines = type(footerWords.lines) == "table" and footerWords.lines or {},
-    canCancel = waitingMoves > 0,
+    canCancel = waitingCount > 0,
   }
 end
 
@@ -513,38 +515,38 @@ local function ListOperationChanges(oldSnapshot, currentSnapshot, renamed)
   -- nil = an older build's snapshot: not compared
   local oldNone = type(oldSnapshot.none) == "table" and oldSnapshot.none or nil
 
-  local operated = {}
+  local changedPaths = {}
   for path in pairs(currentSnapshot.paths) do
     local oldPath = FindPathBefore(oldSnapshot, renamed, path)
     if oldPath then
       local isOwnChanged = (currentSnapshot.own[path] == true) ~= (oldOwn[oldPath] == true)
       local isNoneChanged = oldNone ~= nil and (currentSnapshot.none[path] == true) ~= (oldNone[oldPath] == true)
       if isOwnChanged or isNoneChanged then
-        operated[#operated + 1] = path
+        changedPaths[#changedPaths + 1] = path
       end
     end
   end
 
-  table.sort(operated)
-  return operated
+  table.sort(changedPaths)
+  return changedPaths
 end
 
 --- List the groups whose own items changed, or none when an older build saved the snapshot without signatures
 local function ListItemChanges(oldSnapshot, currentSnapshot, renamed)
-  local changedItems = {}
+  local changedPaths = {}
   if type(oldSnapshot.signature) ~= "table" then
-    return changedItems
+    return changedPaths
   end
 
   for path in pairs(currentSnapshot.paths) do
     local oldPath = FindPathBefore(oldSnapshot, renamed, path)
     if oldPath and oldSnapshot.signature[oldPath] ~= currentSnapshot.signature[path] then
-      changedItems[#changedItems + 1] = path
+      changedPaths[#changedPaths + 1] = path
     end
   end
 
-  table.sort(changedItems)
-  return changedItems
+  table.sort(changedPaths)
+  return changedPaths
 end
 
 --- List the paths of one set that the other doesn't have
@@ -584,7 +586,7 @@ end
 
 --[[
   Find what a group that's gone is called now: the same path with a new number, else the group with its number under the
-  same parent, else the one with its items. Gets the path, or nil, and what happened to it
+  same parent, else the one with its items. Gives the path, or nil, and what happened to it.
 ]]
 local function FindNewPath(from, matching)
   local newPath = FindMatch(matching, function(candidate)
@@ -631,7 +633,7 @@ local function AddGoneChange(changes, from, matching)
 end
 
 --[[
-  Match the groups that are gone with the new ones. Gets the renamed, renumbered and deleted changes, and the matching:
+  Match the groups that are gone with the new ones. Gives the renamed, renumbered and deleted changes, and the matching:
   addedPaths, takenPaths (the new ones that are spoken for), renamed ({ from, to }), oldSignatures and newSignatures
 ]]
 local function MatchGroups(oldSnapshot, currentSnapshot)

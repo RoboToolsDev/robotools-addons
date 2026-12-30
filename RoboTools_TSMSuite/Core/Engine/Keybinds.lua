@@ -9,7 +9,6 @@ local Keybinds = {}
 Core.Keybinds = Keybinds
 
 Keybinds.HEADER_KEY = "ROBOTOOLS" -- header="ROBOTOOLS" in Bindings.xml. BINDING_HEADER_ROBOTOOLS is its text
--- Searching Keybindings also lists the header as a row of its own, "HEADER_ROBOTOOLS" without BINDING_NAME_HEADER_<key>
 
 local MODIFIERS = { "ALT", "CTRL", "SHIFT", "META" }
 
@@ -41,6 +40,7 @@ local isOnKeyboard = {} -- action -> true when that was a keyboard key, which ca
 local bindingsFrame
 if not Core.otherCopy then
   BINDING_HEADER_ROBOTOOLS = Core.Config.TITLE
+  -- Without BINDING_NAME_HEADER_ROBOTOOLS, a search in Keybindings lists our header as "HEADER_ROBOTOOLS"
   BINDING_NAME_HEADER_ROBOTOOLS = Core.Config.TITLE
   bindingsFrame = CreateFrame("Frame", "RoboToolsKeybinds")
 end

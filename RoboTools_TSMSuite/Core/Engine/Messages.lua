@@ -4,7 +4,7 @@
   file makes whole messages of them.
 
   Nothing is read before Messages.Start, which says whose messages count. Anyone else's are dropped unread and
-  unanswered, but for a kind a reader takes from strangers too (Messages.ReadFromStrangers)
+  unanswered, but for a kind a reader takes from strangers too (Messages.SetStrangerReader)
   A message goes in parts. One of more than one part asks first what the other side misses of it, so an account that is
   offline, or isn't linked back, costs one short whisper. The answer is the parts it misses, "taken" or "refused", and
   the question is asked again until it comes. So a part that is lost, late, twice or out of order does no harm
@@ -60,7 +60,7 @@ local MAX_OPEN = 20 -- messages one character can have halfway at once
 local IDLE_SECONDS = 30 -- over that, the one that stood still longest makes room, once it did for this long
 local LINE_ID = 11 -- where a chat event has the line's own number
 
-local accepts -- callback(character) -> whether that character's messages count; nil = not started
+local canRead -- callback(character) -> whether that character's messages count; nil = not started
 local readers = {} -- kind -> callback(data, character) -> true when it took it
 local strangerReaders = {} -- the same, for the kinds a character whose messages don't count may send too
 --[[
@@ -72,9 +72,9 @@ local sessionTag = ("%04x"):format(math.random(0, 0xffff)) -- a reload counts fr
 local lastNumber = 0
 -- What is coming in, by character key and message id: { total, parts, count, at, answer = TAKEN or REFUSED once read }
 local incomingRecords = {}
-local whispers = {} -- character key -> when we whispered them, oldest first, the last NOT_FOUND_SECONDS
+local whisperTimes = {} -- character key -> when we whispered them, oldest first, the last NOT_FOUND_SECONDS
 local heardAt = {} -- character key -> when we last heard from them
-local offline = {} -- character key -> true: the game said so, and nothing came from them since
+local offlineCharacters = {} -- character key -> true: the game said so, and nothing came from them since
 local notFoundPattern -- the game's "No player named ..." as a Lua pattern, in the player's language
 -- The last such line looked at: { id, text, at, key }. Our event and each chat window ask about the same one
 local lastLine = {}
@@ -108,10 +108,10 @@ local function FindResultCode(name)
   return codes and codes[name]
 end
 
---- Get our whispers to a character that the game may still answer with "No player named ..."
-local function GetLateWhispers(key)
-  local sentTimes = whispers[key] or {}
-  whispers[key] = sentTimes
+--- Drop a character's whispers too old for a "No player named ..." line, and get the rest
+local function PruneWhispers(key)
+  local sentTimes = whisperTimes[key] or {}
+  whisperTimes[key] = sentTimes
   while sentTimes[1] and Core.GetNow() - sentTimes[1] > NOT_FOUND_SECONDS do
     table.remove(sentTimes, 1)
   end
@@ -121,14 +121,14 @@ end
 
 --- Note that something came from this character, so they are in the game
 local function NoteHeard(key)
-  heardAt[key], offline[key] = Core.GetNow(), nil
+  heardAt[key], offlineCharacters[key] = Core.GetNow(), nil
 end
 
 --- Whisper one line. onSent(result) runs once it's handed to the game: right away, or when the limiter lets it go
 local function SendWhisper(character, line, onSent)
   local key = GetCharacterKey(character)
   local function OnHandedOver(_, _, result)
-    local sentTimes = GetLateWhispers(key)
+    local sentTimes = PruneWhispers(key)
     sentTimes[#sentTimes + 1] = Core.GetNow()
     if onSent then
       onSent(result)
@@ -161,7 +161,7 @@ end
 
 --- Give up everything on its way to a character the game says isn't there
 local function MarkOffline(key)
-  offline[key] = true
+  offlineCharacters[key] = true
   -- Listed first: Finish takes them out of outgoingMessages, and its onDone can put new ones in
   local stoppedMessages = {}
   for _, message in pairs(outgoingMessages) do
@@ -243,6 +243,7 @@ function SendRound(message, parts, shouldAsk)
         end
 
         if result ~= nil and result == FindResultCode("AddOnMessageLockdown") then
+          -- Held back by the game: send no more of this round, and ask again later
           message.isHeld, nextLine = true, lineCount + 1
         end
 
@@ -309,8 +310,8 @@ end
 
 --[[
   Send data (tables, strings, numbers, true / false) to a character of another account. Messages.SetReader says who
-  reads its kind there. onDone(ok, why) runs once, and can run before this returns. When it can't be sent at all,
-  this returns false and why, and onDone never runs
+  reads its kind there. onDone(ok, reason) runs once, and can run before this returns. When it can't be sent at all,
+  this returns false and the reason, and onDone never runs
 ]]
 ---@param character string its full name, spelled as the game does (it tells an e from an accented one)
 ---@param kind string
@@ -319,7 +320,7 @@ end
 ---@return boolean ok
 ---@return string|nil reason
 function Messages.Send(character, kind, data, onDone)
-  if not accepts then
+  if not canRead then
     return false, Messages.NOT_STARTED
   end
 
@@ -362,7 +363,7 @@ end
 ---@param character string
 ---@return boolean
 function Messages.IsOffline(character)
-  return offline[GetCharacterKey(character)] == true
+  return offlineCharacters[GetCharacterKey(character)] == true
 end
 
 --- Receiving
@@ -383,7 +384,7 @@ end
 ]]
 ---@param kind string
 ---@param callback fun(data: any, character: string): boolean|nil
-function Messages.ReadFromStrangers(kind, callback)
+function Messages.SetStrangerReader(kind, callback)
   strangerReaders[kind] = callback
 end
 
@@ -554,7 +555,7 @@ local function OnWhisper(_, prefix, text, channel, sender)
     return OnAnswer(key, line, id, number, partText)
   end
 
-  if not accepts(character) then
+  if not canRead(character) then
     -- From a stranger only a kind of one part
     if line == PART and total == 1 then
       ReadFromStranger(character, key, id, partText)
@@ -579,8 +580,10 @@ end
   success for them too, not TargetOffline. The line is hidden when our own whisper caused it
 ]]
 
---- Get the key of the character a chat line says isn't there, when a whisper of ours caused it
-local function FindOurNotFound(text, lineID)
+--[[
+  Match a "No player named ..." line to a whisper of ours, which it uses up. Returns the character's key, or nil
+]]
+local function MatchNotFoundLine(text, lineID)
   text = Core.GetReadable(text)
   local name = type(text) == "string" and text:match(notFoundPattern)
   if not name then
@@ -590,7 +593,7 @@ local function FindOurNotFound(text, lineID)
   -- The game says one line for each whisper, so each of ours takes one. The player's own whisper keeps its line
   if lastLine.id ~= lineID or lastLine.text ~= text or lastLine.at ~= Core.GetNow() then
     local key = GetCharacterKey(name)
-    local isOurs = table.remove(GetLateWhispers(key), 1) ~= nil
+    local isOurs = table.remove(PruneWhispers(key), 1) ~= nil
     lastLine = { id = lineID, text = text, at = Core.GetNow(), key = isOurs and key or nil }
   end
 
@@ -599,7 +602,7 @@ end
 
 --- Take the game's offline line as the end of what we are sending to that character
 local function OnSystemLine(_, ...)
-  local key = FindOurNotFound((...), (select(LINE_ID, ...)))
+  local key = MatchNotFoundLine((...), (select(LINE_ID, ...)))
   if not key then
     return
   end
@@ -619,11 +622,11 @@ local function BuildNotFoundPattern()
   return "^" .. EscapePattern(before) .. "(.-)" .. EscapePattern(after) .. "$"
 end
 
---- Start listening. mayRead(character) is asked for each part and question. Called again, it only replaces that answer
----@param mayRead fun(character: string): boolean
-function Messages.Start(mayRead)
-  local isStarted = accepts ~= nil
-  accepts = mayRead
+--- Start listening. callback(character) is asked for each part and question. Called again, it only replaces that answer
+---@param callback fun(character: string): boolean
+function Messages.Start(callback)
+  local isStarted = canRead ~= nil
+  canRead = callback
   if isStarted then
     return
   end
@@ -638,7 +641,7 @@ function Messages.Start(mayRead)
   ChatFrameUtil.AddMessageEventFilter(
     "CHAT_MSG_SYSTEM",
     Core.Guard(OWNER, "hiding a chat line our own message caused", function(_, _, ...)
-      return FindOurNotFound((...), (select(LINE_ID, ...))) ~= nil
+      return MatchNotFoundLine((...), (select(LINE_ID, ...))) ~= nil
     end)
   )
 end

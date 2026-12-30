@@ -167,8 +167,8 @@ end
 --- Close the popups that ask about a window, when it hides
 local function CloseAskingAbout(window)
   for _, popup in pairs(popups) do
-    for _, dimmed in ipairs(popup.dimmedWindows or {}) do
-      if dimmed == window then
+    for _, dimmedWindow in ipairs(popup.dimmedWindows or {}) do
+      if dimmedWindow == window then
         popup:Hide()
         ReleaseDims(popup) -- the popup's OnHide does this too, and a second time finds nothing to let go
         break
@@ -185,6 +185,7 @@ local function CreateDim(window)
 
   wash.fill = wash:CreateTexture(nil, "BACKGROUND")
   wash.fill:SetAllPoints()
+
   local dim = { frame = wash, count = 0 }
   dims[window] = dim
 
@@ -314,6 +315,7 @@ end
 local function AddCopyParts(popup, definition, innerWidth)
   popup.editBox:ClearAllPoints()
   popup.editBox:SetPoint("BOTTOMLEFT", popup, "BOTTOMLEFT", CONFIRM_EDGE, CONFIRM_EDGE)
+
   -- Typing puts the text back, selected
   popup.editBox:SetScript("OnTextChanged", function(box, userInput)
     if not userInput then
@@ -347,9 +349,9 @@ end
 --- Build the dev tooltip's lines for a popup, from what it's asking right now
 local function BuildDevFields(popup, definition)
   local shownDefinition = popup.definition or definition
-  local dimmed = {}
+  local dimmedNames = {}
   for _, window in ipairs(popup.dimmedWindows or {}) do
-    dimmed[#dimmed + 1] = UI.GetFrameName(window) or "an unnamed window"
+    dimmedNames[#dimmedNames + 1] = UI.GetFrameName(window) or "an unnamed window"
   end
 
   local buttons = "none (the X closes it)"
@@ -360,7 +362,7 @@ local function BuildDevFields(popup, definition)
   local fields = {
     { "Question", popup.body and popup.body:GetText() or "" },
     { "Buttons", buttons },
-    { "Dimming", #dimmed > 0 and table.concat(dimmed, ", ") or "nothing" },
+    { "Dimming", #dimmedNames > 0 and table.concat(dimmedNames, ", ") or "nothing" },
     { "Has a text box", tostring(shownDefinition.hasEditBox and true or false) },
   }
 
@@ -470,7 +472,7 @@ end
 --- Darken the windows a popup asks about, and keep them on the popup to let go of
 local function CoverAskedWindows(popup, window)
   local windows = GetWindowsToDim(window)
-  for _, dimmed in ipairs(windows) do UI.ShowDim(dimmed) end
+  for _, dimmedWindow in ipairs(windows) do UI.ShowDim(dimmedWindow) end
   popup.dimmedWindows = windows[1] and windows or nil
 end
 
@@ -494,12 +496,15 @@ local function ShowPopup(name, textArg1, textArg2, data)
   end
 
   local popup = popups[name] or CreatePopup(name, definition)
+
   Theme.Refresh() -- for a theme switched in TSM since the last time
   ReleaseDims(popup) -- shown again while it was up: the dim is taken again below
   popup.definition, popup.data = definition, data
+
   popup.accept:SetText(definition.button1)
   popup.cancel:SetText(definition.button2)
   popup.body:SetText(definition.text:format(tostring(textArg1 or ""), tostring(textArg2 or "")))
+
   if popup.editBox then
     local boxText = ""
     if definition.copy then

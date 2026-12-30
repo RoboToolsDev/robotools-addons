@@ -208,6 +208,7 @@ Module.__index = Module
 ---@return RoboTools.Module
 function Core:NewModule(name, spec)
   local M = setmetatable({ name = name, spec = spec, title = spec.title or name, enabled = false }, Module)
+
   --- Open the module's settings page, which its Options file makes. Nothing happens before that
   function M.OpenOptions()
     if M.optionsPage then

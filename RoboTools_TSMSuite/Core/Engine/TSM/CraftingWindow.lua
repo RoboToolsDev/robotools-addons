@@ -113,6 +113,7 @@ function TSM.FindQueueRow(shouldDescribe)
   end
 
   for _, craft in ipairs(queue) do craft.name = GetCraftName(craft) end
+
   for _, focus in ipairs(GetFramesUnderMouse()) do
     local frame = focus
     for _ = 1, MAX_PARENT_STEPS do

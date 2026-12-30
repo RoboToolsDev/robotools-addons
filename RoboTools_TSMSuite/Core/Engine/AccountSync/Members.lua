@@ -323,6 +323,7 @@ function Members.Add(link, id, character, host)
   for _, record in pairs(link.members) do
     joinedAt = math.max(joinedAt, record.joined + 1)
   end
+
   link.members[id] = { characters = { character }, at = joinedAt, joined = joinedAt, host = host }
 end
 

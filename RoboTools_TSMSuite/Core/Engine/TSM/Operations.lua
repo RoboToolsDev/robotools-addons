@@ -159,13 +159,13 @@ local function GetOperationsAfterWrite(groups, path, kind)
     return groups[""] and groups[""][kind]
   end
 
-  local saved = TSM.GetSavedGroupPath(path)
-  if not saved then
+  local savedPath = TSM.GetSavedGroupPath(path)
+  if not savedPath then
     return GetOperationsAfterWrite(groups, TSM.GetParentGroup(path), kind)
   end
 
-  local names = groups[saved][kind]
-  if saved == path or type(names) ~= "table" or names.override then
+  local names = groups[savedPath][kind]
+  if savedPath == path or type(names) ~= "table" or names.override then
     return names
   end
 
@@ -194,9 +194,9 @@ end
 --- Writing the Do Not Sell edits
 
 --- Copy one kind's operation names, without the override flag
-local function CopyNames(from)
+local function CopyNames(names)
   local copy = {}
-  for _, name in ipairs(type(from) == "table" and from or {}) do
+  for _, name in ipairs(type(names) == "table" and names or {}) do
     copy[#copy + 1] = name
   end
   return copy
@@ -250,20 +250,21 @@ end
 
 --- Give a group its own operations when the one above has none: the kept ones, else its old ones, else from higher up
 local function GiveOwnOperations(groups, path, keptOperations, operationsBefore)
-  local source = TSM.GetParentGroup(path)
-  while source ~= "" and not HasAnyOperation(groups[source]) do
-    source = TSM.GetParentGroup(source)
+  local sourcePath = TSM.GetParentGroup(path)
+  while sourcePath ~= "" and not HasAnyOperation(groups[sourcePath]) do
+    sourcePath = TSM.GetParentGroup(sourcePath)
   end
 
-  local nearestOperations = type(groups[source]) == "table" and groups[source] or {}
+  local nearestOperations = type(groups[sourcePath]) == "table" and groups[sourcePath] or {}
   local operations = groups[path]
   for _, kind in ipairs(TSM.OPERATION_KINDS) do
-    local from = FindNamedList({
+    -- false stands in for a missing list, since ipairs stops at the first nil
+    local namedList = FindNamedList({
       keptOperations[kind] or false,
       operationsBefore[kind] or false,
       nearestOperations[kind] or false,
     })
-    local ownOperations = CopyNames(from)
+    local ownOperations = CopyNames(namedList)
     ownOperations.override = true
     operations[kind] = ownOperations
   end
@@ -319,12 +320,12 @@ local function TakeOffOperations(path, operations, stashedOperations, givenPaths
   end
 
   givenPaths[path] = nil
-  for typeName in pairs(operations) do
-    operations[typeName] = { override = true }
-  end
 
-  for _, typeName in ipairs(TSM.OPERATION_KINDS) do
-    operations[typeName] = { override = true }
+  -- Any other kind TSM saved here too
+  for kind in pairs(operations) do operations[kind] = { override = true } end
+
+  for _, kind in ipairs(TSM.OPERATION_KINDS) do
+    operations[kind] = { override = true }
   end
 end
 
@@ -371,13 +372,13 @@ end
   edits: { [group path] = true for on, false for off }, by the paths TSM has now
   stashedOperations: { [group path] = its operations from before }, changed here, for the caller to save
   givenPaths: { [group path] = true } for operations RoboTools gave, changed here, for the caller to save
-  notGiven: the groups an off edit found no operations for
+  pathsNotGiven: the groups an off edit found no operations for
 ]]
 ---@param profile string|nil the TSM profile (the active one when left out)
 ---@param edits table<string, boolean>
 ---@param stashedOperations table<string, table>
 ---@param givenPaths table<string, boolean>|nil
----@return boolean ok, string|nil reason, string[]|nil notGiven
+---@return boolean ok, string|nil reason, string[]|nil pathsNotGiven
 function TSM.ApplyDNSEdits(profile, edits, stashedOperations, givenPaths)
   local groups, reason = TSM.GetProfileTable("groups", profile)
   if not groups then
@@ -391,13 +392,13 @@ function TSM.ApplyDNSEdits(profile, edits, stashedOperations, givenPaths)
   end
 
   local coveredGroups = ApplyOnEdits(groups, edits, stashedOperations, givenPaths)
-  local offEdits, notGiven = {}, {}
+  local offEdits, pathsNotGiven = {}, {}
   for editPath in pairs(coveredGroups) do offEdits[#offEdits + 1] = editPath end
   table.sort(offEdits, IsHigherGroup)
 
   for _, editPath in ipairs(offEdits) do
     if not ApplyOffEdit(groups, editPath, coveredGroups[editPath], stashedOperations) then
-      notGiven[#notGiven + 1] = editPath
+      pathsNotGiven[#pathsNotGiven + 1] = editPath
     end
 
     -- With none on the group above, this edit gave them, so an "on" edit above may take them again
@@ -406,14 +407,14 @@ function TSM.ApplyDNSEdits(profile, edits, stashedOperations, givenPaths)
   end
 
   DropGoneGroups(groups, stashedOperations, givenPaths)
-  table.sort(notGiven)
-  return true, nil, notGiven
+  table.sort(pathsNotGiven)
+  return true, nil, pathsNotGiven
 end
 
 --- Kept operations: dnsStash and dnsGiven, per TSM profile (Moves.lua has their layout)
 
 --- Get what's kept for a profile: the stash and the given marks, each nil when never saved
-local function GetKept(profile)
+local function GetKeptOperations(profile)
   local store = GetStore()
   profile = profile or TSM.GetProfile()
   if not (store and profile) then
@@ -430,7 +431,7 @@ end
 ---@param profile string|nil
 ---@return boolean
 function TSM.HasKeptOperations(path, profile)
-  local stashedOperations = GetKept(profile)
+  local stashedOperations = GetKeptOperations(profile)
   return stashedOperations ~= nil and HasAnyOperation(stashedOperations[path])
 end
 
@@ -475,7 +476,7 @@ function TSM.PruneKeptOperations(profile)
     return
   end
 
-  local stashedOperations, givenPaths = GetKept(profile)
+  local stashedOperations, givenPaths = GetKeptOperations(profile)
   for path in pairs(stashedOperations or {}) do
     if type(groups[path]) ~= "table" or HasAnyOperation(groups[path]) then
       stashedOperations[path] = nil
@@ -492,7 +493,7 @@ end
 --- Copy what's kept for a profile's groups
 ---@param profile string
 ---@return table
-function TSM.CopyKeptForProfile(profile)
+function TSM.CopyKeptOperationsForProfile(profile)
   local store, keptTables = GetStore(), {}
   for _, name in ipairs(KEPT_TABLES) do
     local saved = store and store[name][profile]
@@ -525,10 +526,10 @@ function TSM.CopyKeptOperations(from, to)
   if type(from) ~= "string" or type(to) ~= "string" or from == to then
     return
   end
-  TSM.PutKeptOperations(to, TSM.CopyKeptForProfile(from))
+  TSM.PutKeptOperations(to, TSM.CopyKeptOperationsForProfile(from))
 end
 
---- Replace all that's kept for a profile with a copy of this, shaped like TSM.CopyKeptForProfile's
+--- Replace all that's kept for a profile with a copy of this, shaped like TSM.CopyKeptOperationsForProfile's
 ---@param profile string
 ---@param keptTables table
 function TSM.PutKeptOperations(profile, keptTables)
@@ -545,13 +546,13 @@ end
 --[[
   Drop the given mark of every group whose operations differ from `before`, for a restored backup that doesn't have the
   marks. They may be the player's own now, and Do Not Sell above must not take those.
-  before: a copy of the profile's groups from before the restore. Call this after it
+  before: a copy of the profile's groups from before the restore. Call this after it.
 ]]
 ---@param before table
 ---@param profile string|nil
 function TSM.DropChangedGivenMarks(before, profile)
   local groups = TSM.GetProfileTable("groups", profile)
-  local _, givenPaths = GetKept(profile)
+  local _, givenPaths = GetKeptOperations(profile)
   for path in pairs(groups and givenPaths or {}) do
     if not Core.IsSame(groups[path], before[path]) then
       givenPaths[path] = nil

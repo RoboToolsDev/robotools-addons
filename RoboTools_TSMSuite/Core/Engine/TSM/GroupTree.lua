@@ -37,12 +37,14 @@ end
 --[[
   Build the group tree, every level in TSM's order: numbered groups first, then a-z. Without paths, it's every group.
   A node is { name, level, path, children }. name is the plain name, and level is TSM's own, with its number.
+  FileSystem.BuildTree adds to it: item nodes, with isFile, and synced on every node.
 ]]
 ---@param paths string[]|nil
 ---@return table[] nodes the top-level groups
 function TSM.BuildGroupTree(paths)
   local root, byPath = { children = {} }, {}
   local groupPaths = paths or TSM.GetGroupPaths()
+  -- Each path once. false = listed, but no node yet
   paths = {}
   for _, path in ipairs(groupPaths) do
     if type(path) == "string" and not byPath[path] then

@@ -76,6 +76,7 @@ local function SettleListedGroup(profile, entries, path, isInUse)
     return isSettled
   end
 
+  -- TSM can't say, so it stays held
   return false
 end
 
@@ -239,9 +240,9 @@ end
 --- List the held settings the player answered, by TSM's path: one group's, or every group whose edit waits
 local function ListAnsweredPaths(entries, path)
   if path then
-    local saved = TSM.GetSavedGroupPath(path) or path
-    if entries[saved] == true then
-      return { saved }
+    local savedPath = TSM.GetSavedGroupPath(path) or path
+    if entries[savedPath] == true then
+      return { savedPath }
     end
     return {}
   end
@@ -249,10 +250,10 @@ local function ListAnsweredPaths(entries, path)
   local answeredPaths = {}
   for _, shownPath in ipairs(TSM.GetGroupPaths()) do
     -- No `or shownPath`: a group TSM doesn't have yet stays held, since the next login makes its folder again
-    local saved = TSM.GetSavedGroupPath(shownPath)
-    local heldSetting = saved and entries[saved]
+    local savedPath = TSM.GetSavedGroupPath(shownPath)
+    local heldSetting = savedPath and entries[savedPath]
     if heldSetting ~= nil and TSM.GetDNSEdit(shownPath) == heldSetting then
-      answeredPaths[#answeredPaths + 1] = saved
+      answeredPaths[#answeredPaths + 1] = savedPath
     end
   end
 

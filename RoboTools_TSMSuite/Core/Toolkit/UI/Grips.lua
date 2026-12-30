@@ -24,7 +24,7 @@ UI.SPLIT_MIN_ROWS = SPLIT_MIN_ROWS
 
 --- Check that a handle isn't being dragged: the mouse can leave it and come back mid-drag
 local function IsNotDragging(handle)
-  return not handle.dragging
+  return not handle.isDragging
 end
 
 --- Get the saved sizes of the core's own windows by name, nil until they're loaded. The Suite puts its own in place
@@ -52,6 +52,7 @@ local function CreateGrip(window, text, module)
   grip.icon = grip:CreateTexture(nil, "OVERLAY")
   grip.icon:SetPoint("CENTER")
   UI.SetIcon(grip.icon, "resize", "textDim")
+
   grip:SetScript("OnEnter", function(self)
     self.icon:SetVertexColor(Theme.GetColor("text"))
   end)
@@ -189,15 +190,15 @@ function UI.AddResizeGrip(window, options)
     end
 
     start = nil
-    self.dragging = false
+    self.isDragging = false
     self:SetScript("OnUpdate", nil)
     if options.save and lastWidth then
       Core.RunSafely(module, options.context or RESIZE_CONTEXT, options.save, lastWidth, lastHeight)
     end
   end
 
-  grip:SetScript("OnMouseDown", function(self, button)
-    if button ~= "LeftButton" or not CanResize(options) then
+  grip:SetScript("OnMouseDown", function(self, mouseButton)
+    if mouseButton ~= "LeftButton" or not CanResize(options) then
       return
     end
 
@@ -205,7 +206,7 @@ function UI.AddResizeGrip(window, options)
     local cursorX, cursorY = GetCursorIn(window)
     start = { cursorX = cursorX, cursorY = cursorY, width = window:GetWidth(), height = window:GetHeight() }
     lastWidth, lastHeight = nil, nil
-    self.dragging = true
+    self.isDragging = true
     self:SetScript("OnUpdate", Core.Guard(module, options.context or RESIZE_CONTEXT, Follow))
   end)
 
@@ -301,13 +302,13 @@ local function AddSplitDrag(handle, options)
       return
     end
 
-    start, self.dragging = nil, false
+    start, self.isDragging = nil, false
     self:SetScript("OnUpdate", nil)
     PaintHandle(self, self:IsMouseOver())
   end
 
-  handle:SetScript("OnMouseDown", function(self, button)
-    if button ~= "LeftButton" then
+  handle:SetScript("OnMouseDown", function(self, mouseButton)
+    if mouseButton ~= "LeftButton" then
       return
     end
 
@@ -319,7 +320,7 @@ local function AddSplitDrag(handle, options)
     local minTop, minBottom = GetSplitMinimums(options)
     local _, cursorY = GetCursorIn(self)
     start = { cursorY = cursorY, top = UI.CalculateSplitTop(options.share(), space, minTop, minBottom) }
-    self.lastTop, self.dragging = nil, true
+    self.lastTop, self.isDragging = nil, true
     self:SetScript("OnUpdate", Core.Guard(options.module, options.context or SPLIT_CONTEXT, Follow))
   end)
 
@@ -371,7 +372,7 @@ function UI.CreateSplitHandle(parent, options)
 
   handle:SetScript("OnEnter", function(self) PaintHandle(self, true) end)
   handle:SetScript("OnLeave", function(self)
-    if not self.dragging then
+    if not self.isDragging then
       PaintHandle(self, false)
     end
   end)
@@ -458,19 +459,19 @@ function UI.ForwardGrip(window, getTarget, options)
   end
 
   --- Run the corner button's own script for this mouse event, so TSM sizes and saves its window itself
-  local function Forward(scriptName, button)
+  local function Forward(scriptName, mouseButton)
     local corner = GetTSMCorner()
     local script = corner and corner:GetScript(scriptName)
     if script then
-      script(corner, button)
+      script(corner, mouseButton)
     end
   end
 
   for _, scriptName in ipairs({ "OnMouseDown", "OnMouseUp", "OnClick" }) do
     grip:SetScript(
       scriptName,
-      Core.Guard(module, context, function(_, button)
-        Forward(scriptName, button)
+      Core.Guard(module, context, function(_, mouseButton)
+        Forward(scriptName, mouseButton)
       end)
     )
   end

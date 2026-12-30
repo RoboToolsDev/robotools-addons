@@ -37,7 +37,7 @@ local STATE, LINES, HAVE, GIVE = "state", "lines", "have", "give"
   This session's, by account ID: { character, state = how it last said it stands, saidAt = the number of that, isNew =
   whether it was new then, schemas = { [module name] = its schema }, givingAt = when it last gave with more to come }
 ]]
-local heard = {}
+local heardAccounts = {}
 local owedSettings = {} -- the settings it still has to get: { [module name] = { [path] = { [key] = true } } }
 local wantedSettings = {} -- the settings we still have to ask it for, the same way
 local sendingGives = {} -- the "give" on its way to it
@@ -50,12 +50,13 @@ local waitingGives = {} -- the gives that came while the player was busy, in ord
 
 local isPlayerBusy -- callback() -> whether the player is in the middle of something
 
-local checkAt -- when we next compare, nil when it isn't planned
+local compareAt -- when we next compare, nil when it isn't planned
 local lastSaid = 0 -- the number of the last thing we said of how we stand
 
 --- Forget everything about the others
 function Sharing.Forget()
-  heard, owedSettings, wantedSettings, sendingGives, toldEntries, waitingGives, checkAt = {}, {}, {}, {}, {}, {}, nil
+  heardAccounts, owedSettings, wantedSettings, sendingGives, toldEntries, waitingGives, compareAt =
+    {}, {}, {}, {}, {}, {}, nil
 end
 
 --- Take how to tell that the player is in the middle of something from the Suite, once as it loads
@@ -70,14 +71,14 @@ function AccountSync.IsPlayerBusy()
   return isPlayerBusy ~= nil and isPlayerBusy()
 end
 
-local function GetHeard(id)
-  heard[id] = heard[id] or {}
-  return heard[id]
+local function EnsureHeard(id)
+  heardAccounts[id] = heardAccounts[id] or {}
+  return heardAccounts[id]
 end
 
 --- Send something to an account, and look for it again when it's gone. onDone(isRead) can run before this returns
 local function Send(link, id, kind, data, onDone)
-  local character = Meeting.GetMetCharacter(id) or GetHeard(id).character
+  local character = Meeting.GetMetCharacter(id) or EnsureHeard(id).character
   local isSent = character
     and Messages.Send(character, kind, data, function(ok, reason)
       if AccountSync.GetSavedLink() ~= link then
@@ -113,7 +114,7 @@ end
 
 --- Comparing
 
-local CheckLater
+local CompareLater
 
 --- Check whether an account is in the middle of giving, with more of it to come
 local function IsStillGiving(heardAccount)
@@ -121,7 +122,7 @@ local function IsStillGiving(heardAccount)
 end
 
 --- Compare with every account we met that, as far as we know, stands differently
-local function CheckAll()
+local function CompareWithAll()
   AccountSync.NoteChanges()
   local link = AccountSync.GetSavedLink()
   if not link or not AccountSync.IsWatching() then
@@ -129,8 +130,8 @@ local function CheckAll()
   end
 
   local state, isAnyGiving = Settings.GetState(link), false
-  for id in pairs(Meeting.GetMet()) do
-    local heardAccount = GetHeard(id)
+  for id in pairs(Meeting.GetMetCharacters()) do
+    local heardAccount = EnsureHeard(id)
     if link.members[id] and heardAccount.state ~= state then
       -- One that is still giving would give what is on its way again, so it's asked once it's done
       if IsStillGiving(heardAccount) then
@@ -142,52 +143,52 @@ local function CheckAll()
   end
 
   if isAnyGiving then
-    CheckLater(PASS_ON_SECONDS)
+    CompareLater(PASS_ON_SECONDS)
   end
 end
 
 --- Compare with them in a moment, unless that is planned sooner already
 ---@param seconds number
-function CheckLater(seconds)
+function CompareLater(seconds)
   local link = AccountSync.GetSavedLink()
   if not link then
     return
   end
 
-  local thisCheck = Core.GetNow() + seconds + (tonumber(link.id:sub(-2), 16) or 0) / 255 * SPREAD_SECONDS
-  if checkAt and checkAt <= thisCheck then
+  local thisCompare = Core.GetNow() + seconds + (tonumber(link.id:sub(-2), 16) or 0) / 255 * SPREAD_SECONDS
+  if compareAt and compareAt <= thisCompare then
     return
   end
 
-  checkAt = thisCheck
+  compareAt = thisCompare
   C_Timer.After(
-    thisCheck - Core.GetNow(),
+    thisCompare - Core.GetNow(),
     Core.Guard(OWNER, "comparing settings with your other account", function()
-      if checkAt ~= thisCheck then
+      if compareAt ~= thisCompare then
         return
       end
 
-      checkAt = nil
-      CheckAll()
+      compareAt = nil
+      CompareWithAll()
     end)
   )
 end
 
 --- Compare with the others soon. Call it when settings were taken or given up, which no account was told about
 function Sharing.PassOn()
-  CheckLater(PASS_ON_SECONDS)
+  CompareLater(PASS_ON_SECONDS)
 end
 
 --- Forget what we knew of an account that came into the game or changed characters, and compare soon
 ---@param id string
 function Sharing.OnMet(id)
-  heard[id], owedSettings[id], wantedSettings[id], sendingGives[id], toldEntries[id] = nil, nil, nil, nil, nil
-  CheckLater(MEET_SECONDS)
+  heardAccounts[id], owedSettings[id], wantedSettings[id], sendingGives[id], toldEntries[id] = nil, nil, nil, nil, nil
+  CompareLater(MEET_SECONDS)
 end
 
 --- Compare with the accounts we met before the settings were watched
 function Sharing.OnStarted()
-  CheckLater(MEET_SECONDS)
+  CompareLater(MEET_SECONDS)
 end
 
 --- Giving
@@ -200,7 +201,7 @@ local function EnsureTable(target, key)
   return target[key]
 end
 
---- Take settings off a list until there is enough for one message, and make what it says of them
+--- Take settings off a list until one message is full, and build that message's entries
 local function TakeNextEntries(link, list)
   local modules, length = {}, 0
   local function AddModule(moduleName)
@@ -334,16 +335,16 @@ local function AddSettings(lists, id, list)
   end
 end
 
---- Give every account we met what the player changed. changes = { { M = module, setting, key }, ... }
+--- Give every account we met what the player changed. changes = { { M = module, crossLine, key }, ... }
 ---@param link table
 ---@param changes table[]
 function Sharing.Push(link, changes)
   local list = {}
   for _, change in ipairs(changes) do
-    EnsureTable(EnsureTable(list, change.M.name), change.setting.path)[change.key] = true
+    EnsureTable(EnsureTable(list, change.M.name), change.crossLine.path)[change.key] = true
   end
 
-  for id in pairs(Meeting.GetMet()) do
+  for id in pairs(Meeting.GetMetCharacters()) do
     if link.members[id] then
       AddSettings(owedSettings, id, list)
       Give(link, id)
@@ -359,7 +360,7 @@ local function NoteState(link, id, message)
     return
   end
 
-  local heardAccount = GetHeard(id)
+  local heardAccount = EnsureHeard(id)
   -- Else it has said something newer since
   if message.saidAt >= (heardAccount.saidAt or 0) then
     heardAccount.state, heardAccount.saidAt, heardAccount.isNew = message.state, message.saidAt, message.isNew
@@ -377,7 +378,7 @@ local function NoteSchemas(id, modules)
   for name, modulePart in pairs(modules) do
     schemas[name] = modulePart.schema
   end
-  GetHeard(id).schemas = schemas
+  EnsureHeard(id).schemas = schemas
 end
 
 --- Take how an account says it stands, and start comparing when we differ
@@ -387,7 +388,7 @@ local function OnState(link, id, message)
   end
 
   NoteState(link, id, message)
-  GetHeard(id).givingAt = nil -- it gave all it had, or starts over
+  EnsureHeard(id).givingAt = nil -- it gave all it had, or starts over
   if message.isAnswer then
     return true
   end
@@ -417,12 +418,12 @@ end
 
 --- Compare an account's stamps with ours, then give it what is later here and ask for what is later there
 local function OnHave(link, id, message)
-  local theirNew
+  local theirNewLevel
   if type(message.isNew) == "number" then
-    theirNew = message.isNew
+    theirNewLevel = message.isNew
   end
 
-  local laterSettings, askedSettings = Settings.Compare(link, message.modules, theirNew)
+  local laterSettings, askedSettings = Settings.Compare(link, message.modules, theirNewLevel)
   if not laterSettings then
     return
   end
@@ -498,7 +499,7 @@ end
 
 --- Save what came while the player was busy, all of it together, once they aren't. isLeaving = the game logs out: now
 ---@param isLeaving boolean|nil
-function Sharing.LandWaiting(isLeaving)
+function Sharing.SaveWaitingGives(isLeaving)
   if #waitingGives == 0 or (not isLeaving and AccountSync.IsPlayerBusy()) then
     return
   end
@@ -539,7 +540,7 @@ local function OnGive(link, id, message)
   end
 
   local give = { id = id, message = message }
-  GetHeard(id).givingAt = message.isMore and Core.GetNow() or nil
+  EnsureHeard(id).givingAt = message.isMore and Core.GetNow() or nil
   if AccountSync.IsPlayerBusy() then
     waitingGives[#waitingGives + 1] = give
   elseif not TakeGiven(link, { give }) then
@@ -557,8 +558,8 @@ local function OnGive(link, id, message)
   return true
 end
 
---- Read a kind of message, from linked accounts only
-local function Read(kind, callback)
+--- Set who reads a kind of message, from linked accounts only
+local function SetLinkedReader(kind, callback)
   Messages.SetReader(kind, function(message, character)
     local link = AccountSync.GetSavedLink()
     local id = link and not link.leaving and Meeting.FindAccount(link, character)
@@ -572,15 +573,15 @@ local function Read(kind, callback)
       return true
     end
 
-    GetHeard(id).character = character
+    EnsureHeard(id).character = character
     return callback(link, id, message)
   end)
 end
 
-Read(STATE, OnState)
-Read(LINES, OnLines)
-Read(HAVE, OnHave)
-Read(GIVE, OnGive)
+SetLinkedReader(STATE, OnState)
+SetLinkedReader(LINES, OnLines)
+SetLinkedReader(HAVE, OnHave)
+SetLinkedReader(GIVE, OnGive)
 
 --- For the page
 
@@ -589,14 +590,17 @@ Read(GIVE, OnGive)
 ---@return boolean
 function Sharing.IsUpToDate(id)
   local link = AccountSync.GetSavedLink()
-  return link ~= nil and AccountSync.IsWatching() and heard[id] ~= nil and heard[id].state == Settings.GetState(link)
+  return link ~= nil
+    and AccountSync.IsWatching()
+    and heardAccounts[id] ~= nil
+    and heardAccounts[id].state == Settings.GetState(link)
 end
 
---- Get which side needs a RoboTools update before all settings can cross: "here", "there", or nil for none we know of
+--- Find which side needs a RoboTools update before all settings can cross: "here", "there", or nil for none we know of
 ---@param id string
 ---@return string|nil
 function Sharing.FindSideToUpdate(id)
-  local schemas, side = heard[id] and heard[id].schemas or {}, nil
+  local schemas, side = heardAccounts[id] and heardAccounts[id].schemas or {}, nil
   for _, M in ipairs(Core.GetModulesOnOwnSettings()) do
     local theirSchema, ownSchema = schemas[M.name], M.spec.schema or 0
     if theirSchema and theirSchema > ownSchema then

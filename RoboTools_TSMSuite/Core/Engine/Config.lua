@@ -14,11 +14,10 @@ local QUESTION_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
 -- The addon's name as players see it, the same as the TOC's Title
 Config.TITLE = "RoboTools: TSM Enhancement Suite"
 
--- The three flags (Vendor, Disenchant, AH) are rows of the flag registry (Flags.lua)
-
 --[[
-  What the three flags are worked out from: our own formulas for the net from the AH, from disenchanting and from
-  vendoring and for the bar the AH has to clear over the vendor price, and TSM's own vendor price
+  What the three flags (Vendor, Disenchant, AH; Flags.lua) are worked out from: our own formulas for the net from the
+  AH, from disenchanting and from vendoring and for the bar the AH has to clear over the vendor price, and TSM's own
+  vendor price
 ]]
 Config.NET_SOURCES = {
   ahNet = "ahnet",
@@ -121,12 +120,12 @@ Config.WHY_PARENT_GONE = "The group it was going into isn't there any more."
 
 -- What the footer's Cancel says on hover, wherever the footer shows
 Config.CANCEL_TIP = "Cancels pending changes."
--- ...what every resize grip and split handle says
+-- What every resize grip and split handle says on hover
 Config.RESIZE_TIP = "Drag to resize. Right-click: reset to default."
--- ...and what the footer's Sync says
+-- What the footer's Sync says on hover
 Config.SYNC_TIP = "Sync changes with TSM. UI will reload."
 
 -- What RT Setup's built-in setup is called everywhere
 Config.PREFERRED_SETUP = "RoboTools Preferred TSM Settings"
--- ...and the TSM profile it goes into. The player's own profile is never written
+-- The TSM profile RT Setup's built-in setup goes into. The player's own profile is never written
 Config.PREFERRED_PROFILE = "RoboTools"

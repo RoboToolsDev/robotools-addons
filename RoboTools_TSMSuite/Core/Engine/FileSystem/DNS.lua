@@ -45,8 +45,8 @@ end
 
 --- Check whether a group has the player's own operations, which Sync leaves on it
 local function HasPlayerOperations(path)
-  local saved = TSM.GetSavedGroupPath(path)
-  return saved and TSM.HasOwnOperations(saved) == true and not TSM.IsGivenOperations(saved)
+  local savedPath = TSM.GetSavedGroupPath(path)
+  return savedPath and TSM.HasOwnOperations(savedPath) == true and not TSM.IsGivenOperations(savedPath)
 end
 
 --[[
@@ -111,9 +111,9 @@ function FileSystem.IsDNSGroup(path)
 end
 
 --- Get TSM's path of the group whose operations a group would take
-local function GetOperationsParent(path, saved)
-  if saved then
-    return TSM.GetParentGroup(saved)
+local function GetOperationsParent(path, savedPath)
+  if savedPath then
+    return TSM.GetParentGroup(savedPath)
   end
 
   -- TSM doesn't have this group yet, so the nearest one above that it has gives the operations
@@ -142,8 +142,8 @@ function FileSystem.CanSetDNS(path, isOn)
     return true
   end
 
-  local saved = TSM.GetSavedGroupPath(path)
-  if TSM.CanGiveOperations(saved, GetOperationsParent(path, saved)) then
+  local savedPath = TSM.GetSavedGroupPath(path)
+  if TSM.CanGiveOperations(savedPath, GetOperationsParent(path, savedPath)) then
     return true
   end
 

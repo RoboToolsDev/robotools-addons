@@ -10,7 +10,9 @@ local function AddOldFolderGroups(folders)
   local paths, queuedCount = {}, 0
   for path in pairs(folders) do paths[#paths + 1] = path end
   table.sort(paths) -- a folder before the ones in it
-  local wasThere = {} -- checked before any is made
+
+  -- Checked before any is made
+  local wasThere = {}
   for _, path in ipairs(paths) do wasThere[path] = TSM.DoesGroupExist(path) end
 
   for _, path in ipairs(paths) do
@@ -43,7 +45,7 @@ end
   forgotten, and the rest waits again at every login. A name never makes a group Do Not Sell. Call it at login, after
   TSM.StartMoves.
 ]]
----@return integer folders the old folders' waiting groups and moves
+---@return integer queued how many groups and moves it queued
 function FileSystem.UpgradeOldFolders()
   local store = GetStore()
   if not store then

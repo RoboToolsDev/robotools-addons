@@ -20,7 +20,7 @@
   dnsGiven: { [profile] = { [group path] = true } }, groups whose own operations came from RoboTools, not the player, so
     Do Not Sell above them may take those away
   cancelledOnExit: how many changes the last reload or logout cancelled, until the next login says so
-  lastMoves and lastProfile were an old Undo's. Never reuse those keys
+  lastMoves and lastProfile were an old Undo's. Never reuse those keys.
 ]]
 
 local _, ns = ...
@@ -127,7 +127,7 @@ local function TellWaitingChanged()
   changeListeners.Tell()
 end
 
--- For MovesWrite.lua
+-- For MovesWrite.lua and Operations.lua
 TSM.parts.Moves = {
   GetStore = GetStore,
   TellWaitingChanged = TellWaitingChanged,
@@ -350,8 +350,8 @@ function TSM.CountGroupItems()
     return counts
   end
 
-  for key, saved in pairs(items) do
-    local path = type(saved) == "string" and saved ~= "" and GetShownPath(key, saved) or nil
+  for key, savedPath in pairs(items) do
+    local path = type(savedPath) == "string" and savedPath ~= "" and GetShownPath(key, savedPath) or nil
     if path then
       counts[path] = (counts[path] or 0) + 1
     end

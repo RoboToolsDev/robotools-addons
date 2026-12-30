@@ -18,18 +18,18 @@ local FLAG_POLE_WIDTH, FLAG_BANNER_WIDTH, FLAG_BANNER_HEIGHT = 2, 9, 7 -- the dr
 --[[
   Icons TSM's sheet doesn't have, drawn from solid shapes. They take SetVertexColor like a sheet icon does.
   rest, hover: the theme role it's tinted in, and the one while the mouse is on it
-  draw(frame, part): makes the shapes. part() gives it a new white texture
+  draw(frame, createPart): makes the shapes. createPart() gives it a new white texture
 ]]
 local DRAWN_ICONS = {
   flag = {
     rest = "text",
     hover = "accent",
-    draw = function(frame, part)
-      local pole = part()
+    draw = function(frame, createPart)
+      local pole = createPart()
       pole:SetPoint("TOPLEFT", frame, "TOPLEFT", 2, 0)
       pole:SetSize(FLAG_POLE_WIDTH, SIZE.icon)
 
-      local banner = part()
+      local banner = createPart()
       banner:SetPoint("TOPLEFT", frame, "TOPLEFT", 2 + FLAG_POLE_WIDTH, 0)
       banner:SetSize(FLAG_BANNER_WIDTH, FLAG_BANNER_HEIGHT)
     end,
@@ -45,6 +45,7 @@ local function CreateDrawnIcon(parent, name)
   local drawnIcon = DRAWN_ICONS[name]
   local frame = CreateFrame("Frame", nil, parent)
   frame:SetSize(SIZE.icon, SIZE.icon)
+
   local parts = {}
   drawnIcon.draw(frame, function()
     local part = frame:CreateTexture(nil, "ARTWORK")
@@ -236,8 +237,10 @@ end
 function UI.CreateGlyphButton(parent, size, tipText, module)
   local button = CreateFrame("Button", nil, parent)
   button:SetSize(size, size)
+
   button.glyph = Theme.StyleText(button:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge"), "action")
   button.glyph:SetPoint("CENTER", 0, 1)
+
   button:SetScript("OnEnter", function(self)
     self.glyph:SetTextColor(Theme.GetColor("text"))
   end)
@@ -287,7 +290,7 @@ function UI.CreateClickCatcher(module, context, onClick, place)
     self:Show()
   end
 
-  --- While it watches, place(catcher) runs every frame, so it can follow the mouse
+  --- Start or stop following the mouse: while it's on, place(catcher) runs every frame
   function catcher:Watch(isWatching)
     driver:SetShown(isWatching)
     if not isWatching then

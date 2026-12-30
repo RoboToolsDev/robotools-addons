@@ -13,7 +13,7 @@ local DROPDOWN_ROW_HEIGHT = SIZE.button
 local DROPDOWN_MAX_HEIGHT = 400
 local DROPDOWN_MIN_ROWS = 3 -- shown even right at the screen's bottom
 local DROPDOWN_GAP, SCREEN_MARGIN = 2, 8 -- from the box to its list, and from the list to the screen's bottom edge
-local MENU_EDGE = 4 -- to its rows
+local MENU_EDGE = 4 -- from the list's edge to its rows
 UI.DROPDOWN_ROW_HEIGHT, UI.MENU_EDGE = DROPDOWN_ROW_HEIGHT, MENU_EDGE -- for the right-click menu
 local MENU_SCROLL_ROOM = 10 -- for the thin bar
 -- The list grows past its box to show its longest choice whole, up to this
@@ -84,8 +84,8 @@ local function GetMaxHeight(dropdown)
     return DROPDOWN_MAX_HEIGHT
   end
 
-  local fits = roomBelow - DROPDOWN_GAP - 2 * MENU_EDGE - SCREEN_MARGIN
-  return math.max(math.min(DROPDOWN_MAX_HEIGHT, fits), DROPDOWN_MIN_ROWS * DROPDOWN_ROW_HEIGHT)
+  local roomForRows = roomBelow - DROPDOWN_GAP - 2 * MENU_EDGE - SCREEN_MARGIN
+  return math.max(math.min(DROPDOWN_MAX_HEIGHT, roomForRows), DROPDOWN_MIN_ROWS * DROPDOWN_ROW_HEIGHT)
 end
 
 --- Get a list row, made the first time
@@ -126,6 +126,7 @@ local function GetMenuRow(dropdown, index)
     row,
     { kind = "reveal", reveals = row.text, module = dropdown.options.module, context = "showing a choice's full name" }
   )
+
   menu.rows[index] = row
   return row
 end
@@ -177,10 +178,12 @@ local function FillList(dropdown, keepScroll)
   local options, menu = dropdown.options, dropdown.menu
   local scroll, content = menu.scroll, menu.content
   local scrollOffset = keepScroll and scroll:GetVerticalScroll() or 0
+
   local entries, currentKey = GetDropdownEntries(options), GetPickedKey(dropdown)
   local contentHeight, maxHeight = #entries * DROPDOWN_ROW_HEIGHT, GetMaxHeight(dropdown)
   local scrollBarRoom = contentHeight > maxHeight and MENU_SCROLL_ROOM or 0
   local viewHeight = math.min(contentHeight, maxHeight)
+
   FitListHeight(menu, viewHeight, scrollBarRoom)
 
   for index, entry in ipairs(entries) do

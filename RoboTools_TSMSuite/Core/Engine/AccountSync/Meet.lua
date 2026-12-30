@@ -42,11 +42,11 @@ local HELLO, LIST, OUT = "hello", "list", "out"
 
 -- This session's, by account ID
 local metCharacters = {} -- the character we know that account to be on
-local greeted = {} -- its entry's time (record.at) when we last looked for it: a later one can name a new character
-local greeting = {} -- the search under way
+local greetedEntryTimes = {} -- its entry's record.at when we last looked for it: a later one can name a new character
+local searches = {} -- the search under way
 local tryCounts = {} -- how often we looked for it in vain
-local barred = {} -- true: it doesn't take this character for ours (NEW_KEY)
-local looking = {} -- true: asked whether it's still there (LookNow), and no answer yet
+local barredAccounts = {} -- true: it doesn't take this character for ours (NEW_KEY)
+local askedAccounts = {} -- true: asked whether it's still there (LookNow), and no answer yet
 local guests = {} -- character key -> the account's ID it proved, while its name isn't in the list yet
 
 local isNewCharacter = false -- this account's entry didn't have the character we are on before this login
@@ -68,13 +68,14 @@ end
 
 --- Forget everything about who is in the game
 function Meeting.Forget()
-  metCharacters, greeted, greeting, tryCounts, guests, barred, looking = {}, {}, {}, {}, {}, {}, {}
+  metCharacters, greetedEntryTimes, searches, tryCounts, guests, barredAccounts, askedAccounts =
+    {}, {}, {}, {}, {}, {}, {}
   AccountSync.Sharing.Forget()
 end
 
 --- Get the character each account we met is on, by its ID, as a copy
 ---@return table<string, string>
-function Meeting.GetMet()
+function Meeting.GetMetCharacters()
   return Core.Copy(metCharacters)
 end
 
@@ -201,7 +202,7 @@ end
 ---@param character string
 function Meeting.MeetAccount(link, id, character)
   local isNew = not metCharacters[id] or not Meeting.IsSameCharacter(metCharacters[id], character)
-  metCharacters[id], tryCounts[id], barred[id] = character, nil, nil
+  metCharacters[id], tryCounts[id], barredAccounts[id] = character, nil, nil
   local guestID
   if Members.FindHolder(link, character) ~= id then
     guestID = id
@@ -264,19 +265,19 @@ end
 
 --- End a search that ran out of names, or of the need for them, and plan the next one
 local function EndSearch(link, id, isSilent)
-  greeting[id] = nil
+  searches[id] = nil
   if metCharacters[id] or not link.members[id] then
     return
   end
 
   -- We heard more about it meanwhile
-  if link.members[id].at ~= greeted[id] then
+  if link.members[id].at ~= greetedEntryTimes[id] then
     return GreetAccount(link, id)
   end
 
   -- It isn't in the game, so not knowing this character isn't what stands in the way now
   if not isSilent then
-    barred[id] = nil
+    barredAccounts[id] = nil
   end
 
   GreetLater(link, id, isSilent)
@@ -286,12 +287,12 @@ end
 local function OnGreeted(link, id, name, hello)
   if link.leaving then
     return SayGoodbye(link, name, function()
-      greeting[id] = nil
+      searches[id] = nil
       GreetLater(link, id, true)
     end)
   end
 
-  greeting[id] = nil
+  searches[id] = nil
   if metCharacters[id] or not link.members[id] then
     return
   end
@@ -305,7 +306,7 @@ end
 
 --- Greet the search's name at this place, and go on to the next when nobody takes it
 local function GreetName(link, id, search, index)
-  if greeting[id] ~= search then
+  if searches[id] ~= search then
     return
   end
 
@@ -316,7 +317,7 @@ local function GreetName(link, id, search, index)
 
   local hello = BuildHello(link)
   Messages.Send(name, HELLO, hello, function(ok, reason)
-    if greeting[id] ~= search then
+    if searches[id] ~= search then
       return
     end
 
@@ -333,19 +334,19 @@ end
 ---@param link table
 ---@param id string
 function GreetAccount(link, id)
-  if greeting[id] or metCharacters[id] then
+  if searches[id] or metCharacters[id] then
     return
   end
 
   local search = { names = ListGreetNames(link, id), isSilent = false }
-  greeted[id], greeting[id] = link.members[id].at, search
+  greetedEntryTimes[id], searches[id] = link.members[id].at, search
   GreetName(link, id, search, 1)
 end
 
 --- Greet every account we haven't looked for yet, by what the list says of it now
 local function GreetNewAccounts(link)
   for id, record in pairs(link.members) do
-    if id ~= link.id and greeted[id] ~= record.at then
+    if id ~= link.id and greetedEntryTimes[id] ~= record.at then
       GreetAccount(link, id)
     end
   end
@@ -471,16 +472,13 @@ local function OnHelloWhileLeaving(link, hello, character)
     return
   end
 
-  greeting[id] = nil
+  searches[id] = nil
   link.lastCharacter = { [id] = character }
   GreetAccount(link, id)
   return true
 end
 
---[[
-  Answer a hello that nothing proves, neither its character nor its key, with why it doesn't count, when we know
-  why
-]]
+--- Tell the sender of a hello that nothing proves why it doesn't count, when we know
 local function AnswerUnproven(link, hello, character)
   local id = hello.id
   if link.members[id] then
@@ -578,7 +576,7 @@ local function OnOut(message, character)
   local id = Meeting.FindAccount(link, character)
   if message.why == NEW_KEY then
     if id then
-      barred[id] = true
+      barredAccounts[id] = true
     end
 
     return id ~= nil
@@ -601,7 +599,7 @@ local function OnOut(message, character)
 end
 
 Messages.SetReader(HELLO, OnHello)
-Messages.ReadFromStrangers(HELLO, OnHello)
+Messages.SetStrangerReader(HELLO, OnHello)
 Messages.SetReader(LIST, OnList)
 Messages.SetReader(OUT, OnOut)
 
@@ -610,7 +608,7 @@ function Meeting.Listen()
   Messages.Start(CanRead)
 end
 
---- Unlinking, and at login
+--- Unlinking
 
 --- Unlink an account from all the others. Without an id this one: it stops at once, and tells them once one is there
 ---@param id string|nil
@@ -639,10 +637,12 @@ function AccountSync.Unlink(id)
   GreetNewAccounts(link)
 end
 
+--- For the page and the modules
+
 --- Ask an account we met whether it's still on that character. It may have left without a word
 local function AskStillThere(link, id, character)
   -- Meeting.Forget puts a new table in its place: a late answer clears only the one it was asked in
-  local asked = looking
+  local asked = askedAccounts
   asked[id] = true
   Messages.Send(character, HELLO, BuildHello(link), function(ok, reason)
     asked[id] = nil
@@ -664,7 +664,7 @@ function AccountSync.LookNow()
     if id ~= link.id and not character then
       GreetAccount(link, id)
     -- One question at a time: the game can hold them back for a whole fight
-    elseif id ~= link.id and not looking[id] then
+    elseif id ~= link.id and not askedAccounts[id] then
       AskStillThere(link, id, character)
     end
   end
@@ -685,7 +685,7 @@ function AccountSync.GetAccounts()
       characters = record.characters,
       joined = record.joined,
       character = id == link.id and Core.GetOwnCharacterName() or metCharacters[id], -- nil when it isn't in the game
-      isBarred = barred[id] == true, -- there, but it doesn't know this character: use one it knows, or link them again
+      isBarred = barredAccounts[id] == true, -- it doesn't know this character: use one it knows, or link them again
       isUpToDate = id == link.id or AccountSync.Sharing.IsUpToDate(id), -- its settings are this account's
       sideToUpdate = AccountSync.Sharing.FindSideToUpdate(id), -- "here" or "there": that side needs a newer RoboTools
     }
@@ -718,6 +718,8 @@ function AccountSync.IsOnLinkedAccount(character)
 
   return false
 end
+
+--- At login
 
 --- Note this account's other characters in its entry, so the linked accounts know them before they log in
 ---@param link table

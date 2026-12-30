@@ -86,6 +86,7 @@ local function HandOutShare(share, profile, groups, jobs, isBuilt)
     passCount = 2
   end
 
+  -- The first pass gives a job to a group that can take it. A built shape's second gives what's left to the first group
   for pass = 1, passCount do
     for _, offer in ipairs(offers) do
       local path, role = offer.path, offer.role
@@ -321,15 +322,15 @@ end
 
 --- Get jobs by the paths TSM has, with the waiting moves taken back. A group TSM doesn't have yet is left out
 local function GetJobsInTSM(jobs, profile)
-  local inTSM = {}
+  local jobsInTSM = {}
   for path, values in pairs(jobs) do
-    local saved = TSM.GetPathBeforeWaiting(path, profile)
-    if saved then
-      inTSM[saved] = values
+    local savedPath = TSM.GetPathBeforeWaiting(path, profile)
+    if savedPath then
+      jobsInTSM[savedPath] = values
     end
   end
 
-  return inTSM
+  return jobsInTSM
 end
 
 --[[
@@ -341,15 +342,15 @@ end
 function FileSystem.CopySavedForProfile(profile)
   local saved = {}
   for name, byProfile in pairs(EnsureProfileTables()) do
-    local ownState = byProfile[profile]
+    local savedValue = byProfile[profile]
     if name == "state" then
-      if ownState == "built" then
-        saved.state = ownState
+      if savedValue == "built" then
+        saved.state = savedValue
       end
-    elseif name ~= "made" and type(ownState) == "table" then
-      ownState = Core.Copy(name == "jobs" and GetJobsInTSM(ownState, profile) or ownState)
-      if next(ownState) then
-        saved[name] = ownState
+    elseif name ~= "made" and type(savedValue) == "table" then
+      savedValue = Core.Copy(name == "jobs" and GetJobsInTSM(savedValue, profile) or savedValue)
+      if next(savedValue) then
+        saved[name] = savedValue
       end
     end
   end
@@ -393,11 +394,11 @@ end
 ---@param withoutWaiting boolean|nil
 function FileSystem.MoveProfile(fromProfile, toProfile, withoutWaiting)
   for name, byProfile in pairs(EnsureProfileTables()) do
-    local ownTable = byProfile[fromProfile]
-    if name == "jobs" and withoutWaiting and type(ownTable) == "table" then
-      ownTable = GetJobsInTSM(ownTable, fromProfile)
+    local savedValue = byProfile[fromProfile]
+    if name == "jobs" and withoutWaiting and type(savedValue) == "table" then
+      savedValue = GetJobsInTSM(savedValue, fromProfile)
     end
 
-    byProfile[toProfile], byProfile[fromProfile] = ownTable, nil
+    byProfile[toProfile], byProfile[fromProfile] = savedValue, nil
   end
 end

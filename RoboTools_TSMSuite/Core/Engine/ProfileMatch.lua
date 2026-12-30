@@ -245,7 +245,7 @@ end
   Read one run's facts
   seen: { [profile] = true or its base }, changed as the data moves
   sourceOf: { [profile] = the profile it was before }
-  isUnclear: { [profile] = whether any gone profile matched it }
+  hasGoneMatch: { [profile] = whether any gone profile matched it }
 ]]
 local function NewMatch(names)
   local self = setmetatable({
@@ -257,7 +257,7 @@ local function NewMatch(names)
     fresh = {},
     isFresh = {},
     sourceOf = {},
-    isUnclear = {},
+    hasGoneMatch = {},
     renamed = {},
   }, Match)
 
@@ -375,7 +375,7 @@ function Match:FindExact()
   repeat
     isFound = false
     for _, target in ipairs(targets) do
-      self.sourceOf[target], self.isUnclear[target] = self:FindSource(target, sources)
+      self.sourceOf[target], self.hasGoneMatch[target] = self:FindSource(target, sources)
     end
 
     -- What a reused name was before is gone too
@@ -533,7 +533,7 @@ end
 ---@return boolean hasMatch
 ---@return boolean wasRenamed
 function Match:FindDuplicate(newProfile, wasReplaced, wasSame)
-  if self.isUnclear[newProfile] then
+  if self.hasGoneMatch[newProfile] then
     return nil, false, false
   end
 
@@ -604,6 +604,7 @@ end
 function Match:FindOnlyUnmatched()
   local movedProfiles = {}
   for _, source in pairs(self.sourceOf) do movedProfiles[source] = true end
+
   local onlyName, count = nil, 0
   for _, name in ipairs(self.gone) do
     if not movedProfiles[name] and GetSavedForProfile(name) then
@@ -652,7 +653,7 @@ function Match:CarryEdited(unmatchedProfiles)
     end
   end
 
-  if #fittingProfiles ~= 1 or self.isUnclear[fittingProfiles[1]] then
+  if #fittingProfiles ~= 1 or self.hasGoneMatch[fittingProfiles[1]] then
     return
   end
 
@@ -667,6 +668,8 @@ function Match:CarryEdited(unmatchedProfiles)
   -- Edited since, so what waited for the old one doesn't come along
   self:Move(goneName, fittingProfiles[1], false, isUnsure)
 end
+
+--- The run
 
 --- Get the base to save for a listed profile: read again where there's none, or one older than our last write
 ---@param name string

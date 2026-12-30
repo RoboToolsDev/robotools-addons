@@ -136,8 +136,8 @@ DNSGroup.GetDefaultName = GetRoleName
 
 --- Add a bag's item to the candidates, when it's a kept one with a group to go in
 local function AddKeptItem(candidates, entry, itemString, setSlots)
-  local answer, facts = Bags.GetSuggest(entry, itemString, setSlots)
-  local role = answer.isKept and GetKeptItemRole(answer.keptAs, facts.classID)
+  local suggest, facts = Bags.GetSuggest(entry, itemString, setSlots)
+  local role = suggest.isKept and GetKeptItemRole(suggest.keptAs, facts.classID)
   if not role then
     return
   end
@@ -158,9 +158,10 @@ function DNSGroup.GetCandidates(isFree)
     return FileSystem.GetItemGroup(itemString) == nil
   end
 
-  local result = { items = {}, roles = {}, names = {}, counts = { items = 0, groups = #DNSGroup.ROLES, byRole = {} } }
+  local candidates =
+    { items = {}, roles = {}, names = {}, counts = { items = 0, groups = #DNSGroup.ROLES, byRole = {} } }
   for index, role in ipairs(DNSGroup.ROLES) do
-    result.roles[index], result.names[role], result.counts.byRole[role] = role, GetRoleName(role), 0
+    candidates.roles[index], candidates.names[role], candidates.counts.byRole[role] = role, GetRoleName(role), 0
   end
 
   local setSlots, seenKeys = Item.GetEquipmentSetSlots(), {}
@@ -170,15 +171,15 @@ function DNSGroup.GetCandidates(isFree)
     if key and not seenKeys[key] then
       seenKeys[key] = true
       if isFree(itemString) then
-        AddKeptItem(result, entry, itemString, setSlots)
+        AddKeptItem(candidates, entry, itemString, setSlots)
       end
     end
   end
 
-  return result
+  return candidates
 end
 
---- The build
+--- Which group can take a job
 
 --- Check whether any item sits in a group, waiting moves counted. With a profile it's that one's saved items instead
 local function HasItems(path, profile)
@@ -459,7 +460,9 @@ function DNSGroup.IsDefault(path, profile)
   return IS_ROLE[role] == true or BLANK_NAMES[role] ~= nil
 end
 
---- List the items that sit in a blank shape group. It runs often, so it's one walk of TSM's items, no call per item
+--- What doesn't belong
+
+--- List the items that sit in a blank shape group. It runs often, so it walks TSM's items only once
 ---@return table[]
 function DNSGroup.GetStrays()
   local strays = {}
@@ -549,7 +552,7 @@ function DNSGroup.GetItemRefusal(itemString, path, name)
   return nil
 end
 
--- The next four belong to the file system, but only the shape's jobs can answer them
+--- What the file system asks, that only the shape's jobs can answer
 
 --- Get "equipment", "quest" or "key" from a group's job or the one above it
 ---@param path string|nil
@@ -604,6 +607,8 @@ function FileSystem.GetGroupRefusal(path)
     Core.Order.GetPlainName(FileSystem.GetName(path))
   )
 end
+
+--- The build
 
 --- Queue every shape group that's missing. Gives the jobs it made a group for, or nil + why it stopped
 local function AddMissingGroups(section, profile)
@@ -667,9 +672,9 @@ local function MoveOutStrays(strays)
 end
 
 --[[
-  Queue what's missing of the shape for Sync, after a backup, then number it, put the kept items in and take items out
-  of the blank groups. The player's groups are never renamed. Gives counts, or nil + why. What was queued before it
-  failed still waits, and Cancel takes it back.
+  Queue what's missing of the shape for Sync, then number it, put the kept items in and take items out of the blank
+  groups. A batch's first change backs up your TSM setup (TSM/Moves.lua). The player's groups are never renamed. Gives
+  counts, or nil + why. What was queued before it failed still waits, and Cancel takes it back.
 ]]
 ---@return table|nil counts, string|nil reason
 function DNSGroup.Build()

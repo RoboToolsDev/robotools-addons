@@ -21,11 +21,13 @@ function UI.CreateDragGhost(width, height)
   ghost:SetSize(width, height or SIZE.button)
   ghost:SetFrameStrata("TOOLTIP")
   UI.AddPopupBox(ghost)
+
   ghost.text = Theme.StyleText(ghost:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "text")
   ghost.text:SetPoint("LEFT", ghost, "LEFT", 8, 0)
   ghost.text:SetPoint("RIGHT", ghost, "RIGHT", -8, 0)
   ghost.text:SetJustifyH("LEFT")
   ghost.text:SetWordWrap(false)
+
   ghost:Hide()
   return ghost
 end
@@ -86,7 +88,7 @@ local function StepDrag(drag)
   end
 
   local options = drag.options
-  -- With nothing of its own at the cursor, the caller reads it its own way
+  -- With no ghost and no edge scroll, the caller reads the cursor itself
   if not (options.ghost or options.edgeScroll) then
     options.onMove(drag.item)
     return
@@ -125,7 +127,7 @@ function Drag:Start(item, text)
     options.ghost:Show()
   end
 
-  if self.ownDriver then
+  if self.hasOwnDriver then
     self.driver:Show()
   else
     self.driver:SetScript("OnUpdate", self.step)
@@ -154,7 +156,7 @@ function Drag:Stop()
     options.onEnd()
   end
 
-  if self.ownDriver then
+  if self.hasOwnDriver then
     self.driver:Hide()
   else
     self.driver:SetScript("OnUpdate", nil)
@@ -204,7 +206,7 @@ function UI.CreateCursorDrag(options)
   if options.driver then
     drag.driver = options.driver
   else
-    drag.ownDriver = true
+    drag.hasOwnDriver = true
     drag.driver = CreateFrame("Frame", nil, options.parent or options.owner)
     drag.driver:Hide()
     drag.driver:SetScript("OnUpdate", drag.step)

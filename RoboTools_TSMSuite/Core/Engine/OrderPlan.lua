@@ -144,7 +144,7 @@ end
 --[[
   Put one level's groups in the order they should have, without the skipped ones. TSM's numbers are the order, so a drag
   here or a new number in /tsm is never undone. Only a group with no number is placed by its job, after the last one
-  whose job comes before it or is the same. Several just made go in the order they were made (`place`)
+  whose job comes before it or is the same. Several just made go in the order they were made (`place`).
 ]]
 ---@param entries table[] { path, level, rank, isSkipped, place }
 ---@return table[]
@@ -240,7 +240,7 @@ local function AddRenames(plan, orderedEntries, parentNow)
       plan.renames[#plan.renames + 1] = {
         from = JoinPath(parentNow, entry.level),
         to = JoinPath(parentNow, entry.finalLevel),
-        made = entry.isMade or nil,
+        isMade = entry.isMade or nil,
       }
     end
   end
@@ -263,11 +263,11 @@ local function PlanLevel(plan, children, parent, parentNow)
 end
 
 --[[
-  Work out the renames that number RoboTools' groups: { renames = { { from, to, made } } }, to apply in order. Parents
+  Work out the renames that number RoboTools' groups: { renames = { { from, to, isMade } } }, to apply in order. Parents
   come first, and each `from` already has its parent's new name. The player's own top-level groups, and what's in them,
   are never renamed: ours take the numbers they leave free. The one exception is a top-level group just made in our
-  windows. made = true: a group just made there, numbered last on its level in the reload that makes it, so the check
-  after that finds nothing
+  windows. isMade = true: a group just made there, numbered last on its level in the reload that makes it, so the check
+  after that finds nothing.
 ]]
 ---@return table plan
 function Order.PlanOrder()
@@ -280,7 +280,7 @@ end
   Get the names for new groups at a level where nothing may be renamed: RT Setup's, for a TSM profile that can hold a
   copy of the player's groups (Core.DNSGroup.PlanBuild). Each is placed by its job and takes a number its neighbours
   leave free, or keeps its plain name when there's none. Groups there without a number don't count: TSM lists those
-  last anyway
+  last anyway.
 ]]
 ---@param isTop boolean the top level (below it a group of the player's keeps its place: ours go after theirs)
 ---@param existingGroups { level: string, role: string|nil }[] the level's groups now, each one's last level and job
@@ -354,7 +354,7 @@ end
 
 --[[
   Get the siblings' order with `path` moved next to `besidePath`, and its place in it. With no order, the third value
-  is why not. No why = it's already there
+  is why not. No why = it's already there.
 ]]
 local function GetReorderedSiblings(path, besidePath, isBelow)
   if type(path) ~= "string" or type(besidePath) ~= "string" then
@@ -438,9 +438,9 @@ local function PlanMoveRenames(order, target, parent)
 end
 
 --[[
-  Move `path` right before `besidePath`, or right after it with `isBelow`, as waiting renames. Gets how many were
+  Move `path` right before `besidePath`, or right after it with `isBelow`, as waiting renames. Gives how many were
   queued, why it stopped, and the renames { { from, to } }, so the caller can carry what it keeps by path to the new
-  names
+  names.
 ]]
 ---@param path string
 ---@param besidePath string
@@ -456,6 +456,7 @@ function Order.Move(path, besidePath, isBelow)
   local queuedCount, applyReason = Order.Apply(plan)
   local doneRenames = {}
   for index = 1, queuedCount do doneRenames[index] = plan.renames[index] end
+
   return queuedCount, applyReason, doneRenames
 end
 

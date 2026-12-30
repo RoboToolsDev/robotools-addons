@@ -1,4 +1,4 @@
--- Signs TSM up as a price provider. Loads after Core/Engine/Sync.lua, which has its name
+-- Signs TSM up as a price provider. Loads after Core/Engine/Sync.lua, which names it (Sync.TSM_SOURCE)
 
 local _, ns = ...
 local Core = ns.Core

@@ -44,18 +44,18 @@ function Suggest.Clear()
 end
 
 -- Told after Suggest.Refresh
-local refreshed = Core.Listeners.NewList(Suggest, "redrawing after the Suggest was read again from new prices")
+local refreshedListeners = Core.Listeners.NewList(Suggest, "redrawing after the Suggest was read again from new prices")
 
 --- Run callback() after new prices, to redraw
 ---@param callback fun()
 function Suggest.OnRefreshed(callback)
-  refreshed.Add(callback)
+  refreshedListeners.Add(callback)
 end
 
 --- Read new prices and have every window with a Suggest ask again. One that redraws itself calls Suggest.Clear
 function Suggest.Refresh()
   Suggest.Clear()
-  refreshed.Tell()
+  refreshedListeners.Tell()
 end
 
 -- A flag row was added, changed or removed

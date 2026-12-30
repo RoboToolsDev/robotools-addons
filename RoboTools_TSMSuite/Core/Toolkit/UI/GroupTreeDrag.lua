@@ -6,6 +6,8 @@ local Theme = Core.Theme
 local UI = Core.UI
 local SIZE = Theme.SIZE
 
+--- Settings
+
 local ROW_HEIGHT = SIZE.tsmRow
 local GHOST_MARGIN = 40 -- how much narrower the ghost is than the tree
 local DROP_ALPHA = 0.3 -- the lit row
@@ -71,7 +73,7 @@ end
 local function FindDropTarget(tree)
   local index, rowFraction = GetRowAtCursor(tree)
   local shownRow = index and tree.rows[index]
-  if not shownRow and tree.dragged and tree.dragged.isFile and tree.showTopLevelRow and IsOverEmptyRoom(tree) then
+  if not shownRow and tree.dragged and tree.dragged.isFile and tree.isTopLevelRowShown and IsOverEmptyRoom(tree) then
     return "", 1, ROW_MIDDLE
   end
 
@@ -228,8 +230,8 @@ end
 
 --- Hide the marks and the "Top level" row, when a drag ends or the tree hides
 local function ClearMarks(tree)
-  local hadTopLevelRow = tree.showTopLevelRow
-  tree.dragged, tree.showTopLevelRow = nil, nil
+  local hadTopLevelRow = tree.isTopLevelRowShown
+  tree.dragged, tree.isTopLevelRowShown = nil, nil
   HideDropMarks(tree)
   if hadTopLevelRow then
     tree:Refresh()
@@ -295,7 +297,7 @@ local function StartRowDrag(tree, row)
   tree.dragged = node
   tree.drag:Start(node, GetGhostText(tree, node))
   if CanGoToTopLevel(tree, node) then
-    tree.showTopLevelRow = true
+    tree.isTopLevelRowShown = true
     tree:Refresh()
   end
 end

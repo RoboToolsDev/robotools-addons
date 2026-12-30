@@ -65,10 +65,12 @@ local PRICE_SCALE = 1000
 
 local PRICE_STRING_DEPTH = 6 -- how deep a saved table is looked into (an operation is two levels under its key)
 -- These hold operation names and group paths. A group named like a price source doesn't count as reading it
-local NO_PRICE_STRINGS = { "@" .. TSM.KEYS.groups, "@" .. TSM.KEYS.groupItems }
+local GROUP_KEY_ENDINGS = { "@" .. TSM.KEYS.groups, "@" .. TSM.KEYS.groupItems }
 
 local CHARACTER_PREFIX = "s@" -- TSM's per-character keys start with it: "s@<name> - <realm + faction>@<key>"
 local RECIPE_PREFIX = "r:" -- how TSM's recipe strings start. Some crafts have more after the ID
+
+--- Calling TSM_API
 
 -- The TSM_API functions that failed this session, so each one is logged once
 local reportedCalls = {}
@@ -110,6 +112,8 @@ end
 -- What the files of Core/Engine/TSM/ share. Groups.lua and Moves.lua add to it
 TSM.parts = { Call = Call }
 
+--- Items and prices
+
 --- Get TSM's item string for a link, or "i:<id>" if TSM can't make one
 ---@param link string an item link
 ---@return string|nil itemString
@@ -143,7 +147,7 @@ function TSM.CreatePriceReader(itemString)
       return knownValue or nil
     end
 
-    -- From the game: TSM keeps a missing stack size until a reload, which would shut an essence's post gate
+    -- From the game: TSM keeps a missing stack size till a reload, and an essence would never count as one to post
     if name == "maxstack" then
       local gameItem = Core.Item.GetInfo(itemString)
       values[name] = gameItem and gameItem.stackSize or false
@@ -192,6 +196,8 @@ function TSM.GetPriceSources()
 
   return list
 end
+
+--- Saved data and its keys
 
 --- Check whether a gathering order is still TSM's own, so RT Setup may replace it. None saved is false: no key to write
 ---@param sources table|nil a profile's saved gathering order (TSM.KEYS.gatheringSources)
@@ -261,6 +267,8 @@ function TSM.GetFactionValue(name)
   return db and db["f@" .. Core.GetRealmFaction() .. "@" .. TSM.KEYS[name]]
 end
 
+--- Profiles
+
 local readProfile -- the profile TSM.ReadInProfile reads instead of the active one
 
 --- Get the profile TSM.ReadInProfile reads right now, or nil outside of it
@@ -285,7 +293,7 @@ end
 
 --[[
   Run read(...) as if TSM were on a profile, and give what it returns. For the waiting changes made in a profile the
-  player left since. Only for reading saved groups: TSM itself still answers for its own
+  player left since. Only for reading saved groups: TSM itself still answers for its own.
 ]]
 ---@param profile string|nil
 ---@param read function
@@ -371,6 +379,8 @@ function TSM.GetVersion()
   return Core.GetMeta("Version", "TradeSkillMaster") or "?"
 end
 
+--- Custom sources
+
 --- Get the player's custom sources, each with its format ("gold", "number" or "pct")
 ---@return table<string, string>
 function TSM.GetCustomSources()
@@ -434,7 +444,7 @@ end
 
 --- Check whether a saved key holds a profile's groups or group items
 local function IsGroupKey(key)
-  for _, ending in ipairs(NO_PRICE_STRINGS) do
+  for _, ending in ipairs(GROUP_KEY_ENDINGS) do
     if key:sub(-#ending) == ending then
       return true
     end
@@ -460,7 +470,8 @@ function TSM.GetPriceStrings(replacements)
   replacements = replacements or {}
   local skip = { [TSM.GetGlobalKey(TSM.KEYS.customSources)] = true, [TSM.GetGlobalKey(TSM.KEYS.customFormats)] = true }
   local tooltipKey = TSM.GetGlobalKey(TSM.KEYS.customTooltips)
-  local function Read(key, value)
+
+  local function CollectFromKey(key, value)
     if type(key) ~= "string" or skip[key] or IsGroupKey(key) then
       return
     end
@@ -474,13 +485,15 @@ function TSM.GetPriceStrings(replacements)
 
   for key, value in pairs(db) do
     if replacements[key] == nil then
-      Read(key, value)
+      CollectFromKey(key, value)
     end
   end
 
-  for key, value in pairs(replacements) do Read(key, value) end
+  for key, value in pairs(replacements) do CollectFromKey(key, value) end
   return texts
 end
+
+--- Characters
 
 --- Get the "<name> - <realm + faction>" from a full saved key that ends in this key, or nil for any other
 local function ReadCharacter(savedKey, key)
@@ -538,7 +551,8 @@ function TSM.GetCharacters(realmFaction)
 
   local characters, hasData = {}, false
   local suffix = " - " .. realmFaction
-  --- Takes "Char Name - Horde - Roleplay PvP"
+
+  --- Add a character on this realm and faction, from "Char Name - Horde - Roleplay PvP"
   local function Add(nameAndRealm)
     if type(nameAndRealm) == "string" and nameAndRealm:sub(-#suffix) == suffix then
       local name = nameAndRealm:sub(1, -#suffix - 1)
@@ -570,7 +584,7 @@ function TSM.GetCharacters(realmFaction)
   return hasData and characters or nil
 end
 
---- List those characters' names, a-z
+--- List the names of every character TSM knows on a realm and faction, a-z
 ---@param realmFaction string
 ---@return string[]
 function TSM.GetCharacterNames(realmFaction)
@@ -602,6 +616,8 @@ function TSM.GetOwnCharacterNames()
 
   return Core.SortNames(names)
 end
+
+--- The crafting queue
 
 --- Get the spell ID in a recipe string, or nil when it isn't one
 ---@param recipe any
@@ -664,6 +680,8 @@ function TSM.GetItemName(itemString)
   local ok, name = Call("GetItemName", itemString)
   return ok and name or nil
 end
+
+--- TSM's windows
 
 --- Check whether one of TSM's windows is open
 ---@param tsmWindow string TSM's name for it ("MAILING", "CRAFTING")

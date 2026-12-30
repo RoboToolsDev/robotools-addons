@@ -203,8 +203,8 @@ function TSM.ForEachGroupedItem(callback)
     return items[key]
   end
 
-  for key, saved in pairs(items) do
-    local path = saved
+  for key, savedPath in pairs(items) do
+    local path = savedPath
     if isOverlayOn then
       local waitingGroup = waitingGroups[key]
       local baseItem = isAnyWaiting and waitingGroup == nil and Core.Item.GetKey(key)
@@ -249,6 +249,7 @@ function TSM.GetGroupPaths()
 
   if #waitingMoves > 0 then
     local movedPaths = {}
+    -- A deleted group gives nil, so it drops out
     for _, path in ipairs(paths) do
       movedPaths[#movedPaths + 1] = TSM.GetMovedGroupPath(path, waitingMoves)
     end
@@ -341,7 +342,7 @@ function TSM.GetSavedGroupPath(path)
     return nil
   end
 
-  local saved = path
+  local savedPath = path
   if IsOverlayOn() then
     for _, waitingPath in ipairs(waitingPaths) do
       if waitingPath == path then
@@ -349,11 +350,11 @@ function TSM.GetSavedGroupPath(path)
       end
     end
 
-    saved = TSM.GetUnmovedPath(path, waitingMoves)
+    savedPath = TSM.GetUnmovedPath(path, waitingMoves)
   end
 
   local groups = TSM.GetProfileTable("groups")
-  return groups and type(groups[saved]) == "table" and saved or nil
+  return groups and type(groups[savedPath]) == "table" and savedPath or nil
 end
 
 --- Split a group path into its levels: "Farming`DNS" gives { "Farming", "DNS" }
@@ -444,13 +445,13 @@ end
 --- Copy a group's operation names, kind by kind, without the override flags
 local function CopyOperationLists(source)
   local operations = {}
-  for typeName, names in pairs(type(source) == "table" and source or {}) do
+  for kind, names in pairs(type(source) == "table" and source or {}) do
     if type(names) == "table" then
       local copiedNames = {}
       for _, operationName in ipairs(names) do
         copiedNames[#copiedNames + 1] = operationName
       end
-      operations[typeName] = copiedNames
+      operations[kind] = copiedNames
     end
   end
 
@@ -460,8 +461,8 @@ end
 --- Add a group to TSM's saved groups with its parent's operations, but none of the blocked kinds
 local function AddSavedGroup(groups, path, blockOperations)
   local operations = CopyOperationLists(groups[TSM.GetParentGroup(path)])
-  for _, typeName in ipairs(blockOperations or {}) do
-    operations[typeName] = { override = true }
+  for _, kind in ipairs(blockOperations or {}) do
+    operations[kind] = { override = true }
   end
 
   groups[path] = operations
@@ -552,9 +553,9 @@ local function InheritOperations(groups, paths)
   for _, path in ipairs(paths) do
     local operations, parentOperations = groups[path], groups[TSM.GetParentGroup(path)]
 
-    for typeName, names in pairs(type(operations) == "table" and operations or {}) do
+    for kind, names in pairs(type(operations) == "table" and operations or {}) do
       if type(names) == "table" and not names.override then
-        ReplaceNames(names, type(parentOperations) == "table" and parentOperations[typeName])
+        ReplaceNames(names, type(parentOperations) == "table" and parentOperations[kind])
       end
     end
   end
