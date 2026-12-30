@@ -51,9 +51,40 @@ local function IsTabTipData(button)
   return button.tab and button.tab.tipIsData or false
 end
 
+--- Set what a click does, and the text's color as the mouse comes and goes
+local function AddTabScripts(bar, button)
+  local module = bar.module
+  button:SetScript("OnClick", function(self)
+    if IsLocked(bar, self) then
+      return
+    end
+    Core.RunSafely(module, "switching to the " .. tostring(self.tab.label) .. " tab", bar.onSelect, self.key)
+  end)
+
+  button:SetScript("OnEnter", function(self)
+    if not self.isSelected and not IsLocked(bar, self) then
+      self.text:SetTextColor(Theme.GetColor("text"))
+    end
+  end)
+
+  button:SetScript("OnLeave", function() bar:Select(bar.selected) end)
+end
+
+--- Add a tab's tip and its dev tooltip lines
+local function AddTabTips(bar, button)
+  local module = bar.module
+  UI.AddTip(
+    button,
+    { text = GetTabTip, data = IsTabTipData, reveals = button.text, module = module, context = "showing a tab's tip" }
+  )
+  UI.AddDevInfo(button, "tab", module, function()
+    return { { "Key", tostring(button.key) }, { "Selected", tostring(button.isSelected and true or false) } }
+  end, button.tab.label)
+end
+
 --- Make a tab's button
 local function CreateTab(bar, index, tab)
-  local module, isVertical = bar.module, bar.isVertical
+  local isVertical = bar.isVertical
   local button = CreateFrame("Button", nil, bar, UI.BACKDROP_TEMPLATE)
   button.tab = tab
   button.key = tab.key
@@ -75,28 +106,8 @@ local function CreateTab(bar, index, tab)
     button.heading:SetText(tab.heading)
   end
 
-  button:SetScript("OnClick", function(self)
-    if IsLocked(bar, self) then
-      return
-    end
-    Core.RunSafely(module, "switching to the " .. tostring(self.tab.label) .. " tab", bar.onSelect, self.key)
-  end)
-
-  button:SetScript("OnEnter", function(self)
-    if not self.isSelected and not IsLocked(bar, self) then
-      self.text:SetTextColor(Theme.GetColor("text"))
-    end
-  end)
-
-  button:SetScript("OnLeave", function() bar:Select(bar.selected) end)
-  UI.AddTip(
-    button,
-    { text = GetTabTip, data = IsTabTipData, reveals = button.text, module = module, context = "showing a tab's tip" }
-  )
-  UI.AddDevInfo(button, "tab", module, function()
-    return { { "Key", tostring(button.key) }, { "Selected", tostring(button.isSelected and true or false) } }
-  end, tab.label)
-
+  AddTabScripts(bar, button)
+  AddTabTips(bar, button)
   bar.buttons[index] = button
 end
 

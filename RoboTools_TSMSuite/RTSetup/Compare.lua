@@ -451,6 +451,24 @@ function M.IsCleanTSM()
   return #TSM.GetGroupPaths() == 0 and #TSM.GetProfiles() <= 1
 end
 
+--- Get the TSM profile the Preferred settings go into, by the name it has now, or nil for an imported setup
+---@param snapshot table|nil
+---@return string|nil
+function M.GetTargetProfile(snapshot)
+  if snapshot ~= nil then
+    return nil
+  end
+
+  local lastApply = M.db.global.applied
+  local name = type(lastApply) == "table" and lastApply.isOurs and lastApply.profile
+  -- One that only took over our profile's name is the player's
+  if name and TSM.HasProfile(name) and not Core.ProfileMatch.IsReplaced(name) then
+    return name
+  end
+
+  return M.PREFERRED_PROFILE
+end
+
 --[[
   Get where a choice of the Preferred settings lands. The ask, the preview and the write all read this.
   profile: our TSM profile. No other one the player has is ever written.
@@ -516,29 +534,11 @@ function M.HasOnlyOwnSettingsLeft(mode)
     return false
   end
 
-  -- Everything left is one of these switches
+  -- The player may have set these back. Anything else left is a real change
   local blocksOff = changes.blocksOff
   local isFilterSetBack = changes.destroyFilter and not M.IsNewerThanApplied()
   return changes.total
     == (blocksOff.crafting and 1 or 0) + (blocksOff.disenchant and 1 or 0) + (isFilterSetBack and 1 or 0)
-end
-
---- Get the TSM profile the Preferred settings go into, by the name it has now, or nil for an imported setup
----@param snapshot table|nil
----@return string|nil
-function M.GetTargetProfile(snapshot)
-  if snapshot ~= nil then
-    return nil
-  end
-
-  local lastApply = M.db.global.applied
-  local name = type(lastApply) == "table" and lastApply.isOurs and lastApply.profile
-  -- One that only took over our profile's name is the player's
-  if name and TSM.HasProfile(name) and not Core.ProfileMatch.IsReplaced(name) then
-    return name
-  end
-
-  return M.PREFERRED_PROFILE
 end
 
 --- Fill in isOurs on an older record, by the profile's name. Runs at login, before any rename is followed

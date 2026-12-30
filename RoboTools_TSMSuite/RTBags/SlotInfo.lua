@@ -63,24 +63,6 @@ function M.ForgetUnusable()
   unusableCache = {}
 end
 
---- The switches for the marks on the squares. Nothing saved means on
-
-function M.IsNewItemGlowOn()
-  return M.db.global.newItemGlow ~= false
-end
-
-function M.IsUnusableMarkOn()
-  return M.db.global.unusableMark ~= false
-end
-
-function M.IsDimShownAboveOn()
-  return M.db.global.dimShownAbove ~= false
-end
-
-function M.IsSetMarkOn()
-  return M.db.global.setMark ~= false
-end
-
 function M.IsNewItem(bag, slot)
   return M.IsNewItemGlowOn() and C_NewItems and C_NewItems.IsNewItem and C_NewItems.IsNewItem(bag, slot) and true
     or false
@@ -105,6 +87,24 @@ function M.GetBagIcon(bag)
   local inventorySlot = M.GetBagInventorySlot(bag)
   local icon = inventorySlot and GetInventoryItemTexture and GetInventoryItemTexture("player", inventorySlot)
   return icon or M.BAG_ICON
+end
+
+--- The switches for the marks on the squares. Nothing saved means on
+
+function M.IsNewItemGlowOn()
+  return M.db.global.newItemGlow ~= false
+end
+
+function M.IsUnusableMarkOn()
+  return M.db.global.unusableMark ~= false
+end
+
+function M.IsDimShownAboveOn()
+  return M.db.global.dimShownAbove ~= false
+end
+
+function M.IsSetMarkOn()
+  return M.db.global.setMark ~= false
 end
 
 --- The bags you wear

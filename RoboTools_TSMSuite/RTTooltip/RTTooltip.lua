@@ -493,11 +493,6 @@ function M.CalculateTrend(value, reference)
   return math.floor((value - reference) * 100 / reference + 0.5)
 end
 
-M.INFO_SOURCES["rt:tsmgroup"] = {
-  label = "TSM Group",
-  text = function(itemString) return M.GetGroupText(itemString) end,
-}
-
 --- Values for one item
 
 local lastRead = { item = nil, time = 0, lineEntries = nil }
@@ -628,6 +623,11 @@ function M.GetGroupText(itemString)
   local path = Core.FileSystem.GetItemGroup(itemString)
   return path and TSM.FormatGroup(path) or "Ungrouped"
 end
+
+M.INFO_SOURCES["rt:tsmgroup"] = {
+  label = "TSM Group",
+  text = function(itemString) return M.GetGroupText(itemString) end,
+}
 
 --- Start up
 

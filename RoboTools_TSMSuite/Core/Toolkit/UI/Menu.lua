@@ -50,19 +50,6 @@ local function ReleaseEsc()
   menu.isEscBound, menu.needsEscRelease = false, false
 end
 
---- Get an entry's tip: why it's off, else its own
-local function GetEntryTip(row)
-  if row.isDisabled then
-    return row.reason
-  end
-  return row.tip
-end
-
---- Get the module whose menu is open, since every menu shares the rows
-local function GetMenuModule()
-  return menu.module
-end
-
 --- Close the menu
 local function CloseMenu()
   menu:Hide()
@@ -121,6 +108,19 @@ local function HookOwnerHide(owner)
       CloseMenu()
     end
   end)
+end
+
+--- Get an entry's tip: why it's off, else its own
+local function GetEntryTip(row)
+  if row.isDisabled then
+    return row.reason
+  end
+  return row.tip
+end
+
+--- Get the module whose menu is open, since every menu shares the rows
+local function GetMenuModule()
+  return menu.module
 end
 
 --- Get a menu row, made the first time

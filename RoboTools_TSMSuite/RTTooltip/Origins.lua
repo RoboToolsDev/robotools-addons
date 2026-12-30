@@ -120,7 +120,8 @@ M.SOURCE_ORIGINS = SOURCE_ORIGINS
 function M.GetSourceOrigin(source, tsmLabel, isCustom)
   local origin = SOURCE_ORIGINS[strtrim(source or ""):lower()]
   if origin then
-    return origin[1], origin[2]
+    local from, line = origin[1], origin[2]
+    return from, line
   end
 
   if isCustom then

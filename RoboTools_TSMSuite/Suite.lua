@@ -272,22 +272,24 @@ end
 
 S.OpenOptions = OpenOptions
 
---- Show the error log as text to copy, or empty it with "clear"
-local function OpenErrorLog(argument)
-  if strtrim(argument or ""):lower() ~= "clear" then
-    UI.OpenCopyWindow(TITLE .. ": error log", Core.Errors.BuildReport())
-    return
-  end
-
+local function ClearErrorLog()
   Core.Errors.Clear()
   S:Print("Error log cleared.")
 end
 
+--- Show the error log as text to copy, or empty it with "clear"
+local function OpenErrorLog(argument)
+  if strtrim(argument or ""):lower() == "clear" then
+    ClearErrorLog()
+    return
+  end
+
+  UI.OpenCopyWindow(TITLE .. ": error log", Core.Errors.BuildReport())
+end
+
 S.OpenErrorLog = OpenErrorLog
 S.AddCommand("errors", S, "show a copyable error log", OpenErrorLog)
-S.AddCommand("clearlog", S, "empty the error log", function()
-  OpenErrorLog("clear")
-end, true)
+S.AddCommand("clearlog", S, "empty the error log", ClearErrorLog, true)
 
 --- Get a module's settings page. A turned-off one's says why it's off, with its Enable box
 local function GetModulePage(M)

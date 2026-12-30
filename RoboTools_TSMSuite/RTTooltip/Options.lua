@@ -56,15 +56,17 @@ end
 
 --- Save the editor right away after a change
 local function OnEditorChanged()
-  if draft and editorRow and editorRow.IsDirty() then
-    Core.RunSafely(M, "saving the tooltip lines", editorRow.SaveEditor)
+  if not (draft and editorRow and editorRow.IsDirty()) then
+    return
+  end
 
-    -- A header's or a table's title with no color of its own follows the heading's
-    for _, row in ipairs(lineRows) do
-      local usesHeadingColor = row.line and (M.IsHeader(row.line) or M.GetSourceBlock(row.line.source))
-      if row:IsShown() and usesHeadingColor then
-        row.color.Refresh()
-      end
+  Core.RunSafely(M, "saving the tooltip lines", editorRow.SaveEditor)
+
+  -- A header's or a table's title with no color of its own follows the heading's
+  for _, row in ipairs(lineRows) do
+    local usesHeadingColor = row.line and (M.IsHeader(row.line) or M.GetSourceBlock(row.line.source))
+    if row:IsShown() and usesHeadingColor then
+      row.color.Refresh()
     end
   end
 end

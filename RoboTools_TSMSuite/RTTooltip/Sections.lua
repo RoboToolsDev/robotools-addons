@@ -44,7 +44,7 @@ function M.BuildHeadingLine(heading, color, isOn)
   return line
 end
 
---- Get the entry of a block's heading for the page's Add sources table
+--- Make the heading's entry for the page's Add sources table
 ---@param heading string
 ---@return table source
 function M.GetHeadingSource(heading)

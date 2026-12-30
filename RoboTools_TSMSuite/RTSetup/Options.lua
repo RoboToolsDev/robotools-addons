@@ -21,7 +21,7 @@ local INFO_TIP = "The custom sources, groups, operations and settings RoboTools 
   .. "\n\nKeep my TSM groups copies your profile into %s first and adds ours beside your own. "
   .. "Start fresh makes %s with only ours."
 
--- Ends an Apply's ask. Restore's has its own copy of these words
+-- Ends every ask that reloads
 local RELOADS = "\n\nYour UI will reload."
 
 local OVERWRITE = "Your matching TSM custom sources, groups, operations and settings will be overwritten."
@@ -265,7 +265,7 @@ local function CreateRestorePopup()
   -- The second %s is BuildRestoreNote (Backups.lua)
   UI.CreateConfirm(
     "ROBOTOOLS_RTSETUP_RESTORE",
-    'Restore "%s"?\n\n%s\n\nYour UI will reload.',
+    'Restore "%s"?\n\n%s' .. RELOADS,
     CreateApplyAccept("restored", GetRestoredName, RestoreBackup),
     { module = M, context = "restoring a TSM backup" }
   )
@@ -491,7 +491,7 @@ local function BuildOtherProfileLine()
   return ('This character is on TSM profile "%s".'):format(currentProfile)
 end
 
---- The section
+--- The Preferred settings' section
 
 --- Add the tour's own box, shown in place of the page's while the tour runs
 local function AddTourBox(page, infoNote)
@@ -550,8 +550,9 @@ local function CreatePageChoiceBox(page)
       end
       page:Reload()
     end,
-    --- The picked one can't be taken back, and the page has its own newer-version note
+    --- The picked one can't be taken back
     function() return false end,
+    -- The page has its own note about a newer version
     true,
     function() return GetProfileRoom(page) end
   )

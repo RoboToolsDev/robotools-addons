@@ -17,7 +17,7 @@ local CELL_INDENT = "    "
 local MOST_DECIMALS = 20 -- in a number we write
 local ROUNDING_SLACK = 1e-14 -- how far off a number can be, for its size, from a division alone
 
--- width: the longest line the view writes before it breaks it into several
+-- width: how long a line of the view can get before it's broken into several
 local Python = { width = 72 }
 Lang.Python = Python
 

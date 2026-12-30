@@ -10,9 +10,6 @@ local RefreshPanelTree = pickerParts.RefreshPanelTree
 local IsPanelOpen, ShouldOpenOnLeft = pickerParts.IsPanelOpen, pickerParts.ShouldOpenOnLeft
 local FOOT_HEIGHT = pickerParts.footHeight
 
--- Also M.panel, for Picker.lua and Locate.lua
-local panel
-
 --[[
   The sidebar docks on RT Bags' window through the core (UI.OnDockWindow), so the two modules never call each other.
   panel.selected is the marked group, panel.selectedItem the marked item's string: at most one of the two.
@@ -39,6 +36,9 @@ local DELETE_CONFIRM_NAME = "ROBOTOOLS_RTGROUPPICKER_DELETE_FOLDER"
 
 -- Beside shorter bags it keeps this height
 local PANEL_MIN_HEIGHT = SIZE.windows.groupsSidebar.minHeight
+
+-- Also M.panel, for Picker.lua and Locate.lua
+local panel
 
 --- Check whether the sidebar is shut, as it is until the player opens it
 function M.IsPanelCollapsed()
@@ -205,7 +205,7 @@ local function MoveItemFromPanel(itemString, link, path)
     return
   end
 
-  -- Chat says so, and its row still gets marked below
+  -- It's in no group already. Chat says that, and its row still gets marked below
   if path == nil and M.GetCurrentGroup(itemString) == nil then
     M:Print(M.NO_GROUP_LINE:format(link or itemString))
   end
@@ -236,11 +236,13 @@ end
 --- Move a group into another at the reload, with its folds and eyes, and show where it went
 local function MoveGroupFromPanel(from, toParent)
   local eyes = GetEyes(from)
-  -- Open works the folds out from new, so what's shut now is put back after it
+
+  -- panel.tree:Open works out every fold again, so what's shut now is kept and put back after it
   local shutPaths = {}
   for path, isShut in pairs(panel.tree.collapsed) do
     shutPaths[path] = isShut
   end
+
   local folds = GetFolds(from)
 
   -- Chat says why when it can't

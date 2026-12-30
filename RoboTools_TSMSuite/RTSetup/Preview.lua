@@ -193,7 +193,7 @@ end
 
 --- Build the preview when it needs no counts: nothing to change, or a brand-new TSM. Else nil
 local function BuildPlainPreview(changes, isPreferred, applyPlan, mode)
-  -- Keep my TSM groups makes the copy even with nothing to add, so it's never "Already applied"
+  -- A copy that's still to be made is a change too, even with nothing to add to it
   if changes.total == 0 and not applyPlan.copyFrom then
     return GetGoodCode() .. M.BuildAppliedLine(isPreferred, changes) .. "|r"
   end

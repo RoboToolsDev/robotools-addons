@@ -328,21 +328,21 @@ function M.OnCellEdited()
   window.save:SetEnabled(true)
 end
 
---- Show one source in the pane: its name, the test item and its cell, then Run it
-local function RefreshSource(name)
-  window.empty:Hide()
-  window.pane:Show()
-  local badge
+--- Write what goes after a source's name: that it's a default, that it's new, or nothing
+local function BuildBadge(name)
   if M.IsDefault(name) then
-    badge = GetDimCode() .. "  default, read-only|r"
-  elseif M.drafts[name] then
-    badge = GetDimCode() .. "  new, not saved yet|r"
-  else
-    badge = ""
+    return GetDimCode() .. "  default, read-only|r"
   end
 
-  window.sourceName:SetText(name .. badge)
+  if M.drafts[name] then
+    return GetDimCode() .. "  new, not saved yet|r"
+  end
 
+  return ""
+end
+
+--- Show the test item on its slot, or the hint to pick one
+local function RefreshTestItem()
   local link, itemString = M.GetTestItem()
   local icon = nil
   if itemString then
@@ -354,6 +354,15 @@ local function RefreshSource(name)
     link and ("Test item: " .. link) or (GetDimCode() .. "Shift-click an item, or drop one here, to see values.|r")
   )
   window.clearTest:SetShown(link ~= nil)
+end
+
+--- Show one source in the pane: its name, the test item and its cell, then Run it
+local function RefreshSource(name)
+  window.empty:Hide()
+  window.pane:Show()
+  window.sourceName:SetText(name .. BuildBadge(name))
+
+  RefreshTestItem()
 
   if window.cellFor ~= name or window.cell:HasFocus() ~= true then
     window.cell:SetText(M.GetCell(name))

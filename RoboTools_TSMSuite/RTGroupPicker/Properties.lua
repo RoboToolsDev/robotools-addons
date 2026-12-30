@@ -317,6 +317,8 @@ local function CreateWindow()
   window:SetSize(window.grip:GetSavedSize())
 end
 
+--- Opening the window, following changes and closing it
+
 --- Open the window on what callback() says
 local function Open(path, callback)
   if not window then
@@ -328,8 +330,6 @@ local function Open(path, callback)
   window:Raise()
   Draw()
 end
-
---- Opening it
 
 --- Build the checkbox for a group's eye in the bags
 local function BuildInBagsBox(path)

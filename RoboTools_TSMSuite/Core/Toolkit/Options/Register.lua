@@ -12,6 +12,14 @@ Options.windowPages = {}
 Options.pendingChildren = {}
 Options.areChildrenRegistered = false
 
+--- Add the page to the settings window's list now. One with no parent also gets the game's Options > AddOns entry
+function Page:RegisterNow()
+  Options.windowPages[#Options.windowPages + 1] = self
+  if not self.options.parent then
+    Options.RegisterLink(self.outer.name)
+  end
+end
+
 --- Add the page to the settings window. One with a parent waits for Options.RegisterChildren, if that hasn't run yet
 function Page:Register()
   if self.options.parent and not Options.areChildrenRegistered then
@@ -66,14 +74,6 @@ function Options.SetPageListed(page, isListed)
 
   if isListed then
     Options.windowPages[#Options.windowPages + 1] = page
-  end
-end
-
---- Add the page to the settings window's list now. One with no parent also gets the game's Options > AddOns entry
-function Page:RegisterNow()
-  Options.windowPages[#Options.windowPages + 1] = self
-  if not self.options.parent then
-    Options.RegisterLink(self.outer.name)
   end
 end
 

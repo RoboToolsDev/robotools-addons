@@ -157,7 +157,7 @@ local function AddDevTooltipSwitch(page, anchor)
     "Dev tooltip (hold Ctrl + Alt over anything)",
     UI.IsDevTooltipOn,
     function(isOn) UI.SetDevTooltip(isOn) end,
-    function() end,
+    nil,
     "Hold Ctrl and Alt over an item or a RoboTools window and a box lists what RoboTools knows about it.",
     "debug.devTooltip"
   )

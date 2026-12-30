@@ -20,14 +20,6 @@ local PANEL_DEFAULT_HEIGHT = SIZE.windows.mailPanel.height -- until the window i
 local DOCK_NAME = "mail"
 local DOCK_CONTEXT = "docking its window to the mailbox"
 
-local panel, window, body
-local tabs, sendButton, sendList, heldList
-local sendBox, heldBox, sendHeader, heldHeader
-local splitHandle -- dragged to give one box more room
-local foldedBoxes = { send = false, held = false } -- which boxes are folded, kept until a reload
-local isMailOpen = false
-local question -- the game's question about our mail: { isOpen }, nil once we know what became of the mail
-
 -- TSM's own mail window takes over a frame or two after the mailbox opens. Past this, it isn't coming
 local TSM_STUCK_AFTER_SECONDS = 1.5
 
@@ -39,10 +31,6 @@ local STUCK_CONTEXT = "noticing TSM's mail window got stuck"
 local ANSWER_SECONDS = 1 -- after the game's question closes, how long to wait for word of the mail
 local ANSWER_CONTEXT = "updating after the game asked about a mail"
 local ASKED_EVENT = "SECURE_TRANSFER_CONFIRM_SEND_MAIL" -- the game asks if you know who gets the mail
-
-local mailShownAt
-local stuckMark -- a new table each time it starts to look stuck, so the timer can check it's the same one
-local stuckSaid -- what chat said this visit: nil, "said", or "saidAgain" once the stuck inbox was closed
 
 -- Never a popup. The second one is for once that inbox is closed, when only a reload helps
 local STUCK_LINE = "TSM's mail window might be stuck. Type /reload if the mailbox doesn't open."
@@ -64,21 +52,20 @@ local NOT_YOURS_POPUP = "ROBOTOOLS_RTMAIL_NOT_YOURS"
 -- Between the fields of a line, and between lines, in what a list is compared by
 local FIELD_SEPARATOR, LINE_SEPARATOR = "\31", "\30"
 
+local panel, window, body
+local tabs, sendButton, sendList, heldList
+local sendBox, heldBox, sendHeader, heldHeader
+local splitHandle -- dragged to give one box more room
+local foldedBoxes = { send = false, held = false } -- which boxes are folded, kept until a reload
+local isMailOpen = false
+local question -- the game's question about our mail: { isOpen }, nil once we know what became of the mail
+
+local mailShownAt
+local stuckMark -- a new table each time it starts to look stuck, so the timer can check it's the same one
+local stuckSaid -- what chat said this visit: nil, "said", or "saidAgain" once the stuck inbox was closed
+
 -- What each list last drew, so a refresh that changes nothing doesn't redraw it
 local drawnSignatures = {}
-
---[[
-  Check whether TSM's mail window looks stuck, a bug of TSM's (seen in 4.15.11): one Esc that closes the game's Options
-  and TSM's mail window together leaves TSM thinking the mail is still open. The next mailbox shows the game's inbox
-  without TSM's switch button, and once that's closed nothing opens until a reload. Only that inbox counts, since a
-  normal close has no mail window for a moment too.
-]]
-local function DoesTSMMailLookStuck()
-  if not (mailShownAt and Core.GetNow() - mailShownAt >= TSM_STUCK_AFTER_SECONDS and M.IsTSMLoaded()) then
-    return false
-  end
-  return MailFrame:IsVisible() and not UI.FindTSMWindow(M.IsTSMMailOpen()) and not UI.FindTSMSwitchButton(MailFrame)
-end
 
 M.frames = {}
 
@@ -388,7 +375,7 @@ local function CreateBox(title, key)
   return box, header, list
 end
 
---- Tabs and the Send button
+--- What the open tab shows, and the Send button
 
 --- Write a tab's hover: its character, then the groups going to them
 local function BuildTabTip(kind)
@@ -564,7 +551,7 @@ local function CreateBoxes()
 end
 
 --- Make the panel and everything in it
-local function CreateWindow()
+local function CreatePanel()
   panel = UI.CreateSidePanel({
     name = "RT Mail",
     frameName = "RoboTools_RTMailPanel",
@@ -600,7 +587,7 @@ local function CreateWindow()
   }
 end
 
---- Finding the mail window
+--- Finding the mail window, docking to it, and noticing when TSM's is stuck
 
 --- Find the mail window the player sees. After a stuck TSM mail the game's can say it's shown when it isn't
 local function FindMailWindow()
@@ -612,6 +599,19 @@ local function FindMailWindow()
   if MailFrame:IsVisible() then
     return MailFrame
   end
+end
+
+--[[
+  Check whether TSM's mail window looks stuck, a bug of TSM's (seen in 4.15.11): one Esc that closes the game's Options
+  and TSM's mail window together leaves TSM thinking the mail is still open. The next mailbox shows the game's inbox
+  without TSM's switch button, and once that's closed nothing opens until a reload. Only that inbox counts, since a
+  normal close has no mail window for a moment too.
+]]
+local function DoesTSMMailLookStuck()
+  if not (mailShownAt and Core.GetNow() - mailShownAt >= TSM_STUCK_AFTER_SECONDS and M.IsTSMLoaded()) then
+    return false
+  end
+  return MailFrame:IsVisible() and not UI.FindTSMWindow(M.IsTSMMailOpen()) and not UI.FindTSMSwitchButton(MailFrame)
 end
 
 --- Say in chat that TSM's mail is stuck, if it still looks that way since mark
@@ -655,11 +655,6 @@ end
 local function OnDockChanged(target)
   panel:Dock(target)
   CheckTSMMailStuck()
-end
-
-local function CreatePanel()
-  CreateWindow()
-  UI.OnDockWindow(DOCK_NAME, Core.Guard(M, DOCK_CONTEXT, OnDockChanged))
 end
 
 --- Mailbox events
@@ -718,6 +713,7 @@ end
 local function OnMailboxOpened()
   if not panel then
     CreatePanel()
+    UI.OnDockWindow(DOCK_NAME, Core.Guard(M, DOCK_CONTEXT, OnDockChanged))
   end
 
   isMailOpen = true

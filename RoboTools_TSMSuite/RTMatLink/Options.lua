@@ -36,7 +36,7 @@ function M.CreateOptions()
     "Shift-click links mats instead of the recipe",
     function() return M.IsLinkMatsOn() end,
     SaveLinkMats,
-    function() end,
+    nil,
     { toggles = "Shift-clicking to link mats for an item craft." },
     "global.linkMats (nothing saved = on)"
   )

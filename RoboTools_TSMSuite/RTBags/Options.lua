@@ -64,14 +64,14 @@ M.VIEW_ROWS.titleFor = GetSwitchTitle
 --- Turn another bag addon off and reload, inside the click that asked for it (UI.Reload)
 local function TurnOffAndReload(name)
   if M.TurnOffOtherBagAddon(name) then
-    Core.UI.Reload()
+    UI.Reload()
   else
     M:Print(COULD_NOT_TURN_OFF)
   end
 end
 
 -- The page's Turn off button asks first
-Core.UI.CreateConfirm(
+UI.CreateConfirm(
   TURN_OFF_POPUP,
   "Turn off %s for all your characters and reload?\n\nRT Bags takes over "
     .. "your bags. You can turn it back on in the AddOns list.",
@@ -141,7 +141,7 @@ local function AddOtherAddonNote(page)
     Core.Guard(M, "asking to turn off another bag addon", function()
       local otherAddon = M.otherAddon or M.GetOtherBagAddon()
       if M.CanTurnOff(otherAddon) then
-        Core.UI.ShowConfirm(TURN_OFF_POPUP, otherAddon, nil, otherAddon)
+        UI.ShowConfirm(TURN_OFF_POPUP, otherAddon, nil, otherAddon)
       end
     end)
   )
@@ -253,7 +253,7 @@ end
 --- Make the tree of every box the bags can show
 local function CreateSectionsTree(page)
   local tree
-  tree = Core.UI.CreateGroupTree(page.panel, {
+  tree = UI.CreateGroupTree(page.panel, {
     width = SECTIONS_WIDTH,
     module = M,
     model = Core.FileSystem.GetTreeModel(),

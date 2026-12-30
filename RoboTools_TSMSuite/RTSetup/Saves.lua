@@ -11,7 +11,7 @@ local GetSourcesToRemove = M.setupParts.GetSourcesToRemove
 -- Said when the backups' table can't take the old list this session
 local WHY_WAITING = "your older backups couldn't move to their own saved table yet"
 local CANT_READ_SETUP = "This setup can't be read by this version."
-local CANT_READ_SAVE = "That save can't be read by this version."
+local CANT_READ_SAVE = "That backup can't be read by this version."
 local CANT_READ_PREFERRED = "The Preferred settings can't be read by this version."
 local SAME_LEVERS = "TSM already uses these levers."
 -- What the report says if an error stops the write
@@ -196,6 +196,16 @@ function M.FindActiveSaveIndex()
     if type(save.fields) == "table" and M.IsSame(save.fields, now) then
       return index
     end
+  end
+end
+
+--- Find the TSM profile a backup was made on, when this character is on another one now
+---@return string|nil profile
+---@return boolean|nil isThere whether TSM still has it
+function M.FindOtherBackupProfile(save)
+  local profile, currentProfile = type(save) == "table" and save.profile, M.GetProfile()
+  if type(profile) == "string" and currentProfile and profile ~= currentProfile then
+    return profile, TSM.HasProfile(profile)
   end
 end
 
@@ -548,16 +558,6 @@ function M.Restore(index)
     M.db.global.report = report
     return true
   end)
-end
-
---- Find the TSM profile a backup was made on, when this character is on another one now
----@return string|nil profile
----@return boolean|nil isThere whether TSM still has it
-function M.FindOtherBackupProfile(save)
-  local profile, currentProfile = type(save) == "table" and save.profile, M.GetProfile()
-  if type(profile) == "string" and currentProfile and profile ~= currentProfile then
-    return profile, TSM.HasProfile(profile)
-  end
 end
 
 --- The report after the reload

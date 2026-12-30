@@ -205,20 +205,29 @@ local function PlanWholePart(plan, field, value, key)
   end
 end
 
+--- Plan one part of the setup, merged or whole
+local function PlanPart(plan, field, value, shippedOperations)
+  local key, whyNoKey = GetSetupKey(field, plan.profile)
+  -- Not in this setup, so there's nothing to do
+  if value == nil then
+    return
+  end
+
+  if not key then
+    return SkipStep(plan, M.FIELD_NAMES[field], whyNoKey)
+  end
+
+  if plan.merge and MERGED_PARTS[field] and type(value) == "table" then
+    PlanMergedPart(plan, field, value, key, shippedOperations)
+  else
+    PlanWholePart(plan, field, value, key)
+  end
+end
+
 --- Plan the setup's parts, in M.FIELDS order
 local function PlanParts(plan, setupFields, shippedOperations)
   for _, field in ipairs(M.FIELDS) do
-    local value = setupFields[field]
-    local key, whyNoKey = GetSetupKey(field, plan.profile)
-    if value == nil then
-      -- Not in this setup, so there's nothing to do
-    elseif not key then
-      SkipStep(plan, M.FIELD_NAMES[field], whyNoKey)
-    elseif plan.merge and MERGED_PARTS[field] and type(value) == "table" then
-      PlanMergedPart(plan, field, value, key, shippedOperations)
-    else
-      PlanWholePart(plan, field, value, key)
-    end
+    PlanPart(plan, field, setupFields[field], shippedOperations)
   end
 end
 
@@ -277,7 +286,7 @@ local function PlanSettings(plan, setupFields)
   end
 end
 
---- Count our own groups that Keep my TSM groups makes or takes, and the items that wait for them
+--- Count our own groups that the player-wins rules make or take, and the items that wait for them
 local function CountShape(shapeCounts, shape)
   shapeCounts.made, shapeCounts.taken = #shape.groupsToCreate, #shape.takenGroups
   for _, group in ipairs(shape.groupsToCreate) do

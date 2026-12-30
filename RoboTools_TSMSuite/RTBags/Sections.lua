@@ -20,7 +20,7 @@ local SECTION_BY_ROLE = {
   junk = "junk",
   inventory = "all",
 }
--- Gear, Quest and Keys, whose group can sit inside another box: [section key] = its job
+-- Equipment, Quest and Keys, whose group can sit inside another box: [section key] = its job
 local MOVABLE_SECTION_ROLES = { gear = "equipment", quest = "quest", keys = "key" }
 
 -- The built-in sections that are no flag's. M.builtInSections has the flag rows' in between
@@ -106,7 +106,7 @@ function M.GetSectionRole(key)
   return nil
 end
 
-M.builtInSections = {}
+M.builtInSections = {} -- every section that isn't a group's: ours and the flag rows'. ReadFlagRows fills it
 
 -- The built-in sections' own names, by key
 local DEFAULT_LABELS = { suggest = "Suggest" }
@@ -197,7 +197,7 @@ local function GetShownKey(path)
   return Core.Order.GetPlainPath(path):lower()
 end
 
---- Get the eyes the player flipped, as { [GetShownKey of the group] = true or false }
+--- Get the saved eyes, as { [GetShownKey of the group] = true or false }
 local function GetShownGroups()
   local saved = GetSaved()
   if not saved then
@@ -255,9 +255,9 @@ function M.IsGroupShown(path)
     return M.IsRowShown(M.GetRowKey(boxKey))
   end
 
-  local isShownByPlayer = GetShownGroups()[GetShownKey(path)]
-  if isShownByPlayer ~= nil then
-    return isShownByPlayer
+  local isEyeOn = GetShownGroups()[GetShownKey(path)] -- nil when nothing is saved
+  if isEyeOn ~= nil then
+    return isEyeOn
   end
 
   return IsGroupKept(path)

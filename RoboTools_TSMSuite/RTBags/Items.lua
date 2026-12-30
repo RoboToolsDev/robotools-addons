@@ -30,7 +30,6 @@ local HOLE_PREFIX = "x:" -- a placeholder square's key is "x:5"
 -- A bag's line in /rts debug bags
 local BAG_REPORT_LINE = "bag %d: %d slots | item %s (%s) | free-slots family %s | item family %s | class %s/%s | "
   .. "tidy reads %s"
-local NO_SQUARES = {} -- for a section that's gone, so none is made for it
 
 --- Matching
 
@@ -246,7 +245,7 @@ local function CreateItemFromSlot(entry, order, setSlots)
     itemID = facts.itemID or 0,
     count = entry.count,
     quality = entry.quality or -1,
-    name = (Core.Item.GetLinkName(link) or ""):lower(),
+    name = (Item.GetLinkName(link) or ""):lower(),
     classID = facts.classID,
     rank = CLASS_ORDER[facts.classID or -1] or LAST_RANK,
     subclassID = facts.subclassID or 0,
@@ -502,6 +501,20 @@ local function IsStillInSection(scan, slotExists, slotKey, sectionKey)
   return slotExists[slotKey] == true
 end
 
+--- Put one section's old squares back, with a placeholder for each slot that isn't this section's any more
+local function KeepSectionSquares(state, scan, slotExists, sectionKey, oldSquares, squares, placedSlots)
+  for _, key in ipairs(oldSquares) do
+    if M.IsHole(key) then
+      squares[#squares + 1] = key
+    elseif not placedSlots[key] and IsStillInSection(scan, slotExists, key, sectionKey) then
+      squares[#squares + 1] = key
+      placedSlots[key] = true
+    else
+      squares[#squares + 1] = BuildHoleKey(state)
+    end
+  end
+end
+
 --[[
   Put each section's old squares back. A gone item's empty slot keeps its square, and a placeholder holds the spot
   if another section's item landed in it. Notes every slot that has a square now in placedSlots
@@ -511,21 +524,10 @@ local function KeepOldSquares(state, scan, order, placedSlots)
   state.holeCount = state.holeCount or 0
 
   for sectionKey, oldSquares in pairs(state.order) do
-    local squares = order[sectionKey]
     -- A section that's gone keeps none
-    if not squares then
-      oldSquares = NO_SQUARES
-    end
-
-    for _, key in ipairs(oldSquares) do
-      if M.IsHole(key) then
-        squares[#squares + 1] = key
-      elseif not placedSlots[key] and IsStillInSection(scan, slotExists, key, sectionKey) then
-        squares[#squares + 1] = key
-        placedSlots[key] = true
-      else
-        squares[#squares + 1] = BuildHoleKey(state)
-      end
+    local squares = order[sectionKey]
+    if squares then
+      KeepSectionSquares(state, scan, slotExists, sectionKey, oldSquares, squares, placedSlots)
     end
   end
 end

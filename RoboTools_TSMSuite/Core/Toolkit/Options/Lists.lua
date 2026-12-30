@@ -107,7 +107,7 @@ local function FindHolderKey(items, index)
   return items[index].holds and items[index].key or nil
 end
 
---- Get the index of the last row that moves with the dragged one: the rows inside it when it's a holder
+--- Find the index of the last row that moves with the dragged one: the rows inside it when it's a holder
 local function FindLastMovingIndex(items, draggedIndex)
   local lastMovingIndex = draggedIndex
   while items[draggedIndex].holds and items[lastMovingIndex + 1] and GetDepth(items, lastMovingIndex + 1) > 0 do
@@ -171,16 +171,19 @@ local function FindKeyBelowLine(items, rowAboveLine, intoHolder, draggedIndex)
   return nil
 end
 
+--- Find the index of the item with this key
+local function FindItemIndex(items, key)
+  for index, item in ipairs(items) do
+    if item.key == key then
+      return index
+    end
+  end
+end
+
 --- Find where a dragged row lands in a nested list, for a cursor this many rows below the list's top
 local function FindDropSlot(list, key, rowsDown)
   local items = list.options.items()
-  local draggedIndex
-  for index, item in ipairs(items) do
-    if item.key == key then
-      draggedIndex = index
-    end
-  end
-
+  local draggedIndex = FindItemIndex(items, key)
   if not draggedIndex then
     return nil
   end
@@ -227,6 +230,17 @@ local function OnDragStart(list, row)
   list.drag:Start(row.key, row.label)
 end
 
+--- Move a dropped row of a plain list to the gold line's spot
+local function DropInPlainList(list, key, target)
+  local fromIndex = FindItemIndex(list.options.items(), key)
+  -- The gold line sits between rows, so a drop below itself lands one higher
+  if fromIndex and target > fromIndex then
+    target = target - 1
+  end
+
+  list.MoveTo(key, target)
+end
+
 --- Move a dropped row to where the gold line was
 local function OnDrop(list)
   local isNested = list.options.nested
@@ -240,19 +254,7 @@ local function OnDrop(list)
       list.Place(key, slot.before, slot.into)
     end
   elseif key and target then
-    local fromIndex
-    for itemIndex, item in ipairs(list.options.items()) do
-      if item.key == key then
-        fromIndex = itemIndex
-      end
-    end
-
-    -- The gold line sits between rows, so a drop below itself lands one higher
-    if fromIndex and target > fromIndex then
-      target = target - 1
-    end
-
-    list.MoveTo(key, target)
+    DropInPlainList(list, key, target)
   end
 end
 
@@ -434,6 +436,29 @@ end
 
 --- Showing the list
 
+--- Show a row's name in its box, or as plain text for a row that keeps its name
+local function RefreshNameBox(row, item, isPlain)
+  row.edit:SetShown(not isPlain)
+  row.text:SetShown(isPlain)
+  -- Leave a name alone while it's being typed
+  if not (row.edit.HasFocus and row.edit:HasFocus()) then
+    row.edit:SetText(item.label)
+    row.edit:SetCursorPosition(0)
+  end
+end
+
+--[[
+  Place a row of a nested list, and show the band behind it when it's a holder.
+  A row inside a holder starts further in and is narrower, so its grip stays at the list's right edge
+]]
+local function PlaceNestedRow(list, row, index, item)
+  local indent = (item.depth or 0) * LIST_INDENT
+  row:ClearAllPoints()
+  row:SetPoint("TOPLEFT", list, "TOPLEFT", indent, -(index - 1) * list.rowHeight)
+  row:SetWidth(list.rowWidth - indent)
+  row.band:SetShown(item.holds and true or false)
+end
+
 --- Show an item on one of the list's rows
 local function RefreshRow(list, index, item)
   local row = GetListRow(list, index)
@@ -453,22 +478,11 @@ local function RefreshRow(list, index, item)
   end
 
   if row.edit then
-    row.edit:SetShown(not isPlain)
-    row.text:SetShown(isPlain)
-    -- Leave a name alone while it's being typed
-    if not (row.edit.HasFocus and row.edit:HasFocus()) then
-      row.edit:SetText(item.label)
-      row.edit:SetCursorPosition(0)
-    end
+    RefreshNameBox(row, item, isPlain)
   end
 
-  -- A row inside another sits further in, with its grip still at the list's right edge
   if list.options.nested then
-    local indent = (item.depth or 0) * LIST_INDENT
-    row:ClearAllPoints()
-    row:SetPoint("TOPLEFT", list, "TOPLEFT", indent, -(index - 1) * list.rowHeight)
-    row:SetWidth(list.rowWidth - indent)
-    row.band:SetShown(item.holds and true or false)
+    PlaceNestedRow(list, row, index, item)
   end
 
   if row.note then

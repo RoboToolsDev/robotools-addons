@@ -24,6 +24,27 @@ local JOIN_WINDOW, JOIN_TAB = { TOPRIGHT = true }, { TOPLEFT = true, BOTTOMLEFT 
 -- The same mirrored, for a panel docked on the left
 local JOIN_WINDOW_LEFT, JOIN_TAB_LEFT = { TOPLEFT = true }, { TOPRIGHT = true, BOTTOMRIGHT = true }
 
+--- Timers
+
+--- Run callback every so many seconds while a frame is shown
+---@param frame Frame
+---@param seconds number
+---@param callback fun()
+---@param module RoboTools.Module|nil
+---@param context string|nil
+function UI.Throttle(frame, seconds, callback, module, context)
+  local waitedSeconds = 0
+  frame:SetScript("OnUpdate", function(_, sinceLastFrame)
+    waitedSeconds = waitedSeconds + sinceLastFrame
+    if waitedSeconds < seconds then
+      return
+    end
+
+    waitedSeconds = 0
+    Core.RunSafely(module, context or "updating its window", callback)
+  end)
+end
+
 --- The collapse toggle
 
 --- Make a < / > collapse toggle, white like TSM's close X. getTipText() gives its tip, onClick(toggle) flips the state
@@ -227,25 +248,6 @@ function UI.StopWatchingDockWindow(name)
   end
 
   UI.SetDockWindow(name, nil)
-end
-
---- Run callback every so many seconds while a frame is shown
----@param frame Frame
----@param seconds number
----@param callback fun()
----@param module RoboTools.Module|nil
----@param context string|nil
-function UI.Throttle(frame, seconds, callback, module, context)
-  local waitedSeconds = 0
-  frame:SetScript("OnUpdate", function(_, sinceLastFrame)
-    waitedSeconds = waitedSeconds + sinceLastFrame
-    if waitedSeconds < seconds then
-      return
-    end
-
-    waitedSeconds = 0
-    Core.RunSafely(module, context or "updating its window", callback)
-  end)
 end
 
 --- Finding TSM's windows
@@ -503,7 +505,7 @@ local function FitPanel(panel)
   end
 end
 
---- Get the panel's square corners, where the tab and the target join it. Nil while collapsed
+--- Find the panel's square corners, where the tab and the target join it. Nil while collapsed
 local function FindSquareCorners(panel, isCollapsed)
   if isCollapsed then
     return nil

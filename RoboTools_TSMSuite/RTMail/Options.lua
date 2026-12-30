@@ -76,10 +76,7 @@ local function BuildPick(key)
   return keyType == "role" and { role = value } or { group = value }
 end
 
---[[
-  List a line's picks with one ticked or unticked. An older version could save a group twice, so unticking takes out
-  both
-]]
+--- List a line's picks with one ticked or unticked. A group an older version saved twice goes with one untick
 local function BuildPicks(line, key, isTicked)
   local untickedID = not isTicked and Core.MailTargets.GetPickID(BuildPick(key))
   local picks = {}
@@ -439,8 +436,17 @@ end
 
 --- Options page
 
+--- Add "Show junk items". Off by default: grey items never show at the mailbox then, not even in a picked group
+local function AddJunkCheckbox(anchor)
+  return page:AddCheckRow(anchor, "Show junk items", function()
+    return M.db.global.showJunk == true
+  end, function(isChecked)
+    M.db.global.showJunk = isChecked and true or false
+  end, nil, { toggles = JUNK_TOGGLES, text = JUNK_TIP }, "global.showJunk")
+end
+
 --- Add the top of the page's section: its header, whose lines these are, and "Show junk items"
-local function AddWhoHeader(anchor)
+local function AddSectionTop(anchor)
   anchor = page:AddHeader(anchor, WHO_HEADER)
 
   local realmLine = page:AddText(anchor, "", "header", -8)
@@ -454,19 +460,11 @@ local function AddWhoHeader(anchor)
     "Each realm and faction has its own mail lines. RoboTools uses the ones for the character you're on."
   )
   page.realmLine, page.whoHeader = realmLine, anchor
-  anchor = realmLine
 
-  -- Off by default: grey items never show at the mailbox then, not even in a picked group
-  anchor = page:AddCheckRow(anchor, "Show junk items", function()
-    return M.db.global.showJunk == true
-  end, function(isChecked)
-    M.db.global.showJunk = isChecked and true or false
-  end, nil, { toggles = JUNK_TOGGLES, text = JUNK_TIP }, "global.showJunk")
-
-  return anchor
+  return AddJunkCheckbox(realmLine)
 end
 
---- Get the saved line a line of the page shows
+--- Get the saved mail line shown in this place on the page
 local function GetLineAt(slot)
   return Core.MailTargets.GetRows()[slot]
 end
@@ -536,7 +534,7 @@ function M.CreateOptions()
   M.optionsPage = page
 
   local description = page:AddText(page.title, Options.GetDescriptionLine(M), nil, -8)
-  local anchor = AddWhoHeader(description)
+  local anchor = AddSectionTop(description)
   M.NormalizeTargets()
   AddPageLines(anchor)
 

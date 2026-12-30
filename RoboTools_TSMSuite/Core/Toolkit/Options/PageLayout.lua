@@ -24,7 +24,7 @@ function Page:Reload()
   end
 
   -- After the rows, which show and hide headers
-  RunSafely(self, "showing the setup's steps", Options.RefreshGuide, self)
+  RunSafely(self, "showing the tour's steps", Options.RefreshGuide, self)
   self:LayoutAgain()
 end
 

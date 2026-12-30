@@ -28,39 +28,6 @@ Options.ACTIVE = "(Active)" -- marks the entry in use in a dropdown
 Options.LOOK_AND_FEEL = "Look and Feel" -- the look section, on the Suite's page and RT Bags'
 Options.HOW_TO_USE = "How to use:" -- a module page's how-to title
 
---- Name a checkbox's tip by what a click would do now
----@param thingName string
----@param isOn boolean|nil
----@return string
-function Options.BuildToggleTitle(thingName, isOn)
-  return (isOn and "Disable " or "Enable ") .. thingName
-end
-
---- Get the first line of a module's description, or "" when it has none
----@param M RoboTools.Module
----@return string
-function Options.GetDescriptionLine(M)
-  return (tostring(M.spec.description or ""):match("^[^\n]*"))
-end
-
---- Put (Active) after the entry in use. Only the shown text changes, never the value a pick hands back
----@param list (string|{ text: string, value: any })[]
----@param isActive fun(value: any): boolean
----@return { text: string, value: any }[]
-function Options.MarkActive(list, isActive)
-  local markedEntries = {}
-  for index, entry in ipairs(list) do
-    local text, value = entry, entry
-    if type(entry) == "table" then
-      text, value = entry.text, entry.value
-    end
-
-    markedEntries[index] = { text = isActive(value) and (text .. " " .. Options.ACTIVE) or text, value = value }
-  end
-
-  return markedEntries
-end
-
 -- Colors by role. Each names a Theme color, so the pages follow the player's TSM theme
 Options.COLORS = {
   key = "accent", -- gold: headers, the word to notice, drop markers
@@ -111,6 +78,39 @@ Options.BUTTON_HEIGHT = BUTTON_HEIGHT
 Options.PAGE_WIDTH = PAGE_WIDTH -- the settings window is never narrower than this plus its page list
 Options.PAGE_FOOTER = PAGE_BOTTOM_ROOM -- a page's own fixed buttons can sit there too
 Options.PAGE_BOTTOM_MARGIN = PAGE_BOTTOM_MARGIN -- for Page:GetRoomBelow
+
+--- Name a checkbox's tip by what a click would do now
+---@param thingName string
+---@param isOn boolean|nil
+---@return string
+function Options.BuildToggleTitle(thingName, isOn)
+  return (isOn and "Disable " or "Enable ") .. thingName
+end
+
+--- Get the first line of a module's description, or "" when it has none
+---@param M RoboTools.Module
+---@return string
+function Options.GetDescriptionLine(M)
+  return (tostring(M.spec.description or ""):match("^[^\n]*"))
+end
+
+--- Put (Active) after the entry in use. Only the shown text changes, never the value a pick hands back
+---@param list (string|{ text: string, value: any })[]
+---@param isActive fun(value: any): boolean
+---@return { text: string, value: any }[]
+function Options.MarkActive(list, isActive)
+  local markedEntries = {}
+  for index, entry in ipairs(list) do
+    local text, value = entry, entry
+    if type(entry) == "table" then
+      text, value = entry.text, entry.value
+    end
+
+    markedEntries[index] = { text = isActive(value) and (text .. " " .. Options.ACTIVE) or text, value = value }
+  end
+
+  return markedEntries
+end
 
 --- Get a role's color as r, g, b, each 0 to 1
 ---@param role string an Options.COLORS key
@@ -427,7 +427,10 @@ local function CreateArrowButton(box)
   return arrow
 end
 
---- Add an arrow to a text box that lists choices under it. hint shows under the choices, even when there are none
+--[[
+  Add an arrow inside a text box. A click on it lists the choices under the box.
+  hint: a line under the choices. With one, the list opens even when there are no choices
+]]
 ---@param box Frame the text box it sits in
 ---@param getChoices fun(): string[]
 ---@param onPick fun(name: string)

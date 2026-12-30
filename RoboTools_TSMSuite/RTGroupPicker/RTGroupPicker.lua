@@ -294,7 +294,7 @@ local function BuildItemCountWords(node)
 end
 
 --- Write whether TSM has a group as it's shown
-local function GetSyncedWords(node)
+local function BuildSyncedWords(node)
   if node.ownSynced == false then
     return "No, a change waits for Sync"
   end
@@ -346,7 +346,7 @@ function M.GetGroupProperties(path)
     rows = {
       { "Location", parent == "" and "Top level" or M.FormatPath(parent) },
       { "Items", BuildItemCountWords(node) },
-      { "Synced with TSM", GetSyncedWords(node) },
+      { "Synced with TSM", BuildSyncedWords(node) },
     },
     boxes = { dnsBox },
   }

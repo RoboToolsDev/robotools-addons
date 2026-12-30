@@ -282,9 +282,8 @@ end
 --- Show a warning while TSM changed since the last backup, else a plain line while there's none yet
 local function RefreshSavesNote(page)
   local versionAtLastBackup = M.FindOutdatedBackupVersion()
-  local noBackupsText = #M.GetSaves() == 0 and NO_BACKUPS or nil
   if not versionAtLastBackup then
-    page.savesNote:Set(noBackupsText or "")
+    page.savesNote:Set(#M.GetSaves() == 0 and NO_BACKUPS or "")
     return
   end
 
@@ -292,7 +291,7 @@ local function RefreshSavesNote(page)
     tostring(M.GetTSMVersion()),
     versionAtLastBackup
   )
-  page.savesNote:Set(noBackupsText and (text .. "\n" .. noBackupsText) or text, "warn")
+  page.savesNote:Set(text, "warn")
 end
 
 --- Add TSM Backups to the Suite's page, and return where it ends

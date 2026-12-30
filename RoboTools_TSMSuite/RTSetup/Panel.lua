@@ -6,6 +6,8 @@ local Options, Theme, UI = Core.Options, Core.Theme, Core.UI
 
 local SETUP_TEXT_WIDTH = 520
 local CHOICE_ROW_HEIGHT = 26 -- each choice's line
+local TITLE_GAP = 4 -- between the box's title and the two picks
+local NOTE_GAP = 6 -- above the newer version's note, and above what the choice changes
 local PARAGRAPH_GAP = Theme.SIZE.pad -- between the text's list and its closing paragraph
 -- Why to pick each choice, after its name
 local CHOICE_NOTES = { [M.MODE_ADD] = " (recommended)", [M.MODE_FRESH] = " with only RoboTools' groups" }
@@ -153,7 +155,7 @@ end
 local function CreateChoicePicks(frame, titleFrame, onClick)
   local choice = CreateFrame("Frame", nil, frame)
   choice:SetSize(SETUP_TEXT_WIDTH, CHOICE_ROW_HEIGHT * #M.CHOICE_ORDER)
-  choice:SetPoint("TOPLEFT", titleFrame, "BOTTOMLEFT", 0, -4)
+  choice:SetPoint("TOPLEFT", titleFrame, "BOTTOMLEFT", 0, -TITLE_GAP)
   local picks = {}
   for index, mode in ipairs(M.CHOICE_ORDER) do
     picks[index] = CreatePick(choice, index, mode, onClick)
@@ -182,12 +184,12 @@ local function PlaceNewerNote(frame, mode, noNewerNote)
   newerNote:Set(newerText, "warn")
   newerNote:SetShown(newerText ~= "")
   if newerText == "" then
-    changes:SetPoint("TOPLEFT", frame.slot, "BOTTOMLEFT", 0, -6)
+    changes:SetPoint("TOPLEFT", frame.slot, "BOTTOMLEFT", 0, -NOTE_GAP)
     return 0
   end
 
-  local noteRoom = (tonumber(newerNote:GetHeight()) or 0) + 6
-  changes:SetPoint("TOPLEFT", newerNote, "BOTTOMLEFT", 0, -6)
+  local noteRoom = (tonumber(newerNote:GetHeight()) or 0) + NOTE_GAP
+  changes:SetPoint("TOPLEFT", newerNote, "BOTTOMLEFT", 0, -NOTE_GAP)
   return noteRoom
 end
 
@@ -219,10 +221,10 @@ local function RefreshChoiceBox(frame, mode, noNewerNote, slotHeight)
   local closingRoom = ShowChangeText(frame, mode)
   frame:SetHeight(
     Options.CHECKBOX_ROW
-      + 4
+      + TITLE_GAP
       + CHOICE_ROW_HEIGHT * #M.CHOICE_ORDER
       + slotRoom
-      + 6
+      + NOTE_GAP
       + noteRoom
       + (tonumber(frame.changes:GetStringHeight()) or 0)
       + closingRoom
@@ -255,7 +257,7 @@ function M.CreateChoiceBox(parent, getter, setter, canUnpick, noNewerNote, slotH
   slot:SetSize(SETUP_TEXT_WIDTH, 0)
   slot:SetPoint("TOPLEFT", choice, "BOTTOMLEFT", 0, 0)
   local newerNote = Options.CreateNote(frame, SETUP_TEXT_WIDTH) -- about a newer version
-  newerNote:SetPoint("TOPLEFT", slot, "BOTTOMLEFT", 0, -6)
+  newerNote:SetPoint("TOPLEFT", slot, "BOTTOMLEFT", 0, -NOTE_GAP)
   local changes = CreateParagraph(frame)
   -- What stays, and where to restore
   local closingLabel = CreateParagraph(frame)

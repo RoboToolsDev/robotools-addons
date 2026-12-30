@@ -1,6 +1,6 @@
 --[[
   The one sync between TSM and RoboTools. TSM's groups are the truth, and our windows are views of them.
-  RT Group Picker's exit hook writes what waits (Core.Sync.SetExitWriter).
+  An edit made in our windows waits for Sync, and RT Group Picker's exit hook writes it (Core.Sync.SetExitWriter).
 ]]
 
 local _, ns = ...
@@ -14,8 +14,8 @@ local WATCH_EVERY = 1 -- seconds between two looks at TSM while one of our windo
 
 --- What waits for Sync
 
---- Check whether our groups are in TSM on this profile. Only then does a Sync number what it made or moved
-local function AreOurGroupsInTSM()
+--- Check whether our Equipment group is there, waiting or in TSM. Only then does a Sync number what it made or moved
+local function HasEquipmentGroup()
   return Core.DNSGroup.GetRolePath("equipment") ~= nil
 end
 
@@ -298,7 +298,7 @@ UI.OnReload(function()
     return
   end
 
-  if AreOurGroupsInTSM() then
+  if HasEquipmentGroup() then
     local plan = Core.Order.PlanOrder()
     if #plan.renames > 0 then
       Core.Order.Apply(plan)

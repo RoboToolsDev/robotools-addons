@@ -51,7 +51,7 @@ local RESET_MODULE_WIDTH = 200 -- the button at its narrowest
 -- The button's right end from the row's left: the page's width less the title's inset on both sides
 local RESET_MODULE_RIGHT = Options.PAGE_WIDTH - 32
 
--- Closing it does nothing, but a popup still needs a function to call
+-- Enter in its box still answers yes, and that needs a function to call. There's nothing to do, so it's empty
 UI.CreateConfirm(BUG_LINK_POPUP, BUG_LINK_LINE, function() end, {
   copy = true,
   title = "Report a Bug: Link to GitHub",
@@ -216,7 +216,7 @@ local function AddLookAndFeel(page, anchor)
     return not S.db.global.minimap.hide
   end, function(isShown)
     S.SetMinimapHidden(not isShown)
-  end, function() end, { toggles = "minimap button" }, "global.minimap.hide (shown turned around)")
+  end, nil, { toggles = "minimap button" }, "global.minimap.hide (shown turned around)")
 
   local opacityRow = page:AddSliderRow(
     minimapRow,

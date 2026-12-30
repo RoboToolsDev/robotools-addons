@@ -105,9 +105,7 @@ function M.ToggleEquipment(itemString, link)
   return M.AddToEquipment(itemString, link)
 end
 
---[[
-  Check whether an item is kept without a mark: it's in the Equipment group, or in one of Blizzard's equipment sets
-]]
+--- Check whether an item is in the Equipment group, or in one of Blizzard's equipment sets
 ---@param itemString string
 ---@return boolean
 local function IsKeptAsEquipment(itemString)
