@@ -94,7 +94,7 @@ end
 
 --- Write the current setup as a string to share, or return nil and why
 function M.Export()
-  local ok, reason = M.Check()
+  local ok, reason = M.CanUseTSMData()
   if not ok then
     return nil, reason
   end

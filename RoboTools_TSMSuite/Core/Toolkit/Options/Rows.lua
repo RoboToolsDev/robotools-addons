@@ -168,23 +168,18 @@ function Page:AddNote(anchor, text, state, gap, width)
   return note
 end
 
---- Put the page's Enable row just above its first section. Returns what that section goes under
-local function PlaceEnableRow(page, anchor)
-  local row = page.enableRow
-  if not row or page.enablePlaced then
+--- Put the Enable row under anchor, once. The first section calls it; a page with none calls it itself
+---@param anchor RoboTools.Anchor
+---@return RoboTools.Anchor lastRow what the next thing goes under
+function Page:PlaceEnableRow(anchor)
+  local row = self.enableRow
+  if not row or self.enablePlaced then
     return anchor
   end
 
-  page.enablePlaced = true
+  self.enablePlaced = true
   row:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -8)
   return row
-end
-
---- Put the Enable row under anchor, for a page with no sections
----@param anchor RoboTools.Anchor
----@return RoboTools.Anchor
-function Page:AddEnableRow(anchor)
-  return PlaceEnableRow(self, anchor)
 end
 
 --- Add a module page's how-to, a bullet for each line. The lines come without their "- "
@@ -205,7 +200,7 @@ end
 ---@param gap number|nil
 ---@return FontString header
 function Page:AddHeader(anchor, text, gap)
-  anchor = PlaceEnableRow(self, anchor)
+  anchor = self:PlaceEnableRow(anchor)
   local group = self.openGroup
   local header = Core.Theme.StyleText(self.panel:CreateFontString(nil, "ARTWORK"), "header")
 
@@ -244,7 +239,7 @@ end
 ---@param gap number|nil
 ---@return FontString header
 function Page:StartGroup(anchor, text, gap)
-  anchor = PlaceEnableRow(self, anchor)
+  anchor = self:PlaceEnableRow(anchor)
 
   local header = Core.Theme.StyleText(self.panel:CreateFontString(nil, "ARTWORK"), "title")
   local place = { anchor = anchor, x = 0, y = (gap or HEADER_GAP) - SECTION.space - GROUP.space }

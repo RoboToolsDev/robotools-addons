@@ -84,11 +84,11 @@ local function GetAccountStatus(account)
     return "Connected to " .. account.character, "good", "Up to date"
   end
 
-  if account.needsUpdate == "here" then
+  if account.sideToUpdate == "here" then
     return "Update needed", "bad", "This account has an older RoboTools. Update it here."
   end
 
-  if account.needsUpdate == "there" then
+  if account.sideToUpdate == "there" then
     return "Update needed", "bad", ("%s's account has an older RoboTools. Update it there."):format(account.character)
   end
 
@@ -353,7 +353,7 @@ local function ShowLinkingNote(page, state, character)
   if page.isOwnName then
     page.linkNote:Set(OWN_NAME, "bad")
   elseif line then
-    local names = { other = character, this = Core.GetCharacterKey() }
+    local names = { other = character, this = Core.GetOwnCharacterName() }
     page.linkNote:Set((line.text:gsub("{(%a+)}", names)), line.state)
   else
     page.linkNote:Set("")
@@ -372,7 +372,7 @@ local function RefreshLinking(page, buttons)
 
   local isChoosing = state == LINKING.CHOOSE and not page.isOwnName
   local canCancel = hasLine and not page.isOwnName
-  buttons.Place(isChoosing, canCancel, Core.GetCharacterKey(), character)
+  buttons.Place(isChoosing, canCancel, Core.GetOwnCharacterName(), character)
   return ("%s %s %s %s"):format(
     tostring(character),
     tostring(state),

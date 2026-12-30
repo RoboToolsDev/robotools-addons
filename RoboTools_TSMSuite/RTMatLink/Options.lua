@@ -19,7 +19,7 @@ function M.CreateOptions()
   local page = Options.NewPage(M, { parent = S.page })
   M.optionsPage = page
 
-  local anchor = page:AddText(page.title, Options.GetModuleLine(M), nil, -8)
+  local anchor = page:AddText(page.title, Options.GetDescriptionLine(M), nil, -8)
 
   -- From the player's TSM theme, so it's read as the page is built
   local keyColor = Options.GetCode("key")

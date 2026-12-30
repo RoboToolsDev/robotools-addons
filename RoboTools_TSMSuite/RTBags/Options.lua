@@ -129,7 +129,7 @@ S.AddSetupRow(M, {
 
 --- Add the module's line, and with another bag addon on, why nothing happens and a button that turns it off
 local function AddOtherAddonNote(page)
-  local description = page:AddText(page.title, Options.GetModuleLine(M), nil, -8)
+  local description = page:AddText(page.title, Options.GetDescriptionLine(M), nil, -8)
   local status = page:AddNote(description, "", nil, -8)
   page.status = status
 
@@ -157,7 +157,7 @@ local function AddOtherAddonNote(page)
     local note = M.GetOtherBagAddonNote()
     status:Set(note, "bad")
     -- Not while the tour runs: its Finish turns the addon off
-    local canTurnOff = M.CanTurnOff(otherAddon) and not S.IsGuided()
+    local canTurnOff = M.CanTurnOff(otherAddon) and not S.IsTourRunning()
     turnOff:SetText(canTurnOff and ("Turn off %s for all characters and reload"):format(otherAddon) or "")
     -- As wide as its text needs, with the addon's name in it
     Options.FitButton(turnOff, TURN_OFF_WIDTH)

@@ -469,7 +469,7 @@ end
   When the groups can't be read, nothing is removed.
 ]]
 ---@param profile string|nil
-function TSM.PruneKept(profile)
+function TSM.PruneKeptOperations(profile)
   local groups = TSM.GetProfileTable("groups", profile)
   if not groups then
     return
@@ -525,13 +525,13 @@ function TSM.CopyKeptOperations(from, to)
   if type(from) ~= "string" or type(to) ~= "string" or from == to then
     return
   end
-  TSM.PutKept(to, TSM.CopyKeptForProfile(from))
+  TSM.PutKeptOperations(to, TSM.CopyKeptForProfile(from))
 end
 
 --- Replace all that's kept for a profile with a copy of this, shaped like TSM.CopyKeptForProfile's
 ---@param profile string
 ---@param keptTables table
-function TSM.PutKept(profile, keptTables)
+function TSM.PutKeptOperations(profile, keptTables)
   local store = GetStore()
   if not store then
     return
@@ -563,7 +563,7 @@ end
 ---@param from string
 ---@param to string
 ---@param profile string|nil
-function TSM.CarryKept(from, to, profile)
+function TSM.CarryKeptOperations(from, to, profile)
   local store = GetStore()
   profile = profile or TSM.GetProfile()
   if not (store and profile) or type(from) ~= "string" or type(to) ~= "string" or from == to then

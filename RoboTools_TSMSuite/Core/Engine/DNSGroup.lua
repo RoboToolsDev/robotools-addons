@@ -18,15 +18,15 @@ local NOT_LOADED = Config.WHY_NOT_LOADED
 -- The groups that keep their items, in the order they're made
 DNSGroup.ROLES = { "equipment", "quest", "key" }
 local IS_ROLE = { equipment = true, quest = true, key = true }
--- The whole shape in its default order. kept = its items are kept, parts = the groups inside Suggest
+-- The whole shape in its default order. isKept = its items are kept, parts = the groups inside Suggest
 DNSGroup.SHAPE = {
-  { role = "equipment", kept = true },
+  { role = "equipment", isKept = true },
   { role = "suggest", parts = Core.Flags.GetShapeKeys() },
   { role = "other" },
-  { role = "quest", kept = true },
+  { role = "quest", isKept = true },
   { role = "junk" },
   { role = "inventory" },
-  { role = "key", kept = true },
+  { role = "key", isKept = true },
 }
 -- What the blank groups are called. Suggest's parts take their flag row's groupName, never its label
 local BLANK_NAMES = { suggest = "Suggest", other = "Other", junk = "Junk", inventory = "Full Inventory" }
@@ -285,24 +285,24 @@ function DNSGroup.PickSpot(role, siblings, canTake, numberedOnly)
   for index, path in ipairs(siblings) do orderedPaths[index] = path end
   -- Numbered first
   table.sort(orderedPaths, function(a, b)
-    return Core.Order.Compare(GetLastLevel(a), GetLastLevel(b))
+    return Core.Order.IsBefore(GetLastLevel(a), GetLastLevel(b))
   end)
 
   local clashPath
   for _, name in ipairs({ GetRoleName(role), GetRoleName(role) .. " " .. Config.RT_TAG }) do
     local foundPath, takePath = FindNamedGroups(orderedPaths, name, canTake, numberedOnly)
     if takePath then
-      return { take = takePath, clash = clashPath }
+      return { takePath = takePath, clashPath = clashPath }
     end
 
     if not foundPath then
-      return { name = name, clash = clashPath }
+      return { name = name, clashPath = clashPath }
     end
 
     clashPath = clashPath or foundPath
   end
 
-  return { clash = clashPath }
+  return { clashPath = clashPath }
 end
 
 --- List one level's groups as shown now. "" is the top level
@@ -323,8 +323,8 @@ local function FindOrCreateGroup(role, parent)
     return DNSGroup.CanTakeJob(groupPath, role, true)
   end)
 
-  if spot.take then
-    return spot.take
+  if spot.takePath then
+    return spot.takePath
   end
 
   if spot.name then
@@ -365,7 +365,7 @@ end
 --- Run callback(role, parentRole, place, isKept) for every shape group, each one's parts right after it
 local function ForEachShapeGroup(callback)
   for place, entry in ipairs(DNSGroup.SHAPE) do
-    callback(entry.role, nil, place, entry.kept)
+    callback(entry.role, nil, place, entry.isKept)
     for partPlace, part in ipairs(entry.parts or {}) do
       callback(part, entry.role, partPlace, false)
     end
@@ -429,7 +429,7 @@ function DNSGroup.TakeBack()
 
     local path = DNSGroup.PickSpot(role, GetShownGroups(parent), function(groupPath)
       return DNSGroup.CanTakeJob(groupPath, role)
-    end, true).take
+    end, true).takePath
 
     if path then
       FileSystem.SaveGroupAttr(path, FileSystem.ROLE_ATTR, role)

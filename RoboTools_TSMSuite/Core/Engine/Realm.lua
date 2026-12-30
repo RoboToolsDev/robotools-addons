@@ -74,7 +74,7 @@ end
 
 --- Get the character's name as TSM writes it: the full name on WoW Forever, where names are unique, else Name-Realm
 ---@return string
-function Core.GetCharacterKey()
+function Core.GetOwnCharacterName()
   if Core.IsForever() then
     return Core.GetPlayerFullName()
   end

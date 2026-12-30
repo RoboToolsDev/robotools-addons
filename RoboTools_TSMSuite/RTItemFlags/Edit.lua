@@ -316,7 +316,7 @@ end
 Backups.AddShelf(SOURCES, {
   owner = M,
   ready = function()
-    if M.newerSettings or M.brokenSettings then
+    if M.hasNewerSettings or M.hasBrokenSettings then
       return false, "RT Item Flags' saved settings couldn't be read"
     end
 
@@ -336,7 +336,7 @@ Backups.AddShelf(SOURCES, {
 
 --- Move the undo list that schema 3 set aside onto the shelf
 function M:OnSettingsLoaded()
-  if M.newerSettings or M.brokenSettings then
+  if M.hasNewerSettings or M.hasBrokenSettings then
     return
   end
   Backups.AdoptWaiting(SOURCES, M.db.global)
@@ -355,6 +355,13 @@ local function GetBackupSourceNames(backup)
   local names = {}
   for name in pairs(backup.sources) do names[#names + 1] = name end
   table.sort(names)
+  return names
+end
+
+--- List the sources a plan writes
+local function GetWriteNames(writes)
+  local names = {}
+  for _, write in ipairs(writes) do names[#names + 1] = write.name end
   return names
 end
 
@@ -386,14 +393,12 @@ function M.BuildSavePlan(name, run)
     return nil, "Nothing to save: TSM has this already."
   end
 
-  local names = {}
-  for _, write in ipairs(writes) do names[#names + 1] = write.name end
-  local ok, reason = CanWrite(names)
+  local ok, reason = CanWrite(GetWriteNames(writes))
   if not ok then
     return nil, reason
   end
 
-  return writes, names
+  return writes
 end
 
 --- Write a plan in plain words for the popup
@@ -431,11 +436,12 @@ end
 
 --- Save a run into TSM after a backup. The caller reloads
 function M.Save(name, run)
-  local writes, names = M.BuildSavePlan(name, run)
+  local writes, refusal = M.BuildSavePlan(name, run)
   if not writes then
-    return false, names
+    return false, refusal
   end
 
+  local names = GetWriteNames(writes)
   local ok, reason = Backups.RunWithBackup(
     SOURCES,
     nil,

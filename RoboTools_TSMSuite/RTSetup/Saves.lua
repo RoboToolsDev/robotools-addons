@@ -88,7 +88,7 @@ Backups.AddShelf(SETUP, {
   owner = M,
   ready = function()
     -- On default settings, the older backups may still sit in the ones that couldn't be read
-    if M.newerSettings or M.brokenSettings then
+    if M.hasNewerSettings or M.hasBrokenSettings then
       return false, "RT Setup's saved settings couldn't be read"
     end
 
@@ -111,7 +111,7 @@ Backups.AddShelf(SETUP, {
 
 --- Move the old list of backups onto the shelf at login. Before the renames, so those backups follow them too
 function M:OnSettingsLoaded()
-  if not (M.newerSettings or M.brokenSettings) then
+  if not (M.hasNewerSettings or M.hasBrokenSettings) then
     Backups.AdoptWaiting(SETUP, M.db.global)
   end
 
@@ -127,7 +127,7 @@ function M.GetSaves()
 end
 
 --- Back up now. Returns the backup, or nil and why
-function M.Save(isAutomatic, kind, profile)
+function M.CreateBackup(isAutomatic, kind, profile)
   return Backups.Create(SETUP, kind, { auto = isAutomatic, profile = profile })
 end
 
@@ -136,16 +136,16 @@ function M.FindSaveIndex(save)
   return Backups.FindIndex(SETUP, save)
 end
 
-function M.Delete(index)
+function M.DeleteBackup(index)
   Backups.Delete(SETUP, index)
 end
 
-function M.Rename(index, label)
+function M.RenameBackup(index, label)
   Backups.Rename(SETUP, index, label)
 end
 
 --- Get the newest backup's TSM version when TSM was updated since, else nil
-function M.GetTSMVersionBefore()
+function M.FindOutdatedBackupVersion()
   local newestSave = M.GetSaves()[1]
   if newestSave and newestSave.tsmVersion and newestSave.tsmVersion ~= M.GetTSMVersion() then
     return newestSave.tsmVersion
@@ -280,7 +280,7 @@ end
 
 --- Check that TSM's data is what this version expects, and that a backup can be kept
 local function CanWrite()
-  local ok, reason = M.Check()
+  local ok, reason = M.CanUseTSMData()
   if not ok then
     return false, reason
   end

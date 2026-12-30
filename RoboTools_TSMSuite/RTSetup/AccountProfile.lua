@@ -127,7 +127,7 @@ function M.KeepAccountProfile(isQuiet)
     return "failed"
   end
 
-  local character, pick, picksApplied = Core.GetCharacterKey(), GetProfilePick(), GetPicksApplied()
+  local character, pick, picksApplied = Core.GetOwnCharacterName(), GetProfilePick(), GetPicksApplied()
   if currentProfile == accountProfile then
     picksApplied[character] = pick
     return "same"

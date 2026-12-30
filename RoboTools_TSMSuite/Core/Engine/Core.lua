@@ -407,13 +407,13 @@ local function LoadModuleSettings(M, saved)
 
   if not isFinished then
     -- What is saved stays at the last step that worked, so the next login tries again after a fix
-    M.brokenSettings = true
+    M.hasBrokenSettings = true
     return CreateDefaultsDB(M)
   end
 
   if not db then
     -- An older copy was installed over a newer one: leave the settings alone
-    M.newerSettings = true
+    M.hasNewerSettings = true
     M:Print(
       "these settings are from a newer version. Update the addon; until then this module runs on "
         .. "defaults and leaves your saved settings alone."
@@ -462,7 +462,7 @@ local function OpenSavedRoot()
   if not Core.MigrateSettings(root, rootSpec.schema or 0, rootSpec.migrations) then
     -- An older copy was installed over a newer one: leave the settings alone, run on defaults
     root = { modules = {} }
-    Core.newerSettings = true
+    Core.hasNewerSettings = true
     Core.Print(
       Core.ADDON_NAME,
       "your settings are from a newer version. Update the addon; "

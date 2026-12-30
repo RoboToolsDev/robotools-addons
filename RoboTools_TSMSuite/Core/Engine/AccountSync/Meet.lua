@@ -250,7 +250,7 @@ end
 local function ListGreetNames(link, id)
   local names, lastName = {}, link.lastCharacter and link.lastCharacter[id]
   for _, name in ipairs(link.members[id].characters) do
-    if name ~= lastName and not Meeting.IsSameCharacter(name, Core.GetCharacterKey()) then
+    if name ~= lastName and not Meeting.IsSameCharacter(name, Core.GetOwnCharacterName()) then
       table.insert(names, 1, name)
     end
   end
@@ -445,7 +445,7 @@ end
 local function OnOwnHello(link, hello, character)
   -- Our own hello, or a stranger that has neither the link's key nor a character on its list
   if
-    Meeting.IsSameCharacter(character, Core.GetCharacterKey())
+    Meeting.IsSameCharacter(character, Core.GetOwnCharacterName())
     or (hello.key ~= link.key and not Members.FindHolder(link, character))
   then
     return
@@ -600,10 +600,10 @@ local function OnOut(message, character)
   return true
 end
 
-Messages.Read(HELLO, OnHello)
+Messages.SetReader(HELLO, OnHello)
 Messages.ReadFromStrangers(HELLO, OnHello)
-Messages.Read(LIST, OnList)
-Messages.Read(OUT, OnOut)
+Messages.SetReader(LIST, OnList)
+Messages.SetReader(OUT, OnOut)
 
 --- Start listening to the linked accounts, and to the one being linked
 function Meeting.Listen()
@@ -684,10 +684,10 @@ function AccountSync.GetAccounts()
       isThis = id == link.id,
       characters = record.characters,
       joined = record.joined,
-      character = id == link.id and Core.GetCharacterKey() or metCharacters[id], -- nil when it isn't in the game
+      character = id == link.id and Core.GetOwnCharacterName() or metCharacters[id], -- nil when it isn't in the game
       isBarred = barred[id] == true, -- there, but it doesn't know this character: use one it knows, or link them again
       isUpToDate = id == link.id or AccountSync.Sharing.IsUpToDate(id), -- its settings are this account's
-      needsUpdate = AccountSync.Sharing.NeedsUpdate(id), -- "here" or "there": that side needs a newer RoboTools
+      sideToUpdate = AccountSync.Sharing.FindSideToUpdate(id), -- "here" or "there": that side needs a newer RoboTools
     }
   end
 
@@ -770,7 +770,7 @@ function AccountSync.Start()
     return GreetNewAccounts(link)
   end
 
-  local character = Core.GetCharacterKey()
+  local character = Core.GetOwnCharacterName()
   isNewCharacter = not Members.HasCharacter(link.members[link.id], character)
   if isNewCharacter and not AddOwnCharacter(link, character) then
     return

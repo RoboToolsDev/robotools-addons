@@ -62,7 +62,7 @@ end
 ---@param a string
 ---@param b string
 ---@return boolean
-function Order.Compare(a, b)
+function Order.IsBefore(a, b)
   local numberA, numberB = Order.GetNumber(a), Order.GetNumber(b)
   if numberA and not numberB then
     return true

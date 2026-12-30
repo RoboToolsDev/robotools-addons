@@ -559,7 +559,7 @@ end
 
 --- Read a kind of message, from linked accounts only
 local function Read(kind, callback)
-  Messages.Read(kind, function(message, character)
+  Messages.SetReader(kind, function(message, character)
     local link = AccountSync.GetSavedLink()
     local id = link and not link.leaving and Meeting.FindAccount(link, character)
     if not id or type(message) ~= "table" then
@@ -595,7 +595,7 @@ end
 --- Get which side needs a RoboTools update before all settings can cross: "here", "there", or nil for none we know of
 ---@param id string
 ---@return string|nil
-function Sharing.NeedsUpdate(id)
+function Sharing.FindSideToUpdate(id)
   local schemas, side = heard[id] and heard[id].schemas or {}, nil
   for _, M in ipairs(Core.GetModulesOnOwnSettings()) do
     local theirSchema, ownSchema = schemas[M.name], M.spec.schema or 0

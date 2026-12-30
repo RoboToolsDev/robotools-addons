@@ -68,8 +68,8 @@ end
 --- Redraw the list after a change it made, then let the page redraw what else shows it
 local function OnListChanged(list)
   list.Refresh()
-  if list.options.changed then
-    Core.RunSafely(list.module, list.context, list.options.changed)
+  if list.options.onChange then
+    Core.RunSafely(list.module, list.context, list.options.onChange)
   end
 end
 
@@ -185,15 +185,15 @@ local function FindDropSlot(list, key, rowsDown)
 
   local dragged = items[draggedIndex]
   rowsDown = math.max(0, math.min(#items, rowsDown))
-  local after, intoHolder -- the gold line sits under row number after, and intoHolder is the holder it lands in
+  local rowAboveLine, intoHolder -- the row number the gold line sits under, and the holder it lands in
   if dragged.holds or dragged.top then
-    after = FindBlockLanding(items, rowsDown) -- it only lands between whole blocks
+    rowAboveLine = FindBlockLanding(items, rowsDown) -- it only lands between whole blocks
   else
-    after, intoHolder = FindRowLanding(items, rowsDown)
+    rowAboveLine, intoHolder = FindRowLanding(items, rowsDown)
   end
 
-  local before = FindKeyBelowLine(items, after, intoHolder, draggedIndex)
-  return { before = before, into = intoHolder, after = after }
+  local before = FindKeyBelowLine(items, rowAboveLine, intoHolder, draggedIndex)
+  return { before = before, into = intoHolder, rowAboveLine = rowAboveLine }
 end
 
 --- Move the gold line to where the dragged row would land, every frame of a drag
@@ -203,7 +203,7 @@ local function MarkLanding(list, key)
     local rowsDown = GetCursorRowsDown(list)
     local slot = rowsDown and list.FindDropSlot(key, rowsDown)
     if slot then
-      after, inset = slot.after, slot.into and LIST_INDENT or 0
+      after, inset = slot.rowAboveLine, slot.into and LIST_INDENT or 0
     end
   else
     local target = GetTargetIndex(list)
@@ -559,7 +559,7 @@ end
   options.available(), options.add(key): the rows you can add, each with a plus
   options.availableTitle, options.addTip: the label above those rows, and what hovering a plus says
   options.switch: a checkbox on each row, { isOn(key), set(key, on), title(key, isOn), tip }. tip is a text or tip(key)
-  options.changed(): runs after any change the list made
+  options.onChange(): runs after any change the list made
   options.width, options.rowHeight, options.nameWidth: the sizes. nameWidth goes with rename
   options.parent: the frame it's made in, or nil for the page's panel
   options.module, options.context: for error messages

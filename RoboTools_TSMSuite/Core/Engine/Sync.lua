@@ -451,7 +451,7 @@ end
 
 --- Get the footer's text asked fresh, for the tests and the dev copy's session log
 ---@return string|nil
-function Sync.GetFooterLine()
+function Sync.GetFooterText()
   local state = AskFooter()
   if not state then
     return nil

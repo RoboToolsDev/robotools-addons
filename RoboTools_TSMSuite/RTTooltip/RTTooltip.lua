@@ -586,7 +586,7 @@ local function AddLineEntries(lineEntries, line, itemString)
 end
 
 --- Get what every line that's on has for the item, in tooltip order
-function M.BuildLines(itemString)
+function M.BuildLineEntries(itemString)
   local now = Core.GetNow()
   if lastRead.item == itemString and lastRead.lines and now - lastRead.time < CACHE_SECONDS then
     return lastRead.lines

@@ -19,7 +19,7 @@ function M.CreateOptions()
   local page = Options.NewPage(M, { parent = S.page })
   M.optionsPage = page
 
-  local anchor = page:AddText(page.title, Options.GetModuleLine(M), nil, -8)
+  local anchor = page:AddText(page.title, Options.GetDescriptionLine(M), nil, -8)
   local howToUse = page:AddHowToUse(anchor, HOW_TO_USE)
   page:AddText(howToUse, "Reload before renaming or deleting groups in /tsm.", "header", -10)
   page:Register()

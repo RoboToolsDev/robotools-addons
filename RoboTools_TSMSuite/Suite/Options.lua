@@ -176,7 +176,7 @@ local function AddEnableCheck(page, row)
   Options.AddTip(checkbox, function()
     return Options.BuildToggleTitle(M.title, IsOn(M))
   end, function()
-    return Options.GetModuleLine(M)
+    return Options.GetDescriptionLine(M)
   end, S)
 
   page.enableCheck = checkbox
@@ -184,7 +184,7 @@ local function AddEnableCheck(page, row)
 end
 
 --- Add the row under a module page's title: its Enable box and its Reset button
-function Options.EnableRow(page)
+function Options.CreateEnableRow(page)
   local M = page.M
   local canReset = M ~= S and not page.options.noReset
   if not (IsOptional(M) or canReset) then
@@ -245,7 +245,7 @@ local function AddRowUnderModule(page, row, anchor)
 
   frame:SetPoint("TOPLEFT", holder, "TOPLEFT", UNDER_MODULE_INDENT, -2)
   page:AddLoader(function()
-    local isShown = S.IsGuided() and IsOn(row.module) and S.IsSetupRowShown(frame)
+    local isShown = S.IsTourRunning() and IsOn(row.module) and S.IsSetupRowShown(frame)
     if isShown and frame.Refresh then
       frame.Refresh()
     end
@@ -284,7 +284,7 @@ local function AddModuleCheck(page, M, anchor)
 
   local function GetLine()
     local note = GetNote()
-    local line = Options.GetModuleLine(M)
+    local line = Options.GetDescriptionLine(M)
     return note and (line .. "\n\n" .. Options.GetCode("bad") .. note .. "|r") or line
   end
 
@@ -476,7 +476,7 @@ function S.CreateOffPage(M)
   local page = Options.NewPage(M, { parent = S.page, noReset = true })
   M.offPage = page
   local note = page:AddText(page.title, "", "header", -12)
-  page:AddEnableRow(note)
+  page:PlaceEnableRow(note)
   page:AddLoader(function() note:SetText(GetOffMessage(M) or "") end)
   page:Register()
 end

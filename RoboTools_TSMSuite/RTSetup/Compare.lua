@@ -481,7 +481,7 @@ end
 
 --- Check whether applying a setup would change anything in TSM. No snapshot means the Preferred settings
 function M.HasChanges(snapshot, mode)
-  if not M.Check() then
+  if not M.CanUseTSMData() then
     return false
   end
 

@@ -20,7 +20,7 @@ local STOPPED = "Nothing was reset: %s."
 function Core.GetModulesOnOwnSettings()
   local list = {}
   for _, M in ipairs(Core.moduleOrder) do
-    if M.db and M.db.saved and not M.newerSettings and not M.brokenSettings then
+    if M.db and M.db.saved and not M.hasNewerSettings and not M.hasBrokenSettings then
       list[#list + 1] = M
     end
   end

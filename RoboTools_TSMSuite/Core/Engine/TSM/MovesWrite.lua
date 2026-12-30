@@ -121,7 +121,7 @@ local function WriteGroupMove(profile, move, keepItems, problems)
 
   local ok, reason = TSM.MoveGroup(move.from, move.to, keepItems, profile)
   if ok then
-    TSM.CarryKept(move.from, move.to, profile)
+    TSM.CarryKeptOperations(move.from, move.to, profile)
   else
     problems[#problems + 1] = ("Couldn't move the group %s: %s"):format(TSM.FormatGroup(move.from), tostring(reason))
   end

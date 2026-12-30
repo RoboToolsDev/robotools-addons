@@ -34,13 +34,13 @@ local EMPTY_NOTE_HEIGHT = 22 -- the "nothing here" line of an empty list
 
 local page, editor
 
--- The editor's working copy, saved on every change. top is the first header as a line (M.BuildTopHeader)
+-- The editor's working copy, saved on every change. heading is the first header as a line (M.BuildTopHeader)
 local draft
 
 local editorRow -- the editor's page row (Load, IsDirty, SaveEditor)
 local sources = {} -- M.GetAllSources(), read when the page opens
 local sourceExists = {} -- [source name, lowercase] = what M.DoesSourceExist said
-local topRow -- the first header's row
+local headingRow -- the first header's row
 local refreshShowKeys -- puts the working copy's keys on the page's two rows (M.CreateShowSection)
 
 -- The row frames of your lines under it, reused
@@ -147,7 +147,7 @@ end
 --- Add a source to your lines at slot, or at the bottom: its remembered line, or a new one
 local function AddSource(source, slot)
   if source.key == M.HEADING_SOURCE then
-    draft.top.on = true
+    draft.heading.on = true
     return
   end
 
@@ -523,16 +523,16 @@ end
 
 --- Get what the add list offers: the sources, and the first header while it's off
 local function GetAddableSources()
-  if draft.top.on then
+  if draft.heading.on then
     return sources
   end
-  return { M.GetHeadingSource(draft.top.label ~= "" and draft.top.label or M.HEADING), unpack(sources) }
+  return { M.GetHeadingSource(draft.heading.label ~= "" and draft.heading.label or M.HEADING), unpack(sources) }
 end
 
 --- Lay out the first header, your lines, then the sources to add, and save
 function Refresh()
-  FillLineRow(topRow, draft.top, -LAYOUT.headingTop)
-  topRow:SetShown(draft.top.on)
+  FillLineRow(headingRow, draft.heading, -LAYOUT.headingTop)
+  headingRow:SetShown(draft.heading.on)
 
   local shownCount, y = FillShownLines()
   editor.count = shownCount
@@ -586,9 +586,9 @@ local function CreateEditor(groupTitle)
   editor.empty = Theme.StyleText(editor:CreateFontString(nil, "ARTWORK"), "dim")
   editor.empty:SetText("No lines yet: add sources below.")
 
-  topRow = CreateLineRow(true)
-  editor.topRow = topRow
-  M.headingBox, M.headingSwatch = topRow.label, topRow.color
+  headingRow = CreateLineRow(true)
+  editor.headingRow = headingRow
+  M.headingBox, M.headingSwatch = headingRow.label, headingRow.color
 
   M.CreateAddList(page, editor, function(source)
     AddSource(source)
@@ -607,7 +607,7 @@ end
 local function LoadEditor()
   M.EndDrag()
   draft = {
-    top = M.BuildTopHeader(M.GetHeading(), M.CopyColor(M.db.global.headingColor), M.IsHeadingOn()),
+    heading = M.BuildTopHeader(M.GetHeading(), M.CopyColor(M.db.global.headingColor), M.IsHeadingOn()),
     lines = M.CopyLines(M.GetLines()),
     show = M.db.global.show,
     stackKey = M.db.global.stackKey,
@@ -624,11 +624,11 @@ local function IsEditorDirty()
     return false
   end
 
-  return (draft.top.label ~= "" and draft.top.label or M.HEADING) ~= M.GetHeading()
-    or draft.top.on ~= M.IsHeadingOn()
+  return (draft.heading.label ~= "" and draft.heading.label or M.HEADING) ~= M.GetHeading()
+    or draft.heading.on ~= M.IsHeadingOn()
     or draft.show ~= M.db.global.show
     or draft.stackKey ~= M.db.global.stackKey
-    or not M.IsSameColor(draft.top.color, M.db.global.headingColor)
+    or not M.IsSameColor(draft.heading.color, M.db.global.headingColor)
     or not M.HasSameLines(draft.lines, M.GetLines())
 end
 
@@ -643,7 +643,7 @@ local function SaveEditor()
     saved.stackKey = draft.stackKey
   end
 
-  M.SaveLook(draft.top, draft.lines)
+  M.SaveLook(draft.heading, draft.lines)
 end
 
 --- Build the settings page
@@ -651,7 +651,7 @@ function M.CreateOptions()
   page = Options.NewPage(M, { parent = S.page })
   M.optionsPage = page
 
-  local anchor = page:AddText(page.title, Options.GetModuleLine(M), nil, -8)
+  local anchor = page:AddText(page.title, Options.GetDescriptionLine(M), nil, -8)
   M.descriptionText = anchor
 
   anchor = page:AddHeader(anchor, "Visibility Settings")

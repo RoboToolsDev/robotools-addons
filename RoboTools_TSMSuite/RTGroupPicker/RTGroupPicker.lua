@@ -150,7 +150,7 @@ function M.FormatPath(path)
   return TSM.FormatGroup(path)
 end
 
-M.CountPending = TSM.CountWaitingItems
+M.CountWaitingItems = TSM.CountWaitingItems
 
 --- List what the dev tooltip says about a group's row
 ---@param path string the group's path as shown now

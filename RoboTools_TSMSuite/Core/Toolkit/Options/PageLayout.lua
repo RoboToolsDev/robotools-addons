@@ -1,4 +1,4 @@
--- The settings pages: a page's reload, layout and scrolling. The old first-run setup's gate gave the file its name
+-- The settings pages: a page's reload, layout and scrolling
 
 local _, ns = ...
 local Core = ns.Core

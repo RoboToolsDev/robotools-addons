@@ -241,7 +241,8 @@ local function DrawSyncFooter(frame, options, isFoot)
 end
 
 --[[
-  Build the Sync footer in a frame the module has placed. The module calls frame.Draw() when that place opens or shuts
+  Build the Sync footer in a frame the module has placed. The module calls frame.Refresh() when that place opens or
+  shuts.
   options.layout: "foot" (a label over the buttons, the groups sidebar) or "row" (the buttons alone, RT Bags)
   options.width, options.height, options.edge, options.lineHeight: the foot's sizes. height is with a label of one line
   options.buttonWidth, options.buttonHeight: the buttons' sizes. The foot works out its own buttonWidth
@@ -264,15 +265,15 @@ function UI.CreateSyncFooter(frame, options)
   AddSyncPulse(frame)
 
   local isBuilt = false -- no onResize for the first draw: the module doesn't have its frame back yet
-  function frame.Draw()
+  function frame.Refresh()
     local isResized = DrawSyncFooter(frame, options, isFoot)
     if isBuilt and options.onResize and isResized then
       options.onResize()
     end
   end
 
-  Core.Sync.OnFooterChanged(frame.Draw)
-  frame.Draw()
+  Core.Sync.OnFooterChanged(frame.Refresh)
+  frame.Refresh()
   isBuilt = true
   return frame
 end

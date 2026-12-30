@@ -74,7 +74,7 @@ end
 --- Put each store's part of a captured piece in place
 local function PutParts(profile, groupData)
   FileSystem.PutForProfile(profile, type(groupData.files) == "table" and groupData.files or {})
-  TSM.PutKept(profile, type(groupData.kept) == "table" and groupData.kept or {})
+  TSM.PutKeptOperations(profile, type(groupData.kept) == "table" and groupData.kept or {})
   if type(groupData.snapshot) == "table" then
     Sync.PutSnapshot(profile, groupData.snapshot)
   end

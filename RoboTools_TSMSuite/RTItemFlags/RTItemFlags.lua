@@ -482,10 +482,10 @@ local function AddVerdict(reader, line)
   end
 
   if not (left and right) then
-    line.verdict = "none"
+    line.comparisonResult = "none"
   else
     local isTrue = COMPARE[segment.operator](left, right)
-    line.verdict = isTrue and "yes" or "no"
+    line.comparisonResult = isTrue and "yes" or "no"
   end
 
   line.value = ("%s %s %s"):format(M.FormatValue(left, kind), segment.operator, M.FormatValue(right, kind))

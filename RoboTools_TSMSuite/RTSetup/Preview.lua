@@ -94,7 +94,7 @@ end
 ---@param mode string|nil
 ---@return string
 function M.GetBlocksOffNote(mode)
-  local changes = M.Check() and M.GetPreferredPreview(mode)
+  local changes = M.CanUseTSMData() and M.GetPreferredPreview(mode)
   if not changes then
     return ""
   end
@@ -117,7 +117,7 @@ end
 ---@return string
 function M.GetTSMSettingsNote(mode)
   local note = M.GetBlocksOffNote(mode)
-  if not M.Check() then
+  if not M.CanUseTSMData() then
     return note
   end
 
@@ -138,7 +138,7 @@ function M.GetCantApplyReason(snapshot)
     return "This setup can't be read by this version."
   end
 
-  local ok, reason = M.Check()
+  local ok, reason = M.CanUseTSMData()
   if not ok then
     return tostring(reason)
   end

@@ -169,7 +169,7 @@ local checkedProfile -- the TSM profile the last check point read
 --- Take TSM's groups as they are for the new snapshot, with nothing to compare them with
 local function SaveNewSnapshot(profile, hasSwitched)
   Core.Sync.Save(profile)
-  TSM.PruneKept(profile)
+  TSM.PruneKeptOperations(profile)
   Core.FileSystem.PruneJobs(profile)
   S.lastSyncChanges = {}
 
@@ -188,7 +188,7 @@ local function CarryRenames(changes, profile)
     local change = changes[index]
     if change.what == "renamed" or change.what == "renumbered" then
       Core.FileSystem.CarryAttrs(change.from, change.to)
-      TSM.CarryKept(change.from, change.to, profile)
+      TSM.CarryKeptOperations(change.from, change.to, profile)
     end
   end
 end
@@ -200,7 +200,7 @@ local function FollowChanges(profile, hasSwitched)
 
   -- After the renames, so a renamed group keeps its own job
   local takenCount = Core.DNSGroup.TakeBack()
-  TSM.PruneKept(profile)
+  TSM.PruneKeptOperations(profile)
   Core.FileSystem.PruneJobs(profile)
   Core.Sync.Save(profile)
   S.lastSyncChanges = changes
