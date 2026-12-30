@@ -1,4 +1,4 @@
---- The realm, faction and character names, built the way TSM builds them, so ours and TSM's line up
+-- The realm, faction and character names, built the way TSM builds them, so ours and TSM's line up
 
 local _, ns = ...
 local Core = ns.Core

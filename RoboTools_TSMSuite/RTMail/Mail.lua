@@ -1,4 +1,4 @@
---- RT Mail: the bag scan and sending. One click sends one mail, since the game allows no more, so nothing is chained
+-- RT Mail: the bag scan and sending. One click sends one mail, since the game allows no more, so nothing is chained
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTMail

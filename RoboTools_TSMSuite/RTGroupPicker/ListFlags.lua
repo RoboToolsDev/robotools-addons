@@ -1,4 +1,4 @@
---- RT Group Picker: the flag a player sets by hand on one item, Equipment
+-- RT Group Picker: the flag a player sets by hand on one item, Equipment
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTGroupPicker

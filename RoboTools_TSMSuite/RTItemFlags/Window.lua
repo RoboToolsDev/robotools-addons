@@ -1,4 +1,4 @@
---- The Flag Editor: what its window shows and what a click does. Frame.lua builds it
+-- The Flag Editor: what its window shows and what a click does. Frame.lua builds it
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTItemFlags

@@ -1,4 +1,4 @@
---- RT Group Picker: a group's or an item's Properties window. Nothing changes until OK, and then only what was touched
+-- RT Group Picker: a group's or an item's Properties window. Nothing changes until OK, and then only what was touched
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTGroupPicker
