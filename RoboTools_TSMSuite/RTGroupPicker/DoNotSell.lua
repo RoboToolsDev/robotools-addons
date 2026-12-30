@@ -7,13 +7,19 @@ local _, ns = ...
 local Core, M = ns.Core, ns.RTGroupPicker
 local TSM, FileSystem = Core.TSM, Core.FileSystem
 
---- Check whether a waiting move takes an item into a Do Not Sell group, by the group's path back then or now
+--- Check whether a waiting move takes an item into a group that's Do Not Sell, or is without the group moves
 ---@param key string the item's key in TSM's items table
 ---@param move table the waiting move ({ to, from, ... })
 ---@return boolean
 function M.IsDNSMove(key, move)
-  local wasDNS = FileSystem.IsDNSGroup(move.to)
-  return wasDNS or (FileSystem.IsDNSGroup(TSM.GetMoveTarget(move)))
+  local isDNSNow = FileSystem.IsDNSGroup(TSM.GetMoveTarget(move))
+  if isDNSNow then
+    return true
+  end
+
+  -- Its group can be renamed, moved or deleted since, but another one with that name by now says nothing about it
+  local isNameReused = TSM.GetWaitingMoves()[key] ~= nil and TSM.DoesGroupExist(move.to)
+  return not isNameReused and (FileSystem.IsDNSGroup(move.to))
 end
 
 --- Count the items on their way into a Do Not Sell group. TSM could still post them until the reload

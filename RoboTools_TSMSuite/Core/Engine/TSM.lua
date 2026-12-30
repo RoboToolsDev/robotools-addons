@@ -261,14 +261,51 @@ function TSM.GetFactionValue(name)
   return db and db["f@" .. Core.GetRealmFaction() .. "@" .. TSM.KEYS[name]]
 end
 
+local readProfile -- the profile TSM.ReadInProfile reads instead of the active one
+
+--- Get the profile TSM.ReadInProfile reads right now, or nil outside of it
+---@return string|nil
+function TSM.parts.GetReadProfile()
+  return readProfile
+end
+
 --- Get the active TSM profile's name. Not through Call: this is asked all the time, and no answer isn't an error
 ---@return string|nil
 function TSM.GetProfile()
+  if readProfile then
+    return readProfile
+  end
+
   if not (TSM_API and TSM_API.GetActiveProfile) then
     return nil
   end
   local ok, profile = pcall(TSM_API.GetActiveProfile)
   return ok and type(profile) == "string" and profile or nil
+end
+
+--[[
+  Run read(...) as if TSM were on a profile, and give what it returns. For the waiting changes made in a profile the
+  player left since. Only for reading saved groups: TSM itself still answers for its own
+]]
+---@param profile string|nil
+---@param read function
+---@param ... any
+---@return any
+function TSM.ReadInProfile(profile, read, ...)
+  if not profile or profile == TSM.GetProfile() then
+    return read(...)
+  end
+
+  local profileBefore = readProfile
+  readProfile = profile
+  local ok, answer = pcall(read, ...)
+  readProfile = profileBefore
+
+  if not ok then
+    error(answer, 0)
+  end
+
+  return answer
 end
 
 --- Get the name a profile has in the Suite's own saved tables: "" when none is given and TSM can't say
