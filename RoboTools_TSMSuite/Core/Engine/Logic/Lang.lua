@@ -43,6 +43,8 @@ Lang.COMPARE = { iflte = "<=", iflt = "<", ifgte = ">=", ifgt = ">", ifeq = "=="
 -- A custom source whose name starts with this is a variable. The Flag Editor makes one of every assignment in a cell
 Lang.UVAR_PREFIX = "uvar"
 
+--- Names and text
+
 --- Check whether a source name is a variable
 ---@param name string|nil a source name
 ---@return boolean
@@ -490,6 +492,8 @@ function Lang.WriteTSM(node, substitute)
   return WriteNode(node, substitute, 0, false)
 end
 
+--- Comparing and reading trees
+
 --- Check whether two trees are the same
 ---@param a table a tree
 ---@param b table another tree
@@ -596,6 +600,6 @@ Lang.parts = {
   IsItemParameter = IsItemParameter,
   ReadMoney = ReadMoney,
   negationPrecedence = NEGATION_PRECEDENCE,
-  COPPER_PER_SILVER = COPPER_PER_SILVER,
-  COPPER_PER_GOLD = COPPER_PER_GOLD,
+  copperPerSilver = COPPER_PER_SILVER,
+  copperPerGold = COPPER_PER_GOLD,
 }

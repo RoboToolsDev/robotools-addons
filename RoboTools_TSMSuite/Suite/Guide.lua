@@ -24,7 +24,7 @@ S.setupSteps = {}
 --[[
   Add a module's step to the tour, as its page is made. One step per module. A module with none has its page dimmed.
   sections: the headers of its page's sections or groups to light, in the page's order
-  texts: { [header] = the bubble's line }, or a function that gives the line when it can change
+  texts: { [header] = the bubble's line }, or a function that returns the line when it can change
   after: the module's own line in chat once the tour is done
 ]]
 ---@param M table the module (the Suite for its own page)
@@ -169,7 +169,7 @@ local function FindTourPlace()
 end
 
 --- Save the place
-local function MoveTo(moduleName, section)
+local function MoveTourTo(moduleName, section)
   local tour = GetTour()
   if not tour then
     return
@@ -315,7 +315,7 @@ end
 --- Go on to the next step and open its page
 local function GoToNextStep(stepIndex, flow)
   local nextStep = flow[stepIndex + 1]
-  MoveTo(nextStep.module.name, nextStep.sections[1])
+  MoveTourTo(nextStep.module.name, nextStep.sections[1])
   local page = GetStepPage(nextStep.module)
   if page then
     page:Open()
@@ -325,7 +325,7 @@ local function GoToNextStep(stepIndex, flow)
 end
 
 --- Do what the tour held. If that needs a reload it asks first, and in a fight it does nothing and the tour stays
-local function Finish()
+local function FinishOrAskReload()
   if InCombatLockdown() then
     return S:Print(COMBAT_LINE)
   end
@@ -345,7 +345,7 @@ end
 --- Do what the tour held in its one reload, once the player accepts the ask
 local function ReloadAndFinish()
   -- The window closes on the way, and that isn't the player ending the tour
-  S.guideReloading = true
+  S.isTourReloading = true
 
   -- The place is forgotten in the same click, so the game comes back with the tour over
   local result = S.RunSetup(S.GetSetupDraft(), function()
@@ -356,7 +356,7 @@ local function ReloadAndFinish()
     return
   end
 
-  S.guideReloading = nil
+  S.isTourReloading = nil
   if result == "combat" then
     return S:Print(COMBAT_LINE)
   end
@@ -381,7 +381,7 @@ function S.ContinueGuide()
 
   local step = flow[stepIndex]
   if sectionIndex < #step.sections then
-    MoveTo(step.module.name, step.sections[sectionIndex + 1])
+    MoveTourTo(step.module.name, step.sections[sectionIndex + 1])
     Options.RefreshGuideWindow()
     Options.ReloadOpenPages()
     return
@@ -391,7 +391,7 @@ function S.ContinueGuide()
     return GoToNextStep(stepIndex, flow)
   end
 
-  Finish()
+  FinishOrAskReload()
 end
 
 --- Follow a module switched on or off while the tour runs, since its step comes or goes
@@ -478,7 +478,7 @@ end
 Options.SetGuideStarter(function()
   if GetTour() then
     S.BeginTour()
-  elseif S.IsSetupPending() and not S.reopening then
+  elseif S.IsSetupPending() and not S.isReopening then
     UI.ShowConfirm(WELCOME_POPUP)
   end
 end)
@@ -491,7 +491,7 @@ end
 -- A new player's tour waits for the window to open again, and our own reload closing it doesn't count
 Options.OnWindowClosed(function()
   local tour = GetTour()
-  if tour and tour.rerun and S.IsTourRunning() and not S.guideReloading then
+  if tour and tour.rerun and S.IsTourRunning() and not S.isTourReloading then
     S.EndTourWithWindow()
   end
 end)

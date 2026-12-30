@@ -8,9 +8,6 @@ local Core = ns.Core
 local Keybinds = {}
 Core.Keybinds = Keybinds
 
-Keybinds.HEADER_KEY = "ROBOTOOLS" -- header="ROBOTOOLS" in Bindings.xml. BINDING_HEADER_ROBOTOOLS is its text
--- Searching Keybindings also lists the header as a row of its own, "HEADER_ROBOTOOLS" without BINDING_NAME_HEADER_<key>
-
 local MODIFIERS = { "ALT", "CTRL", "SHIFT", "META" }
 
 --[[
@@ -41,6 +38,7 @@ local isOnKeyboard = {} -- action -> true when that was a keyboard key, which ca
 local bindingsFrame
 if not Core.otherCopy then
   BINDING_HEADER_ROBOTOOLS = Core.Config.TITLE
+  -- Without BINDING_NAME_HEADER_ROBOTOOLS, a search in Keybindings lists our header as "HEADER_ROBOTOOLS"
   BINDING_NAME_HEADER_ROBOTOOLS = Core.Config.TITLE
   bindingsFrame = CreateFrame("Frame", "RoboToolsKeybinds")
 end
@@ -147,6 +145,70 @@ function Keybinds.IsModifierHeld(modifier)
   return checkKey and checkKey() and true or false
 end
 
+--- Check whether an action's key is held down now
+---@param action string
+---@return boolean
+function Keybinds.IsHeld(action)
+  if not heldSince[action] then
+    return false
+  end
+
+  -- A release can get lost (a loading screen, the window losing focus), so the keys are checked too. The mouse can't be
+  if isOnKeyboard[action] and not IsKeyboardKeyDown(action) then
+    heldSince[action] = nil
+    return false
+  end
+
+  return true
+end
+
+--- Find an action's key as the game writes it, two of them joined with " or ", or nil while nothing is bound
+---@param action string
+---@return string|nil
+function Keybinds.FindKeyText(action)
+  if not GetBindingKey then
+    return nil
+  end
+
+  local keyTexts = {}
+  for _, binding in ipairs({ GetBindingKey(action) }) do
+    local keyText
+    if GetBindingText then
+      keyText = GetBindingText(binding)
+    end
+    keyTexts[#keyTexts + 1] = keyText or binding
+  end
+
+  if #keyTexts == 0 then
+    return nil
+  end
+
+  return table.concat(keyTexts, " or ")
+end
+
+--- Open the game's Keybindings page. It can't scroll to our section, so tell the player where it is. Not in combat
+---@return boolean opened
+function Keybinds.Open()
+  if InCombatLockdown and InCombatLockdown() then
+    return false
+  end
+
+  local categoryID = Settings and Settings.KEYBINDINGS_CATEGORY_ID
+  if categoryID and Settings.OpenToCategory and pcall(Settings.OpenToCategory, categoryID) then
+    return true
+  end
+
+  if KeyBindingFrame_LoadUI then
+    pcall(KeyBindingFrame_LoadUI)
+  end
+
+  if KeyBindingFrame and ShowUIPanel and pcall(ShowUIPanel, KeyBindingFrame) then
+    return true
+  end
+
+  return false
+end
+
 --- Key choices
 
 --- Check whether a choice's key is down now. A value from a newer version counts as off
@@ -219,70 +281,6 @@ function Keybinds.FindSameKey(choice, ownLabel)
   end
 
   return nil
-end
-
---- Check whether an action's key is held down now
----@param action string
----@return boolean
-function Keybinds.IsHeld(action)
-  if not heldSince[action] then
-    return false
-  end
-
-  -- A release can get lost (a loading screen, the window losing focus), so the keys are checked too. The mouse can't be
-  if isOnKeyboard[action] and not IsKeyboardKeyDown(action) then
-    heldSince[action] = nil
-    return false
-  end
-
-  return true
-end
-
---- Find an action's key as the game writes it, two of them joined with " or ", or nil while nothing is bound
----@param action string
----@return string|nil
-function Keybinds.FindKeyText(action)
-  if not GetBindingKey then
-    return nil
-  end
-
-  local keyTexts = {}
-  for _, binding in ipairs({ GetBindingKey(action) }) do
-    local keyText
-    if GetBindingText then
-      keyText = GetBindingText(binding)
-    end
-    keyTexts[#keyTexts + 1] = keyText or binding
-  end
-
-  if #keyTexts == 0 then
-    return nil
-  end
-
-  return table.concat(keyTexts, " or ")
-end
-
---- Open the game's Keybindings page. It can't scroll to our section, so tell the player where it is. Not in combat
----@return boolean opened
-function Keybinds.Open()
-  if InCombatLockdown and InCombatLockdown() then
-    return false
-  end
-
-  local categoryID = Settings and Settings.KEYBINDINGS_CATEGORY_ID
-  if categoryID and Settings.OpenToCategory and pcall(Settings.OpenToCategory, categoryID) then
-    return true
-  end
-
-  if KeyBindingFrame_LoadUI then
-    pcall(KeyBindingFrame_LoadUI)
-  end
-
-  if KeyBindingFrame and ShowUIPanel and pcall(ShowUIPanel, KeyBindingFrame) then
-    return true
-  end
-
-  return false
 end
 
 -- A loading screen eats key releases, so nothing counts as held after one

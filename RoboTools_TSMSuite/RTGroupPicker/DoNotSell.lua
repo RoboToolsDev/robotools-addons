@@ -7,7 +7,7 @@ local _, ns = ...
 local Core, M = ns.Core, ns.RTGroupPicker
 local TSM, FileSystem = Core.TSM, Core.FileSystem
 
---- Check whether a waiting move takes an item into a group that's Do Not Sell, or is without the group moves
+--- Check whether a waiting move takes an item into a Do Not Sell group, by the group's name now or at the move
 ---@param key string the item's key in TSM's items table
 ---@param move table the waiting move ({ to, from, ... })
 ---@return boolean

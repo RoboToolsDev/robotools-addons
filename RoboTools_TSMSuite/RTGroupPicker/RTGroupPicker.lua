@@ -150,6 +150,7 @@ function M.FormatPath(path)
   return TSM.FormatGroup(path)
 end
 
+--- Count the item moves waiting for the reload
 M.CountWaitingItems = TSM.CountWaitingItems
 
 --- List what the dev tooltip says about a group's row
@@ -186,7 +187,10 @@ function M.Warn(message)
   M:Print(message)
 end
 
---- Move an item into the group at path, or out of every group when path is nil
+--[[
+  Move an item into the group at path, or out of every group when path is nil. Also returns true when it was refused,
+  which chat has said
+]]
 function M.AssignItem(itemString, path, link)
   -- Equipment takes only gear and Keys only keys. Not in FileSystem.Move: RoboTools' own moves must skip this
   local refusal = Core.DNSGroup.GetItemRefusal(itemString, path, link)
@@ -223,7 +227,7 @@ function M.TakeOut(itemString, link)
   return (M.AssignItem(itemString, nil, link))
 end
 
---- Groups, for the sidebar's menu and its drags.
+--- The sidebar's tree
 
 --- List the items in the bags as one text, whatever slots they sit in
 local function GetCarriedText()
@@ -263,7 +267,7 @@ end
 ]]
 
 --- Write where a group's Do Not Sell comes from when it isn't its own
-local function GetDNSNote(path, isDNS, from, offFrom)
+local function BuildDNSNote(path, isDNS, from, offFrom)
   if offFrom and offFrom ~= path then
     return ("off from %s"):format(M.FormatPath(offFrom))
   end
@@ -281,7 +285,7 @@ local function GetDNSNote(path, isDNS, from, offFrom)
 end
 
 --- Write a group's item count, split into its own and its subgroups'
-local function GetItemCountWords(node)
+local function BuildItemCountWords(node)
   local ownCount, totalCount = node.ownItemCount or 0, node.itemCount or 0
   if #(node.children or {}) == 0 then
     return tostring(totalCount)
@@ -290,7 +294,7 @@ local function GetItemCountWords(node)
 end
 
 --- Write whether TSM has a group as it's shown
-local function GetSyncedWords(node)
+local function BuildSyncedWords(node)
   if node.ownSynced == false then
     return "No, a change waits for Sync"
   end
@@ -319,7 +323,7 @@ local function BuildDNSBox(path)
     isOn = isDNS and true or false,
     canSet = canSet and true or false,
     reason = reason,
-    note = GetDNSNote(path, isDNS, from, offFrom),
+    note = BuildDNSNote(path, isDNS, from, offFrom),
     set = function(isOn) M.SetGroupDNS(path, isOn) end,
   }
 end
@@ -341,15 +345,15 @@ function M.GetGroupProperties(path)
     icon = GetGroupIcon(node.groupType),
     rows = {
       { "Location", parent == "" and "Top level" or M.FormatPath(parent) },
-      { "Items", GetItemCountWords(node) },
-      { "Synced with TSM", GetSyncedWords(node) },
+      { "Items", BuildItemCountWords(node) },
+      { "Synced with TSM", BuildSyncedWords(node) },
     },
     boxes = { dnsBox },
   }
 end
 
 --- Write an item's Do Not Sell in words. It comes from Blizzard or from its group, never from the item
-local function GetItemDNSWords(record)
+local function BuildItemDNSWords(record)
   if not record.isDNS then
     return "No"
   end
@@ -405,12 +409,14 @@ function M.GetItemProperties(itemString, link)
       { "TSM group", M.FormatPath(record.folder) },
       { "Item ID", tostring(itemID or record.key or itemString) },
       { Core.Config.SUGGEST_NAME, Core.Suggest.GetSuggestText(record.suggest or {}) },
-      { "Do Not Sell", GetItemDNSWords(record) },
+      { "Do Not Sell", BuildItemDNSWords(record) },
       { "Synced with TSM", M.GetPendingMove(itemString) and "No, a move waits for Sync" or "Yes" },
     },
     boxes = { BuildEquipmentBox(itemString, link, name) },
   }
 end
+
+--- Groups, for the sidebar's menu and its drags
 
 --- Pick the name a new group's box starts with: the first of "New group", "New group 2"... not taken inside parent
 ---@param parent string|nil
@@ -520,6 +526,8 @@ function M.SetGroupDNS(path, isOn)
   )
   return true
 end
+
+--- Login lines and cancelling
 
 --- List the login lines: how many changes a plain reload cancelled, and what TSM picked up
 ---@return table lines

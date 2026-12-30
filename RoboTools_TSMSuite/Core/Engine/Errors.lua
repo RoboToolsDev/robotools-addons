@@ -2,6 +2,7 @@
   Error capture. Every way into our code (events, clicks, tooltips, window updates, options, slash commands) runs
   through Core.RunSafely, so a Lua error never fails silently. It's saved in the error log (/rts errors), said in chat
   the first time each session, and handed to the game's own error handler (BugSack, BugGrabber or Blizzard's popup).
+  Also here: debug mode's switches, actions the game blocked, and errors from outside our code.
 ]]
 
 local _, ns = ...
@@ -64,7 +65,7 @@ local CLICK_PATH_FUNCTIONS = {
 local seenCounts = {} -- this session: key -> times seen
 local pendingErrors = {} -- errors from before the saved settings were ready
 local outsideErrors = {} -- newest first: { time, message, stack, count }
-local Time = time or (os and os.time)
+local getUnixTime = time or (os and os.time)
 Errors.KEEP_DAYS = KEEP_DAYS
 
 --- Get the date and time as text ("2026-12-02 18:30:05")
@@ -98,8 +99,8 @@ local function GetOwnerName(owner)
   return Core.Config.TITLE
 end
 
---- Get the saved log, newest first, or nil until the saved settings are loaded
-local function GetLog()
+--- Get the saved log, newest first, made when there is none. nil until the saved settings are loaded
+local function EnsureLog()
   local root = Core.root
   if not root then
     return nil
@@ -130,7 +131,7 @@ end
 
 --- Put an error in the saved log, or keep it until the saved settings are ready
 local function SaveError(entry)
-  local log = GetLog()
+  local log = EnsureLog()
   if not log then
     pendingErrors[#pendingErrors + 1] = entry
     return
@@ -146,7 +147,7 @@ end
 
 --- Drop saved errors older than KEEP_DAYS, ones from before errors had a time, and what isn't an error at all
 local function PruneLog(log)
-  local now = Time and Time()
+  local now = getUnixTime and getUnixTime()
   if not now then
     return
   end
@@ -162,7 +163,7 @@ end
 
 --- Drop old errors, and save what was caught before the saved settings were ready. Called once at login
 function Errors.FlushErrors()
-  local log = GetLog()
+  local log = EnsureLog()
   if log then
     PruneLog(log)
   end
@@ -203,7 +204,7 @@ function Errors.RecordError(owner, context, message, stack, isQuiet)
   SaveError({
     key = key,
     time = GetTimestamp(), -- as text, for the report. Every name here is in the saved log, so it stays
-    t = Time and Time() or nil, -- in seconds, for dropping old errors
+    t = getUnixTime and getUnixTime() or nil, -- in seconds, for dropping old errors
     version = version,
     module = name,
     context = context,
@@ -449,6 +450,7 @@ local function OnBlocked(event, addon, blockedFunction)
   end
 
   blockedFunction = tostring(blockedFunction or "?")
+  -- 2 = past this function, to what called it
   local stack = debugstack and debugstack(2, BLOCKED_STACK_DEPTH, STACK_BOTTOM_LINES) or ""
   -- The list only helps the report: the blocked action is logged even if making it fails
   local isListed, writtenText = pcall(BuildAddonWrittenText)
@@ -492,6 +494,7 @@ local function OnGameError(_, message)
   end
 
   message = tostring(message or "?")
+  -- 3 = past this function and the pcall around it
   local stack = debugstack and debugstack(3, STACK_TOP_LINES, STACK_BOTTOM_LINES) or ""
   if message:find(OUR_FILES, 1, true) or stack:find(OUR_FILES, 1, true) then
     Errors.RecordError(nil, "running code its own error capture doesn't cover", message, stack)
@@ -529,7 +532,7 @@ end
 --- Get every saved error, newest first
 ---@return table[] entries { key, time, t, version, module, context, message, stack, count }
 function Errors.GetSavedErrors()
-  return GetLog() or pendingErrors
+  return EnsureLog() or pendingErrors
 end
 
 --- Split the saved errors into this session's and earlier ones, both newest first
@@ -549,7 +552,7 @@ end
 
 --- Drop every error from before this session, for a dev build's start-up. Load-time errors of this session stay
 function Errors.ClearEarlier()
-  local log = GetLog()
+  local log = EnsureLog()
   if not log then
     return
   end
@@ -563,7 +566,7 @@ end
 
 --- Empty the log and forget this session's errors
 function Errors.Clear()
-  local log = GetLog()
+  local log = EnsureLog()
   if log then
     for index = #log, 1, -1 do log[index] = nil end
   end
@@ -626,6 +629,7 @@ local function AddOutsideSection(lines)
     #outsideErrors,
     Core.Config.TITLE
   )
+
   for _, entry in ipairs(outsideErrors) do
     lines[#lines + 1] = ""
     lines[#lines + 1] = ("%s%s"):format(entry.time, GetRepeatText(entry.count))

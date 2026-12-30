@@ -4,22 +4,17 @@ local _, ns = ...
 local Core, M, S = ns.Core, ns.RTItemFlags, ns.Suite
 local Options = Core.Options
 
+-- {key} stands for the player's TSM key color, on the things to press or type
+local HOW_TO_USE = [[
+- Pick a flag on the left. The three RoboTools flags and what they read are read-only.
+- {key}Shift-click|r an item: every line shows its value. Branches TSM didn't take are dimmed.
+- {key}Copy to my own|r makes a source of yours with the same logic. Edit it, then {key}Run|r.
+- Or type {key}/rts flags|r.]]
+
 --- Write the how-to list, with the things to press or type in the player's TSM key color
 local function BuildHowToText()
   -- From the player's TSM theme, so it's read as the page is built
-  local keyColor = Options.GetCode("key")
-  return "- Pick a flag on the left. The three RoboTools flags and what they read are read-only.\n"
-    .. "- "
-    .. keyColor
-    .. "Shift-click|r an item: every line shows its value. Branches TSM didn't take are dimmed.\n"
-    .. "- "
-    .. keyColor
-    .. "Copy to my own|r makes a source of yours with the same logic. Edit it, then "
-    .. keyColor
-    .. "Run|r.\n"
-    .. "- Or type "
-    .. keyColor
-    .. "/rts flags|r."
+  return (HOW_TO_USE:gsub("{key}", Options.GetCode("key")))
 end
 
 --- Build the settings page

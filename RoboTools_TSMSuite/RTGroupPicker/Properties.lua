@@ -23,6 +23,8 @@ local groupPath
 -- The boxes the player changed: [key] = what it should be
 local touchedBoxes = {}
 
+--- Rows
+
 --- Add a thin line in the theme's border color
 local function AddRule()
   local rule = window:CreateTexture(nil, "ARTWORK")
@@ -206,6 +208,8 @@ local function DrawBoxes(boxes, top)
   for index = #boxes + 1, #window.boxes do window.boxes[index]:Hide() end
 end
 
+--- Drawing, and OK
+
 --- Draw what the properties say now, keeping the boxes the player touched
 local function Draw()
   local properties = readProperties()
@@ -250,6 +254,8 @@ local function Accept()
     M.OnPendingChanged()
   end
 end
+
+--- Making the window
 
 --- Make the lines, the big icon and the name at the top
 local function AddHead()
@@ -310,6 +316,8 @@ local function CreateWindow()
   })
   window:SetSize(window.grip:GetSavedSize())
 end
+
+--- Opening the window, following changes and closing it
 
 --- Open the window on what callback() says
 local function Open(path, callback)

@@ -12,7 +12,7 @@
   shape: it has a blank group under Suggest in TSM (Core.DNSGroup.SHAPE). Never on a row added later
   groupName: that group's name. TSM has it, and it's found there by it, so it never follows the label
   icon: its group type's icon
-  move: what doing it is (Flags.MOVE)
+  move: the action it stands for (Flags.MOVE)
   color, meaning: RT Tooltip's default line color, and the line that says where it comes from
   holds: what its section in RT Bags holds, for the row's tip
 ]]
@@ -36,7 +36,7 @@ Flags.WHY_BAD_DECIDER = "A decider needs a name, the answers it gives and a func
 -- What Flags.ChangeRow can change in a player's row
 local CHANGEABLE = { label = true, suggestion = true, priority = true, color = true }
 
--- What doing a flag is. Compare with these, never with a flag's key
+-- The action a flag stands for. Compare with these, never with a flag's key
 Flags.MOVE = { vendor = "vendor", disenchant = "disenchant", auction = "auction" }
 
 -- The keys the default decider answers under
@@ -130,9 +130,9 @@ end
 function Flags.DecideByNets(inputs, canBeDisenchanted, isBound)
   -- TSM's destroy value also counts transforming, so an essence could get a flag until the game loads its stack size
   local deNet = canBeDisenchanted and inputs.deNet or 0
-  local bar = math.max(inputs.vendorFloor, deNet) -- what the AH has to beat
-  local shouldPost = inputs.ahNet > 1 and inputs.ahNet >= bar
-  local shouldDisenchant = deNet > inputs.vendorNet and bar > inputs.ahNet
+  local priceToBeat = math.max(inputs.vendorFloor, deNet)
+  local shouldPost = inputs.ahNet > 1 and inputs.ahNet >= priceToBeat
+  local shouldDisenchant = deNet > inputs.vendorNet and priceToBeat > inputs.ahNet
   local shouldVendor = inputs.vendorSell >= 1
     and inputs.vendorNet >= deNet
     and (inputs.vendorFloor > inputs.ahNet or inputs.ahNet <= 1)
@@ -470,7 +470,7 @@ function Flags.GetLabel(key)
   return key and rows[key] and rows[key].label
 end
 
---- Get what doing a row's flag is, one of Flags.MOVE
+--- Get the action a row's flag stands for, one of Flags.MOVE
 ---@param key string|nil
 ---@return string|nil
 function Flags.GetMove(key)

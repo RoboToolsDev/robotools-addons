@@ -4,7 +4,8 @@
   The player types the name of a character logged in on the other account, once on each side (LinkTo). Only then does
   either listen to the other. Each says how it stands ("link"), and then:
     one of them is linked already: the other joins it, and with it every account in that link
-    neither is: the player picks whose settings to start from, on the side that typed last (StartFrom)
+    neither is: the player picks whose settings to start from, on the side that typed last (StartFrom). Picking the
+      other side's sends it a "host"
     both are, and not to each other: nothing happens until one is unlinked
   The one that is linked, or was picked, sends its list ("welcome"). The other enters itself and greets everyone in it
 ]]
@@ -257,8 +258,9 @@ local function OnWelcome(message, character)
   Meeting.Forget()
 
   -- Let in by one that is new itself, our settings count for even less than that one's
-  local hostNew = type(message.isNew) == "number" and message.isNew or 0
-  link.id, link.isNew = Members.NewID(), math.max(1, math.min(math.floor(hostNew) + 1, AccountSync.Settings.MOST_NEW))
+  local hostNewLevel = type(message.isNew) == "number" and message.isNew or 0
+  link.id = Members.NewID()
+  link.isNew = math.max(1, math.min(math.floor(hostNewLevel) + 1, AccountSync.Settings.MOST_NEW))
   Members.Add(link, link.id, Core.GetOwnCharacterName(), message.from)
   if oldLink then
     KeepUnlinked(link, oldLink)

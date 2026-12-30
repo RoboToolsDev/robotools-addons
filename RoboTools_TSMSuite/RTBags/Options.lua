@@ -54,24 +54,24 @@ local MARKS = {
 }
 
 --- Title a row's tip by what a click does, the same here and on the Group Picker's eyes
-local function SwitchTitle(_, isOn)
+local function GetSwitchTitle(_, isOn)
   return isOn and UI.HIDE_IN_BAGS or UI.SHOW_IN_BAGS
 end
 
-M.GROUP_TOGGLE.titleFor = SwitchTitle
-M.VIEW_ROWS.titleFor = SwitchTitle
+M.GROUP_TOGGLE.titleFor = GetSwitchTitle
+M.VIEW_ROWS.titleFor = GetSwitchTitle
 
 --- Turn another bag addon off and reload, inside the click that asked for it (UI.Reload)
 local function TurnOffAndReload(name)
   if M.TurnOffOtherBagAddon(name) then
-    Core.UI.Reload()
+    UI.Reload()
   else
     M:Print(COULD_NOT_TURN_OFF)
   end
 end
 
 -- The page's Turn off button asks first
-Core.UI.CreateConfirm(
+UI.CreateConfirm(
   TURN_OFF_POPUP,
   "Turn off %s for all your characters and reload?\n\nRT Bags takes over "
     .. "your bags. You can turn it back on in the AddOns list.",
@@ -85,7 +85,7 @@ local function GetAddonToTurnOff()
   return name and M.ShouldAskToTurnOff(name) and name or nil
 end
 
---- Write what the note says, or nil when there's nothing to say
+--- Write the tour's note under RT Bags' box, or nil when there's nothing to say
 local function GetSetupNote()
   local name = GetAddonToTurnOff()
   if name then
@@ -135,15 +135,17 @@ local function AddOtherAddonNote(page)
 
   local turnOff = Options.CreateSmallButton(page.panel, "", TURN_OFF_WIDTH)
   turnOff:SetPoint("TOPLEFT", status, "BOTTOMLEFT", 0, -6)
+
   turnOff:SetScript(
     "OnClick",
     Core.Guard(M, "asking to turn off another bag addon", function()
       local otherAddon = M.otherAddon or M.GetOtherBagAddon()
       if M.CanTurnOff(otherAddon) then
-        Core.UI.ShowConfirm(TURN_OFF_POPUP, otherAddon, nil, otherAddon)
+        UI.ShowConfirm(TURN_OFF_POPUP, otherAddon, nil, otherAddon)
       end
     end)
   )
+
   Options.AddTip(
     turnOff,
     nil,
@@ -152,6 +154,7 @@ local function AddOtherAddonNote(page)
     M
   )
   page.turnOff = turnOff
+
   page:AddLoader(function()
     local otherAddon = M.otherAddon or M.GetOtherBagAddon()
     local note = M.GetOtherBagAddonNote()
@@ -250,7 +253,7 @@ end
 --- Make the tree of every box the bags can show
 local function CreateSectionsTree(page)
   local tree
-  tree = Core.UI.CreateGroupTree(page.panel, {
+  tree = UI.CreateGroupTree(page.panel, {
     width = SECTIONS_WIDTH,
     module = M,
     model = Core.FileSystem.GetTreeModel(),

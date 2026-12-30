@@ -130,7 +130,10 @@ function MailTargets.FindPickRole(pick)
   return FindSuggestRole(pick.group)
 end
 
---- Find what doing a pick's Suggest group is (Core.Flags.MOVE), or nil for Suggest itself or the player's own group
+--[[
+  Find what a pick's Suggest group does with an item (Core.Flags.MOVE), or nil for Suggest itself or the player's own
+  group.
+]]
 ---@param pick table
 ---@return string|nil
 function MailTargets.FindPickMove(pick)

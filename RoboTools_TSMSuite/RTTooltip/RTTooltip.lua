@@ -1,5 +1,5 @@
 --[[
-  RT Tooltip: a block on item tooltips with the TSM sources the player picks, in their order. This file has the
+  RT Tooltip: lines on item tooltips with the TSM sources the player picks, in their order. This file has the
   settings, the lines and their values, and makes no frames.
 ]]
 
@@ -9,9 +9,9 @@ local TSM = Core.TSM
 
 --[[
   Saved settings, account-wide
-  global.show: "always", or the key that shows the block: "ctrl", "alt", "shift" or "custom" (one the player binds)
+  global.show: "always", or the key that shows our lines: "ctrl", "alt", "shift" or "custom" (one the player binds)
   global.stackKey: the same choices, for pricing the whole stack
-  global.heading: the block's heading text, or nil for M.HEADING
+  global.heading: the tooltip heading's text, or nil for M.HEADING
   global.headingColor: { r, g, b }, or nil for TSM's accent gold
   global.headingOff: true while the heading is off the tooltip
   global.lines: { { source, label, format, hideZero, on, color }, ... } in tooltip order, or nil for the defaults
@@ -21,7 +21,7 @@ local TSM = Core.TSM
   color: { r, g, b }, or nil for the format's own
 ]]
 
---- Make one line of the block. hideZero is true unless false is passed
+--- Make one line for the tooltip. hideZero is true unless false is passed
 local function BuildLine(source, label, format, isOn, hideZero, color)
   return { source = source, label = label, format = format, on = isOn, hideZero = hideZero ~= false, color = color }
 end
@@ -121,7 +121,7 @@ local function IsColor(value)
   return true
 end
 
---- Check one line of the block that a linked account sends
+--- Check one tooltip line that a linked account sends
 local function IsSentLine(line)
   return type(line) == "table"
     and IsText(line.source)
@@ -353,6 +353,7 @@ function M.GetTrendReference(source)
   return TREND_REFERENCE[strtrim(source or ""):lower()] or "dbhistorical"
 end
 
+-- Tell the core which keys these settings hold, for its "Same key as" note
 Core.Keybinds.UseChoice(M, M.SHOW_LABEL, function()
   return M.db and M.db.global.show
 end)
@@ -371,12 +372,12 @@ function M.IsHeadingOn()
   return not M.db.global.headingOff
 end
 
---- Save what the page's editor has: the heading as a line (M.BuildTopHeader), and the lines
-function M.SaveLook(top, lines)
-  local saved, heading = M.db.global, top.label
+--- Save what the page's editor has: the heading as a line (M.BuildHeadingLine), and the lines
+function M.SaveLook(headingLine, lines)
+  local saved, heading = M.db.global, headingLine.label
   saved.heading = (heading and heading ~= "" and heading ~= M.HEADING) and heading or nil
-  saved.headingColor = CopyColor(top.color)
-  saved.headingOff = not top.on or nil
+  saved.headingColor = CopyColor(headingLine.color)
+  saved.headingOff = not headingLine.on or nil
   M.SaveLines(lines)
 end
 
@@ -492,21 +493,16 @@ function M.CalculateTrend(value, reference)
   return math.floor((value - reference) * 100 / reference + 0.5)
 end
 
-M.INFO_SOURCES["rt:tsmgroup"] = {
-  label = "TSM Group",
-  text = function(itemString) return M.GetGroupText(itemString) end,
-}
-
 --- Values for one item
 
-local lastRead = { item = nil, time = 0, lines = nil }
+local lastRead = { item = nil, time = 0, lineEntries = nil }
 
 -- [source] = true once TSM said it's valid
 local validity = {}
 
 --- Forget the item's values. Call this after the line list or a line changes
 function M.OnSettingsChanged()
-  lastRead.item, lastRead.lines = nil, nil
+  lastRead.item, lastRead.lineEntries = nil, nil
   validity = {}
 
   Core.Suggest.Clear()
@@ -588,8 +584,8 @@ end
 --- Get what every line that's on has for the item, in tooltip order
 function M.BuildLineEntries(itemString)
   local now = Core.GetNow()
-  if lastRead.item == itemString and lastRead.lines and now - lastRead.time < CACHE_SECONDS then
-    return lastRead.lines
+  if lastRead.item == itemString and lastRead.lineEntries and now - lastRead.time < CACHE_SECONDS then
+    return lastRead.lineEntries
   end
 
   local lineEntries = {}
@@ -597,7 +593,7 @@ function M.BuildLineEntries(itemString)
     AddLineEntries(lineEntries, line, itemString)
   end
 
-  lastRead.item, lastRead.time, lastRead.lines = itemString, now, lineEntries
+  lastRead.item, lastRead.time, lastRead.lineEntries = itemString, now, lineEntries
   return lineEntries
 end
 
@@ -628,9 +624,14 @@ function M.GetGroupText(itemString)
   return path and TSM.FormatGroup(path) or "Ungrouped"
 end
 
+M.INFO_SOURCES["rt:tsmgroup"] = {
+  label = "TSM Group",
+  text = function(itemString) return M.GetGroupText(itemString) end,
+}
+
 --- Start up
 
---- Build the settings page and put the block on item tooltips
+--- Build the settings page and put our lines on item tooltips
 function M:OnEnable()
   M.CreateOptions()
   M.EnableHook()

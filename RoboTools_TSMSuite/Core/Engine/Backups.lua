@@ -39,6 +39,8 @@ local NEWER_FILE = "your backups were saved by a newer version of RoboTools"
 
 local shelves = {} -- by name
 
+--- The shelves
+
 --- Take a shelf from its owner, once as it loads
 ---@param name string
 ---@param spec RoboTools.Shelf
@@ -157,6 +159,8 @@ function Backups.FindIndex(name, entry)
     end
   end
 end
+
+--- Taking and keeping
 
 --- Count the entries the max is about: one of a kind isn't counted
 local function CountLimitedEntries(list)
@@ -333,6 +337,8 @@ function Backups.Delete(name, index)
     table.remove(savedShelf.entries, index)
   end
 end
+
+--- Moving an older list in
 
 --- Check whether two entries are the same backup, since a list taken over twice has copies
 local function IsSameBackup(firstEntry, secondEntry)

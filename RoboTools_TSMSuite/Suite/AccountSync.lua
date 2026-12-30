@@ -191,7 +191,7 @@ local function ShowAccountRow(row, account)
   end
 end
 
---- Show a row for every other linked account. Gives the rows' texts
+--- Show a row for every other linked account. Returns the rows' texts
 local function ShowAccountRows(list)
   local shownTexts, count = {}, 0
   for _, account in ipairs(AccountSync.GetAccounts()) do
@@ -208,7 +208,7 @@ local function ShowAccountRows(list)
   return shownTexts
 end
 
---- Add the list of linked accounts, under the notes for when it's empty. Gives the list
+--- Add the list of linked accounts, under the notes for when it's empty. Returns the list
 local function AddAccounts(page, anchor)
   local endedNote = page:AddNote(anchor)
   local emptyLine = page:AddNote(endedNote)
@@ -217,7 +217,7 @@ local function AddAccounts(page, anchor)
   list.rows = {}
   page.accountList, page.endedNote, page.emptyLine = list, endedNote, emptyLine
 
-  --- Show every linked account. Gives what it shows, as one text
+  --- Show every linked account. Returns what it shows, as one text
   function page.RefreshAccounts()
     local shownTexts = ShowAccountRows(list)
     local isEmpty = #shownTexts == 0
@@ -251,6 +251,7 @@ local function AddButtons(page, box, note)
   local row = CreateFrame("Frame", nil, page.panel)
   row:SetSize(1, 1)
   row:SetPoint("TOPLEFT", note, "BOTTOMLEFT", 0, 0)
+
   -- From the box down to the buttons: what has to be in view when the question comes up
   local question = CreateFrame("Frame", nil, page.panel)
   question.rtAnchorOnly = true
@@ -311,8 +312,10 @@ local function AddNameBox(page, anchor)
   box:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10)
   box:SetMaxLetters(MAX_NAME)
   UI.SetHint(box, HINT)
+
   local linkButton = Options.CreateSmallButton(page.panel, LINK_BUTTON, LINK_WIDTH)
   linkButton:SetPoint("LEFT", box, "RIGHT", BUTTON_GAP, 0)
+
   Options.AddTip(box, nil, LINK_TIP, S)
   Options.AddTip(linkButton, nil, LINK_TIP, S)
   page.linkBox, page.linkButton = box, linkButton
@@ -338,13 +341,13 @@ end
 
 --- Make Enter and the Link button link the typed name
 local function SetLinkingScripts(page)
-  local function Link() LinkTypedCharacter(page) end
+  local function OnLinkPressed() LinkTypedCharacter(page) end
 
   local box = page.linkBox
-  box:SetScript("OnEnterPressed", Core.Guard(S, "linking an account", Link))
+  box:SetScript("OnEnterPressed", Core.Guard(S, "linking an account", OnLinkPressed))
   box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
   box:SetScript("OnEditFocusGained", function() page.isOwnName = false end)
-  page.linkButton:SetScript("OnClick", Core.Guard(S, "linking an account", Link))
+  page.linkButton:SetScript("OnClick", Core.Guard(S, "linking an account", OnLinkPressed))
 end
 
 --- Show what linking says now: the typed name won't do, or the line for its step
@@ -360,7 +363,7 @@ local function ShowLinkingNote(page, state, character)
   end
 end
 
---- Show how the linking goes. Gives what it shows, as one text
+--- Show how the linking goes. Returns what it shows, as one text
 local function RefreshLinking(page, buttons)
   local character, state = AccountSync.GetLinking()
   local hasLine = LINKING_LINES[state] ~= nil
@@ -381,7 +384,7 @@ local function RefreshLinking(page, buttons)
   )
 end
 
---- Add the name box, the notes under it and their buttons. Gives the buttons' row
+--- Add the name box, the notes under it and their buttons. Returns the buttons' row
 local function AddLinking(page, anchor)
   AddNameBox(page, anchor)
   local bothSidesLine = page:AddNote(page.linkBox, nil, nil, -8)
@@ -402,7 +405,8 @@ end
 local function AddRefresh(page)
   local lastShownText -- it's only laid out again when that changes
   local wasAsking = false
-  local function Refresh()
+
+  local function RefreshSection()
     local shownText = page.RefreshAccounts() .. "\n" .. page.RefreshLinking()
     if shownText ~= lastShownText then
       page:LayoutAgain()
@@ -419,22 +423,22 @@ local function AddRefresh(page)
     wasAsking = isAsking
   end
 
-  page:AddLoader(Refresh)
+  page:AddLoader(RefreshSection)
 
   -- Nothing tells the page when an account comes, goes or answers, so it looks while it's open
-  local lookAt = 0
+  local nextLookAt = 0
   page.accountWatch = CreateFrame("Frame", nil, page.outer)
   UI.Throttle(page.accountWatch, REFRESH_SECONDS, function()
-    if Core.GetNow() >= lookAt then
-      lookAt = Core.GetNow() + LOOK_SECONDS
+    if Core.GetNow() >= nextLookAt then
+      nextLookAt = Core.GetNow() + LOOK_SECONDS
       AccountSync.LookNow()
     end
 
-    Refresh()
+    RefreshSection()
   end, S, "showing how your accounts stand")
 end
 
---- Add the section to the Suite's page. Gives the anchor for what comes next
+--- Add the section to the Suite's page. Returns the anchor for what comes next
 ---@param page RoboTools.Page
 ---@param anchor RoboTools.Anchor
 ---@return RoboTools.Anchor

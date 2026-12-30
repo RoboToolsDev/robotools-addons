@@ -129,7 +129,7 @@ function S.CreateSetupRowFrame(key, parent, onChange)
     return nil
   end
 
-  row.drawn = true
+  row.isDrawn = true
   frame.setupRow = row
   S.setupRowFrames[#S.setupRowFrames + 1] = { row = row, frame = frame }
   return frame
@@ -161,7 +161,7 @@ end
   could see it first
 ]]
 local function DoesRowRun(row)
-  local isSeen = row.build == nil or row.drawn == true
+  local isSeen = row.build == nil or row.isDrawn == true
   return isSeen and (not IsOptional(row.module) or IsOn(row.module))
 end
 
@@ -201,17 +201,17 @@ local function PlanModuleSwitches(plan)
 end
 
 --- Work out what Finish would do with a draft, without writing anything
----@return table plan { rows = { row, ... }, lines = { string, ... }, reload = boolean, empty = boolean }
+---@return table plan { rows = { row, ... }, lines = { string, ... }, reload = boolean, isEmpty = boolean }
 function S.PlanSetup(draft)
   local plan = { rows = {}, lines = {}, reload = false }
   PlanRows(plan, draft)
   PlanModuleSwitches(plan)
-  plan.empty = #plan.rows == 0 and not plan.reload
+  plan.isEmpty = #plan.rows == 0 and not plan.reload
   return plan
 end
 
---- Run the rows, each on its own, so one that fails leaves the others done. Gives what they said
-local function DoSetup(draft, plan)
+--- Run the rows, each on its own, so one that fails leaves the others done. Returns what they said
+local function ApplySetupRows(draft, plan)
   local lines = {}
   for _, row in ipairs(plan.rows) do
     local line = Core.RunSafely(row.module, "doing the setup", row.apply, draft.rows[row.key])
@@ -227,7 +227,7 @@ end
 --[[
   Do what the draft holds, for the tour's Finish. It only reloads when a row or a module switch needs it. The reload is
   asked for first and the work runs after it in the same click, or a redraw on the way could block the reload.
-  Gives "reloading", "saved", "nothing" or "combat". After "saved" and "nothing" the caller ends the tour
+  Returns "reloading", "saved", "nothing" or "combat". After "saved" and "nothing" the caller ends the tour
   (S.FinishTour). In a fight it does nothing: nobody has proven that a reload or an add-on switch works from a click
   there.
 ]]
@@ -241,13 +241,13 @@ function S.RunSetup(draft, beforeReload)
 
   local isFirstSetup = S.IsSetupPending()
   local plan = S.PlanSetup(draft)
-  if plan.empty then
+  if plan.isEmpty then
     S.db.global.setupDone = true
     return "nothing"
   end
 
   if not plan.reload then
-    local lines = DoSetup(draft, plan)
+    local lines = ApplySetupRows(draft, plan)
     if #lines > 0 then
       S:Print(table.concat(lines, " "))
     end
@@ -256,7 +256,7 @@ function S.RunSetup(draft, beforeReload)
   end
 
   UI.Reload(nil, function()
-    S.db.global.setupRan = { first = isFirstSetup, lines = DoSetup(draft, plan) }
+    S.db.global.setupRan = { first = isFirstSetup, lines = ApplySetupRows(draft, plan) }
     if beforeReload then
       beforeReload()
     end
@@ -278,7 +278,7 @@ end, true)
   without this, like settings from a newer version, or a TSM profile switch that failed.
   Two logins are quiet: one while the setup is still to do, and the one after the tour's reload. A line with
   skipWhenQuiet isn't asked for there. That's for a line that comes at every login until the player acts, or one the
-  setup's own line covers. Any other line is news, said once. Held back, it'd come a login late, about the wrong reload.
+  setup's own line covers. Any other line is news, so it's said even at a quiet login.
 ]]
 
 S.loginLines = {}
@@ -309,7 +309,7 @@ function S.JoinSetupLines(lines)
   end
 end
 
---- Ask a module for its login line and print what it gives
+--- Ask a module for its login line and print what it returns
 local function SayEntryLines(entry)
   local saidLines = Core.RunSafely(entry.module, entry.context, entry.getLine)
   if type(saidLines) == "string" then
@@ -332,7 +332,7 @@ local function SayModuleLines(isQuiet)
   end
 end
 
---- Say what the Suite itself has to tell. Gives whether that makes this a quiet login
+--- Say what the Suite itself has to tell. Returns whether that makes this a quiet login
 local function SaySetupNews(lastRun)
   if type(lastRun) == "table" then
     local line = S.JoinSetupLines(lastRun.lines)
@@ -379,9 +379,9 @@ function S.ReopenPage()
   end
 
   -- The player didn't click for this one, so a new player's welcome popup stays away (Suite/Guide.lua)
-  S.reopening = true
+  S.isReopening = true
   Core.RunSafely(S, "opening the settings page again", page.Open, page)
-  S.reopening = nil
+  S.isReopening = nil
 end
 
 -- Our reloads remember the page that was up. The tour's Finish doesn't: the tour is over, and chat says the rest
@@ -389,5 +389,5 @@ UI.OnReload(function()
   if not S.db then
     return
   end
-  S.db.global.reopenPage = not S.guideReloading and Options.GetShownPageName() or nil
+  S.db.global.reopenPage = not S.isTourReloading and Options.GetShownPageName() or nil
 end)

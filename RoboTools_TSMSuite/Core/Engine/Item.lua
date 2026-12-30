@@ -1,4 +1,4 @@
---- Game helpers for items, bags, money and chat that more than one module needs. Nothing here calls TSM (TSM.lua does)
+-- Game helpers for items, bags, money and chat that more than one module needs. Nothing here calls TSM (TSM.lua does)
 
 local _, ns = ...
 local Core = ns.Core
@@ -68,6 +68,8 @@ end
 function Item.GetLastBag()
   return (NUM_BAG_SLOTS or DEFAULT_BAG_SLOTS) + Item.CountReagentBags()
 end
+
+--- Item IDs, names and links
 
 --- Find the digits of the item ID in an item link, or in a bare "item:9292:..."
 local function FindLinkDigits(link)
@@ -141,6 +143,27 @@ function Item.GetQualityText(name, quality)
   return type(hex) == "string" and ("|c%s%s|r"):format(hex, name) or name
 end
 
+--- Get the icon of an item ID, link or item string
+---@param item number|string
+---@return number|string|nil icon a texture the game can show
+function Item.GetIcon(item)
+  -- Only an item string becomes its ID: a link goes to the game as it is, which knows that copy's own look
+  local itemID = type(item) == "string" and item:match("^i:(%d+)")
+  if itemID then
+    item = tonumber(itemID)
+  end
+
+  if C_Item and C_Item.GetItemIconByID then
+    return C_Item.GetItemIconByID(item)
+  end
+
+  if GetItemIcon then
+    return GetItemIcon(item)
+  end
+end
+
+--- What the game says about an item
+
 --- Get what the game says about an item once it has loaded it, an empty table until then
 local function GetLoadedDetails(itemID)
   if not GetItemInfo then
@@ -212,6 +235,8 @@ function Item.GetFamily(item)
   local family = C_Item and C_Item.GetItemFamily and C_Item.GetItemFamily(item)
   return type(family) == "number" and family or nil
 end
+
+--- Money
 
 --- Write copper as money text, the one look everywhere: the game's coin text, or plain text where it has none
 ---@param copper number
@@ -290,24 +315,7 @@ function Item.GetPlainMoney(copper)
   return ("%dc"):format(copperLeft)
 end
 
---- Get the icon of an item ID, link or item string
----@param item number|string
----@return number|string|nil icon a texture the game can show
-function Item.GetIcon(item)
-  -- Only an item string becomes its ID: a link goes to the game as it is, which knows that copy's own look
-  local itemID = type(item) == "string" and item:match("^i:(%d+)")
-  if itemID then
-    item = tonumber(itemID)
-  end
-
-  if C_Item and C_Item.GetItemIconByID then
-    return C_Item.GetItemIconByID(item)
-  end
-
-  if GetItemIcon then
-    return GetItemIcon(item)
-  end
-end
+--- The cursor and tooltips
 
 --- Get the link of the item on the cursor
 ---@return string|nil
@@ -442,6 +450,8 @@ function Item.GetTooltipSellPrice(tooltipData)
   end
 end
 
+--- Disenchanting
+
 --- Check whether this character can disenchant. Asked each time, so learning Enchanting counts right away
 ---@return boolean
 function Item.CanDisenchant()
@@ -485,6 +495,8 @@ function Item.CanBeDisenchanted(item)
 
   return quality == nil or quality >= MIN_DISENCHANT_QUALITY
 end
+
+--- Chat
 
 --- Get a real Blizzard item link. TSM's are built by hand, and the chat server silently drops a message with one
 ---@param itemString string
@@ -632,6 +644,8 @@ function Item.IsInEquipmentSet(itemID)
   return setItemIDs[itemID] == true
 end
 
+--- What kind of item it is
+
 --- Get the game's class (Item.CLASS) and subclass of an item, or nil when the client can't say
 ---@param item string|number a link, an item ID or an item's name
 ---@return number|nil classID, number|nil subclassID
@@ -707,6 +721,8 @@ function Item.IsJunk(itemString, quality)
   end
   return quality == QUALITY_POOR
 end
+
+--- One copy of an item
 
 --- Check whether this copy is in an equipment set: by its slot when the caller knows it, else by the item alone
 local function IsCopyInSet(itemID, bag, slot, setSlots)

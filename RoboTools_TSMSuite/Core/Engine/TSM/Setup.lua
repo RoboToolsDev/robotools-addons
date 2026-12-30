@@ -15,7 +15,6 @@ local KEYS = TSM.KEYS
   scope: "global" is account-wide, and "profile" is a TSM profile, the active one unless one is named
   scope "operations": TSM's own setting (operationsAreGlobal) picks sharedOperations or profileOperations
 ]]
-
 local KEY_MAPS = {
   {
     minDB = 0, -- checked against saved-data v155 (TSM 4.15.10)

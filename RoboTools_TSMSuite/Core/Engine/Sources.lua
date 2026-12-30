@@ -1,7 +1,8 @@
 --[[
   Where prices come from. Every source of prices (TSM today, maybe another addon or our own scans later) signs up here
   as a provider, and every price the Suite reads comes through here. No caller names a provider: modules ask
-  Core.Prices. When two providers have the same column, Core.Sync says which one answers.
+  Core.Prices. A column is one price a provider has, by its name (dbmarket). When two providers have the same column,
+  Core.Sync says which one answers.
 ]]
 
 local _, ns = ...
@@ -13,7 +14,7 @@ Core.Sources = Sources
 local KIND = "prices" -- what a provider is asked for, in Core.Sync's words
 local FAILS_BEFORE_OFF = 3 -- a provider with this many errors is off until the next login
 
-local providers = {} -- in sign-up order: { id, spec, failCount, off }
+local providers = {} -- in sign-up order: { id, spec, failCount, isOff }
 local providersByID = {}
 local pickedProviders = {} -- column -> the provider that answers it, until one signs up or goes off
 local expressionProvider -- the one that works out whole price strings. false = none can
@@ -38,9 +39,9 @@ end
 function Sources.AddProvider(id, spec)
   local provider = providersByID[id]
   if provider then
-    provider.spec, provider.failCount, provider.off = spec, 0, false
+    provider.spec, provider.failCount, provider.isOff = spec, 0, false
   else
-    provider = { id = id, spec = spec, failCount = 0, off = false }
+    provider = { id = id, spec = spec, failCount = 0, isOff = false }
     providers[#providers + 1] = provider
     providersByID[id] = provider
   end
@@ -56,7 +57,7 @@ end
 local function ListActiveProviders()
   local list = {}
   for _, provider in ipairs(providers) do
-    if not provider.off then
+    if not provider.isOff then
       list[#list + 1] = provider
     end
   end
@@ -71,8 +72,8 @@ local function CountFailure(provider, context, message)
     Core.Errors.RecordError(provider.spec.label or provider.id, context, message, nil, true)
   end
 
-  if provider.failCount >= FAILS_BEFORE_OFF and not provider.off then
-    provider.off = true
+  if provider.failCount >= FAILS_BEFORE_OFF and not provider.isOff then
+    provider.isOff = true
     RepickProviders()
   end
 end
@@ -133,7 +134,7 @@ local function CreateSafeReader(provider, itemString)
   end
 
   return function(column)
-    if provider.off then
+    if provider.isOff then
       return nil
     end
     return AskProvider(provider, "reading an item's prices", read, column)
@@ -147,7 +148,7 @@ end
 function Sources.CreateReader(itemString, providerID)
   if providerID then
     local provider = providersByID[providerID]
-    if not provider or provider.off then
+    if not provider or provider.isOff then
       return ReadNothing
     end
 

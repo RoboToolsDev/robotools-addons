@@ -51,30 +51,9 @@ local function IsTabTipData(button)
   return button.tab and button.tab.tipIsData or false
 end
 
---- Make a tab's button
-local function CreateTab(bar, index, tab)
-  local module, vertical = bar.module, bar.vertical
-  local button = CreateFrame("Button", nil, bar, UI.BACKDROP_TEMPLATE)
-  button.tab = tab
-  button.key = tab.key
-  button:SetHeight(vertical and LIST_TAB_HEIGHT or SIZE.button)
-  button.text =
-    Theme.StyleText(button:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"), vertical and "title" or "header")
-
-  if vertical then
-    button.text:SetPoint("LEFT", button, "LEFT", LIST_TEXT_INSET, 0)
-    button.text:SetJustifyH("LEFT")
-  else
-    button.text:SetPoint("CENTER", 0, 0)
-  end
-
-  button.text:SetText(tab.label)
-  if vertical and tab.heading then
-    button.heading = Theme.StyleText(bar:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"), "dim")
-    button.heading:SetJustifyH("LEFT")
-    button.heading:SetText(tab.heading)
-  end
-
+--- Set what a click does, and the text's color as the mouse comes and goes
+local function AddTabScripts(bar, button)
+  local module = bar.module
   button:SetScript("OnClick", function(self)
     if IsLocked(bar, self) then
       return
@@ -83,20 +62,52 @@ local function CreateTab(bar, index, tab)
   end)
 
   button:SetScript("OnEnter", function(self)
-    if not self.selected and not IsLocked(bar, self) then
+    if not self.isSelected and not IsLocked(bar, self) then
       self.text:SetTextColor(Theme.GetColor("text"))
     end
   end)
 
   button:SetScript("OnLeave", function() bar:Select(bar.selected) end)
+end
+
+--- Add a tab's tip and its dev tooltip lines
+local function AddTabTips(bar, button)
+  local module = bar.module
   UI.AddTip(
     button,
     { text = GetTabTip, data = IsTabTipData, reveals = button.text, module = module, context = "showing a tab's tip" }
   )
   UI.AddDevInfo(button, "tab", module, function()
-    return { { "Key", tostring(button.key) }, { "Selected", tostring(button.selected and true or false) } }
-  end, tab.label)
+    return { { "Key", tostring(button.key) }, { "Selected", tostring(button.isSelected and true or false) } }
+  end, button.tab.label)
+end
 
+--- Make a tab's button
+local function CreateTab(bar, index, tab)
+  local isVertical = bar.isVertical
+  local button = CreateFrame("Button", nil, bar, UI.BACKDROP_TEMPLATE)
+  button.tab = tab
+  button.key = tab.key
+  button:SetHeight(isVertical and LIST_TAB_HEIGHT or SIZE.button)
+  button.text =
+    Theme.StyleText(button:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"), isVertical and "title" or "header")
+
+  if isVertical then
+    button.text:SetPoint("LEFT", button, "LEFT", LIST_TEXT_INSET, 0)
+    button.text:SetJustifyH("LEFT")
+  else
+    button.text:SetPoint("CENTER", 0, 0)
+  end
+
+  button.text:SetText(tab.label)
+  if isVertical and tab.heading then
+    button.heading = Theme.StyleText(bar:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"), "dim")
+    button.heading:SetJustifyH("LEFT")
+    button.heading:SetText(tab.heading)
+  end
+
+  AddTabScripts(bar, button)
+  AddTabTips(bar, button)
   bar.buttons[index] = button
 end
 
@@ -160,7 +171,7 @@ local function PlaceTabs(bar)
     end
   end
 
-  if bar.vertical then
+  if bar.isVertical then
     PlaceTabsInColumn(bar, shownButtons)
   else
     PlaceTabsInRow(bar, shownButtons)
@@ -187,9 +198,9 @@ function TabBarMethods:SetTabs(newTabs)
     self.buttons[index].tab = { label = "" }
   end
 
-  local keys = {}
-  for _, tab in ipairs(newTabs) do keys[tab.key] = true end
-  self.shownTabs = keys
+  local shownKeys = {}
+  for _, tab in ipairs(newTabs) do shownKeys[tab.key] = true end
+  self.shownTabs = shownKeys
   PlaceTabs(self)
 end
 
@@ -208,7 +219,7 @@ function TabBarMethods:Select(key)
 
   for _, button in ipairs(self.buttons) do
     local isOpen = button.key == key
-    button.selected = isOpen
+    button.isSelected = isOpen
 
     -- The open one is brighter and gold, and the others dim
     UI.AddBox(
@@ -223,29 +234,29 @@ function TabBarMethods:Select(key)
 end
 
 --- Lock tabs, by key with a tip that says why, or none for nil. Call bar:Select after
----@param keys table<any, string>|nil
-function TabBarMethods:SetLockedTabs(keys)
-  self.lockReasons = keys
+---@param lockReasons table<any, string>|nil
+function TabBarMethods:SetLockedTabs(lockReasons)
+  self.lockReasons = lockReasons
 end
 
 --[[
-  Make a row of tabs. The caller places its left and right edges, or gives it a width when it's vertical
+  Make a row of tabs. The caller places its left and right edges, or gives it a width when it's a side list
   tabs: { key, label, tip } each, and maybe:
     tipIsData: true when the tip is the player's own data, so it stays when help tooltips are off
     heading: a label over the tab in a side list, to start a group
   onSelect(key): runs on a click
-  vertical: true for a side list, one tab under the other
+  isVertical: true for a side list, one tab under the other
 ]]
 ---@param parent Frame
 ---@param tabs { key: string, label: string, tip: string|(fun(): string)|nil, heading: string|nil }[]
 ---@param onSelect fun(key: string)
 ---@param module RoboTools.Module|nil
----@param vertical boolean|nil
+---@param isVertical boolean|nil
 ---@return Frame bar
-function UI.CreateTabBar(parent, tabs, onSelect, module, vertical)
+function UI.CreateTabBar(parent, tabs, onSelect, module, isVertical)
   local bar = CreateFrame("Frame", nil, parent)
   bar:SetHeight(SIZE.button)
-  bar.buttons, bar.module, bar.onSelect, bar.vertical = {}, module, onSelect, vertical
+  bar.buttons, bar.module, bar.onSelect, bar.isVertical = {}, module, onSelect, isVertical
   UI.AddMethods(bar, TabBarMethods)
   for index, tab in ipairs(tabs) do CreateTab(bar, index, tab) end
   bar:SetScript("OnSizeChanged", PlaceTabs) -- PlaceTabs gets the bar as its first argument

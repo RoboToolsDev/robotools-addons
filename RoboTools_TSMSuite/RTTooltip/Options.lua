@@ -34,16 +34,16 @@ local EMPTY_NOTE_HEIGHT = 22 -- the "nothing here" line of an empty list
 
 local page, editor
 
--- The editor's working copy, saved on every change. heading is the first header as a line (M.BuildTopHeader)
+-- The editor's working copy, saved on every change. heading is the tooltip's heading as a line (M.BuildHeadingLine)
 local draft
 
 local editorRow -- the editor's page row (Load, IsDirty, SaveEditor)
 local sources = {} -- M.GetAllSources(), read when the page opens
 local sourceExists = {} -- [source name, lowercase] = what M.DoesSourceExist said
-local headingRow -- the first header's row
+local headingRow
 local refreshShowKeys -- puts the working copy's keys on the page's two rows (M.CreateShowSection)
 
--- The row frames of your lines under it, reused
+-- The rows of your lines, below the heading's, reused
 local lineRows = {}
 M.lineRows = lineRows
 
@@ -56,15 +56,17 @@ end
 
 --- Save the editor right away after a change
 local function OnEditorChanged()
-  if draft and editorRow and editorRow.IsDirty() then
-    Core.RunSafely(M, "saving the tooltip lines", editorRow.SaveEditor)
+  if not (draft and editorRow and editorRow.IsDirty()) then
+    return
+  end
 
-    -- A header's or a table's title with no color of its own follows the first header's
-    for _, row in ipairs(lineRows) do
-      local follows = row.line and (M.IsHeader(row.line) or M.GetSourceBlock(row.line.source))
-      if row:IsShown() and follows then
-        row.color.Refresh()
-      end
+  Core.RunSafely(M, "saving the tooltip lines", editorRow.SaveEditor)
+
+  -- A header's or a table's title with no color of its own follows the heading's
+  for _, row in ipairs(lineRows) do
+    local usesHeadingColor = row.line and (M.IsHeader(row.line) or M.GetSourceBlock(row.line.source))
+    if row:IsShown() and usesHeadingColor then
+      row.color.Refresh()
     end
   end
 end
@@ -319,9 +321,9 @@ local function GetRowDragItem(row)
 end
 
 --- Make a row's minus button
-local function CreateRemoveButton(row, isTop)
+local function CreateRemoveButton(row, isHeading)
   local button = UI.CreateGlyphButton(row, ACTION_SIZE, function()
-    if not isTop and row.line and M.GetSourceSection(row.line.source) then
+    if not isHeading and row.line and M.GetSourceSection(row.line.source) then
       return "Remove"
     end
     return "Hide from tooltip"
@@ -340,9 +342,9 @@ local function CreateRemoveButton(row, isTop)
 end
 
 --- Make the box that names a row's line
-local function CreateLabelBox(row, isTop)
+local function CreateLabelBox(row, isHeading)
   local label = UI.CreateTextBox(row, LABEL_WIDTH, LABEL_HEIGHT, M)
-  UI.SetDevName(label, isTop and "Tooltip heading" or "Line label")
+  UI.SetDevName(label, isHeading and "Tooltip heading" or "Line label")
   label:SetPoint("LEFT", row.action, "RIGHT", 10, 0)
 
   label:SetScript(
@@ -361,7 +363,7 @@ local function CreateLabelBox(row, isTop)
 end
 
 --- Make the text for the variable name, with its source's hover
-local function CreateSourceText(row, isTop)
+local function CreateSourceText(row, isHeading)
   local sourceText = Theme.StyleText(row:CreateFontString(nil, "ARTWORK"), "dim")
   sourceText:SetPoint("LEFT", row.label, "RIGHT", 10, 0)
   sourceText:SetWidth(SOURCE_TEXT_WIDTH)
@@ -371,8 +373,8 @@ local function CreateSourceText(row, isTop)
     return GetSourceInfo(row.line and row.line.source)
   end)
 
-  if not isTop then
-    M.DragFromText(row, sourceText)
+  if not isHeading then
+    M.EnableTextDrag(row, sourceText)
   end
 
   return sourceText
@@ -415,36 +417,37 @@ local function CreateRowColor(row)
   return colorSwatch
 end
 
---- Make a row for one of your lines: [-] [label box] variable name [format] [color]. The first header's stays on top
-local function CreateLineRow(isTop)
+--- Make a row for one of your lines: [-] [label box] variable name [format] [color]. The heading's stays on top
+local function CreateLineRow(isHeading)
   local row = CreateFrame("Frame", nil, editor)
   row:SetSize(ROW_WIDTH, LINE_ROW_HEIGHT)
   UI.AddDevInfo(row, "tooltip line row", M, GetRowDevFields, GetRowDevName)
-  if not isTop then
-    M.DragByRow(row, function() return GetRowDragItem(row) end)
+  if not isHeading then
+    M.EnableRowDrag(row, function() return GetRowDragItem(row) end)
   end
 
-  row.action = CreateRemoveButton(row, isTop)
-  row.label = CreateLabelBox(row, isTop)
+  row.action = CreateRemoveButton(row, isHeading)
+  row.label = CreateLabelBox(row, isHeading)
 
   local dividerName = Theme.StyleText(row:CreateFontString(nil, "ARTWORK"), "text")
   dividerName:SetPoint("LEFT", row.action, "RIGHT", 10, 0)
   dividerName:SetText(M.SECTIONS["rt:divider"].name)
   row.dividerName = dividerName
 
-  row.sourceText = CreateSourceText(row, isTop)
+  row.sourceText = CreateSourceText(row, isHeading)
   AddFormatDropdown(row)
   row.color = CreateRowColor(row)
   return row
 end
 
+--- Get a row of your lines, made the first time
 local function GetRowAt(index)
   lineRows[index] = lineRows[index] or CreateLineRow(false)
   return lineRows[index]
 end
 
---- Write what a row says its line's source is: nothing for a header or divider, red for one TSM doesn't have
-local function GetSourceText(line)
+--- Build what a row says its line's source is: nothing for a header or divider, red for one TSM doesn't have
+local function BuildSourceText(line)
   if M.GetSourceSection(line.source) then
     return ""
   end
@@ -498,7 +501,7 @@ local function FillLineRow(row, line, y)
   row.label:SetCursorPosition(0)
 
   LayoutLineRow(row, line, y)
-  row.sourceText:SetText(GetSourceText(line))
+  row.sourceText:SetText(BuildSourceText(line))
   row.refreshFormat()
   row.color.Refresh()
   row:Show()
@@ -521,7 +524,7 @@ local function FillShownLines()
   return shownCount, y
 end
 
---- Get what the add list offers: the sources, and the first header while it's off
+--- Get what the add list offers: the sources, and the heading while it's off
 local function GetAddableSources()
   if draft.heading.on then
     return sources
@@ -529,7 +532,7 @@ local function GetAddableSources()
   return { M.GetHeadingSource(draft.heading.label ~= "" and draft.heading.label or M.HEADING), unpack(sources) }
 end
 
---- Lay out the first header, your lines, then the sources to add, and save
+--- Lay out the heading, your lines, then the sources to add, and save
 function Refresh()
   FillLineRow(headingRow, draft.heading, -LAYOUT.headingTop)
   headingRow:SetShown(draft.heading.on)
@@ -605,9 +608,9 @@ end
 
 --- Read the saved settings into a fresh working copy, and show it
 local function LoadEditor()
-  M.EndDrag()
+  M.CancelDrag()
   draft = {
-    heading = M.BuildTopHeader(M.GetHeading(), M.CopyColor(M.db.global.headingColor), M.IsHeadingOn()),
+    heading = M.BuildHeadingLine(M.GetHeading(), M.CopyColor(M.db.global.headingColor), M.IsHeadingOn()),
     lines = M.CopyLines(M.GetLines()),
     show = M.db.global.show,
     stackKey = M.db.global.stackKey,

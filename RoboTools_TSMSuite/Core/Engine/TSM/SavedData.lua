@@ -25,6 +25,25 @@ function TSM.AddSavedKey(key, value)
   return true
 end
 
+--- Get why TSM.WriteSaved would refuse a write, or nil. RT Setup's plan asks too, so both follow one rule
+---@param currentValue any
+---@param value any
+---@param merge boolean|nil
+---@return string|nil reason
+function TSM.GetWriteRefusal(currentValue, value, merge)
+  if merge then
+    return type(currentValue) ~= "table" and WHY_OTHER_KIND or nil
+  end
+
+  if currentValue == nil then
+    return WHY_MISSING
+  end
+
+  if type(currentValue) ~= type(value) then
+    return WHY_OTHER_KIND
+  end
+end
+
 --[[
   Write a copy of a value at a key TSM already has, if it's the same kind of value as what's there.
   With merge, entries are added and replaced and none removed. Without it, the old value is gone.
@@ -57,23 +76,12 @@ function TSM.WriteSaved(key, value, merge)
   return true
 end
 
---- Get why TSM.WriteSaved would refuse a write, or nil. RT Setup's plan asks too, so both follow one rule
----@param currentValue any
----@param value any
----@param merge boolean|nil
----@return string|nil reason
-function TSM.GetWriteRefusal(currentValue, value, merge)
-  if merge then
-    return type(currentValue) ~= "table" and WHY_OTHER_KIND or nil
-  end
-
-  if currentValue == nil then
-    return WHY_MISSING
-  end
-
-  if type(currentValue) ~= type(value) then
-    return WHY_OTHER_KIND
-  end
+--- Check whether saved operations have a place for a TSM module's
+---@param saved table|nil
+---@param module string
+---@return boolean
+function TSM.CanKeepOperations(saved, module)
+  return type(saved) == "table" and type(saved[module]) == "table"
 end
 
 --- Add operations to the ones saved at a key, replacing those of the same name. Gives the modules TSM has no place for
@@ -104,14 +112,6 @@ function TSM.MergeOperations(key, operationsByModule)
   end
 
   return skippedModules
-end
-
---- Check whether saved operations have a place for a TSM module's
----@param saved table|nil
----@param module string
----@return boolean
-function TSM.CanKeepOperations(saved, module)
-  return type(saved) == "table" and type(saved[module]) == "table"
 end
 
 --[[

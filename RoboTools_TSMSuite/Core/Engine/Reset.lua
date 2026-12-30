@@ -124,7 +124,11 @@ end
 local function PlanReset(M)
   local saved, keptKeys = M.db.saved, GetKeptKeys(M)
   local defaults, valuesBefore = CreateNewInstallGlobal(M), {}
-  --- The tables inside aren't copied: a reset replaces them whole, and a module may be holding one
+
+  --[[
+    Remember a table's values. The tables inside aren't copied: a reset replaces them whole, and a module may be
+    holding one
+  ]]
   local function RememberTable(target)
     valuesBefore[target] = {}
     for key, value in pairs(target) do valuesBefore[target][key] = value end

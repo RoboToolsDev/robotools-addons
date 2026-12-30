@@ -12,6 +12,14 @@ Options.windowPages = {}
 Options.pendingChildren = {}
 Options.areChildrenRegistered = false
 
+--- Add the page to the settings window's list now. One with no parent also gets the game's Options > AddOns entry
+function Page:RegisterNow()
+  Options.windowPages[#Options.windowPages + 1] = self
+  if not self.options.parent then
+    Options.RegisterLink(self.outer.name)
+  end
+end
+
 --- Add the page to the settings window. One with a parent waits for Options.RegisterChildren, if that hasn't run yet
 function Page:Register()
   if self.options.parent and not Options.areChildrenRegistered then
@@ -31,9 +39,9 @@ function Options.RegisterChildren(isListedFirst, restHeading)
 
   local pages = Options.pendingChildren
   table.sort(pages, function(a, b)
-    local aGoesFirst, bGoesFirst = IsFirstPage(a), IsFirstPage(b)
-    if aGoesFirst ~= bGoesFirst then
-      return aGoesFirst
+    local isAFirst, isBFirst = IsFirstPage(a), IsFirstPage(b)
+    if isAFirst ~= isBFirst then
+      return isAFirst
     end
     return Core.CompareModules(a.M, b.M, a.outer.name, b.outer.name)
   end)
@@ -50,7 +58,7 @@ function Options.RegisterChildren(isListedFirst, restHeading)
   Options.pendingChildren = {}
 end
 
---- List or unlist a page that is never Registered, like Debug. The window's list catches up the next time it opens
+--- List or unlist a page that never calls Page:Register, like Debug's. The window's list catches up when next opened
 ---@param page RoboTools.Page
 ---@param isListed boolean
 function Options.SetPageListed(page, isListed)
@@ -66,14 +74,6 @@ function Options.SetPageListed(page, isListed)
 
   if isListed then
     Options.windowPages[#Options.windowPages + 1] = page
-  end
-end
-
---- Add the page to the settings window's list now. One with no parent also gets the game's Options > AddOns entry
-function Page:RegisterNow()
-  Options.windowPages[#Options.windowPages + 1] = self
-  if not self.options.parent then
-    Options.RegisterLink(self.outer.name)
   end
 end
 

@@ -9,11 +9,11 @@ local SIZE = Theme.SIZE
 --- Settings
 
 local TEXT_POPUP_WIDTH, TEXT_POPUP_HEIGHT = SIZE.windows.textPopup.width, SIZE.windows.textPopup.height
-local TEXT_POPUP_EDGE = SIZE.edge -- to what's in it
+local TEXT_POPUP_EDGE = SIZE.edge -- from the popup's edge to what's in it
 local TEXT_WINDOW = SIZE.windows.textWindow -- unless options gives its own
 local TEXT_WINDOW_WIDTH, TEXT_WINDOW_HEIGHT = TEXT_WINDOW.width, TEXT_WINDOW.height
 local TEXT_WINDOW_MIN_WIDTH, TEXT_WINDOW_MIN_HEIGHT = TEXT_WINDOW.minWidth, TEXT_WINDOW.minHeight
-local TEXT_EDGE = SIZE.edge -- to everything in it
+local TEXT_EDGE = SIZE.edge -- from the window's edge to what's in it
 local TEXT_HINT_HEIGHT = 14 -- the first row under the title strip
 local TEXT_BOX_TOP = UI.WINDOW_BODY_TOP + TEXT_HINT_HEIGHT + SIZE.pad -- under the hint line
 
@@ -162,8 +162,8 @@ local function AddBoxScripts(window, box, scroll, options)
 
   box:SetScript("OnEscapePressed", function() window:Hide() end)
   if options.readOnly then
-    box:SetScript("OnTextChanged", function(self, typedByPlayer)
-      if typedByPlayer then
+    box:SetScript("OnTextChanged", function(self, isTypedByPlayer)
+      if isTypedByPlayer then
         self:SetText(window.text or "")
       end
     end)

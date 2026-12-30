@@ -6,7 +6,7 @@ local TSM, Item = Core.TSM, Core.Item
 local MAX_ATTACH = M.MAX_ATTACH
 
 local SEND_MAIL_TAB = 2 -- the mail window's tabs are Inbox, then Send Mail
-local NO_KINDS = {} -- the kinds of an entry no line takes
+local NO_LABELS = {} -- the tab labels of an entry no line takes
 
 M.isPending = false -- true while a mail is on its way
 
@@ -26,8 +26,8 @@ function M.SetMove(itemString, move)
   moves[itemString] = move
 end
 
---- List each row's tab labels by its key. The entries share these lists, so never change one
-local function ListKindLabels()
+--- List each line's tab labels by its key. The entries share these lists, so never change one
+local function ListTabLabels()
   local labelsByKey = {}
   for _, kind in ipairs(M.GetKinds()) do
     local labels = labelsByKey[kind.key] or {}
@@ -41,21 +41,21 @@ end
 --- Note on an entry which line takes its item, or why none does
 local function SetEntryLine(entry, record, scan)
   -- A line with no character mails nothing, but no other line gets its items
-  local rowIndex = Core.MailTargets.FindRowForRecord(record)
-  local row = rowIndex and scan.rows[rowIndex]
-  local isNamed = row ~= nil and (row.name or "") ~= ""
-  entry.flagged, entry.kinds = {}, NO_KINDS
+  local lineIndex = Core.MailTargets.FindRowForRecord(record)
+  local line = lineIndex and scan.lines[lineIndex]
+  local isNamed = line ~= nil and (line.name or "") ~= ""
+  entry.tabKeys, entry.tabLabels = {}, NO_LABELS
 
-  if isNamed and row.key then
-    entry.flagged[row.key] = true
-    entry.kinds = scan.labelsByKey[row.key] or NO_KINDS
+  if isNamed and line.key then
+    entry.tabKeys[line.key] = true
+    entry.tabLabels = scan.labelsByKey[line.key] or NO_LABELS
   elseif record.folder then
     entry.reason, entry.group = "unpicked", TSM.FormatGroup(record.folder)
   else
     entry.reason = "ungrouped"
   end
 
-  entry.hasBlankLine = row ~= nil and not isNamed
+  entry.hasBlankLine = line ~= nil and not isNamed
 end
 
 --- Add a bag slot's stack to the scan, if it can and should be mailed
@@ -97,7 +97,7 @@ local function AddStack(slotEntry, scan)
     item = itemString,
   }
   SetEntryLine(entry, record, scan)
-  entry.boe = itemInfo ~= nil and Item.DoesBindOnEquip(itemInfo.bindType)
+  entry.isBoE = itemInfo ~= nil and Item.DoesBindOnEquip(itemInfo.bindType)
 
   scan.entries[#scan.entries + 1] = entry
 end
@@ -108,8 +108,8 @@ function M.Scan(isFresh)
 
   -- By slot, since a spare of the same ring that's in no set isn't equipment
   scan.setSlots = Item.GetEquipmentSetSlots()
-  scan.rows = Core.MailTargets.GetRows()
-  scan.labelsByKey = ListKindLabels()
+  scan.lines = Core.MailTargets.GetRows()
+  scan.labelsByKey = ListTabLabels()
 
   for _, slotEntry in ipairs(Core.Bags.ReadSlots("bags", isFresh).entries) do
     AddStack(slotEntry, scan)
@@ -146,7 +146,7 @@ local function SortEntry(view, entry)
     return
   end
 
-  for key in pairs(entry.flagged) do
+  for key in pairs(entry.tabKeys) do
     AddToTab(view.send[key], "grouped", entry)
   end
 end
@@ -220,8 +220,8 @@ end
 
 --- Write a mail's subject: "RT Mail" and what its line picks first
 local function BuildSubject(kind)
-  local row = M.FindKindRow(kind)
-  local firstPick = row and row.picks and row.picks[1]
+  local line = M.FindKindLine(kind)
+  local firstPick = line and line.picks and line.picks[1]
   if not firstPick then
     return M.title
   end

@@ -81,7 +81,7 @@ end
 
 --- List the uvars a source reads, each before what uses it
 function M.GetUvars(name)
-  local sources, order, seenNames = M.GetSources(), {}, {}
+  local sources, orderedUvars, seenNames = M.GetSources(), {}, {}
   local function VisitSource(currentName)
     if seenNames[currentName] then
       return
@@ -101,12 +101,12 @@ function M.GetUvars(name)
     end
 
     if currentName ~= name then
-      order[#order + 1] = { name = currentName, tree = entry.tree }
+      orderedUvars[#orderedUvars + 1] = { name = currentName, tree = entry.tree }
     end
   end
 
   VisitSource(name)
-  return order
+  return orderedUvars
 end
 
 --- Get a source as a cell of Python
@@ -130,6 +130,7 @@ end
 
 --- Keep a cell's text for this session
 function M.SetCell(name, text)
+  -- Cleared first, so GetCell gives the text without edits
   M.cells[name] = nil
   if text ~= M.GetCell(name) then
     M.cells[name] = text
@@ -192,14 +193,14 @@ local function AddRunUvars(run, sourceName, compiledUvars)
 end
 
 --- Ask TSM whether it takes the formula and every uvar
-local function CheckWithTSM(run, expanded, substitute)
-  local valid, reason = Prices.IsValid(expanded, true)
-  run.valid, run.reason = valid and true or false, reason
+local function CheckWithTSM(run, expandedText, substitute)
+  local isValid, reason = Prices.IsValid(expandedText, true)
+  run.isValid, run.reason = isValid and true or false, reason
 
   for _, uvar in ipairs(run.uvars) do
-    local uvarValid, uvarReason = Prices.IsValid(Lang.WriteTSM(uvar.tree, substitute), true)
-    if not uvarValid then
-      run.valid, run.reason = false, ("%s: %s"):format(uvar.name, tostring(uvarReason))
+    local isUvarValid, uvarReason = Prices.IsValid(Lang.WriteTSM(uvar.tree, substitute), true)
+    if not isUvarValid then
+      run.isValid, run.reason = false, ("%s: %s"):format(uvar.name, tostring(uvarReason))
       break
     end
   end
@@ -219,8 +220,8 @@ local function FindRefusal(name, uvars)
 end
 
 --- Add the values for a test item: the formula's, each uvar's and each line's
-local function AddRunValues(run, expanded, substitute, itemString)
-  run.value = Prices.GetProvidedValue(expanded, itemString)
+local function AddRunValues(run, expandedText, substitute, itemString)
+  run.value = Prices.GetProvidedValue(expandedText, itemString)
   for _, uvar in ipairs(run.uvars) do
     uvar.value = Prices.GetProvidedValue(Lang.WriteTSM(uvar.tree, substitute), itemString)
   end
@@ -244,18 +245,18 @@ function M.Run(name, cell, itemString)
 
   -- With every unsaved value in place, since a new uvar isn't in TSM yet
   local substitute = M.CreateSubstitute(run.pending)
-  local expanded = Lang.WriteTSM(compiled.result, function(otherName)
+  local expandedText = Lang.WriteTSM(compiled.result, function(otherName)
     if otherName ~= name then
       return substitute and substitute(otherName)
     end
   end)
 
-  CheckWithTSM(run, expanded, substitute)
+  CheckWithTSM(run, expandedText, substitute)
   run.refusal = FindRefusal(name, run.uvars)
-  run.canSave = run.valid and run.refusal == nil
+  run.canSave = run.isValid and run.refusal == nil
 
   if itemString then
-    AddRunValues(run, expanded, substitute, itemString)
+    AddRunValues(run, expandedText, substitute, itemString)
   else
     run.lines = M.BuildView(compiled.result, nil, nil, M.FindShortName)
   end
@@ -344,8 +345,8 @@ end
 
 --- Check whether these sources can be written into TSM, backup and all
 local function CanWrite(names)
-  local ready, reason = Backups.IsReady(SOURCES)
-  if not ready then
+  local isReady, reason = Backups.IsReady(SOURCES)
+  if not isReady then
     return false, ("Can't keep a backup: %s."):format(tostring(reason))
   end
   return TSM.CanWriteCustomSources(names)
@@ -402,7 +403,7 @@ function M.BuildSavePlan(name, run)
 end
 
 --- Write a plan in plain words for the popup
-function M.GetPlanText(writes)
+function M.BuildPlanText(writes)
   local lines = {}
   for _, write in ipairs(writes) do
     local line = write.old and ("%s: %s -> %s"):format(write.name, write.old, write.text)
@@ -549,7 +550,7 @@ function M.CanUndo()
 end
 
 --- Write what undoing the newest backup puts back
-function M.GetUndoText()
+function M.BuildUndoText()
   local backup = M.GetLastBackup()
   if not backup then
     return nil

@@ -10,9 +10,9 @@ local Keybinds = Core.Keybinds
 
 local DROPDOWN_WIDTH = 260
 local LABEL_HEIGHT, LABEL_GAP = 12, 4 -- the label's line, and its gap to the dropdown
-local INFO_GAP = 8 -- the dropdown to the line under it (the Open Keybindings button, or the same-key note)
+local INFO_GAP = 8 -- from the dropdown to the line under it (the Open Keybindings button, or the same-key note)
 local INFO_BUTTON_WIDTH = 150
-local INFO_TEXT_GAP = 10 -- the button to the bound key beside it
+local INFO_TEXT_GAP = 10 -- from the button to the bound key beside it
 
 --- Get a row's height. The line under the dropdown takes room only while it shows
 local function GetRowHeight(hasLabel, hasInfo)
@@ -51,12 +51,14 @@ local function CreateInfoLine(page, holder)
       OpenKeybindings(M, options.action)
     end)
   )
+
   Options.AddTip(
     keyButton,
     "Custom key",
     "Opens the game's Keybindings, where you bind the key. Pick one nothing else uses.",
     M
   )
+
   holder.keyButton, holder.keyLine, holder.sameKeyNote = keyButton, keyLine, sameKeyNote
 end
 
@@ -93,11 +95,11 @@ end
 
 --- Show a key bound or cleared in Keybindings at once, with one handler for all of a page's key rows
 local function ListenForBindings(page)
-  if page.keyRowsListening then
+  if page.isListeningForBindings then
     return
   end
 
-  page.keyRowsListening = true
+  page.isListeningForBindings = true
   page.M:RegisterEvent("UPDATE_BINDINGS", function()
     if page.panel:IsShown() then
       RefreshKeyRows(page)

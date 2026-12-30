@@ -61,6 +61,7 @@ function UI.CreateTextBox(parent, width, height, module)
   box:SetHeight(height or SIZE.button)
   box:SetAutoFocus(false)
   UI.AddInputBox(box)
+
   local font = Theme.GetFont("text")
   if font then
     box:SetFontObject(font)
@@ -82,7 +83,7 @@ function UI.CreateTextBox(parent, width, height, module)
   return box
 end
 
---- Put a dim hint in a text box while it's empty. After SetText, call box.RefreshHint() for a test's box
+--- Put a dim hint in a text box while it's empty. After your own SetText, box.RefreshHint() sets it right at once
 ---@param box EditBox
 ---@param text string
 ---@param inset number|nil
@@ -111,11 +112,13 @@ end
 function UI.CreateCheckbox(parent, size, module)
   local checkbox = CreateFrame("CheckButton", nil, parent, UI.BACKDROP_TEMPLATE)
   checkbox:SetSize(size or UI.CHECKBOX_SIZE, size or UI.CHECKBOX_SIZE)
+
   local mark = checkbox:CreateTexture(nil, "ARTWORK")
   mark:SetPoint("CENTER")
   UI.SetIcon(mark, "check", "accent")
   checkbox:SetCheckedTexture(mark) -- the game shows it only while the box is checked
   checkbox.mark = mark
+
   local function Paint(isHovered)
     local fill = "box"
     if isHovered and checkbox:IsEnabled() then
@@ -190,18 +193,20 @@ function UI.CreateSlider(parent, width, minValue, maxValue, step, module)
   return slider
 end
 
+--- Search box
+
 --- Add the x that clears a search box, hidden until there's something to clear
 local function CreateClearButton(box)
-  local clear = CreateFrame("Button", nil, box)
-  clear:SetSize(SIZE.icon + 2, SIZE.icon + 2)
-  clear:SetPoint("RIGHT", box, "RIGHT", -BOX_TEXT_MARGIN, 0)
+  local clearButton = CreateFrame("Button", nil, box)
+  clearButton:SetSize(SIZE.icon + 2, SIZE.icon + 2)
+  clearButton:SetPoint("RIGHT", box, "RIGHT", -BOX_TEXT_MARGIN, 0)
 
-  clear.texture = clear:CreateTexture(nil, "ARTWORK")
-  clear.texture:SetPoint("CENTER")
-  UI.SetIcon(clear.texture, "close", "textDim")
-  clear:Hide()
-  box.clear = clear
-  return clear
+  clearButton.texture = clearButton:CreateTexture(nil, "ARTWORK")
+  clearButton.texture:SetPoint("CENTER")
+  UI.SetIcon(clearButton.texture, "close", "textDim")
+  clearButton:Hide()
+  box.clearButton = clearButton
+  return clearButton
 end
 
 --[[
@@ -222,13 +227,13 @@ function UI.CreateSearchBox(parent, options)
   box.icon = box:CreateTexture(nil, "ARTWORK")
   box.icon:SetPoint("LEFT", box, "LEFT", BOX_TEXT_MARGIN, 0)
   UI.SetIcon(box.icon, "search", "textDim")
-  local clear = CreateClearButton(box)
+  local clearButton = CreateClearButton(box)
 
   --- Show the hint while the box is empty, and the x while it isn't
   local function ShowHintOrClear()
     local isEmpty = (box:GetText() or "") == ""
     box.hint:SetShown(isEmpty)
-    clear:SetShown(not isEmpty)
+    clearButton:SetShown(not isEmpty)
   end
 
   local function OnTextChanged()
@@ -252,7 +257,7 @@ function UI.CreateSearchBox(parent, options)
 
   UI.SetHint(box, options.hint or "Search", SEARCH_TEXT_START) -- after the script above, which would replace the hint's
   box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
-  clear:SetScript("OnClick", function()
+  clearButton:SetScript("OnClick", function()
     box:SetSearch("")
     OnTextChanged()
   end)
@@ -261,9 +266,11 @@ function UI.CreateSearchBox(parent, options)
     return { { "Typed", tostring(box:GetText() or ""):sub(1, DEV_TEXT_MAX) }, { "Hint", tostring(box.hint:GetText()) } }
   end, options.hint or "Search")
 
-  UI.AddDevInfo(clear, "search clear button", options.module, nil, "Clear search")
+  UI.AddDevInfo(clearButton, "search clear button", options.module, nil, "Clear search")
   return box
 end
+
+--- Scroll lists
 
 --- Set the bar's value from the cursor, keeping the spot where the thumb was grabbed under it
 ---@param bar Slider
@@ -314,7 +321,7 @@ function UI.StartScrollDrag(grab, bar)
     grabOffset = thumbHeight / 2
   end
 
-  grab.dragging = true
+  grab.isDragging = true
   FollowCursor(bar, grabOffset)
   grab.drag:Start(grabOffset)
 end
@@ -323,11 +330,11 @@ end
 ---@param grab Frame
 ---@param paint fun(hovered: boolean) the thumb's color, hovered or not
 function UI.StopScrollDrag(grab, paint)
-  if not grab.dragging then
+  if not grab.isDragging then
     return
   end
 
-  grab.dragging = nil
+  grab.isDragging = nil
   grab.drag:Stop()
   paint(grab:IsMouseOver() and true or false)
 end
@@ -342,9 +349,9 @@ function UI.FitScrollBar(scroll)
   end
 
   local contentHeight = scroll.contentHeight or 0
-  local overflows = contentHeight > viewHeight + 1
-  bar:SetShown(overflows)
-  if not overflows then
+  local needsScrollBar = contentHeight > viewHeight + 1
+  bar:SetShown(needsScrollBar)
+  if not needsScrollBar then
     scroll:SetVerticalScroll(0)
     return
   end
@@ -414,7 +421,7 @@ local function CreateThumbGrab(bar, paintThumb)
 
   grab:SetScript("OnEnter", function() paintThumb(true) end)
   grab:SetScript("OnLeave", function()
-    if not grab.dragging then
+    if not grab.isDragging then
       paintThumb(false)
     end
   end)
@@ -487,6 +494,8 @@ function UI.SetListHeight(scroll, child, height)
   UI.FitScrollBar(scroll)
 end
 
+--- List rows
+
 --- Fill a list row on hover and tell its row.onEnter
 local function OnListRowEnter(row)
   if row.hoverFill then
@@ -509,8 +518,8 @@ local function OnListRowLeave(row)
   end
 end
 
---- Add a list row's icon, after its + / - button when it has one
-local function AddRowIcon(row, options)
+--- Add a list row's icon, and the + / - button left of it when it has one
+local function AddIconAndAction(row, options)
   row.icon = row:CreateTexture(nil, "ARTWORK")
   row.icon:SetSize(ROW_ICON_SIZE, ROW_ICON_SIZE)
   if not options.action then
@@ -528,6 +537,7 @@ end
 local function AddRowTexts(row, inset)
   row.count = Theme.StyleText(row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "number")
   row.count:SetPoint("RIGHT", row, "RIGHT", -inset, 0)
+
   row.text = Theme.StyleText(row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
   row.text:SetPoint("LEFT", row.icon, "RIGHT", 4, 0)
   row.text:SetPoint("RIGHT", row.count, "LEFT", -4, 0)
@@ -558,7 +568,7 @@ function UI.CreateListRow(parent, width, height, options)
 
   row:SetScript("OnEnter", OnListRowEnter)
   row:SetScript("OnLeave", OnListRowLeave)
-  AddRowIcon(row, options)
+  AddIconAndAction(row, options)
   AddRowTexts(row, options.inset or 0)
 
   UI.AddTip(

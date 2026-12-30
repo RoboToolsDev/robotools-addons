@@ -6,6 +6,8 @@ local Theme = Core.Theme
 local UI = Core.UI
 local SIZE = Theme.SIZE
 
+--- Settings
+
 local ROW_HEIGHT = SIZE.tsmRow
 local GHOST_MARGIN = 40 -- how much narrower the ghost is than the tree
 local DROP_ALPHA = 0.3 -- the lit row
@@ -42,6 +44,18 @@ local function CanDrop(tree, node, target)
     or false
 end
 
+--- Check if a dragged group may go right above or below the group at target
+local function CanPlaceBeside(tree, node, target, isBelow)
+  local options = tree.options
+  if not options.canPlaceGroup then
+    return true
+  end
+
+  local isAllowed =
+    Core.RunSafely(options.module, "checking where a group can go", options.canPlaceGroup, node.path, target, isBelow)
+  return isAllowed and true or false
+end
+
 --- Get the row under the cursor: its place in tree.rows, and how far down it the cursor is (0 to 1)
 local function GetRowAtCursor(tree)
   local distanceDown = UI.GetCursorBelowTop(tree.child)
@@ -71,7 +85,7 @@ end
 local function FindDropTarget(tree)
   local index, rowFraction = GetRowAtCursor(tree)
   local shownRow = index and tree.rows[index]
-  if not shownRow and tree.dragged and tree.dragged.isFile and tree.showTopLevelRow and IsOverEmptyRoom(tree) then
+  if not shownRow and tree.dragged and tree.dragged.isFile and tree.isTopLevelRowShown and IsOverEmptyRoom(tree) then
     return "", 1, ROW_MIDDLE
   end
 
@@ -145,17 +159,7 @@ local function FindPlace(tree, node, target, index, rowFraction)
     return nil
   end
 
-  if
-    options.canPlaceGroup
-    and not Core.RunSafely(
-      options.module,
-      "checking where a group can go",
-      options.canPlaceGroup,
-      node.path,
-      target,
-      isBelow
-    )
-  then
+  if not CanPlaceBeside(tree, node, target, isBelow) then
     return false -- no line, and no "inside it" either
   end
 
@@ -228,8 +232,8 @@ end
 
 --- Hide the marks and the "Top level" row, when a drag ends or the tree hides
 local function ClearMarks(tree)
-  local hadTopLevelRow = tree.showTopLevelRow
-  tree.dragged, tree.showTopLevelRow = nil, nil
+  local hadTopLevelRow = tree.isTopLevelRowShown
+  tree.dragged, tree.isTopLevelRowShown = nil, nil
   HideDropMarks(tree)
   if hadTopLevelRow then
     tree:Refresh()
@@ -295,7 +299,7 @@ local function StartRowDrag(tree, row)
   tree.dragged = node
   tree.drag:Start(node, GetGhostText(tree, node))
   if CanGoToTopLevel(tree, node) then
-    tree.showTopLevelRow = true
+    tree.isTopLevelRowShown = true
     tree:Refresh()
   end
 end

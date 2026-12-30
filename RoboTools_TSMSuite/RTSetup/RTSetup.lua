@@ -24,7 +24,7 @@ local TSM = Core.TSM
     removed, keptSources: our old sources taken out, and the player's same-named ones that stayed
     renamed: our groups made with the (RT) tag
   global.accountProfile: the TSM profile every character uses, false when each keeps its own, nil when never set
-  global.profilePick: how many times that profile was picked, nil for once
+  global.profilePick: the number of its latest pick, one higher each time. nil counts as 1
   global.pickApplied: { [character key] = the pick it was last moved for }
 
   A setup, called a snapshot: { format, date, tsmVersion, tsmDBVersion, fields }
@@ -247,6 +247,33 @@ function M.HasAppHelper()
   return Core.IsAddOnLoaded(APP_HELPER)
 end
 
+--- Check that TSM's saved data looks the way this version expects. When it doesn't, nothing may be written
+function M.CanUseTSMData()
+  if not TSM.HasSavedData() then
+    return false, TSM.WHY_NO_TSM
+  end
+
+  for _, field in ipairs(M.FIELDS) do
+    if M.REQUIRED[field] then
+      local value, reason = TSM.GetSetupPart(field)
+      if reason then
+        return false, reason
+      end
+
+      if type(value) ~= "table" then
+        local builtFor = ns.RTSetupData and ns.RTSetupData.tsmVersion or TSM.BUILT_FOR
+        return false,
+          (
+            "TSM doesn't keep its %s where this version expects (built for TSM %s). Nothing was changed; "
+            .. "set TSM up by hand instead."
+          ):format(M.FIELD_NAMES[field], builtFor)
+      end
+    end
+  end
+
+  return true
+end
+
 --- Check whether a choice would change anything in TSM. No mode means Start fresh
 ---@param mode string|nil
 ---@return boolean
@@ -279,8 +306,8 @@ end
 --- Check whether a newer version of the Preferred settings is out, and would change something in TSM
 ---@return boolean
 function M.IsNewerThanApplied()
-  local lastApply, preferred = M.db.global.applied, ns.RTSetupData
-  if type(lastApply) ~= "table" or type(preferred) ~= "table" or lastApply.date == preferred.date then
+  local lastApply, preferredData = M.db.global.applied, ns.RTSetupData
+  if type(lastApply) ~= "table" or type(preferredData) ~= "table" or lastApply.date == preferredData.date then
     return false
   end
   return M.HasChanges(nil, M.GetChoice()) and true or false
@@ -341,12 +368,12 @@ function M.UpgradeSnapshot(snapshot)
     return nil
   end
 
-  local itsFormat = tonumber(snapshot.format) or 1
-  if itsFormat > M.FORMAT then
+  local snapshotFormat = tonumber(snapshot.format) or 1
+  if snapshotFormat > M.FORMAT then
     return nil
   end
 
-  for format = itsFormat + 1, M.FORMAT do
+  for format = snapshotFormat + 1, M.FORMAT do
     if SNAPSHOT_MIGRATIONS[format] then
       SNAPSHOT_MIGRATIONS[format](snapshot)
     end
@@ -360,33 +387,6 @@ end
 --- Make our TSM profile, empty, if TSM doesn't have it yet. Returns true, or false and why
 local function PreparePreferredProfile()
   return TSM.CreateSetupProfile(M.PREFERRED_PROFILE)
-end
-
---- Check that TSM's saved data looks the way this version expects. When it doesn't, nothing may be written
-function M.CanUseTSMData()
-  if not TSM.HasSavedData() then
-    return false, TSM.WHY_NO_TSM
-  end
-
-  for _, field in ipairs(M.FIELDS) do
-    if M.REQUIRED[field] then
-      local value, reason = TSM.GetSetupPart(field)
-      if reason then
-        return false, reason
-      end
-
-      if type(value) ~= "table" then
-        local builtFor = ns.RTSetupData and ns.RTSetupData.tsmVersion or TSM.BUILT_FOR
-        return false,
-          (
-            "TSM doesn't keep its %s where this version expects (built for TSM %s). Nothing was changed; "
-            .. "set TSM up by hand instead."
-          ):format(M.FIELD_NAMES[field], builtFor)
-      end
-    end
-  end
-
-  return true
 end
 
 -- What the module's other files share. Compare.lua and Plan.lua add theirs
@@ -416,7 +416,7 @@ function M:OnEnable()
   S.AddLoginLine(M, "saying what RT Setup did", M.TakeReportLine)
   S.AddLoginLine(M, "saying this character moved to your account's TSM profile", function()
     if hasSwitched then
-      return M.GetSwitchedLine()
+      return M.BuildSwitchedLine()
     end
   end, true)
 

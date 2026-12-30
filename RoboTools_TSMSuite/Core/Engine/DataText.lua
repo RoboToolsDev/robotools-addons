@@ -43,7 +43,7 @@ function DataText.CalculateHash(text)
   return ("%04x%04x"):format(math.floor(hash / 65536), hash % 65536)
 end
 
---- Order the keys of a table: numbers before text
+--- Check whether a key sorts before another: numbers before text
 local function IsKeyBefore(a, b)
   if type(a) == type(b) then
     return a < b

@@ -46,6 +46,7 @@ local function CreateGlow(button)
   -- The middle stretches between two fixed ends. One stretched picture pulled its right end inside a wide button
   local left, right = CreateGlowPart(button, 1), CreateGlowPart(button, 3)
   local glow = CreateGlowPart(button, 2)
+
   left:SetPoint("TOPLEFT", -GLOW.pad, GLOW.pad)
   left:SetPoint("BOTTOMLEFT", -GLOW.pad, -GLOW.pad)
   left:SetWidth(GLOW.cap)
@@ -103,7 +104,7 @@ end
 ---@param newGuide table|nil
 function Options.SetGuide(newGuide)
   guide = newGuide
-  Options.SetReloadNeeded(Options.reloadNeeded) -- no Reload UI button while guided
+  Options.SetReloadNeeded(Options.isReloadNeeded) -- no Reload UI button while guided
   if Options.RefreshGuideWindow then
     Options.RefreshGuideWindow()
   end
@@ -232,8 +233,8 @@ function Options.PlaceGuideContinue(page)
   button:SetPoint("BOTTOMRIGHT", edge, "BOTTOMRIGHT", -SECTION.pad, rise)
 end
 
---- Get the next unit down whose header shows, or nil under the page's last one
-local function GetNextUnit(page, currentUnit)
+--- Find the next unit down whose header shows, or nil under the page's last one
+local function FindNextUnit(page, currentUnit)
   local isFound
   for _, unit in ipairs(page.units) do
     if isFound and unit.header:IsShown() then
@@ -255,7 +256,7 @@ end
 
 --- Make room for Continue: start the unit below lower, or grow the page's last one. True when anything changed
 local function SetFootRoom(page, currentUnit)
-  local unitUnder = currentUnit and GetNextUnit(page, currentUnit)
+  local unitUnder = currentUnit and FindNextUnit(page, currentUnit)
   -- A header its page placed itself stays put, and Continue lies over the current unit's last row
   local loweredUnit
   if unitUnder and unitUnder.place then
@@ -349,6 +350,7 @@ local function RefreshEdge(page, currentUnit)
   Options.SetGlow(button, currentUnit ~= nil, true)
   button.rise = nil
   Options.PlaceGuideContinue(page)
+
   if currentUnit then
     local isLast = Core.RunSafely(nil, "checking the tour's last step", guide.IsLast)
     button:SetText(isLast and FINISH_TEXT or CONTINUE_TEXT)

@@ -120,8 +120,8 @@ end
 
 --- Calculate a height with the open bag row in it, but never past the screen or under the least height
 function View:CalculateHeightWithBagRow(height)
-  local withRow = height + self:GetBagRowRoom()
-  return math.max(math.min(withRow, GetScreenHeight() or withRow), self:GetLeastHeight())
+  local heightWithRow = height + self:GetBagRowRoom()
+  return math.max(math.min(heightWithRow, GetScreenHeight() or heightWithRow), self:GetLeastHeight())
 end
 
 --- Make the open window at least as tall as the groups sidebar needs
@@ -179,44 +179,44 @@ function View:FitWindow(savedSize, blocks)
   end
 end
 
---- Redraw from the bags or the bank. sort puts everything in order again, fit sizes the window too
-function View:Refresh(sort, fit)
+--- Redraw from the bags or the bank. shouldSort puts everything in order again, shouldFit sizes the window too
+function View:Refresh(shouldSort, shouldFit)
   local window = self.window
   if not (window and window:IsShown()) then
-    self.dirty = true
+    self.isDirty = true
     return
   end
 
-  self.dirty = false
+  self.isDirty = false
   self.labelWidths = nil -- measured again, since the theme may have changed
-  if sort then
+  if shouldSort then
     M.ClearCache()
     self:ReleaseFolds()
   end
 
   -- A group made, renamed or moved in TSM shows up now
-  if sort or fit then
+  if shouldSort or shouldFit then
     M.RebuildGroups()
   end
 
   local scan = M.Scan(self.spec.bank)
   self.scan = scan
-  local savedSize = fit and self:GetSavedSize()
+  local savedSize = shouldFit and self:GetSavedSize()
   if savedSize then
     self:SetWindowColumns(M.GetColumns(savedSize.width))
   end
 
-  local order = M.ArrangeSections(self, scan, sort)
+  local order = M.ArrangeSections(self, scan, shouldSort)
   local blocks = self:BuildBlocks(order)
   -- The best shape for Full Inventory's squares (M.PickColumns)
-  if fit and not savedSize then
+  if shouldFit and not savedSize then
     self:PickWindowColumns(#scan.all, blocks)
   end
 
   self:LayoutBagRow()
   local contentHeight = self:LayoutBlocks(scan, blocks)
   UI.SetListHeight(window.scroll, window.child, contentHeight)
-  if fit then
+  if shouldFit then
     self:FitWindow(savedSize, blocks)
   end
 
@@ -258,7 +258,7 @@ function View:OnSortDone(result, isOpening)
 
   self:ShowSorting(false)
   -- Opening has just put everything in order, so bags that were tidy already aren't drawn again
-  if result.moved > 0 or self.dirty or not isOpening then
+  if result.moved > 0 or self.isDirty or not isOpening then
     self:Refresh(true)
   end
 
@@ -369,17 +369,17 @@ end
 local function PlaceGroupsArrow(button)
   local groupPanel = UI.groupPanel
   local isOpen = IsGroupPanelOpen()
-  local opensLeft = true -- the bags sit on the right unless they were moved
+  local doesOpenLeft = true -- the bags sit on the right unless they were moved
   if groupPanel and groupPanel.isOnLeft then
-    opensLeft = groupPanel.isOnLeft() and true or false
+    doesOpenLeft = groupPanel.isOnLeft() and true or false
   end
 
-  local pointsLeft = opensLeft ~= isOpen
-  UI.SetIcon(button.arrow, pointsLeft and "caretLeft" or "caretRight", "text")
+  local doesPointLeft = doesOpenLeft ~= isOpen
+  UI.SetIcon(button.arrow, doesPointLeft and "caretLeft" or "caretRight", "text")
   -- Anchored to the name's middle, not the button's: that left the arrow too low on one side
   local edgeOffset = GROUPS_WIDTH / 2 - GROUPS_ARROW_EDGE - Theme.SIZE.icon / 2
   button.arrow:ClearAllPoints()
-  button.arrow:SetPoint("CENTER", button.name, "CENTER", pointsLeft and -edgeOffset or edgeOffset, 0)
+  button.arrow:SetPoint("CENTER", button.name, "CENTER", doesPointLeft and -edgeOffset or edgeOffset, 0)
 end
 
 --- Give the Groups button its name, a text of its own, and the arrow beside it
@@ -568,6 +568,7 @@ function View:CreateScroll()
   window.scroll, window.child = UI.CreateScrollList(window, self.contentWidth)
   window.scroll:SetPoint("TOPLEFT", window, "TOPLEFT", PAD, -TOP_BAND)
   window.scroll:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -PAD, BOTTOM_BAND)
+
   -- Takes the clicks, so none can land on a slot whose item just moved
   window.busy = CreateFrame("Frame", nil, window)
   window.busy:SetAllPoints(window.scroll)
@@ -584,6 +585,7 @@ function View:CreateBottomRow()
   foot:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -PAD, BOTTOM_EDGE)
   foot:SetHeight(ROW_HEIGHT)
   window.foot = foot
+
   self:CreateFreeSlots()
   if not self.spec.bank then
     self:CreateSyncNow()
@@ -591,10 +593,12 @@ function View:CreateBottomRow()
 
   window.money = Theme.StyleText(foot:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
   window.money:SetPoint("RIGHT", foot, "RIGHT", 0, 0)
+
   -- As wide as the gold's own text: a fixed width lay over Cancel
   local goldArea = CreateFrame("Frame", nil, foot)
   goldArea:SetPoint("TOPRIGHT", foot, "TOPRIGHT", 0, 0)
   goldArea:SetPoint("BOTTOMLEFT", window.money, "LEFT", 0, -ROW_HEIGHT / 2)
+
   UI.AddWindowMouse(goldArea, M)
   UI.AddTip(goldArea, { kind = "preview", lines = FillGoldTooltip, module = M, context = "showing your gold" })
   window.goldTile = goldArea
@@ -647,9 +651,9 @@ function View:SavePoint()
 end
 
 --- Pin the window by its top-left corner, so a height change only moves its bottom edge
-function View:KeepTop(atTop)
+function View:KeepTop(topEdge)
   local window = self.window
-  local left, top = window:GetLeft(), atTop or window:GetTop()
+  local left, top = window:GetLeft(), topEdge or window:GetTop()
   -- Not on screen yet
   if type(left) ~= "number" or type(top) ~= "number" then
     return
@@ -715,11 +719,11 @@ end
 
 --- Clean up after closing: the search clears, and new items count as seen, like in Blizzard's bags
 function View:OnClosed()
-  if self.closing then
+  if self.isClosing then
     return
   end
 
-  self.closing = true
+  self.isClosing = true
   if self.key == "bags" then
     -- A side panel docked on it goes with it
     UI.SetDockWindow(DOCK_NAME, nil)
@@ -748,7 +752,7 @@ function View:OnClosed()
     self.spec.onClose(self)
   end
 
-  self.closing = false
+  self.isClosing = false
 end
 
 function View:Close()

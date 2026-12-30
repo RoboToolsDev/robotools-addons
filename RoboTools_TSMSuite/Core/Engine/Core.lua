@@ -208,6 +208,7 @@ Module.__index = Module
 ---@return RoboTools.Module
 function Core:NewModule(name, spec)
   local M = setmetatable({ name = name, spec = spec, title = spec.title or name, enabled = false }, Module)
+
   --- Open the module's settings page, which its Options file makes. Nothing happens before that
   function M.OpenOptions()
     if M.optionsPage then
@@ -301,6 +302,18 @@ function Module:RegisterSlash(key, commands, callback)
   SlashCmdList[key] = callback
 end
 
+--- Set who decides at login whether a module runs: callback(M) -> true or false. Without it they all run
+---@param callback fun(M: RoboTools.Module): boolean
+function Core.SetEnabledCheck(callback)
+  Core.enabledCheck = callback
+end
+
+--[[
+  Saved settings. A module only touches M.db, never the SavedVariables global
+  db.saved = { schema = N, global = { account-wide }, profiles = { ["Horde - Roleplay PvP"] = {...} } }
+  Every character on a realm + faction shares its profile, so there is nothing to pick or name
+]]
+
 --[[
   Set the SavedVariables global that holds every module's settings. The root has a schema of its own, for changes to the
   file's layout: spec = { schema = N, migrations = { [n] = callback(root) } }
@@ -332,18 +345,6 @@ function Core.MigrateSettings(saved, latestSchema, migrations)
 
   return true
 end
-
---- Set who decides at login whether a module runs: callback(M) -> true or false. Without it they all run
----@param callback fun(M: RoboTools.Module): boolean
-function Core.SetEnabledCheck(callback)
-  Core.enabledCheck = callback
-end
-
---[[
-  Saved settings. A module only touches M.db, never the SavedVariables global
-  db.saved = { schema = N, global = { account-wide }, profiles = { ["Horde - Roleplay PvP"] = {...} } }
-  Every character on a realm + faction shares its profile, so there is nothing to pick or name
-]]
 
 ---@class RoboTools.DB
 ---@field saved table the module's saved settings, as stored

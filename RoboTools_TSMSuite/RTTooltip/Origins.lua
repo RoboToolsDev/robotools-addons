@@ -1,4 +1,4 @@
---- RT Tooltip: where a source comes from, for the options page. By its key, since TSM translates its labels
+-- RT Tooltip: where a source comes from, for the options page. By its key, since TSM translates its labels
 
 local _, ns = ...
 local Core = ns.Core
@@ -120,7 +120,8 @@ M.SOURCE_ORIGINS = SOURCE_ORIGINS
 function M.GetSourceOrigin(source, tsmLabel, isCustom)
   local origin = SOURCE_ORIGINS[strtrim(source or ""):lower()]
   if origin then
-    return origin[1], origin[2]
+    local from, line = origin[1], origin[2]
+    return from, line
   end
 
   if isCustom then

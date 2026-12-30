@@ -37,9 +37,9 @@ function M.IsDefaultBox(boxKey)
     return true
   end
 
-  for _, top in ipairs(M.GetTopBoxes()) do
-    if top.key == boxKey or M.GetBoxKey(top.path) == boxKey then
-      return Core.DNSGroup.IsDefault(top.path)
+  for _, topBox in ipairs(M.GetTopBoxes()) do
+    if topBox.key == boxKey or M.GetBoxKey(topBox.path) == boxKey then
+      return Core.DNSGroup.IsDefault(topBox.path)
     end
   end
 
@@ -70,34 +70,34 @@ end
 ---@param groupKeys string[]
 ---@return string[]
 function M.OrderBoxes(groupKeys)
-  local result, isGroup, placedKeys = {}, {}, {}
+  local orderedKeys, isGroup, placedKeys = {}, {}, {}
   for _, key in ipairs(groupKeys) do
-    result[#result + 1], isGroup[key], placedKeys[key] = key, true, true
+    orderedKeys[#orderedKeys + 1], isGroup[key], placedKeys[key] = key, true, true
   end
 
   local function InsertAfter(anchor, key)
-    local after = anchor and FindIndex(result, anchor) or 0
-    table.insert(result, after + 1, key)
+    local anchorIndex = anchor and FindIndex(orderedKeys, anchor) or 0
+    table.insert(orderedKeys, anchorIndex + 1, key)
     placedKeys[key] = true
   end
 
   local function FindLastGroupBox()
-    for index = #result, 1, -1 do
-      if isGroup[result[index]] and result[index] ~= "keys" then
-        return result[index]
+    for index = #orderedKeys, 1, -1 do
+      if isGroup[orderedKeys[index]] and orderedKeys[index] ~= "keys" then
+        return orderedKeys[index]
       end
     end
   end
 
   --- Put a box right after the nearest one above it in the list that has its place already
   local function PlaceBuiltIn(key, list)
-    local position = FindIndex(list, key)
-    for indexAbove = (position or 1) - 1, 1, -1 do
+    local keyIndex = FindIndex(list, key)
+    for indexAbove = (keyIndex or 1) - 1, 1, -1 do
       local entry = list[indexAbove]
       if entry == GROUPS then
-        local last = FindLastGroupBox()
-        if last then
-          return InsertAfter(last, key)
+        local lastGroupKey = FindLastGroupBox()
+        if lastGroupKey then
+          return InsertAfter(lastGroupKey, key)
         end
       elseif placedKeys[entry] then
         return InsertAfter(entry, key)
@@ -116,7 +116,7 @@ function M.OrderBoxes(groupKeys)
     end
   end
 
-  return result
+  return orderedKeys
 end
 
 --- List every box in order for the RT Bags page, on or off
@@ -129,8 +129,8 @@ function M.GetPageBoxes()
   end
 
   local groupKeys, pathOf = {}, {}
-  for _, top in ipairs(M.GetTopBoxes()) do
-    groupKeys[#groupKeys + 1], pathOf[top.key] = top.key, top.path
+  for _, topBox in ipairs(M.GetTopBoxes()) do
+    groupKeys[#groupKeys + 1], pathOf[topBox.key] = topBox.key, topBox.path
   end
 
   local boxes = {}
@@ -173,14 +173,14 @@ local function IsSameOrder(boxes, order)
 end
 
 --- Find the group a moved group goes beside: above the next group's box, else below the last one (true then)
-local function FindNeighborGroup(order, boxOf, target)
-  for index = target + 1, #order do
+local function FindNeighborGroup(order, boxOf, targetIndex)
+  for index = targetIndex + 1, #order do
     if boxOf[order[index]].group then
       return boxOf[order[index]].path
     end
   end
 
-  for index = target - 1, 1, -1 do
+  for index = targetIndex - 1, 1, -1 do
     if boxOf[order[index]].group then
       return boxOf[order[index]].path, true
     end
@@ -188,8 +188,8 @@ local function FindNeighborGroup(order, boxOf, target)
 end
 
 --- Move a group in TSM to where its box went. False, with the reason told, when it can't
-local function MoveGroupWithBox(path, order, boxOf, target)
-  local besidePath, isBelow = FindNeighborGroup(order, boxOf, target)
+local function MoveGroupWithBox(path, order, boxOf, targetIndex)
+  local besidePath, isBelow = FindNeighborGroup(order, boxOf, targetIndex)
   if not besidePath then
     return true
   end
@@ -215,22 +215,22 @@ function M.PlaceBox(key, besideKey, isBelow)
 
   local boxes = M.GetPageBoxes()
   local order, boxOf = ListOtherKeys(boxes, key)
-  local target = FindIndex(order, besideKey)
-  if not (boxOf[key] and target) then
+  local targetIndex = FindIndex(order, besideKey)
+  if not (boxOf[key] and targetIndex) then
     return false
   end
 
   if isBelow then
-    target = target + 1
+    targetIndex = targetIndex + 1
   end
 
-  table.insert(order, target, key)
+  table.insert(order, targetIndex, key)
   if IsSameOrder(boxes, order) then
     return false
   end
 
   local movedBox = boxOf[key]
-  if movedBox.group and not MoveGroupWithBox(movedBox.path, order, boxOf, target) then
+  if movedBox.group and not MoveGroupWithBox(movedBox.path, order, boxOf, targetIndex) then
     return false
   end
 
@@ -244,9 +244,9 @@ end
 
 --- Find a top-level group's box key, or nil for a subgroup
 local function FindTopBoxKey(path)
-  for _, top in ipairs(M.GetTopBoxes()) do
-    if top.path == path then
-      return top.key
+  for _, topBox in ipairs(M.GetTopBoxes()) do
+    if topBox.path == path then
+      return topBox.key
     end
   end
 end
@@ -490,14 +490,14 @@ end
 ---@return string[] paths
 function M.GetTreePaths(item)
   local paths = {}
-  local function Add(sectionKey)
+  local function AddTreePath(sectionKey)
     paths[#paths + 1] = Core.DNSGroup.GetRolePath(M.GetSectionRole(sectionKey)) or ("view:" .. sectionKey)
   end
 
   local key = item.section or "all"
-  Add(key)
+  AddTreePath(key)
   if key == NO_SUGGESTION_ROW or Core.Flags.Has(key) then
-    Add(SUGGEST_BOX)
+    AddTreePath(SUGGEST_BOX)
   end
 
   return paths
@@ -508,19 +508,19 @@ end
 ---@param viewKey string
 ---@return string|nil
 function M.FindFoldedGroupAbove(path, viewKey)
-  local over
+  local outermostKey
   local parent = Core.FileSystem.GetParent(path)
   while parent ~= "" and Core.FileSystem.GetParent(parent) ~= "" do
     local key = M.GetFoldKey(parent)
     -- One the bags don't show (its eye off) hides nothing: there'd be no label to open it again
     if M.HasFold(key) and M.IsCollapsed(key, viewKey) then
-      over = key
+      outermostKey = key
     end
 
     parent = Core.FileSystem.GetParent(parent)
   end
 
-  return over
+  return outermostKey
 end
 
 --- Tell the windows and every group tree that a fold changed. Takeover.lua sets this

@@ -63,7 +63,7 @@ function Options.CreateDropMarker(parent, width)
   return marker
 end
 
---- The reorder list's parts
+--- After a change
 
 --- Redraw the list after a change it made, then let the page redraw what else shows it
 local function OnListChanged(list)
@@ -78,6 +78,8 @@ local function RunChange(list, change, ...)
   Core.RunSafely(list.module, list.context, change, ...)
   OnListChanged(list)
 end
+
+--- Dragging
 
 --- Get how many rows below the list's top the cursor is (1.5 is halfway down the second row)
 local function GetCursorRowsDown(list)
@@ -99,13 +101,13 @@ local function GetDepth(items, index)
   return items[index] and items[index].depth or 0
 end
 
---- Get the key of the holder this row is in, or is
-local function GetHolderKey(items, index)
+--- Find the key of the holder this row is in, or is
+local function FindHolderKey(items, index)
   while index > 1 and GetDepth(items, index) > 0 do index = index - 1 end
   return items[index].holds and items[index].key or nil
 end
 
---- Get the index of the last row that moves with the dragged one: the rows inside it when it's a holder
+--- Find the index of the last row that moves with the dragged one: the rows inside it when it's a holder
 local function FindLastMovingIndex(items, draggedIndex)
   local lastMovingIndex = draggedIndex
   while items[draggedIndex].holds and items[lastMovingIndex + 1] and GetDepth(items, lastMovingIndex + 1) > 0 do
@@ -135,26 +137,26 @@ end
 
 --- Find the row number the gold line goes under, and the holder it lands in (nil for none)
 local function FindRowLanding(items, rowsDown)
-  local after = math.max(0, math.min(#items, math.floor(rowsDown + 0.5)))
-  local rowAbove = items[after]
+  local rowAboveLine = math.max(0, math.min(#items, math.floor(rowsDown + 0.5)))
+  local itemAbove = items[rowAboveLine]
 
   -- Between two rows inside a holder, or right under a holder that has rows: inside it, at that spot
-  if items[after + 1] and GetDepth(items, after + 1) > 0 then
-    return after, GetHolderKey(items, after + 1)
+  if items[rowAboveLine + 1] and GetDepth(items, rowAboveLine + 1) > 0 then
+    return rowAboveLine, FindHolderKey(items, rowAboveLine + 1)
   end
 
   -- On the lower half of a holder's last row, or of an empty holder: inside it, at the end
-  if rowAbove and (GetDepth(items, after) > 0 or rowAbove.holds) and rowsDown < after then
-    return after, GetHolderKey(items, after)
+  if itemAbove and (GetDepth(items, rowAboveLine) > 0 or itemAbove.holds) and rowsDown < rowAboveLine then
+    return rowAboveLine, FindHolderKey(items, rowAboveLine)
   end
 
-  return after, nil
+  return rowAboveLine, nil
 end
 
 --- Find the first row after the line, at the level it lands on, that isn't moving itself
-local function FindKeyBelowLine(items, after, intoHolder, draggedIndex)
+local function FindKeyBelowLine(items, rowAboveLine, intoHolder, draggedIndex)
   local lastMovingIndex = FindLastMovingIndex(items, draggedIndex)
-  for index = after + 1, #items do
+  for index = rowAboveLine + 1, #items do
     local isMoving = index >= draggedIndex and index <= lastMovingIndex
     -- Past the end of that holder, so it lands at its end
     if intoHolder and GetDepth(items, index) == 0 then
@@ -169,52 +171,55 @@ local function FindKeyBelowLine(items, after, intoHolder, draggedIndex)
   return nil
 end
 
+--- Find the index of the item with this key
+local function FindItemIndex(items, key)
+  for index, item in ipairs(items) do
+    if item.key == key then
+      return index
+    end
+  end
+end
+
 --- Find where a dragged row lands in a nested list, for a cursor this many rows below the list's top
 local function FindDropSlot(list, key, rowsDown)
   local items = list.options.items()
-  local draggedIndex
-  for index, item in ipairs(items) do
-    if item.key == key then
-      draggedIndex = index
-    end
-  end
-
+  local draggedIndex = FindItemIndex(items, key)
   if not draggedIndex then
     return nil
   end
 
   local dragged = items[draggedIndex]
   rowsDown = math.max(0, math.min(#items, rowsDown))
-  local rowAboveLine, intoHolder -- the row number the gold line sits under, and the holder it lands in
+  local rowAboveLine, intoHolder
   if dragged.holds or dragged.top then
     rowAboveLine = FindBlockLanding(items, rowsDown) -- it only lands between whole blocks
   else
     rowAboveLine, intoHolder = FindRowLanding(items, rowsDown)
   end
 
-  local before = FindKeyBelowLine(items, rowAboveLine, intoHolder, draggedIndex)
-  return { before = before, into = intoHolder, rowAboveLine = rowAboveLine }
+  local beforeKey = FindKeyBelowLine(items, rowAboveLine, intoHolder, draggedIndex)
+  return { before = beforeKey, into = intoHolder, rowAboveLine = rowAboveLine }
 end
 
 --- Move the gold line to where the dragged row would land, every frame of a drag
 local function MarkLanding(list, key)
-  local after, inset -- the line sits under row number after, this far in from the left
+  local rowAboveLine, inset -- inset: how far in from the left the line starts
   if list.options.nested then
     local rowsDown = GetCursorRowsDown(list)
     local slot = rowsDown and list.FindDropSlot(key, rowsDown)
     if slot then
-      after, inset = slot.rowAboveLine, slot.into and LIST_INDENT or 0
+      rowAboveLine, inset = slot.rowAboveLine, slot.into and LIST_INDENT or 0
     end
   else
     local target = GetTargetIndex(list)
     if target then
-      after, inset = target - 1, 0
+      rowAboveLine, inset = target - 1, 0
     end
   end
 
-  if after then
+  if rowAboveLine then
     list.marker:ClearAllPoints()
-    list.marker:SetPoint("TOPLEFT", list, "TOPLEFT", inset, -after * list.rowHeight + 1)
+    list.marker:SetPoint("TOPLEFT", list, "TOPLEFT", inset, -rowAboveLine * list.rowHeight + 1)
     list.marker:SetWidth(list.rowWidth - inset)
     list.marker:Show()
   end
@@ -225,11 +230,22 @@ local function OnDragStart(list, row)
   list.drag:Start(row.key, row.label)
 end
 
+--- Move a dropped row of a plain list to the gold line's spot
+local function DropInPlainList(list, key, target)
+  local fromIndex = FindItemIndex(list.options.items(), key)
+  -- The gold line sits between rows, so a drop below itself lands one higher
+  if fromIndex and target > fromIndex then
+    target = target - 1
+  end
+
+  list.MoveTo(key, target)
+end
+
 --- Move a dropped row to where the gold line was
 local function OnDrop(list)
-  local nested = list.options.nested
-  local rowsDown = nested and GetCursorRowsDown(list)
-  local target = not nested and GetTargetIndex(list)
+  local isNested = list.options.nested
+  local rowsDown = isNested and GetCursorRowsDown(list)
+  local target = not isNested and GetTargetIndex(list)
   local key = list.drag:Stop()
 
   if key and rowsDown then
@@ -238,19 +254,7 @@ local function OnDrop(list)
       list.Place(key, slot.before, slot.into)
     end
   elseif key and target then
-    local fromIndex
-    for itemIndex, item in ipairs(list.options.items()) do
-      if item.key == key then
-        fromIndex = itemIndex
-      end
-    end
-
-    -- The gold line sits between rows, so a drop below itself lands one higher
-    if fromIndex and target > fromIndex then
-      target = target - 1
-    end
-
-    list.MoveTo(key, target)
+    DropInPlainList(list, key, target)
   end
 end
 
@@ -270,6 +274,8 @@ local function CreateDragParts(list, page)
   })
   list.dragDriver = list.drag.driver
 end
+
+--- A row's parts
 
 --- Make a row's name a box to type in. Enter or a click away saves, Esc puts the saved name back
 local function AddNameBox(list, row)
@@ -307,7 +313,7 @@ end
 --- Add a row's minus button, on its left or by the grip
 local function AddMinusButton(list, row)
   row.minus = Options.CreateSmallButton(row, "-", LIST_BUTTON_SIZE)
-  if list.minusOnRight then
+  if list.isMinusOnRight then
     row.minus:SetPoint("RIGHT", row, "RIGHT", -LIST_GRIP_ROOM, 0)
   else
     row.minus:SetPoint("LEFT", row, "LEFT", 0, 0)
@@ -428,6 +434,31 @@ local function GetAvailableRow(list, index)
   return row
 end
 
+--- Showing the list
+
+--- Show a row's name in its box, or as plain text for a row that keeps its name
+local function RefreshNameBox(row, item, isPlain)
+  row.edit:SetShown(not isPlain)
+  row.text:SetShown(isPlain)
+  -- Leave a name alone while it's being typed
+  if not (row.edit.HasFocus and row.edit:HasFocus()) then
+    row.edit:SetText(item.label)
+    row.edit:SetCursorPosition(0)
+  end
+end
+
+--[[
+  Place a row of a nested list, and show the band behind it when it's a holder.
+  A row inside a holder starts further in and is narrower, so its grip stays at the list's right edge
+]]
+local function PlaceNestedRow(list, row, index, item)
+  local indent = (item.depth or 0) * LIST_INDENT
+  row:ClearAllPoints()
+  row:SetPoint("TOPLEFT", list, "TOPLEFT", indent, -(index - 1) * list.rowHeight)
+  row:SetWidth(list.rowWidth - indent)
+  row.band:SetShown(item.holds and true or false)
+end
+
 --- Show an item on one of the list's rows
 local function RefreshRow(list, index, item)
   local row = GetListRow(list, index)
@@ -435,6 +466,7 @@ local function RefreshRow(list, index, item)
   row.text:SetText(item.label)
   local isFixed = item.fixed and true or false
   local isPlain = isFixed or (item.plain and true or false)
+
   if row.minus then
     row.minus:SetShown(not isFixed and not item.keep)
   end
@@ -446,22 +478,11 @@ local function RefreshRow(list, index, item)
   end
 
   if row.edit then
-    row.edit:SetShown(not isPlain)
-    row.text:SetShown(isPlain)
-    -- Leave a name alone while it's being typed
-    if not (row.edit.HasFocus and row.edit:HasFocus()) then
-      row.edit:SetText(item.label)
-      row.edit:SetCursorPosition(0)
-    end
+    RefreshNameBox(row, item, isPlain)
   end
 
-  -- A row inside another sits further in, with its grip still at the list's right edge
   if list.options.nested then
-    local indent = (item.depth or 0) * LIST_INDENT
-    row:ClearAllPoints()
-    row:SetPoint("TOPLEFT", list, "TOPLEFT", indent, -(index - 1) * list.rowHeight)
-    row:SetWidth(list.rowWidth - indent)
-    row.band:SetShown(item.holds and true or false)
+    PlaceNestedRow(list, row, index, item)
   end
 
   if row.note then
@@ -513,6 +534,8 @@ local function RefreshList(list)
   list:SetHeight(math.max(height, 1))
 end
 
+--- Making the list
+
 --- Give the list what its page and its own rows can ask of it
 local function AddListActions(list)
   local options = list.options
@@ -522,8 +545,8 @@ local function AddListActions(list)
   function list.MoveTo(key, index) RunChange(list, options.move, key, index) end
   function list.Remove(key) RunChange(list, options.remove, key) end
   function list.Rename(key, text) RunChange(list, options.rename, key, text) end
-  function list.Place(key, before, intoHolder)
-    RunChange(list, options.move, key, before, intoHolder)
+  function list.Place(key, beforeKey, intoHolder)
+    RunChange(list, options.move, key, beforeKey, intoHolder)
   end
 
   function list.Add(key) RunChange(list, options.add, key) end
@@ -537,8 +560,8 @@ end
 local function SetColumns(list)
   local options = list.options
   -- A nested list has its minus on the right, so the left edge only shows what's inside what
-  list.minusOnRight = options.nested and options.remove and true or false
-  list.nameLeft = (options.remove and not list.minusOnRight) and LIST_BUTTON_ROOM or 2
+  list.isMinusOnRight = options.nested and options.remove and true or false
+  list.nameLeft = (options.remove and not list.isMinusOnRight) and LIST_BUTTON_ROOM or 2
 
   -- A switch sits where the name would start, and the name moves right of it
   list.switchLeft = list.nameLeft
@@ -547,7 +570,7 @@ local function SetColumns(list)
   end
 
   -- Room on a row's right for the grip and a nested list's minus
-  list.rightRoom = (options.move and LIST_GRIP_ROOM or 4) + (list.minusOnRight and LIST_BUTTON_ROOM or 0)
+  list.rightRoom = (options.move and LIST_GRIP_ROOM or 4) + (list.isMinusOnRight and LIST_BUTTON_ROOM or 0)
   list.nameWidth = options.nameWidth or LIST_NAME_WIDTH
 end
 

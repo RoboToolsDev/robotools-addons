@@ -49,7 +49,7 @@ local function GetFit(itemID)
 end
 
 -- WoW Forever reads a soul bag or a mining bag as a normal one, so a bag that refuses an item is remembered
-local refusedBags = {} -- this session, by the bag's spot and item, so one swapped in is read afresh
+local refusingBags = {} -- this session, by the bag's spot and item, so one swapped in is read afresh
 
 local function GetBagSessionKey(bag)
   return bag .. ":" .. (Bags.FindBagItemID(bag) or 0)
@@ -71,7 +71,7 @@ end
 
 --- Check whether a bag refused an item, this session or ever
 local function IsRefusingBag(bag)
-  if refusedBags[GetBagSessionKey(bag)] then
+  if refusingBags[GetBagSessionKey(bag)] then
     return true
   end
   local bagItemID = Bags.FindBagItemID(bag)
@@ -80,7 +80,7 @@ end
 
 --- Remember a bag that refused an item: its spot for this session, its item for good
 local function RememberRefusingBag(bag)
-  refusedBags[GetBagSessionKey(bag)] = true
+  refusingBags[GetBagSessionKey(bag)] = true
   local bagItemID = Bags.FindBagItemID(bag)
   if bagItemID then
     GetRefusingBagItems()[bagItemID] = true
@@ -89,7 +89,7 @@ end
 
 --- Forget every bag that refused an item (/rts debug bags reset)
 function M.ForgetRefusingBags()
-  refusedBags = {}
+  refusingBags = {}
   if M.db then
     M.db.global.refusingBags = nil
   end
@@ -236,9 +236,9 @@ local function PlanStackMoves(plan, specialSlots, normalSlots)
   local partialStacks, partialItemIDs = ListPartialStacks(plan.items, specialSlots, normalSlots)
   for _, itemID in ipairs(partialItemIDs) do
     local stackKeys = partialStacks[itemID]
-    for onto = 1, #stackKeys do
-      for from = #stackKeys, onto + 1, -1 do
-        AddStackMove(plan, stackKeys[from], stackKeys[onto])
+    for ontoIndex = 1, #stackKeys do
+      for fromIndex = #stackKeys, ontoIndex + 1, -1 do
+        AddStackMove(plan, stackKeys[fromIndex], stackKeys[ontoIndex])
       end
 
       if #plan.moves >= plan.limit then
@@ -332,7 +332,7 @@ local refusedFits = {}
 
 --- Check whether a run is going, in those bags or in any
 function M.IsTidying(place)
-  return run ~= nil and (place == nil or run.where == place)
+  return run ~= nil and (place == nil or run.place == place)
 end
 
 --- Check whether a sort tidies the real bags too
@@ -345,7 +345,7 @@ function M.OnBagsChanged()
   -- The game doesn't say which bags, so both count, but not a run's own moves landing
   for place in pairs(changedSinceTidy) do
     local finishedAt = tidyFinishedAt[place]
-    local isTidysOwnMoves = (run and run.where == place) or (finishedAt and GetNow() - finishedAt < SETTLE_SECONDS)
+    local isTidysOwnMoves = (run and run.place == place) or (finishedAt and GetNow() - finishedAt < SETTLE_SECONDS)
     if not isTidysOwnMoves then
       changedSinceTidy[place] = true
     end
@@ -370,26 +370,26 @@ local function IsCursorHolding()
   return false
 end
 
-local mutedErrorLines = false -- true only when a run muted them, since another addon may keep them off
+local areErrorLinesMuted = false -- true only when a run muted them, since another addon may keep them off
 
 --- Mute the game's red error lines during a run, so the tidy's own refusals don't show
 local function MuteErrorLines()
-  if mutedErrorLines or not (UIErrorsFrame and UIErrorsFrame.IsEventRegistered) then
+  if areErrorLinesMuted or not (UIErrorsFrame and UIErrorsFrame.IsEventRegistered) then
     return
   end
 
   if UIErrorsFrame:IsEventRegistered("UI_ERROR_MESSAGE") then
     UIErrorsFrame:UnregisterEvent("UI_ERROR_MESSAGE")
-    mutedErrorLines = true
+    areErrorLinesMuted = true
   end
 end
 
 --- Turn the red error lines back on, if a run muted them
 local function RestoreErrorLines()
-  if not mutedErrorLines then
+  if not areErrorLinesMuted then
     return
   end
-  mutedErrorLines = false
+  areErrorLinesMuted = false
   UIErrorsFrame:RegisterEvent("UI_ERROR_MESSAGE")
 end
 
@@ -399,24 +399,24 @@ end
 
 --- End the run. stopReason says why it ended early
 local function FinishRun(stopReason)
-  local finished = run
+  local finishedRun = run
   run = nil
   RestoreErrorLines()
-  changedSinceTidy[finished.where] = stopReason ~= nil
+  changedSinceTidy[finishedRun.place] = stopReason ~= nil
   if stopReason == "blocked" then
-    gameBlocks[finished.where] = true
+    gameBlocks[finishedRun.place] = true
   end
 
-  if finished.moved > 0 or not stopReason then
-    gameBlocks[finished.where] = nil
+  if finishedRun.moved > 0 or not stopReason then
+    gameBlocks[finishedRun.place] = nil
   end
 
   if not stopReason then
-    tidyFinishedAt[finished.where] = GetNow()
+    tidyFinishedAt[finishedRun.place] = GetNow()
   end
 
-  if finished.onDone then
-    finished.onDone({ moved = finished.moved, stopped = stopReason })
+  if finishedRun.onDone then
+    finishedRun.onDone({ moved = finishedRun.moved, stopped = stopReason })
   end
 end
 
@@ -446,12 +446,12 @@ local function SendMove(fromKey, toKey)
 end
 
 --- Leave a move out for the rest of the run
-local function BlockMove(move, gameRefused)
+local function BlockMove(move, wasRefusedByGame)
   run.blocked[move.block] = true
   if move.kind == "special" then
     -- That bag isn't asked for the item again this session
     refusedFits[move.block] = true
-  elseif move.kind == "pack" and gameRefused then
+  elseif move.kind == "pack" and wasRefusedByGame then
     -- The bag refused it, so it isn't a normal one after all: nothing goes in it again, ever
     RememberRefusingBag((SplitSlotKey(move.to)))
   end
@@ -470,11 +470,11 @@ end
 
 --- Look again in a moment, in case the game sends nothing more
 local function LookAgainLater()
-  if run.waiting then
+  if run.isWaiting then
     return
   end
 
-  run.waiting = true
+  run.isWaiting = true
   local thisRun = run
   C_Timer.After(
     POLL_SECONDS,
@@ -483,7 +483,7 @@ local function LookAgainLater()
       if run ~= thisRun then
         return
       end
-      run.waiting = false
+      run.isWaiting = false
       M.ContinueTidy()
     end)
   )
@@ -499,7 +499,7 @@ local function SettleMove(state, move, now)
   local isChanged = GetSlotSignature(state, move.from) ~= move.fromBefore
     or GetSlotSignature(state, move.to) ~= move.toBefore
   if isChanged then
-    move.done = true
+    move.isDone = true
     run.moved = run.moved + 1
     -- The target stack didn't grow: the two swapped places instead of combining
     if move.kind == "stack" and GetCountAt(state, move.to) <= move.toCountBefore then
@@ -509,9 +509,9 @@ local function SettleMove(state, move, now)
     return true
   end
 
-  if run.gameRefused or now - run.sentAt >= REFUSE_AFTER_SECONDS then
-    move.done = true
-    BlockMove(move, run.gameRefused)
+  if run.wasRefusedByGame or now - run.sentAt >= REFUSE_AFTER_SECONDS then
+    move.isDone = true
+    BlockMove(move, run.wasRefusedByGame)
     return true
   end
 
@@ -520,39 +520,39 @@ end
 
 --- Check whether the moves that were sent are all done
 local function AreSentMovesDone(state)
-  local stillWaiting, now = false, GetNow()
+  local isStillWaiting, now = false, GetNow()
   for _, move in ipairs(run.sent) do
-    if not move.done and not SettleMove(state, move, now) then
-      stillWaiting = true
+    if not move.isDone and not SettleMove(state, move, now) then
+      isStillWaiting = true
     end
   end
 
-  return not stillWaiting
+  return not isStillWaiting
 end
 
 --- Send a pass of moves. Returns the ones on their way and whether any was refused, or nil when the game blocked us
 local function SendMoves(state, moves)
-  local sent, refusedAny = {}, false
+  local sent, wasAnyRefused = {}, false
 
   for _, move in ipairs(moves) do
-    run.gameBlocked = false
+    run.wasBlockedByGame = false
     -- What both slots hold before the move, to tell later whether it landed
     move.fromBefore, move.toBefore = GetSlotSignature(state, move.from), GetSlotSignature(state, move.to)
     move.toCountBefore = GetCountAt(state, move.to)
     if move.kind == "pack" and IsRefusingBag((SplitSlotKey(move.to))) then
       -- Planned before that bag refused another move of this pass, so it isn't sent
-      refusedAny = true
+      wasAnyRefused = true
     elseif SendMove(move.from, move.to) then
       sent[#sent + 1] = move
-    elseif run.gameBlocked then
+    elseif run.wasBlockedByGame then
       return nil -- the game stopped us, not the bag, so nothing is remembered about it
     else
       BlockMove(move, true)
-      refusedAny = true
+      wasAnyRefused = true
     end
   end
 
-  return sent, refusedAny
+  return sent, wasAnyRefused
 end
 
 --- Send the next moves and look again later, or end the run when there are none
@@ -568,15 +568,15 @@ local function SendNextMoves(state)
     end
 
     run.passes = run.passes + 1
-    local sent, refusedAny = SendMoves(state, moves)
+    local sent, wasAnyRefused = SendMoves(state, moves)
     if not sent then
       return FinishRun("blocked")
     end
 
     if #sent > 0 then
-      run.sent, run.sentAt, run.gameRefused = sent, GetNow(), false
-    elseif refusedAny then
-      state = M.ReadTidyState(run.where) -- all refused on the spot, so plan again from a fresh look
+      run.sent, run.sentAt, run.wasRefusedByGame = sent, GetNow(), false
+    elseif wasAnyRefused then
+      state = M.ReadTidyState(run.place) -- all refused on the spot, so plan again from a fresh look
     end
   end
 
@@ -589,7 +589,7 @@ local function TakeLook()
     return FinishRun("combat")
   end
 
-  local state = M.ReadTidyState(run.where)
+  local state = M.ReadTidyState(run.place)
   if run.sent then
     if not AreSentMovesDone(state) then
       if GetNow() - run.sentAt > LOCK_TIMEOUT_SECONDS then
@@ -601,8 +601,8 @@ local function TakeLook()
 
     run.sent = nil
     -- A normal bag that just refused an item takes nothing from now on, so read the bags again
-    if run.gameRefused then
-      state = M.ReadTidyState(run.where)
+    if run.wasRefusedByGame then
+      state = M.ReadTidyState(run.place)
     end
   end
 
@@ -617,15 +617,15 @@ end
 --- Carry on with the run, when an item unlocks, the bags change, or after a short wait
 function M.ContinueTidy()
   -- Picking an item up can make the game call this from inside a look
-  if not run or run.looking then
+  if not run or run.isLooking then
     return
   end
 
   -- TakeLook can end the run, so the flag is cleared on the run it was set on
   local thisRun = run
-  thisRun.looking = true
+  thisRun.isLooking = true
   TakeLook()
-  thisRun.looking = false
+  thisRun.isLooking = false
 end
 
 --- Take the game's error line as a no to the sent moves that changed nothing, instead of waiting
@@ -633,14 +633,14 @@ function M.OnGameError()
   if not (run and run.sent) then
     return
   end
-  run.gameRefused = true
+  run.wasRefusedByGame = true
   M.ContinueTidy()
 end
 
 --- Note that the game blocked an action. During a look that's the move being sent, whichever addon the game names
 function M.OnGameBlocked()
-  if run and run.looking then
-    run.gameBlocked = true
+  if run and run.isLooking then
+    run.wasBlockedByGame = true
   end
 end
 
@@ -658,7 +658,7 @@ function M.StartTidy(place, onDone)
     return false, "holding"
   end
 
-  run = { where = place, onDone = onDone, blocked = {}, passes = 0, moved = 0 }
+  run = { place = place, onDone = onDone, blocked = {}, passes = 0, moved = 0 }
   for block in pairs(refusedFits) do run.blocked[block] = true end
   MuteErrorLines()
   M.ContinueTidy()

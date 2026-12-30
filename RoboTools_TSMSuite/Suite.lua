@@ -34,15 +34,15 @@ S.LINK_ENDED_LINES = {
   Get how solid our windows are drawn. The saved number is the slider's own, so it goes through
   UI.CalculateOpacityAlpha.
 ]]
-UI.GetOpacity = function()
+function UI.GetOpacity()
   return UI.CalculateOpacityAlpha(S.db and S.db.global.opacity or Core.Config.PANEL_OPACITY)
 end
 
-UI.GetSavedSizes = function()
+function UI.GetSavedSizes()
   return S.db and S.db.global.windowSizes
 end
 
-UI.GetSavedHelpTipChoice = function()
+function UI.GetSavedHelpTipChoice()
   return S.db and S.db.global.helpTips
 end
 
@@ -150,6 +150,7 @@ function S.AddGettingStartedStep(M, label, isDone, open, order, options)
     order = order or 99,
     optional = options.optional == true,
   }
+
   table.sort(S.gettingStartedSteps, function(a, b) return a.order < b.order end)
 end
 
@@ -163,11 +164,11 @@ S.setupRows = {}
   fill(): the value a new draft starts with. It's what's in place now, so a rerun clears nothing
   plan(value): nil when there's nothing to do, else { reload, line }, with what the ask before the reload says. It runs
     before that ask, so it only reads
-  apply(value): does it, and gives a line to say or nil. With a reload it runs after the ask, and the line comes after
+  apply(value): does it, and returns a line to say or nil. With a reload it runs after the ask, and the line comes after
     the reload, so what can fail is checked in plan
-  build(parent, get, set): draws it once and gives its frame, with its height set. set(value) picks a value and redraws
-    the page, and set(value, true) picks without the redraw. The page runs frame.Refresh, if there is one, as it loads.
-    Without underModule, the module's own page has to draw it (S.CreateSetupRowFrame), or Finish never runs it
+  build(parent, get, set): draws it once and returns its frame, with its height set. set(value) picks a value and
+    redraws the page, and set(value, true) picks without the redraw. The page runs frame.Refresh, if there is one, as it
+    loads. Without underModule, the module's own page has to draw it (S.CreateSetupRowFrame), or Finish never runs it
   shown(): false folds it away on its page. plan still decides what runs
   underModule: the Suite draws it under the module's box in Modules, while the tour runs
 ]]
@@ -203,7 +204,7 @@ end
 
 S.PrintHelpLine = PrintHelpLine
 
---- Get a module's own word for /rts: its name on screen without "RT " and spaces, so "RT Mat Link" gives "matlink"
+--- Get a module's own word for /rts: its name on screen without "RT " and spaces, so "RT Mat Link" is "matlink"
 local function GetModuleWord(M)
   return (M.title:gsub("^RT ", ""):gsub("%s", ""):lower())
 end
@@ -271,22 +272,24 @@ end
 
 S.OpenOptions = OpenOptions
 
---- Show the error log as text to copy, or empty it with "clear"
-local function OpenErrorLog(argument)
-  if strtrim(argument or ""):lower() ~= "clear" then
-    UI.OpenCopyWindow(TITLE .. ": error log", Core.Errors.BuildReport())
-    return
-  end
-
+local function ClearErrorLog()
   Core.Errors.Clear()
   S:Print("Error log cleared.")
 end
 
+--- Show the error log as text to copy, or empty it with "clear"
+local function OpenErrorLog(argument)
+  if strtrim(argument or ""):lower() == "clear" then
+    ClearErrorLog()
+    return
+  end
+
+  UI.OpenCopyWindow(TITLE .. ": error log", Core.Errors.BuildReport())
+end
+
 S.OpenErrorLog = OpenErrorLog
 S.AddCommand("errors", S, "show a copyable error log", OpenErrorLog)
-S.AddCommand("clearlog", S, "empty the error log", function()
-  OpenErrorLog("clear")
-end, true)
+S.AddCommand("clearlog", S, "empty the error log", ClearErrorLog, true)
 
 --- Get a module's settings page. A turned-off one's says why it's off, with its Enable box
 local function GetModulePage(M)

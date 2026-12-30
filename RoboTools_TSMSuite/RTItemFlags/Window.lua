@@ -13,7 +13,7 @@ local UNDO_POPUP = "ROBOTOOLS_RTITEMFLAGS_UNDO"
 local KEPT_LINE = "A backup is kept: Undo last save puts it back.\n\nYour UI will reload."
 
 -- M.window, which Frame.lua makes the first time it opens
-local editor
+local window
 
 -- The name of the source on screen
 local selectedName
@@ -64,7 +64,7 @@ local function GetListRow(index)
     return listRows[index]
   end
 
-  local row = CreateFrame("Button", nil, editor.listChild)
+  local row = CreateFrame("Button", nil, window.listChild)
   row:SetHeight(LIST_ROW_HEIGHT)
   UI.AddHoverFill(row)
 
@@ -99,7 +99,7 @@ local function GetListRow(index)
 end
 
 --- Add a heading and the names the search text is in, unless none are
-local function AddListGroup(entries, title, names, filter, markNew)
+local function AddListGroup(entries, title, names, filter, shouldMarkNew)
   local shownNames = {}
   for _, name in ipairs(names) do
     if filter == "" or name:find(filter, 1, true) then
@@ -111,10 +111,10 @@ local function AddListGroup(entries, title, names, filter, markNew)
     return
   end
 
-  entries[#entries + 1] = { header = true, text = title }
+  entries[#entries + 1] = { isHeading = true, text = title }
   for _, name in ipairs(shownNames) do
     entries[#entries + 1] =
-      { key = name, text = name .. (markNew and M.drafts[name] and (GetDimCode() .. "  new|r") or "") }
+      { key = name, text = name .. (shouldMarkNew and M.drafts[name] and (GetDimCode() .. "  new|r") or "") }
   end
 end
 
@@ -123,9 +123,9 @@ local function ShowListRow(index, entry)
   local row = GetListRow(index)
   row.key = entry.key
   row:ClearAllPoints()
-  row:SetPoint("TOPLEFT", editor.listChild, "TOPLEFT", 0, -(index - 1) * LIST_ROW_HEIGHT)
-  row:SetPoint("TOPRIGHT", editor.listChild, "TOPRIGHT", 0, -(index - 1) * LIST_ROW_HEIGHT)
-  Theme.StyleText(row.text, entry.header and "header" or "text")
+  row:SetPoint("TOPLEFT", window.listChild, "TOPLEFT", 0, -(index - 1) * LIST_ROW_HEIGHT)
+  row:SetPoint("TOPRIGHT", window.listChild, "TOPRIGHT", 0, -(index - 1) * LIST_ROW_HEIGHT)
+  Theme.StyleText(row.text, entry.isHeading and "header" or "text")
   row.text:SetText(entry.text)
   UI.SetHover(row, entry.key ~= nil and entry.key == selectedName)
   row:Show()
@@ -133,7 +133,7 @@ end
 
 --- Draw the list again, with only the names the search text is in
 function M.RefreshList(listing)
-  local filter = (editor.search:GetText() or ""):lower()
+  local filter = (window.search:GetText() or ""):lower()
   listing = listing or M.GetListing()
 
   local entries = {}
@@ -143,8 +143,8 @@ function M.RefreshList(listing)
   for index, entry in ipairs(entries) do ShowListRow(index, entry) end
   for index = #entries + 1, #listRows do listRows[index]:Hide() end
 
-  UI.SetListHeight(editor.listScroll, editor.listChild, #entries * LIST_ROW_HEIGHT)
-  editor.listEntries = entries
+  UI.SetListHeight(window.listScroll, window.listChild, #entries * LIST_ROW_HEIGHT)
+  window.listEntries = entries
 end
 
 --- Right: the notebook cell and Run's output
@@ -158,7 +158,7 @@ local function GetCodeRow(index)
     return codeRows[index]
   end
 
-  local row = CreateFrame("Frame", nil, editor.codeChild)
+  local row = CreateFrame("Frame", nil, window.codeChild)
   row:SetHeight(CODE_ROW_HEIGHT)
 
   row.code = Theme.StyleText(row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
@@ -178,23 +178,23 @@ local function GetCodeRow(index)
   return row
 end
 
-local VERDICT_TEXT = {
+local COMPARISON_RESULT_TEXT = {
   yes = function() return GetGoodCode() .. "yes|r" end,
   no = function() return GetBadCode() .. "no|r" end,
   none = function() return GetDimCode() .. "no value|r" end,
 }
 
 --- Write a line's value column, colored
-local function GetValueText(line)
+local function BuildValueText(line)
   if not line.value then
     return ""
   end
 
   if line.comparisonResult then
-    return ("%s: %s"):format(line.value, VERDICT_TEXT[line.comparisonResult]())
+    return ("%s: %s"):format(line.value, COMPARISON_RESULT_TEXT[line.comparisonResult]())
   end
 
-  if line.empty then
+  if line.hasNoValue then
     return GetDimCode() .. line.value .. "|r"
   end
 
@@ -205,14 +205,14 @@ end
 local function ShowLine(index, line)
   local row = GetCodeRow(index)
   row:ClearAllPoints()
-  row:SetPoint("TOPLEFT", editor.codeChild, "TOPLEFT", 0, -(index - 1) * CODE_ROW_HEIGHT)
-  row:SetPoint("TOPRIGHT", editor.codeChild, "TOPRIGHT", 0, -(index - 1) * CODE_ROW_HEIGHT)
+  row:SetPoint("TOPLEFT", window.codeChild, "TOPLEFT", 0, -(index - 1) * CODE_ROW_HEIGHT)
+  row:SetPoint("TOPRIGHT", window.codeChild, "TOPRIGHT", 0, -(index - 1) * CODE_ROW_HEIGHT)
   row.code:ClearAllPoints()
   row.code:SetPoint("LEFT", row, "LEFT", 4 + line.depth * CODE_INDENT, 0)
   row.code:SetPoint("RIGHT", row.value, "LEFT", -8, 0)
   row.code:SetText(PaintKeywords(line.text))
-  row.value:SetText(GetValueText(line))
-  row:SetAlpha(line.dim and DIMMED_ALPHA or 1)
+  row.value:SetText(BuildValueText(line))
+  row:SetAlpha(line.isDim and DIMMED_ALPHA or 1)
   row:Show()
 end
 
@@ -222,12 +222,12 @@ local function ShowLines(lines)
   for index, line in ipairs(lines) do ShowLine(index, line) end
   for index = #lines + 1, #codeRows do codeRows[index]:Hide() end
 
-  UI.SetListHeight(editor.codeScroll, editor.codeChild, #lines * CODE_ROW_HEIGHT)
-  editor.lines = lines
+  UI.SetListHeight(window.codeScroll, window.codeChild, #lines * CODE_ROW_HEIGHT)
+  window.lines = lines
 end
 
 --- Write what saving does to one variable, with its value and who else reads it
-local function GetUvarText(uvar, itemString, formats)
+local function BuildUvarText(uvar, itemString, formats)
   local status
   if uvar.status == "new" then
     status = GetGoodCode() .. "new|r"
@@ -251,7 +251,7 @@ local function GetUvarText(uvar, itemString, formats)
 end
 
 --- Write a run's output: the value, what it saves, each variable, and anything wrong
-local function GetRunText(run)
+local function BuildRunText(run)
   local formats = M.GetFormats()
   local textParts = {}
   local _, itemString = M.GetTestItem()
@@ -263,10 +263,10 @@ local function GetRunText(run)
 
   textParts[#textParts + 1] = GetGoldCode() .. "Saves as:|r " .. GetDimCode() .. run.text .. "|r"
   for _, uvar in ipairs(run.uvars) do
-    textParts[#textParts + 1] = GetUvarText(uvar, itemString, formats)
+    textParts[#textParts + 1] = BuildUvarText(uvar, itemString, formats)
   end
 
-  if not run.valid then
+  if not run.isValid then
     textParts[#textParts + 1] = GetBadCode() .. "TSM won't take it: " .. tostring(run.reason) .. "|r"
   end
 
@@ -279,20 +279,20 @@ end
 
 --- Show Run's output and the lines under it, then turn the buttons on or off to match
 local function ShowOutput(text, lines)
-  editor.output:SetText(text)
+  window.output:SetText(text)
   ShowLines(lines)
   M.RefreshButtons()
 end
 
 --- Run the cell on screen and show its output
 function M.RunCell()
-  if not (editor and selectedName) then
+  if not (window and selectedName) then
     return
   end
 
-  local cellText = editor.cell:GetText() or ""
+  local cellText = window.cell:GetText() or ""
   M.SetCell(selectedName, cellText)
-  editor.run = nil
+  window.run = nil
   if not cellText:find(ANYTHING) then
     ShowOutput(
       GetDimCode()
@@ -305,58 +305,68 @@ function M.RunCell()
 
   local _, itemString = M.GetTestItem()
   local run, reason, line = M.Run(selectedName, cellText, itemString)
-  editor.run = run
+  window.run = run
   if not run then
     ShowOutput(GetBadCode() .. ("Line %s: %s"):format(tostring(line or "?"), tostring(reason)) .. "|r", {})
     return
   end
 
-  ShowOutput(GetRunText(run), run.lines)
+  ShowOutput(BuildRunText(run), run.lines)
 end
 
 --- Keep what the player typed for the session. A default is read-only, so its own text goes back
 function M.OnCellEdited()
   if M.IsDefault(selectedName) then
-    editor.cell:SetText(M.GetCell(selectedName))
+    window.cell:SetText(M.GetCell(selectedName))
     return
   end
 
-  M.SetCell(selectedName, editor.cell:GetText())
-  editor.output:SetText(GetDimCode() .. "Edited: Run to see the result.|r")
+  M.SetCell(selectedName, window.cell:GetText())
+  window.output:SetText(GetDimCode() .. "Edited: Run to see the result.|r")
 
-  editor.save:SetEnabled(true)
+  -- Save runs the cell first, so an edit can always try
+  window.save:SetEnabled(true)
 end
 
---- Show one source in the pane: its name, the test item and its cell, then Run it
-local function RefreshSource(name)
-  editor.empty:Hide()
-  editor.pane:Show()
-  local badge
+--- Write what goes after a source's name: that it's a default, that it's new, or nothing
+local function BuildBadge(name)
   if M.IsDefault(name) then
-    badge = GetDimCode() .. "  default, read-only|r"
-  elseif M.drafts[name] then
-    badge = GetDimCode() .. "  new, not saved yet|r"
-  else
-    badge = ""
+    return GetDimCode() .. "  default, read-only|r"
   end
 
-  editor.sourceName:SetText(name .. badge)
+  if M.drafts[name] then
+    return GetDimCode() .. "  new, not saved yet|r"
+  end
 
+  return ""
+end
+
+--- Show the test item on its slot, or the hint to pick one
+local function RefreshTestItem()
   local link, itemString = M.GetTestItem()
   local icon = nil
   if itemString then
     icon = Item.GetIcon(itemString)
   end
 
-  editor.testIcon:SetTexture(icon)
-  editor.testText:SetText(
+  window.testIcon:SetTexture(icon)
+  window.testText:SetText(
     link and ("Test item: " .. link) or (GetDimCode() .. "Shift-click an item, or drop one here, to see values.|r")
   )
-  editor.clearTest:SetShown(link ~= nil)
+  window.clearTest:SetShown(link ~= nil)
+end
 
-  if editor.cellFor ~= name or editor.cell:HasFocus() ~= true then
-    editor.cell:SetText(M.GetCell(name))
-    editor.cellFor = name
+--- Show one source in the pane: its name, the test item and its cell, then Run it
+local function RefreshSource(name)
+  window.empty:Hide()
+  window.pane:Show()
+  window.sourceName:SetText(name .. BuildBadge(name))
+
+  RefreshTestItem()
+
+  if window.cellFor ~= name or window.cell:HasFocus() ~= true then
+    window.cell:SetText(M.GetCell(name))
+    window.cellFor = name
   end
 
   M.RunCell()
@@ -378,7 +388,7 @@ end
 
 --- Make the three popups that ask before anything is written into TSM
 local function RegisterPopups()
-  local window = function() return editor end
+  local function GetWindow() return window end
 
   UI.CreateConfirm(
     SAVE_POPUP,
@@ -386,21 +396,21 @@ local function RegisterPopups()
     CreateWriteAccept(function(popupData)
       return M.Save(popupData.name, popupData.run)
     end),
-    { accept = "Save & Reload", module = M, context = "saving a source to TSM", window = window }
+    { accept = "Save & Reload", module = M, context = "saving a source to TSM", window = GetWindow }
   )
 
   UI.CreateConfirm(
     DELETE_POPUP,
     "Delete %s from TSM?\n\n" .. KEPT_LINE,
     CreateWriteAccept(function(popupData) return M.Delete(popupData.name) end),
-    { accept = DELETE or "Delete", module = M, context = "deleting a source from TSM", window = window }
+    { accept = DELETE or "Delete", module = M, context = "deleting a source from TSM", window = GetWindow }
   )
 
   UI.CreateConfirm(
     UNDO_POPUP,
     "%s\n\nYour UI will reload.",
     CreateWriteAccept(function() return M.Undo() end),
-    { accept = "Undo & Reload", module = M, context = "undoing the last save", window = window }
+    { accept = "Undo & Reload", module = M, context = "undoing the last save", window = GetWindow }
   )
 end
 
@@ -412,13 +422,13 @@ function M.AskSave()
 
   -- What's in the cell now is what gets saved
   M.RunCell()
-  local writes, reason = M.BuildSavePlan(selectedName, editor.run)
+  local writes, reason = M.BuildSavePlan(selectedName, window.run)
   if not writes then
     M:Print(reason)
     return
   end
 
-  UI.ShowConfirm(SAVE_POPUP, M.GetPlanText(writes), nil, { name = selectedName, run = editor.run })
+  UI.ShowConfirm(SAVE_POPUP, M.BuildPlanText(writes), nil, { name = selectedName, run = window.run })
 end
 
 --- Ask to delete a saved source, or drop a new one straight away
@@ -450,14 +460,14 @@ function M.AskUndo()
     return
   end
 
-  UI.ShowConfirm(UNDO_POPUP, M.GetUndoText())
+  UI.ShowConfirm(UNDO_POPUP, M.BuildUndoText())
 end
 
 --- Turn on the bottom row's buttons that can do something now
 function M.RefreshButtons()
-  editor.save:SetEnabled(selectedName ~= nil and M.BuildSavePlan(selectedName, editor.run) ~= nil)
-  editor.delete:SetEnabled(selectedName ~= nil and M.CanDelete(selectedName) == true)
-  editor.undo:SetEnabled(M.GetLastBackup() ~= nil)
+  window.save:SetEnabled(selectedName ~= nil and M.BuildSavePlan(selectedName, window.run) ~= nil)
+  window.delete:SetEnabled(selectedName ~= nil and M.CanDelete(selectedName) == true)
+  window.undo:SetEnabled(M.GetLastBackup() ~= nil)
 end
 
 --- Opening the window, picking a source, drawing it again
@@ -477,7 +487,7 @@ end
 
 --- Draw the window again for what's picked
 function M.Refresh()
-  if not (editor and editor:IsShown()) then
+  if not (window and window:IsShown()) then
     return
   end
 
@@ -490,13 +500,13 @@ function M.Refresh()
   if selectedName then
     RefreshSource(selectedName)
   else
-    editor.pane:Hide()
-    editor.empty:Show()
+    window.pane:Hide()
+    window.empty:Show()
   end
 end
 
 function M.IsOpen()
-  return editor ~= nil and editor:IsShown()
+  return window ~= nil and window:IsShown()
 end
 
 local isFollowing = false
@@ -520,7 +530,7 @@ function M.Open(name)
     RegisterPopups()
   end
 
-  editor = M.window
+  window = M.window
   Theme.Refresh()
   if name and name ~= "" and (M.GetSources()[name] or M.drafts[name]) then
     selectedName = name
@@ -532,15 +542,15 @@ function M.Open(name)
     selectedName = listing.defaults[1] or listing.yours[1]
   end
 
-  editor:Show()
+  window:Show()
   M.Refresh()
 end
 
 --- Put this source on screen, or none when name is nil
 function M.Select(name)
   selectedName = name
-  if editor then
-    editor.cellFor = nil
+  if window then
+    window.cellFor = nil
   end
   M.Refresh()
 end

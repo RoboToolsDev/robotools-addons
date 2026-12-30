@@ -107,7 +107,7 @@ end
 
 --- Write one formula as a TSM string. It doesn't have to be on the short list
 ---@param name string a formula's name (Formulas.SOURCES)
----@param levers table<string, number> lever name -> value, always handed over (Levers.GetValues(), or (true) defaults)
+---@param levers table<string, number> lever name -> value: Levers.GetValues(), or GetValues(true) for the defaults
 ---@return string
 function Generate.WriteSource(name, levers)
   assert(Formulas.SOURCES[name], "unknown formula: " .. tostring(name))
@@ -117,7 +117,7 @@ function Generate.WriteSource(name, levers)
 end
 
 --- Write the short list as TSM strings, by name
----@param levers table<string, number> lever name -> value (always handed over, as for Generate.WriteSource)
+---@param levers table<string, number> lever name -> value, as for Generate.WriteSource
 ---@return table<string, string>
 function Generate.WriteShortList(levers)
   local strings = {}

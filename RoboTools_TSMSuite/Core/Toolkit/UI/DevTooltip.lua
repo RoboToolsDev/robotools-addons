@@ -8,6 +8,8 @@ local Core = ns.Core
 local Theme = Core.Theme
 local UI = Core.UI
 
+--- Settings
+
 local DEV_TOOLTIP_INTERVAL = 0.1 -- seconds between looks
 local MAX_PARENT_STEPS = 12 -- how far up from the frame under the mouse
 local BOX_EDGE = 8 -- the box's edge to its text
@@ -19,8 +21,10 @@ local NAME_COLOR_ROLE = "textDim" -- the field names
 local tags = setmetatable({}, { __mode = "k" }) -- frame -> { kind, module, fields, name, failed }
 local driver -- an empty frame for the event and the update. It has to stay shown, or OnUpdate stops
 local box, lines, header
-local shownFor, shownText -- the frame the box shows, and its text
+local shownFrame, shownText -- the frame the box shows, and its text
 local elapsed = 0 -- seconds since the last look
+
+--- The switches, and a frame's name and size
 
 --- Check if debug mode and the dev tooltip are both on
 ---@return boolean
@@ -52,6 +56,8 @@ end
 function UI.GetSizeText(width, height)
   return ("%dx%d"):format(width + 0.5, height + 0.5)
 end
+
+--- Tagging frames
 
 --[[
   Tag a frame for the dev tooltip. Tagging it again replaces the first tag
@@ -91,9 +97,9 @@ function UI.AddDevFields(frame, moreFields)
     return
   end
 
-  local before = tag.fields
+  local getEarlierFields = tag.fields
   tag.fields = function(self)
-    local ownFields = before and before(self)
+    local ownFields = getEarlierFields and getEarlierFields(self)
     if type(ownFields) ~= "table" then
       ownFields = {}
     end
@@ -118,6 +124,8 @@ function UI.SetDevOwner(frame, module)
     tag.module = module
   end
 end
+
+--- What the box says
 
 --- Get the owner's name: its module's title, else the nearest RoboTools frame above it
 local function GetOwnerName(frame, tag)
@@ -242,6 +250,8 @@ local function FindTaggedUnderMouse()
   end
 end
 
+--- The box
+
 --- Make the box, hidden, with its title and its lines
 local function CreateBox()
   box = CreateFrame("Frame", nil, UIParent, UI.BACKDROP_TEMPLATE)
@@ -264,9 +274,10 @@ end
 --- Place the box above the game's tooltip or the frame, or below when there's no room
 local function PlaceBox(frame)
   box:ClearAllPoints()
-  local tooltipUp = GameTooltip and GameTooltip.IsShown and GameTooltip:IsShown()
-  local anchor = tooltipUp and GameTooltip or frame
+  local isTooltipShown = GameTooltip and GameTooltip.IsShown and GameTooltip:IsShown()
+  local anchor = isTooltipShown and GameTooltip or frame
   box:SetPoint("BOTTOMLEFT", anchor, "TOPLEFT", 0, BOX_GAP)
+
   local top, screenTop = tonumber(box.GetTop and box:GetTop()), UIParent.GetTop and tonumber(UIParent:GetTop())
   if top and screenTop and top > screenTop then
     box:ClearAllPoints()
@@ -279,7 +290,7 @@ local function PlaceBox(frame)
 end
 
 local function HideBox()
-  shownFor, shownText = nil, nil
+  shownFrame, shownText = nil, nil
   if box then
     box:Hide()
   end
@@ -310,7 +321,7 @@ local function ShowBox(frame, tag)
   end
 
   local text = title .. "\n" .. table.concat(texts, "\n")
-  if box and box:IsShown() and shownFor == frame and shownText == text then
+  if box and box:IsShown() and shownFrame == frame and shownText == text then
     return
   end
 
@@ -318,8 +329,8 @@ local function ShowBox(frame, tag)
     CreateBox()
   end
 
-  local isNew = not (box:IsShown() and shownFor == frame)
-  shownFor, shownText = frame, text
+  local isNew = not (box:IsShown() and shownFrame == frame)
+  shownFrame, shownText = frame, text
   FillBox(title, texts)
   if isNew then
     -- Picks up a theme switched in TSM, once per hover
@@ -332,6 +343,8 @@ local function ShowBox(frame, tag)
 
   box:Show()
 end
+
+--- Watching the keys
 
 --- Check if Ctrl+Alt is held without Shift, which is the key for stack totals and comparing
 local function AreKeysHeld()
@@ -378,7 +391,7 @@ local function OnModifierChanged()
   end
 end
 
---- Match the two switches. Nothing is registered while they're off
+--- Start or stop the dev tooltip, as its two switches say. Nothing is registered while they're off
 function UI.RefreshDevTooltip()
   if UI.IsDevTooltipOn() then
     if not driver then

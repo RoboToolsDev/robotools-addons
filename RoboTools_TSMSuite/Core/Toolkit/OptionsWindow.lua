@@ -86,11 +86,13 @@ local function ShowPage(page)
   settingsWindow.page = page
   local index = FindTabIndex(page)
   PlaceContent(index == nil)
+
   local outerFrame = page.outer
   outerFrame:SetParent(settingsWindow.content)
   outerFrame:ClearAllPoints()
   outerFrame:SetAllPoints(settingsWindow.content)
   outerFrame:Show()
+
   if index then
     settingsWindow.tabBar:Select(index)
   end
@@ -99,7 +101,7 @@ local function ShowPage(page)
 end
 
 --- Make the page list: a button for every listed page
-local function BuildTabs()
+local function CreateTabs()
   if settingsWindow.tabBar then
     settingsWindow.tabBar:Hide()
   end
@@ -195,7 +197,7 @@ local function GetGuidedPage(page)
     return page
   end
 
-  return Core.RunSafely(nil, "finding the setup's page", guide.GetCurrentPage) or page
+  return Core.RunSafely(nil, "finding the tour's page", guide.GetCurrentPage) or page
 end
 
 --- Go to the page the tour is on
@@ -283,6 +285,19 @@ local function PlaceBubbleLink(bubble, edgeLeft)
   end
 end
 
+--- Calculate how far down the page list the bubble goes, and if that's level with the lit section
+local function CalculateBubbleOffset(bubble, listTop, edgeTop)
+  local tabsBottom = settingsWindow.tabBar and settingsWindow.tabBar:GetBottom()
+  local isBeside = type(edgeTop) == "number"
+  local offsetUnderTabs = type(tabsBottom) == "number" and (listTop - tabsBottom + BUBBLE_GAP) or LIST_PAD
+  local leastOffset = isBeside and LIST_PAD or offsetUnderTabs
+  local listHeight = tonumber(settingsWindow.pageList:GetHeight()) or 0
+  local mostOffset = listHeight - (tonumber(bubble:GetHeight()) or 0) - LIST_PAD
+  local wantedOffset = isBeside and (listTop - edgeTop) or offsetUnderTabs
+  local offset = math.max(leastOffset, math.min(wantedOffset, math.max(mostOffset, leastOffset)))
+  return offset, isBeside and offset == wantedOffset
+end
+
 --- Place the bubble level with the lit section, or under the page buttons when no lit section shows
 function Options.PlaceGuideBubble()
   local bubble = settingsWindow and settingsWindow.guideBubble
@@ -292,22 +307,15 @@ function Options.PlaceGuideBubble()
 
   local edge = not bubble.isAway and settingsWindow.page and settingsWindow.page.guideEdge
   local listTop, edgeTop = settingsWindow.pageList:GetTop(), edge and edge:IsShown() and edge:GetTop()
-  local tabsBottom = settingsWindow.tabBar and settingsWindow.tabBar:GetBottom()
   if type(listTop) ~= "number" then
     return
   end
 
-  local isBeside = type(edgeTop) == "number"
-  local offsetUnderTabs = type(tabsBottom) == "number" and (listTop - tabsBottom + BUBBLE_GAP) or LIST_PAD
-  local leastOffset = isBeside and LIST_PAD or offsetUnderTabs
-  local listHeight = tonumber(settingsWindow.pageList:GetHeight()) or 0
-  local mostOffset = listHeight - (tonumber(bubble:GetHeight()) or 0) - LIST_PAD
-  local wantedOffset = isBeside and (listTop - edgeTop) or offsetUnderTabs
-  local offset = math.max(leastOffset, math.min(wantedOffset, math.max(mostOffset, leastOffset)))
+  local offset, isLevel = CalculateBubbleOffset(bubble, listTop, edgeTop)
 
   -- The link only shows while the bubble is level with the section. A wider window moves only the section's side
   local edgeLeft = nil
-  if isBeside and offset == wantedOffset then
+  if isLevel then
     edgeLeft = edge:GetLeft()
   end
 
@@ -330,10 +338,6 @@ local function SetBubbleText(bubble, guide, currentPage)
   end
 
   bubble.text:SetText(Core.RunSafely(nil, "reading the tour's line", guide.GetText) or "")
-  -- The tour may have changed since the page loaded: another section lit, or this Continue now the last one
-  if settingsWindow.page and Options.RefreshGuide(settingsWindow.page) then
-    settingsWindow.page:LayoutAgain()
-  end
 end
 
 --- Place the buttons under the words and size the bubble to them
@@ -352,7 +356,7 @@ local function LayoutBubble(bubble)
   bubble:SetHeight(BUBBLE_PAD + textHeight + BUBBLE_GAP + buttonsHeight + BUBBLE_PAD)
 end
 
---- Set the bubble's words and buttons for where the tour stands
+--- Set the bubble's words and buttons for where the tour stands, and light that section on the page
 local function RefreshGuideBubble(guide)
   if not (guide or settingsWindow.guideBubble) then
     return
@@ -367,6 +371,12 @@ local function RefreshGuideBubble(guide)
   local currentPage = Core.RunSafely(nil, "finding the tour's page", guide.GetCurrentPage)
   bubble.isAway = settingsWindow.page ~= currentPage
   SetBubbleText(bubble, guide, currentPage)
+
+  -- The tour may have changed since the page loaded: another section lit, or this Continue now the last one
+  if not bubble.isAway and settingsWindow.page and Options.RefreshGuide(settingsWindow.page) then
+    settingsWindow.page:LayoutAgain()
+  end
+
   LayoutBubble(bubble)
 
   bubble.link:Hide()
@@ -376,11 +386,11 @@ end
 
 --- Lock the pages the tour hasn't reached and glow on the step's page
 local function RefreshPageList(guide)
-  local locked, states = {}, {}
+  local lockReasons, states = {}, {}
   for index, page in ipairs(Options.windowPages) do
     states[index] = Options.GetGuidePageState(page)
     if guide and states[index] ~= "done" and states[index] ~= "current" then
-      locked[index] = states[index] == "ahead" and AHEAD_TAB_TIP or OFF_TAB_TIP
+      lockReasons[index] = states[index] == "ahead" and AHEAD_TAB_TIP or OFF_TAB_TIP
     end
   end
 
@@ -388,10 +398,10 @@ local function RefreshPageList(guide)
     return
   end
 
-  settingsWindow.tabBar:SetLockedTabs(guide and locked or nil)
+  settingsWindow.tabBar:SetLockedTabs(guide and lockReasons or nil)
   settingsWindow.tabBar:Select(settingsWindow.tabBar.selected)
   for index, button in ipairs(settingsWindow.tabBar.buttons) do
-    Options.SetGlow(button, states[index] == "current" and not button.selected, true)
+    Options.SetGlow(button, states[index] == "current" and not button.isSelected, true)
   end
 end
 
@@ -416,6 +426,8 @@ function Options.RefreshGuideWindow()
   RefreshGuideBubble(guide)
 end
 
+--- Opening and closing
+
 --- Open the window, build what it needs and show a page: the one asked for, the tour's, or the first
 local function OpenWindowNow(page)
   Theme.Refresh() -- for a theme switched in TSM since the last time
@@ -424,7 +436,7 @@ local function OpenWindowNow(page)
   end
 
   if settingsWindow.tabCount ~= #Options.windowPages then
-    BuildTabs()
+    CreateTabs()
   end
 
   local firstPage = Options.windowPages[1]
@@ -436,6 +448,7 @@ local function OpenWindowNow(page)
 
   settingsWindow:Show()
   settingsWindow:Raise()
+
   if not Options.GetGuide() and guideStarter then
     Core.RunSafely(nil, "starting the tour", guideStarter)
   end

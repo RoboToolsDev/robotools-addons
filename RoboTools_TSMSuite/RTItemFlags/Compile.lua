@@ -16,6 +16,8 @@ for functionName, operator in pairs(Lang.COMPARE) do
   PYTHON_COMPARE[operator] = functionName
 end
 
+--- Splitting the text into tokens
+
 --- Add a token on the line the scanner is on
 local function AddToken(scanner, kind, value, rawText)
   scanner.tokens[#scanner.tokens + 1] = { kind = kind, value = value, raw = rawText or value, line = scanner.line }

@@ -5,7 +5,9 @@ local Core, M, S = ns.Core, ns.RTSetup, ns.Suite
 local Options, Theme, UI = Core.Options, Core.Theme, Core.UI
 
 local SETUP_TEXT_WIDTH = 520
-local CHOICE_ROW = 26 -- each choice's line
+local CHOICE_ROW_HEIGHT = 26 -- each choice's line
+local TITLE_GAP = 4 -- between the box's title and the two picks
+local NOTE_GAP = 6 -- above the newer version's note, and above what the choice changes
 local PARAGRAPH_GAP = Theme.SIZE.pad -- between the text's list and its closing paragraph
 -- Why to pick each choice, after its name
 local CHOICE_NOTES = { [M.MODE_ADD] = " (recommended)", [M.MODE_FRESH] = " with only RoboTools' groups" }
@@ -20,35 +22,35 @@ local function GetDimCode()
   return Options.GetCode("dim")
 end
 
---- Write the one sentence a brand-new TSM gets, or nil when the counts say more
+--- Build the one sentence a brand-new TSM gets, or nil when the counts say more
 local function BuildCleanText(mode)
   if not M.IsCleanTSM() then
     return nil
   end
 
-  local plan = M.GetApplyPlan(mode)
-  local alsoSets = M.GetTSMSettingsNote(mode)
+  local applyPlan = M.GetApplyPlan(mode)
+  local alsoSets = M.BuildTSMSettingsNote(mode)
   if alsoSets ~= "" then
     alsoSets = " " .. alsoSets
   end
 
-  if plan.copyFrom then
+  if applyPlan.copyFrom then
     return (
       'Copies your TSM profile "%s" to "%s", adds our price sources, groups and operations, and moves '
       .. "every character to it."
-    ):format(tostring(plan.copyFrom), plan.profile) .. alsoSets
-  elseif plan.rules == M.MODE_FRESH then
+    ):format(tostring(applyPlan.copyFrom), applyPlan.profile) .. alsoSets
+  elseif applyPlan.rules == M.MODE_FRESH then
     -- stylua: ignore
     return (
       'Puts all your characters on a new TSM profile, "%s", with our price sources, groups '
       .. "and settings."
-    ):format(plan.profile) .. alsoSets
+    ):format(applyPlan.profile) .. alsoSets
   end
 end
 
---- Write what a choice does and its closing paragraph: a sentence on a brand-new TSM, else the counts
-local function GetSetupChangeText(mode)
-  local waitingNote = (M.GetWaitingNote():gsub("^\n+", ""))
+--- Build what a choice does and its closing paragraph: a sentence on a brand-new TSM, else the counts
+local function BuildSetupChangeText(mode)
+  local waitingNote = (M.BuildWaitingNote():gsub("^\n+", ""))
   local cleanText = BuildCleanText(mode)
   if cleanText then
     return cleanText, waitingNote
@@ -63,32 +65,32 @@ local function GetSetupChangeText(mode)
   return text, closingText
 end
 
---- Write a choice's line for the ask before the tour's reload. It names the profile it writes
-local function GetChoiceLine(mode)
-  local plan = M.GetApplyPlan(mode)
-  local move = M.GetAccountProfile() == plan.profile and "" or " and move every character to it"
-  if plan.copyFrom then
+--- Build a choice's line for the ask before the tour's reload. It names the profile it writes
+local function BuildChoiceLine(mode)
+  local applyPlan = M.GetApplyPlan(mode)
+  local move = M.GetAccountProfile() == applyPlan.profile and "" or " and move every character to it"
+  if applyPlan.copyFrom then
     return (
       'Back up your TSM, then copy your TSM profile "%s" to a new one, "%s", add RoboTools\' TSM settings '
       .. "to the copy%s."
-    ):format(tostring(plan.copyFrom), plan.profile, move)
-  elseif plan.rules == M.MODE_ADD then
+    ):format(tostring(applyPlan.copyFrom), applyPlan.profile, move)
+  elseif applyPlan.rules == M.MODE_ADD then
     return ('Back up your TSM, then add what your TSM profile "%s" is missing of RoboTools\' TSM settings%s.'):format(
-      plan.profile,
+      applyPlan.profile,
       move
     )
   end
 
   return ('Back up your TSM, then make the TSM profile "%s" with only RoboTools\' TSM settings%s.'):format(
-    plan.profile,
+    applyPlan.profile,
     move
   )
 end
 
---- Write the ask's whole line, with the TSM settings the choice changes
-local function GetAskLine(mode)
-  local alsoSets = M.GetTSMSettingsNote(mode)
-  return GetChoiceLine(mode) .. (alsoSets ~= "" and " " .. alsoSets or "")
+--- Build the ask's whole line, with the TSM settings the choice changes
+local function BuildAskLine(mode)
+  local alsoSets = M.BuildTSMSettingsNote(mode)
+  return BuildChoiceLine(mode) .. (alsoSets ~= "" and " " .. alsoSets or "")
 end
 
 --- Check whether a choice starts picked. On a rerun only for a newer version, so it never writes TSM unasked
@@ -120,24 +122,24 @@ end
 
 --- Make the box's title, with the long form in its hover. Returns the title's frame and its text
 local function CreateBoxTitle(frame)
-  local headFrame = CreateFrame("Frame", nil, frame)
-  headFrame:SetSize(SETUP_TEXT_WIDTH, Options.CHECKBOX_ROW)
-  headFrame:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
-  local label = Theme.StyleText(headFrame:CreateFontString(nil, "ARTWORK"), "text")
-  label:SetPoint("LEFT", headFrame, "LEFT", 0, 0)
+  local titleFrame = CreateFrame("Frame", nil, frame)
+  titleFrame:SetSize(SETUP_TEXT_WIDTH, Options.CHECKBOX_ROW)
+  titleFrame:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
+  local label = Theme.StyleText(titleFrame:CreateFontString(nil, "ARTWORK"), "text")
+  label:SetPoint("LEFT", titleFrame, "LEFT", 0, 0)
   label:SetText(SETUP_BOX_LABEL)
-  Options.AddTip(headFrame, nil, function()
+  Options.AddTip(titleFrame, nil, function()
     return SETUP_BOX_TIP:format(M.GetTargetProfile())
   end, M, label)
 
-  return headFrame, label
+  return titleFrame, label
 end
 
 --- Make one choice's checkbox with its name, the index-th row. onClick(mode) is what a click does
 local function CreatePick(choice, index, mode, onClick)
   local pick = UI.CreateCheckbox(choice, nil, M)
   UI.SetDevName(pick, "Set up " .. M.CHOICE_LABELS[mode])
-  pick:SetPoint("TOPLEFT", choice, "TOPLEFT", 0, -(index - 1) * CHOICE_ROW)
+  pick:SetPoint("TOPLEFT", choice, "TOPLEFT", 0, -(index - 1) * CHOICE_ROW_HEIGHT)
   local pickLabel = Theme.StyleText(choice:CreateFontString(nil, "ARTWORK"), "text")
   pickLabel:SetPoint("LEFT", pick, "RIGHT", 6, 0)
   pickLabel:SetText(M.CHOICE_LABELS[mode] .. GetDimCode() .. CHOICE_NOTES[mode] .. "|r")
@@ -150,10 +152,10 @@ local function CreatePick(choice, index, mode, onClick)
 end
 
 --- Make the two picks under the title. One at a time, like radio buttons, and a pick writes nothing by itself
-local function CreateChoicePicks(frame, headFrame, onClick)
+local function CreateChoicePicks(frame, titleFrame, onClick)
   local choice = CreateFrame("Frame", nil, frame)
-  choice:SetSize(SETUP_TEXT_WIDTH, CHOICE_ROW * #M.CHOICE_ORDER)
-  choice:SetPoint("TOPLEFT", headFrame, "BOTTOMLEFT", 0, -4)
+  choice:SetSize(SETUP_TEXT_WIDTH, CHOICE_ROW_HEIGHT * #M.CHOICE_ORDER)
+  choice:SetPoint("TOPLEFT", titleFrame, "BOTTOMLEFT", 0, -TITLE_GAP)
   local picks = {}
   for index, mode in ipairs(M.CHOICE_ORDER) do
     picks[index] = CreatePick(choice, index, mode, onClick)
@@ -176,18 +178,18 @@ local function PlaceNewerNote(frame, mode, noNewerNote)
   changes:ClearAllPoints()
   local newerText = ""
   if mode and not noNewerNote then
-    newerText = M.GetNewerNote()
+    newerText = M.BuildNewerNote()
   end
 
   newerNote:Set(newerText, "warn")
   newerNote:SetShown(newerText ~= "")
   if newerText == "" then
-    changes:SetPoint("TOPLEFT", frame.slot, "BOTTOMLEFT", 0, -6)
+    changes:SetPoint("TOPLEFT", frame.slot, "BOTTOMLEFT", 0, -NOTE_GAP)
     return 0
   end
 
-  local noteRoom = (tonumber(newerNote:GetHeight()) or 0) + 6
-  changes:SetPoint("TOPLEFT", newerNote, "BOTTOMLEFT", 0, -6)
+  local noteRoom = (tonumber(newerNote:GetHeight()) or 0) + NOTE_GAP
+  changes:SetPoint("TOPLEFT", newerNote, "BOTTOMLEFT", 0, -NOTE_GAP)
   return noteRoom
 end
 
@@ -195,7 +197,7 @@ end
 local function ShowChangeText(frame, mode)
   local text, closingText = "", ""
   if mode then
-    text, closingText = GetSetupChangeText(mode)
+    text, closingText = BuildSetupChangeText(mode)
   else
     text = GetDimCode() .. UNPICKED_LINE .. "|r"
   end
@@ -219,10 +221,10 @@ local function RefreshChoiceBox(frame, mode, noNewerNote, slotHeight)
   local closingRoom = ShowChangeText(frame, mode)
   frame:SetHeight(
     Options.CHECKBOX_ROW
-      + 4
-      + CHOICE_ROW * #M.CHOICE_ORDER
+      + TITLE_GAP
+      + CHOICE_ROW_HEIGHT * #M.CHOICE_ORDER
       + slotRoom
-      + 6
+      + NOTE_GAP
       + noteRoom
       + (tonumber(frame.changes:GetStringHeight()) or 0)
       + closingRoom
@@ -244,8 +246,8 @@ end
 function M.CreateChoiceBox(parent, getter, setter, canUnpick, noNewerNote, slotHeight)
   local frame = CreateFrame("Frame", nil, parent)
   frame:SetSize(SETUP_TEXT_WIDTH, Options.CHECKBOX_ROW)
-  local headFrame, label = CreateBoxTitle(frame)
-  local choice = CreateChoicePicks(frame, headFrame, function(mode)
+  local titleFrame, label = CreateBoxTitle(frame)
+  local choice = CreateChoicePicks(frame, titleFrame, function(mode)
     local isUnpick = GetValueMode(getter()) == mode and canUnpick()
     setter(not isUnpick and mode)
   end)
@@ -255,7 +257,7 @@ function M.CreateChoiceBox(parent, getter, setter, canUnpick, noNewerNote, slotH
   slot:SetSize(SETUP_TEXT_WIDTH, 0)
   slot:SetPoint("TOPLEFT", choice, "BOTTOMLEFT", 0, 0)
   local newerNote = Options.CreateNote(frame, SETUP_TEXT_WIDTH) -- about a newer version
-  newerNote:SetPoint("TOPLEFT", slot, "BOTTOMLEFT", 0, -6)
+  newerNote:SetPoint("TOPLEFT", slot, "BOTTOMLEFT", 0, -NOTE_GAP)
   local changes = CreateParagraph(frame)
   -- What stays, and where to restore
   local closingLabel = CreateParagraph(frame)
@@ -290,7 +292,7 @@ S.AddSetupRow(M, {
     end
 
     if mode and M.CanApplyPreferred(mode) then
-      return { reload = true, line = GetAskLine(mode) }
+      return { reload = true, line = BuildAskLine(mode) }
     end
   end,
   --- What it returns is said after the reload. The report is taken here, so no login line says it again

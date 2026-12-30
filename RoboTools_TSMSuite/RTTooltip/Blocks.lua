@@ -169,23 +169,23 @@ end
 
 --- Check which of TSM's blocks have one of ours on the player's lines
 local function FindBlocksOnLines()
-  local isOn = { crafting = false, disenchant = false }
+  local blocksOn = { crafting = false, disenchant = false }
   for _, line in ipairs(M.GetLines()) do
     local block = line.on and M.GetSourceBlock(line.source)
     if block then
-      isOn[block.tsm] = true
+      blocksOn[block.tsm] = true
     end
   end
 
-  return isOn
+  return blocksOn
 end
 
 --- Check whether a block on the player's lines is hidden because TSM shows its own
 ---@return boolean
 function M.HasHiddenBlock()
-  local isOn = FindBlocksOnLines()
+  local blocksOn = FindBlocksOnLines()
   for _, block in pairs(M.BLOCKS) do
-    if isOn[block.tsm] and M.IsBlockShownByTSM(block) then
+    if blocksOn[block.tsm] and M.IsBlockShownByTSM(block) then
       return true
     end
   end
@@ -193,7 +193,10 @@ function M.HasHiddenBlock()
   return false
 end
 
--- So RoboTools' setup turns off only the blocks ours replace. By the module's switch, which counts after setup's reload
+--[[
+  So RoboTools' setup turns off only the blocks ours replace. It goes by the module's switch, since setup may have just
+  changed it and not reloaded yet.
+]]
 TSM.SetBlockStandIns(function()
   local isOn = M.db ~= nil and (not Core.enabledCheck or Core.enabledCheck(M))
   if isOn then

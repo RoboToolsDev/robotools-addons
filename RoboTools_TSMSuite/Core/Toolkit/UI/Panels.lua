@@ -24,15 +24,36 @@ local JOIN_WINDOW, JOIN_TAB = { TOPRIGHT = true }, { TOPLEFT = true, BOTTOMLEFT 
 -- The same mirrored, for a panel docked on the left
 local JOIN_WINDOW_LEFT, JOIN_TAB_LEFT = { TOPLEFT = true }, { TOPRIGHT = true, BOTTOMRIGHT = true }
 
+--- Timers
+
+--- Run callback every so many seconds while a frame is shown
+---@param frame Frame
+---@param seconds number
+---@param callback fun()
+---@param module RoboTools.Module|nil
+---@param context string|nil
+function UI.Throttle(frame, seconds, callback, module, context)
+  local waitedSeconds = 0
+  frame:SetScript("OnUpdate", function(_, sinceLastFrame)
+    waitedSeconds = waitedSeconds + sinceLastFrame
+    if waitedSeconds < seconds then
+      return
+    end
+
+    waitedSeconds = 0
+    Core.RunSafely(module, context or "updating its window", callback)
+  end)
+end
+
 --- The collapse toggle
 
---- Make a < / > collapse toggle, white like TSM's close X. tipText() gives its tip, and onClick(toggle) flips the state
+--- Make a < / > collapse toggle, white like TSM's close X. getTipText() gives its tip, onClick(toggle) flips the state
 ---@param parent Frame
----@param tipText fun(): string
+---@param getTipText fun(): string
 ---@param onClick fun(toggle: Button)
 ---@param module RoboTools.Module|nil
 ---@return Button
-function UI.CreateCollapseToggle(parent, tipText, onClick, module)
+function UI.CreateCollapseToggle(parent, getTipText, onClick, module)
   local toggle = CreateFrame("Button", nil, parent, UI.BACKDROP_TEMPLATE)
   toggle:SetSize(TOGGLE_WIDTH, TOGGLE_HEIGHT) -- UI.ApplyCollapsed places it
   toggle.glyph = Theme.StyleText(toggle:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge"), "glyph")
@@ -50,14 +71,14 @@ function UI.CreateCollapseToggle(parent, tipText, onClick, module)
   end)
 
   UI.AddTip(toggle, {
-    title = function() return tipText() end,
+    title = function() return getTipText() end,
     module = module,
     context = "showing what the collapse toggle does",
   })
   UI.AddDevInfo(toggle, "collapse toggle", module, function()
     return { { "Glyph", tostring(toggle.glyph:GetText() or "") } }
   end, function()
-    return tipText()
+    return getTipText()
   end)
 
   return toggle
@@ -80,19 +101,20 @@ function UI.AddOptionsGear(toggle, onClick, module, opens)
   return gear
 end
 
---- Size a window open or as a thin strip, and place its toggle. onLeft is for one docked on the left
+--- Size a window open or as a thin strip, and place its toggle. isOnLeft is for one docked on the left
 ---@param window Frame
 ---@param body Frame everything in it but the toggle
 ---@param toggle Button from UI.CreateCollapseToggle
 ---@param isCollapsed boolean
 ---@param width number
 ---@param stripWidth number
----@param onLeft boolean|nil the window sits on the left of what it's docked to
-function UI.ApplyCollapsed(window, body, toggle, isCollapsed, width, stripWidth, onLeft)
+---@param isOnLeft boolean|nil the window sits on the left of what it's docked to
+function UI.ApplyCollapsed(window, body, toggle, isCollapsed, width, stripWidth, isOnLeft)
   window:SetWidth(isCollapsed and stripWidth or width)
   body:SetShown(not isCollapsed)
+
   local glyph = ">"
-  if isCollapsed == (onLeft and true or false) then
+  if isCollapsed == (isOnLeft and true or false) then
     glyph = "<"
   end
 
@@ -102,7 +124,7 @@ function UI.ApplyCollapsed(window, body, toggle, isCollapsed, width, stripWidth,
   toggle:ClearAllPoints()
   if isCollapsed then
     toggle:SetPoint("TOP", window, "TOP", 0, 0)
-  elseif onLeft then
+  elseif isOnLeft then
     toggle:SetPoint("TOPRIGHT", window, "TOPLEFT", 0, 0)
   else
     toggle:SetPoint("TOPLEFT", window, "TOPRIGHT", 0, 0)
@@ -112,20 +134,20 @@ end
 --- Docking
 
 --[[
-  Dock a frame to a window's right edge, or its left one with onLeft. It follows the window's height
-  flush: true for no gap, so the two read as one
+  Dock a frame to a window's right edge, or its left one with isOnLeft. It follows the window's height
+  isFlush: true for no gap, so the two read as one
   ownHeight: a height of its own, hung from the window's top, for a window that's too short
 ]]
 ---@param frame Frame
 ---@param target Frame
----@param onLeft boolean|nil
----@param flush boolean|nil
+---@param isOnLeft boolean|nil
+---@param isFlush boolean|nil
 ---@param ownHeight number|nil
-function UI.DockFrame(frame, target, onLeft, flush, ownHeight)
-  local gap = flush and 0 or DOCK_GAP
+function UI.DockFrame(frame, target, isOnLeft, isFlush, ownHeight)
+  local gap = isFlush and 0 or DOCK_GAP
   frame:ClearAllPoints()
 
-  if onLeft then
+  if isOnLeft then
     frame:SetPoint("TOPRIGHT", target, "TOPLEFT", -gap, 0)
     if not ownHeight then
       frame:SetPoint("BOTTOMRIGHT", target, "BOTTOMLEFT", -gap, 0)
@@ -228,25 +250,6 @@ function UI.StopWatchingDockWindow(name)
   UI.SetDockWindow(name, nil)
 end
 
---- Run callback every so many seconds while a frame is shown
----@param frame Frame
----@param seconds number
----@param callback fun()
----@param module RoboTools.Module|nil
----@param context string|nil
-function UI.Throttle(frame, seconds, callback, module, context)
-  local waitedSeconds = 0
-  frame:SetScript("OnUpdate", function(_, sinceLastFrame)
-    waitedSeconds = waitedSeconds + sinceLastFrame
-    if waitedSeconds < seconds then
-      return
-    end
-
-    waitedSeconds = 0
-    Core.RunSafely(module, context or "updating its window", callback)
-  end)
-end
-
 --- Finding TSM's windows
 
 --- Find a TSM window that has no API callback, like "MAILING". isUp is whether TSM says it's up
@@ -323,8 +326,8 @@ local function FindButtonWithText(frame, text, depth)
   end
 end
 
---- Get TSM's main window while it's open: the one with a Groups tab
-local function GetTSMMainWindow()
+--- Find TSM's main window while it's open: the one with a Groups tab
+local function FindTSMMainWindow()
   for _, name in ipairs(UISpecialFrames or {}) do
     local frame = _G[name]
     if
@@ -343,7 +346,7 @@ end
 ---@return boolean
 function UI.OpenTSMGroups()
   local function ClickGroupsTab()
-    local window = GetTSMMainWindow()
+    local window = FindTSMMainWindow()
     local tab = window and FindButtonWithText(window, TSM_GROUPS_TAB, TAB_SEARCH_DEPTH)
     if tab then
       tab:Click()
@@ -351,7 +354,7 @@ function UI.OpenTSMGroups()
   end
 
   -- Already open, and /tsm would close it
-  if GetTSMMainWindow() then
+  if FindTSMMainWindow() then
     ClickGroupsTab()
     return true
   end
@@ -502,17 +505,17 @@ local function FitPanel(panel)
   end
 end
 
---- Get the panel's square corners, where the tab and the target join it. Nil while collapsed
+--- Find the panel's square corners, where the tab and the target join it. Nil while collapsed
 local function FindSquareCorners(panel, isCollapsed)
   if isCollapsed then
     return nil
   end
 
-  local options, onLeft = panel.options, panel.isOnLeft
+  local options, isOnLeft = panel.options, panel.isOnLeft
   local square = {}
   if not options.hideToggle then
     local joined = JOIN_WINDOW
-    if onLeft then
+    if isOnLeft then
       joined = JOIN_WINDOW_LEFT
     end
 
@@ -521,9 +524,9 @@ local function FindSquareCorners(panel, isCollapsed)
 
   if options.flush then
     -- Hung past a shorter target, its bottom corner stays round
-    square[onLeft and "TOPRIGHT" or "TOPLEFT"] = true
+    square[isOnLeft and "TOPRIGHT" or "TOPLEFT"] = true
     if not panel.isTaller then
-      square[onLeft and "BOTTOMRIGHT" or "BOTTOMLEFT"] = true
+      square[isOnLeft and "BOTTOMRIGHT" or "BOTTOMLEFT"] = true
     end
   end
 
@@ -567,7 +570,7 @@ local SidePanelMethods = {}
 --- Apply the collapsed state and the opacity
 function SidePanelMethods:Layout()
   local options, window = self.options, self.window
-  local isCollapsed, onLeft = options.collapsed(), self.isOnLeft
+  local isCollapsed, isOnLeft = options.collapsed(), self.isOnLeft
   UI.ApplyCollapsed(
     window,
     self.body,
@@ -575,7 +578,7 @@ function SidePanelMethods:Layout()
     isCollapsed,
     options.width,
     options.stripWidth or DEFAULT_STRIP_WIDTH,
-    onLeft
+    isOnLeft
   )
 
   self.toggle:SetShown(not options.hideToggle)
@@ -591,7 +594,7 @@ function SidePanelMethods:Layout()
   end
 
   local toggleCorners = JOIN_TAB
-  if onLeft then
+  if isOnLeft then
     toggleCorners = JOIN_TAB_LEFT
   end
 
@@ -600,7 +603,7 @@ function SidePanelMethods:Layout()
 end
 
 --- Put the panel back above its target, after the target was raised
-function SidePanelMethods:RestackPanel()
+function SidePanelMethods:Restack()
   if self.target and self.window:IsShown() then
     FitPanel(self)
   end
@@ -608,14 +611,14 @@ end
 
 --- Show the panel beside a target, or hide it for nil
 ---@param target Frame|nil
----@param onLeft boolean|nil
-function SidePanelMethods:Dock(target, onLeft)
+---@param isOnLeft boolean|nil
+function SidePanelMethods:Dock(target, isOnLeft)
   local options, window = self.options, self.window
   if options.flush and self.target and self.target ~= target then
     UI.JoinCorners(self.target, nil)
   end
 
-  self.target, self.isOnLeft = target, onLeft and true or false
+  self.target, self.isOnLeft = target, isOnLeft and true or false
   if target then
     Theme.Refresh() -- for a theme switched in TSM since the last time
     FitPanel(self)
@@ -676,7 +679,7 @@ function UI.BringToFront(window)
   window:Raise()
   for _, panel in ipairs(sidePanels) do
     if panel.target == window then
-      panel:RestackPanel()
+      panel:Restack()
     end
   end
 end

@@ -1,4 +1,4 @@
---- RT Mat Link: Shift-clicks in TSM's Crafting window, on a recipe or a queue line
+-- RT Mat Link: Shift-clicks in TSM's Crafting window, on a recipe or a queue line
 
 local _, ns = ...
 local Core, M, S = ns.Core, ns.RTMatLink, ns.Suite

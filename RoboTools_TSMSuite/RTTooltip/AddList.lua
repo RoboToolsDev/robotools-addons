@@ -1,4 +1,4 @@
---- RT Tooltip: the options page's "Add sources" table, every source that isn't on the player's lines
+-- RT Tooltip: the options page's "Add sources" table, every source that isn't on the player's lines
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTTooltip
@@ -28,7 +28,7 @@ local page, editor
 -- From Options.lua: onAdd(source) puts a source on the lines, onSearch() refills the page's lists
 local onAdd, onSearch
 
-local filter = "" -- the search text, lowercase
+local searchText = "" -- the search text, lowercase
 
 -- The row frames, reused
 local sourceRows = {}
@@ -74,7 +74,7 @@ local function CreateCell(row, column)
     end
   end)
 
-  M.DragFromText(row, cell)
+  M.EnableTextDrag(row, cell)
   return cell
 end
 
@@ -88,7 +88,7 @@ local function CreateSourceRow()
     return self.source and self.source.key
   end)
 
-  M.DragByRow(row, function()
+  M.EnableRowDrag(row, function()
     return { source = row.source }, row.name:GetText()
   end)
 
@@ -108,7 +108,6 @@ end
 
 --- Find which sources are on the player's lines, and the names the player gave, both by lowercase source name
 local function ReadLineSources(lines)
-  -- Older versions put the variable name in the label, so that isn't a given name
   local isShown, givenNames = {}, {}
   for _, line in ipairs(lines) do
     local key = (line.source or ""):lower()
@@ -116,6 +115,7 @@ local function ReadLineSources(lines)
       isShown[key] = true
     end
 
+    -- Older versions put the variable name in the label, so that isn't a given name
     if line.label and line.label ~= "" and line.label:lower() ~= key then
       givenNames[key] = line.label
     end
@@ -126,12 +126,12 @@ end
 
 --- Check whether an entry matches the search box
 local function IsSearched(entry)
-  if filter == "" then
+  if searchText == "" then
     return true
   end
 
-  local searched = table.concat({ entry.name, entry.variable, entry.dataSource }, "\n"):lower()
-  return searched:find(filter, 1, true) ~= nil
+  local entryText = table.concat({ entry.name, entry.variable, entry.dataSource }, "\n"):lower()
+  return entryText:find(searchText, 1, true) ~= nil
 end
 
 --- Check whether a goes before b: by name, then by variable name
@@ -251,7 +251,7 @@ local function CreateSearch()
     module = M,
     context = "searching TSM sources",
     onChange = function(text)
-      filter = strtrim(text):lower()
+      searchText = strtrim(text):lower()
       editor.addScroll:SetVerticalScroll(0)
       onSearch()
     end,
@@ -261,7 +261,7 @@ local function CreateSearch()
 
   searchBox:SetScript("OnEscapePressed", function(box)
     box:SetSearch("")
-    filter = ""
+    searchText = ""
     onSearch()
     box:ClearFocus()
   end)

@@ -78,6 +78,7 @@ function UI.CreateWindow(name, options)
   window:SetClampedToScreen(true)
   UI.AddWindowMouse(window, options.module)
   AddDrag(window, options)
+
   if not options.shown then
     window:Hide()
   end
@@ -93,6 +94,7 @@ function UI.CreateWindow(name, options)
   end
 
   UI.CloseOnEscape(name)
+
   if options.behind then
     options.behind(window)
   end

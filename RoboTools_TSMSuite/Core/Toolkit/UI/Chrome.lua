@@ -21,11 +21,11 @@ local SYNC_GLOW_SPREAD, SYNC_GLOW_MIN_ALPHA, SYNC_GLOW_MAX_ALPHA, SYNC_GLOW_SECO
 
 --- Add the gear left of the X, and get the room it takes of the strip with its gap
 local function AddTitleGear(window, gearOptions, module)
-  local gear = {}
-  for key, value in pairs(gearOptions) do gear[key] = value end
-  gear.module, gear.height = gear.module or module, SIZE.button
+  local buttonOptions = {}
+  for key, value in pairs(gearOptions) do buttonOptions[key] = value end
+  buttonOptions.module, buttonOptions.height = buttonOptions.module or module, SIZE.button
 
-  window.settings = UI.CreateSettingsButton(window, gear.target or "roboTools", gear)
+  window.settings = UI.CreateSettingsButton(window, buttonOptions.target or "roboTools", buttonOptions)
   window.settings:SetPoint("RIGHT", window.close, "LEFT", -SIZE.gap, 0)
   return SIZE.gap + (tonumber(window.settings:GetWidth()) or SIZE.button)
 end
@@ -47,11 +47,12 @@ function UI.AddWindowChrome(window, options)
   window.titleStrip:SetPoint("TOPLEFT", window, "TOPLEFT", 0, 0)
   window.titleStrip:SetPoint("TOPRIGHT", window, "TOPRIGHT", 0, 0)
   window.titleStrip:SetHeight(SIZE.windowTitle)
+
   window.close = UI.CreateCloseButton(window, options.onClose or function()
     window:Hide()
   end, module, options.context)
-
   window.close:SetPoint("TOPRIGHT", window, "TOPRIGHT", -SIZE.pad, -STRIP_BUTTON_TOP)
+
   local buttonsRoom = SIZE.pad + SIZE.button -- what the buttons take of the strip's right end
   if options.gear then
     buttonsRoom = buttonsRoom + AddTitleGear(window, options.gear, module)
@@ -89,7 +90,10 @@ function UI.AddPopupCloseButton(popup, onClose, module, context)
   return close
 end
 
---- Place a footer's buttons, main left and other right, options.edge in. options.grip keeps the grip's corner clear
+--[[
+  Place a footer's buttons: the main one left, the other right. options.edge is the room around them,
+  and options.grip leaves room for the resize grip
+]]
 ---@param frame Frame
 ---@param mainButton Button|nil
 ---@param otherButton Button|nil
@@ -97,6 +101,7 @@ end
 function UI.PlaceFooterRow(frame, mainButton, otherButton, options)
   options = options or {}
   local edge = options.edge or SIZE.edge
+
   if mainButton then
     mainButton:ClearAllPoints()
     mainButton:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", edge, edge)
@@ -134,6 +139,7 @@ local function AddSyncPulse(frame)
   PaintGlow()
   Theme.OnRefresh(PaintGlow)
   frame.glow = glow
+
   local pulse = UI.AddPulse(glow, SYNC_GLOW_MIN_ALPHA, SYNC_GLOW_MAX_ALPHA, SYNC_GLOW_SECONDS, "IN_OUT")
   if not pulse then
     return
@@ -188,9 +194,9 @@ end
 
 --- Build the label's text: the title, then a line for each kind of change
 local function BuildFooterText(state)
-  local text = { state.title }
-  for _, line in ipairs(state.lines) do text[#text + 1] = line end
-  return table.concat(text, "\n")
+  local lines = { state.title }
+  for _, line in ipairs(state.lines) do lines[#lines + 1] = line end
+  return table.concat(lines, "\n")
 end
 
 --- Add the label over the foot's buttons
@@ -218,8 +224,8 @@ local function PlaceSyncButtons(frame, isFoot, edge, canCancel)
   end
 end
 
---- Draw the footer from the kept state. True when it was shown, hidden or resized
-local function DrawSyncFooter(frame, options, isFoot)
+--- Show the kept state in the footer. True when it was shown, hidden or resized
+local function RefreshSyncFooter(frame, options, isFoot)
   local state = Core.Sync.GetFooterState()
   local isShown = state ~= nil and (not options.showIf or options.showIf() ~= false)
   local heightBefore, wasShown = frame:GetHeight(), frame:IsShown() and true or false
@@ -266,7 +272,7 @@ function UI.CreateSyncFooter(frame, options)
 
   local isBuilt = false -- no onResize for the first draw: the module doesn't have its frame back yet
   function frame.Refresh()
-    local isResized = DrawSyncFooter(frame, options, isFoot)
+    local isResized = RefreshSyncFooter(frame, options, isFoot)
     if isBuilt and options.onResize and isResized then
       options.onResize()
     end

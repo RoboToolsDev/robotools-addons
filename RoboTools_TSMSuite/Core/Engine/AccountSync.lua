@@ -31,9 +31,10 @@ local AccountSync = {}
 Core.AccountSync = AccountSync
 
 local LOOK_SECONDS = 1 -- between two looks for a changed setting
-local OWNER = "Linked Accounts" -- what an error here is logged under
+local OWNER = Core.Messages.OWNER -- what an error here is logged under
 local NOTICING = "noticing the settings you changed"
 local ANY_KEY, NO_KEY = "*", "" -- a path's "every key here", and the key of a setting whose path has none
+AccountSync.ANY_KEY = ANY_KEY
 
 local getStore -- callback() -> the saved table above, or nil while there is none
 local setStore -- callback(table or nil): puts another one in its place
@@ -87,16 +88,17 @@ end
 --- The settings that cross
 
 -- module -> its crosses lines, read once. hasKey = there is a * in the path
-local settingsOf = {}
+local crossLinesByModule = {}
 
+--- Get a module's lines of crosses, read once
 ---@param M RoboTools.Module
 ---@return table[]
 function AccountSync.GetCrossLines(M)
-  if settingsOf[M] then
-    return settingsOf[M]
+  if crossLinesByModule[M] then
+    return crossLinesByModule[M]
   end
 
-  local settings = {}
+  local crossLines = {}
   for index, line in ipairs(M.spec.crosses or {}) do
     local path, parts, hasKey = line[1], {}, false
     for part in path:gmatch("[^.]+") do
@@ -104,42 +106,49 @@ function AccountSync.GetCrossLines(M)
       hasKey = hasKey or part == ANY_KEY
     end
 
-    settings[index] =
+    crossLines[index] =
       { path = path, parts = parts, hasKey = hasKey, check = line.check, counts = line.counts, saves = line.saves }
   end
 
-  settingsOf[M] = settings
-  return settings
+  crossLinesByModule[M] = crossLines
+  return crossLines
 end
 
 --- Get what a line of crosses holds now, by the key its * stands for. Tables in it can be the module's own
 ---@param M RoboTools.Module
----@param setting table one of GetCrossLines's
+---@param crossLine table one of GetCrossLines's
 ---@return table<string, any>
-function AccountSync.GetValues(M, setting)
+function AccountSync.GetValues(M, crossLine)
   local values = {}
+
+  --- Follow the path down from here, and note each value it ends at
   local function Walk(saved, depth, key)
-    local part = setting.parts[depth]
     if saved == nil then
       return
     end
 
+    local part = crossLine.parts[depth]
     if part == nil then
-      if setting.counts then
-        saved = setting.counts(saved)
+      if crossLine.counts then
+        saved = crossLine.counts(saved)
       end
 
       values[key] = saved
-    elseif type(saved) ~= "table" then
       return
-    elseif part == ANY_KEY then
-      for name, value in pairs(saved) do
-        if type(name) == "string" then
-          Walk(value, depth + 1, name)
-        end
+    end
+
+    if type(saved) ~= "table" then
+      return
+    end
+
+    if part ~= ANY_KEY then
+      return Walk(saved[part], depth + 1, key)
+    end
+
+    for name, value in pairs(saved) do
+      if type(name) == "string" then
+        Walk(value, depth + 1, name)
       end
-    else
-      Walk(saved[part], depth + 1, key)
     end
   end
 
@@ -151,7 +160,7 @@ end
 
 -- [module name][path] = what GetValues gave at the last look, copied. nil while the settings aren't watched
 local lastLook
-local skipped = {} -- [setting] = true: comparing it failed, so it isn't watched again this session
+local skippedLines = {} -- [crossLine] = true: comparing it failed, so it isn't watched again this session
 
 --- Get target[key], made when it isn't a table yet
 local function EnsureTable(target, key)
@@ -169,39 +178,40 @@ end
 
 --- Get a line of crosses as it was at the last look, nil when it isn't watched
 ---@param M RoboTools.Module
----@param setting table
+---@param crossLine table
 ---@return table<string, any>|nil
-function AccountSync.GetSeen(M, setting)
-  return lastLook and not skipped[setting] and lastLook[M.name] and lastLook[M.name][setting.path] or nil
+function AccountSync.GetSeen(M, crossLine)
+  return lastLook and not skippedLines[crossLine] and lastLook[M.name] and lastLook[M.name][crossLine.path] or nil
 end
 
 --- Get the saved stamps of a line of crosses, and make them when there are none yet
 ---@param link table
 ---@param M RoboTools.Module
----@param setting table
+---@param crossLine table
 ---@return table
-function AccountSync.EnsureStamps(link, M, setting)
-  return EnsureTable(EnsureTable(EnsureTable(link, "stamps"), M.name), setting.path)
+function AccountSync.EnsureStamps(link, M, crossLine)
+  return EnsureTable(EnsureTable(EnsureTable(link, "stamps"), M.name), crossLine.path)
 end
 
 --- Stamp a setting as changed now, by this account
-local function StampSetting(link, M, setting, key, isGone)
-  local stamps = AccountSync.EnsureStamps(link, M, setting)
+local function StampSetting(link, M, crossLine, key, isGone)
+  local stamps = AccountSync.EnsureStamps(link, M, crossLine)
   local lastChangedAt = type(stamps[key]) == "table" and tonumber(stamps[key].at) or 0
   -- Always later than the stamp it had, so two changes in one second keep their order, also with one that just came in
   stamps[key] = { at = math.max(GetServerTime(), lastChangedAt + 1), account = link.id, gone = isGone or nil }
 end
 
---- Note what changed in a line of crosses since the last look, in changes too
-local function NoteLineChanges(link, M, setting, changes)
-  local lastValues, values = EnsureTable(EnsureTable(lastLook, M.name), setting.path), AccountSync.GetValues(M, setting)
+--- Stamp what changed in a line of crosses since the last look, and add it to changes
+local function NoteLineChanges(link, M, crossLine, changes)
+  local lastValues = EnsureTable(EnsureTable(lastLook, M.name), crossLine.path)
+  local values = AccountSync.GetValues(M, crossLine)
   local function NoteChanged(key, value)
     lastValues[key] = type(value) == "table" and Core.Copy(value) or value
     if link then
-      StampSetting(link, M, setting, key, value == nil)
+      StampSetting(link, M, crossLine, key, value == nil)
     end
 
-    changes[#changes + 1] = { M = M, setting = setting, key = key }
+    changes[#changes + 1] = { M = M, crossLine = crossLine, key = key }
   end
 
   for key, value in pairs(values) do
@@ -220,14 +230,14 @@ local function NoteLineChanges(link, M, setting, changes)
 end
 
 --- Note a line's changes, unless comparing it has failed before
-local function LookAtLine(link, M, setting, changes)
-  if skipped[setting] then
+local function LookAtLine(link, M, crossLine, changes)
+  if skippedLines[crossLine] then
     return
   end
 
   -- One that fails (a damaged saved file) is left alone from then on, so no stamp the player didn't make
-  if not Core.RunSafely(OWNER, NOTICING, NoteLineChanges, link, M, setting, changes) then
-    skipped[setting] = true
+  if not Core.RunSafely(OWNER, NOTICING, NoteLineChanges, link, M, crossLine, changes) then
+    skippedLines[crossLine] = true
     AccountSync.Settings.ForgetEntries()
   end
 end
@@ -236,8 +246,8 @@ end
 local function StampChanges(link)
   local changes = {}
   for _, M in ipairs(Core.GetModulesOnOwnSettings()) do
-    for _, setting in ipairs(AccountSync.GetCrossLines(M)) do
-      LookAtLine(link, M, setting, changes)
+    for _, crossLine in ipairs(AccountSync.GetCrossLines(M)) do
+      LookAtLine(link, M, crossLine, changes)
     end
   end
 
@@ -283,7 +293,7 @@ local function KeepLooking()
       isLookPlanned = false
       -- Caught here, so an error never ends the watch
       Core.RunSafely(OWNER, NOTICING, AccountSync.NoteChanges)
-      Core.RunSafely(OWNER, "taking the settings from your other account", AccountSync.Sharing.LandWaiting)
+      Core.RunSafely(OWNER, "taking the settings from your other account", AccountSync.Sharing.SaveWaitingGives)
       if lastLook then
         KeepLooking()
       end
@@ -310,7 +320,7 @@ function AccountSync.Watch()
   -- What changed in the last second has no stamp yet
   Core.RegisterEvent(AccountSync, "PLAYER_LOGOUT", function()
     AccountSync.NoteChanges()
-    AccountSync.Sharing.LandWaiting(true)
+    AccountSync.Sharing.SaveWaitingGives(true)
   end, "noting the settings you changed last")
 end
 

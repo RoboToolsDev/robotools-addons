@@ -93,8 +93,8 @@ function FlagList.NewList(description)
   local listeners = Core.Listeners.NewList(list, "redrawing after the " .. description .. " changed")
 
   --- Take where the list is saved from the Suite, once as it loads
-  ---@param get fun(): table|nil
-  function list.UseStore(get) getStore = get end
+  ---@param callback fun(): table|nil
+  function list.UseStore(callback) getStore = callback end
 
   --- Run callback() when the list changes
   ---@param callback fun()

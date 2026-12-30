@@ -14,13 +14,13 @@ local KINDS = {
 }
 
 -- The mailbox's one tab while nobody gets mail
-local NOBODY = { key = "nobody", label = "", nobody = true }
+local NOBODY = { key = "nobody", label = "", isNobody = true }
 
 local LEGACY_PROFILE = "Default" -- the shared profile of 1.4 to 1.6, for the migrations
 local OLD_OPACITY = 0.75 -- a migration's panel background (frozen: a migration never changes)
 local MAX_NAME, MAX_GROUP = 100, 1000 -- bytes, the longest a linked account may send
 
---- Make the mail lines a new profile starts with. A row keeps its key for good, so its tab and what + moved there stay
+--- Make the mail lines a new profile starts with
 local function CreateDefaultTargets()
   return {
     { name = "", picks = {} },
@@ -35,8 +35,8 @@ end
 
 --- Check whether at least one line has a character
 local function IsSetUp(profile)
-  for _, row in ipairs(profile.targets or {}) do
-    if type(row.name) == "string" and row.name ~= "" then
+  for _, line in ipairs(profile.targets or {}) do
+    if type(line.name) == "string" and line.name ~= "" then
       return true
     end
   end
@@ -49,7 +49,7 @@ end
   profiles["Horde - Roleplay PvP"].targets: that realm and faction's mail lines, { { key, name, picks }, ... }
   A pick is { group = "Sell`Mats" }, or { role = "ah" } for one of the Suggest's groups, saved by its job
   global.panel.collapsed: true while the whole panel is shut
-  global.panel.tab: the last tab used, by its row's key
+  global.panel.tab: the last tab used, by its line's key
   global.panel.split: the Grouped Items box's share of the room, 0 to 1, or nil for half
   global.showJunk: true when grey items show at the mailbox
   oldProfiles[name]: profiles no realm used, kept so nothing a player made is lost
@@ -123,35 +123,35 @@ local function MigrateToDefaultProfile(saved)
   saved.assign = nil
 end
 
---- Check whether schema 10 keeps a row: all but the two starting rows nobody put a character on
-local function IsKeptRow(row)
-  if type(row) ~= "table" then
+--- Check whether schema 10 keeps a line: all but the two starting lines nobody put a character on
+local function IsKeptLine(line)
+  if type(line) ~= "table" then
     return false
   end
 
-  local isPreset = row.key == "ah" or row.key == "de"
-  local isNamed = type(row.name) == "string" and strtrim(row.name) ~= ""
+  local isPreset = line.key == "ah" or line.key == "de"
+  local isNamed = type(line.name) == "string" and strtrim(line.name) ~= ""
   return isNamed or not isPreset
 end
 
---- List the rows schema 10 keeps, with one blank row at the end
-local function ListKeptRows(rows)
-  local keptRows = {}
-  for _, row in ipairs(rows) do
-    if IsKeptRow(row) then
-      keptRows[#keptRows + 1] = row
+--- List the lines schema 10 keeps, with one blank line at the end
+local function ListKeptLines(lines)
+  local keptLines = {}
+  for _, line in ipairs(lines) do
+    if IsKeptLine(line) then
+      keptLines[#keptLines + 1] = line
     end
   end
 
-  local last = keptRows[#keptRows]
+  local last = keptLines[#keptLines]
   if not (last and (last.name or "") == "" and #(last.picks or {}) == 0) then
-    keptRows[#keptRows + 1] = { name = "", picks = {} }
+    keptLines[#keptLines + 1] = { name = "", picks = {} }
   end
 
-  return keptRows
+  return keptLines
 end
 
---- Turn a row's flag picks into Suggest group picks. takenRoles: the Suggest groups already picked
+--- Turn a line's flag picks into Suggest group picks. takenRoles: the Suggest groups already picked
 local function ConvertPicks(oldPicks, takenRoles)
   local picks = {}
   for _, pick in ipairs(oldPicks) do
@@ -169,12 +169,12 @@ local function ConvertPicks(oldPicks, takenRoles)
   return picks
 end
 
---- Convert the picks of every row in a profile, so only the first line with a Suggest group keeps it
+--- Convert the picks of every line in a profile, so only the first line with a Suggest group keeps it
 local function ConvertProfilePicks(profile)
   local takenRoles = {}
-  for _, row in ipairs(profile.targets) do
-    if type(row) == "table" and type(row.picks) == "table" then
-      row.picks = ConvertPicks(row.picks, takenRoles)
+  for _, line in ipairs(profile.targets) do
+    if type(line) == "table" and type(line.picks) == "table" then
+      line.picks = ConvertPicks(line.picks, takenRoles)
     end
   end
 end
@@ -305,7 +305,7 @@ local migrations = {
 
     saved.fromOldAddon = nil
   end,
-  -- The mail lines are rows. Each profile's Banker and Disenchanter become the first two
+  -- There are mail lines now. Each profile's Banker and Disenchanter become the first two
   [8] = function(saved)
     for _, profile in pairs(saved.profiles or {}) do
       if type(profile) == "table" and profile.targets == nil then
@@ -331,11 +331,11 @@ local migrations = {
 
     saved.global.panel.collapsed = true
   end,
-  -- The two rows every profile started with go where nobody put a character on them, since they sent nothing
+  -- The two lines every profile started with go where nobody put a character on them, since they sent nothing
   [10] = function(saved)
     for _, profile in pairs(saved.profiles or {}) do
       if type(profile) == "table" and type(profile.targets) == "table" then
-        profile.targets = ListKeptRows(profile.targets)
+        profile.targets = ListKeptLines(profile.targets)
       end
     end
   end,
@@ -409,22 +409,22 @@ local migrations = {
 }
 
 --- List the mail lines that hold something, or nil for none
-local function GetFilledLines(rows)
-  local filledRows = {}
-  for _, row in ipairs(type(rows) == "table" and rows or {}) do
-    if not Core.MailTargets.IsBlank(row) then
-      filledRows[#filledRows + 1] = row
+local function GetFilledLines(lines)
+  local filledLines = {}
+  for _, line in ipairs(type(lines) == "table" and lines or {}) do
+    if not Core.MailTargets.IsBlank(line) then
+      filledLines[#filledLines + 1] = line
     end
   end
 
-  return #filledRows > 0 and filledRows or nil
+  return #filledLines > 0 and filledLines or nil
 end
 
---- Copy that list with its blank line back, which is what's saved
-local function CopyWithBlankLine(filledRows)
-  local rows = Core.Copy(filledRows)
-  rows[#rows + 1] = CreateDefaultTargets()[1]
-  return rows
+--- Copy the filled lines with one blank line after them, which is what's saved
+local function CopyWithBlankLine(filledLines)
+  local lines = Core.Copy(filledLines)
+  lines[#lines + 1] = CreateDefaultTargets()[1]
+  return lines
 end
 
 --- Check whether a pick from a linked account has the right shape
@@ -436,18 +436,18 @@ local function IsMailPick(pick)
 end
 
 --- Check whether one mail line from a linked account has the right shape
-local function IsMailRow(row)
+local function IsMailLine(line)
   local IsText = Core.AccountSync.IsText
   if
-    type(row) ~= "table"
-    or (row.name ~= nil and not IsText(row.name, MAX_NAME))
-    or (row.key ~= nil and not IsText(row.key, MAX_NAME))
-    or (row.picks ~= nil and type(row.picks) ~= "table")
+    type(line) ~= "table"
+    or (line.name ~= nil and not IsText(line.name, MAX_NAME))
+    or (line.key ~= nil and not IsText(line.key, MAX_NAME))
+    or (line.picks ~= nil and type(line.picks) ~= "table")
   then
     return false
   end
 
-  for _, pick in pairs(row.picks or {}) do
+  for _, pick in pairs(line.picks or {}) do
     if not IsMailPick(pick) then
       return false
     end
@@ -457,19 +457,19 @@ local function IsMailRow(row)
 end
 
 --- Check whether mail lines from a linked account have the right shape
-local function AreMailLines(rows)
-  if type(rows) ~= "table" or #rows == 0 then
+local function AreMailLines(lines)
+  if type(lines) ~= "table" or #lines == 0 then
     return false
   end
 
-  for index in pairs(rows) do
-    if type(index) ~= "number" or index < 1 or index > #rows then
+  for index in pairs(lines) do
+    if type(index) ~= "number" or index < 1 or index > #lines then
       return false
     end
   end
 
-  for _, row in ipairs(rows) do
-    if not IsMailRow(row) then
+  for _, line in ipairs(lines) do
+    if not IsMailLine(line) then
       return false
     end
   end
@@ -506,11 +506,11 @@ Core.MailTargets.UseStore(function()
   return M.db and M.db.profile and M.db.profile.targets
 end)
 
---- Make a row's key. By the time, since a removed line's key used again brings along what + moved to that line
-local function NewRowKey(rows)
+--- Make a line's key from the server time. Using a removed line's key again would bring back what + moved to it
+local function NewLineKey(lines)
   local newKey = GetServerTime()
-  for _, row in ipairs(rows) do
-    local number = type(row.key) == "string" and tonumber(row.key:match("^t(%d+)$"))
+  for _, line in ipairs(lines) do
+    local number = type(line.key) == "string" and tonumber(line.key:match("^t(%d+)$"))
     if number and number >= newKey then
       newKey = number + 1
     end
@@ -519,31 +519,34 @@ local function NewRowKey(rows)
   return "t" .. newKey
 end
 
---- Keep one blank row at the end and none elsewhere, and give every filled row its key
+--[[
+  Keep one blank line at the end and none elsewhere, and give every filled line its key. A line keeps its key for good,
+  so its tab and what + moved there stay
+]]
 function M.NormalizeTargets()
-  local rows = Core.MailTargets.KeepOneBlankRow()
-  for _, row in ipairs(rows) do
-    if (row.key == nil or row.key == "") and not Core.MailTargets.IsBlank(row) then
-      row.key = NewRowKey(rows)
+  local lines = Core.MailTargets.KeepOneBlankRow()
+  for _, line in ipairs(lines) do
+    if (line.key == nil or line.key == "") and not Core.MailTargets.IsBlank(line) then
+      line.key = NewLineKey(lines)
     end
   end
 
-  return rows
+  return lines
 end
 
---- Find the row a kind is for
-function M.FindKindRow(kind)
-  for _, row in ipairs(Core.MailTargets.GetRows()) do
-    if row.key == kind.key then
-      return row
+--- Find the line a kind is for
+function M.FindKindLine(kind)
+  for _, line in ipairs(Core.MailTargets.GetRows()) do
+    if line.key == kind.key then
+      return line
     end
   end
 end
 
 --- Get the character a kind's mail goes to
 function M.GetAlt(kind)
-  local row = M.FindKindRow(kind)
-  local alt = row and row.name
+  local line = M.FindKindLine(kind)
+  local alt = line and line.name
   if alt and alt ~= "" then
     return alt
   end
@@ -552,15 +555,15 @@ end
 --- Set the character a kind's mail goes to. Only the tests use this
 function M.SetAlt(kind, name)
   name = strtrim(name or "")
-  local row = M.FindKindRow(kind)
-  if not row then
-    -- The row is gone, so it comes back, picking the Suggest group its key names
-    local rows = Core.MailTargets.GetRows()
-    row = { key = kind.key, name = "", picks = Core.Flags.Has(kind.key) and { { role = kind.key } } or {} }
-    table.insert(rows, math.max(#rows, 1), row)
+  local line = M.FindKindLine(kind)
+  if not line then
+    -- The line is gone, so it comes back, picking the Suggest group its key names
+    local lines = Core.MailTargets.GetRows()
+    line = { key = kind.key, name = "", picks = Core.Flags.Has(kind.key) and { { role = kind.key } } or {} }
+    table.insert(lines, math.max(#lines, 1), line)
   end
 
-  row.name = name
+  line.name = name
   M.NormalizeTargets()
 end
 
@@ -619,7 +622,7 @@ function M.GetPanelSettings()
   return M.db.global.panel
 end
 
---- List TSM's groups by name. mailsNothing is one of RoboTools' that no item sits in and no pick stands for
+--- List TSM's groups by name. mailsNothing is true for a RoboTools group that holds no items itself and has no Suggest
 function M.GetGroupChoices()
   local paths = TSM.GetGroupPaths()
   table.sort(paths)
@@ -635,24 +638,24 @@ function M.GetGroupChoices()
   return choices
 end
 
---- Make a row's kind, what the scan, the tabs and Send work on: { key, label, heldBoEOnly }
-local function BuildKind(row)
-  local onlyDisenchant = #(row.picks or {}) > 0
-  for _, pick in ipairs(row.picks or {}) do
+--- Make a line's kind, what the scan, the tabs and Send work on: { key, label, isHeldBoEOnly }
+local function BuildKind(line)
+  local isOnlyDisenchant = #(line.picks or {}) > 0
+  for _, pick in ipairs(line.picks or {}) do
     if Core.MailTargets.FindPickMove(pick) ~= Core.Flags.MOVE.disenchant then
-      onlyDisenchant = false
+      isOnlyDisenchant = false
     end
   end
 
-  return { key = row.key, label = row.name or "", heldBoEOnly = onlyDisenchant }
+  return { key = line.key, label = line.name or "", isHeldBoEOnly = isOnlyDisenchant }
 end
 
---- List every row's kind, top to bottom
+--- List every line's kind, top to bottom
 function M.GetKinds()
   local kinds = {}
-  for _, row in ipairs(Core.MailTargets.GetRows()) do
-    if type(row.key) == "string" and row.key ~= "" then
-      kinds[#kinds + 1] = BuildKind(row)
+  for _, line in ipairs(Core.MailTargets.GetRows()) do
+    if type(line.key) == "string" and line.key ~= "" then
+      kinds[#kinds + 1] = BuildKind(line)
     end
   end
 
@@ -661,9 +664,9 @@ end
 
 --- Get a tab's text
 function M.GetTabLabel(kind)
-  local row = M.FindKindRow(kind)
-  if row and row.name ~= "" then
-    return Core.MailTargets.GetTabLabel(row)
+  local line = M.FindKindLine(kind)
+  if line and line.name ~= "" then
+    return Core.MailTargets.GetTabLabel(line)
   end
   return "Nobody set"
 end

@@ -21,58 +21,71 @@ local RT_TAG_GAP = 3 -- between a name and its "(RT)" tag
 
 --- The layout: every square sits on one shared column grid, and every box on lines of its own
 
---- Get a section's header, made the first time: an arrow and the name, and a click folds it
-function View:GetHeader(index)
-  local header = self.headers[index]
-  if not header then
-    header = CreateFrame("Button", nil, self.window.child)
-    header:SetHeight(HEADER_HEIGHT - 2)
-    header.caret = header:CreateTexture(nil, "ARTWORK") -- the fold arrow
-    header.caret:SetPoint("LEFT", header, "LEFT", -2, 0)
-    header.text = Theme.StyleText(header:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"), "header")
-    header.text:SetPoint("LEFT", header, "LEFT", HEADER_INDENT, 0)
-    header.text:SetPoint("RIGHT", header, "RIGHT", -2, 0)
-    header.text:SetJustifyH("LEFT")
-    header.text:SetWordWrap(false)
-
-    local view = self
-    header:SetScript(
-      "OnClick",
-      Core.Guard(M, "folding a bag section", function(clickedHeader)
-        if not clickedHeader.foldKey then
-          return
-        end
-
-        M.ToggleCollapsed(clickedHeader.foldKey, view.key)
-        -- Folding a box sizes the window to what's showing, but not in combat, nor over a size the player dragged it to
-        local sizesItself = not clickedHeader.inBox
-          and not (InCombatLockdown and InCombatLockdown())
-          and not view:GetSavedSize()
-        view:Refresh(false, sizesItself)
-
-        -- The bags window's folds are every group tree's too
-        if view.key == "bags" then
-          UI.TellFoldsChanged()
-        end
-      end)
-    )
-    header:HookScript("OnEnter", function(hoveredHeader)
-      hoveredHeader.caret:SetVertexColor(Theme.GetColor("text"))
-    end)
-
-    header:HookScript("OnLeave", function(hoveredHeader)
-      hoveredHeader.caret:SetVertexColor(Theme.GetColor("textDim"))
-    end)
-
-    -- The text gets a hover frame of its own, so a plain label, which takes no mouse, shows its cut name too
-    UI.AddTip(header.text, { kind = "reveal", module = M, context = "showing a bag section's full name" })
-
-    -- Shown and placed by View:LayoutBlocks
-    header.rtTag = UI.CreateRTTag(header, M)
-    header.rtTag:Hide()
-    self.headers[index] = header
+--- Fold or open what a clicked header stands for
+function View:OnHeaderClicked(header)
+  if not header.foldKey then
+    return
   end
 
+  M.ToggleCollapsed(header.foldKey, self.key)
+  -- Folding a box sizes the window to what's showing, but not in combat, nor over a size the player dragged it to
+  local shouldFit = not header.inBox and not (InCombatLockdown and InCombatLockdown()) and not self:GetSavedSize()
+  self:Refresh(false, shouldFit)
+
+  -- The bags window's folds are every group tree's too
+  if self.key == "bags" then
+    UI.TellFoldsChanged()
+  end
+end
+
+--- Make a section's header: an arrow and the name, and a click folds it
+function View:CreateHeader()
+  local header = CreateFrame("Button", nil, self.window.child)
+  header:SetHeight(HEADER_HEIGHT - 2)
+
+  header.caret = header:CreateTexture(nil, "ARTWORK") -- the fold arrow
+  header.caret:SetPoint("LEFT", header, "LEFT", -2, 0)
+
+  header.text = Theme.StyleText(header:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"), "header")
+  header.text:SetPoint("LEFT", header, "LEFT", HEADER_INDENT, 0)
+  header.text:SetPoint("RIGHT", header, "RIGHT", -2, 0)
+  header.text:SetJustifyH("LEFT")
+  header.text:SetWordWrap(false)
+
+  local view = self
+  header:SetScript(
+    "OnClick",
+    Core.Guard(M, "folding a bag section", function(clickedHeader)
+      view:OnHeaderClicked(clickedHeader)
+    end)
+  )
+
+  header:HookScript("OnEnter", function(hoveredHeader)
+    hoveredHeader.caret:SetVertexColor(Theme.GetColor("text"))
+  end)
+
+  header:HookScript("OnLeave", function(hoveredHeader)
+    hoveredHeader.caret:SetVertexColor(Theme.GetColor("textDim"))
+  end)
+
+  -- The text gets a hover frame of its own, so a plain label, which takes no mouse, shows its cut name too
+  UI.AddTip(header.text, { kind = "reveal", module = M, context = "showing a bag section's full name" })
+
+  -- Shown and placed by View:LayoutBlocks
+  header.rtTag = UI.CreateRTTag(header, M)
+  header.rtTag:Hide()
+  return header
+end
+
+--- Get a section's header, made the first time it's needed
+function View:GetHeader(index)
+  local header = self.headers[index]
+  if header then
+    return header
+  end
+
+  header = self:CreateHeader()
+  self.headers[index] = header
   return header
 end
 
@@ -198,19 +211,50 @@ function View:AddFoldedPartBlock(blocks, unit, section, foldKey)
   }
 end
 
+--- Add a section of an open box with its squares, and its label unless the box's header says it already
+function View:AddSectionBlock(blocks, unit, order, section, index, foldKey, isDrawnAsBox, isDefault)
+  -- It's drawn open, so it lets go of the room it held while folded
+  if isDrawnAsBox and foldKey and self.heldFolds then
+    self.heldFolds[section.key] = nil
+  end
+
+  -- Right under the box's header, which says this name already. Further down it needs its label
+  local isBare, label
+  local isTagged = isDefault and not isDrawnAsBox
+  if isDrawnAsBox and index == 1 and not foldKey and section.label:lower() == unit.label:lower() then
+    isBare = true
+  else
+    label = GetShownLabel(section.label, isTagged)
+  end
+
+  blocks[#blocks + 1] = {
+    label = label,
+    keys = order[section.key],
+    area = "top",
+    unit = unit,
+    small = section.small,
+    plain = isDrawnAsBox,
+    bare = isBare,
+    rtDefault = isTagged,
+    foldKey = foldKey,
+    inBox = isDrawnAsBox or nil,
+  }
+end
+
 --- Add the blocks of an open box: its own header where it needs one, then its sections
-function View:AddOpenBoxBlocks(blocks, unit, order, rtDefault)
+function View:AddOpenBoxBlocks(blocks, unit, order, isDefault)
   local shownSections = self:GetShownSections(unit, order)
 
   -- A box showing just one section of the same name is drawn as that section, not the name twice
-  local asBox = unit.container and not (#shownSections == 1 and shownSections[1].label:lower() == unit.label:lower())
-  if asBox then
+  local isDrawnAsBox = unit.container
+    and not (#shownSections == 1 and shownSections[1].label:lower() == unit.label:lower())
+  if isDrawnAsBox then
     blocks[#blocks + 1] = {
-      label = GetShownLabel(unit.label, rtDefault),
+      label = GetShownLabel(unit.label, isDefault),
       keys = {},
       unit = unit,
       heading = true,
-      rtDefault = rtDefault,
+      rtDefault = isDefault,
       foldKey = unit.key,
     }
   end
@@ -218,49 +262,24 @@ function View:AddOpenBoxBlocks(blocks, unit, order, rtDefault)
   for index, section in ipairs(shownSections) do
     -- A subgroup or a Suggest part folds on its own, and the box's own items fold with the box
     local foldKey
-    if not asBox then
+    if not isDrawnAsBox then
       foldKey = unit.key
     elseif section.depth ~= 1 and section.key ~= unit.key then
       foldKey = section.key
     end
 
-    if asBox and section.path and M.FindFoldedGroupAbove(section.path, self.key) then
+    if isDrawnAsBox and section.path and M.FindFoldedGroupAbove(section.path, self.key) then
       self:AddSpacerBlock(blocks, unit, section)
-    elseif asBox and foldKey and M.IsCollapsed(foldKey, self.key) then
+    elseif isDrawnAsBox and foldKey and M.IsCollapsed(foldKey, self.key) then
       self:AddFoldedPartBlock(blocks, unit, section, foldKey)
     else
-      -- Open again
-      if asBox and foldKey and self.heldFolds then
-        self.heldFolds[section.key] = nil
-      end
-
-      -- Right under the box's header, which says this name already. Further down it needs its label
-      local bare, label
-      local isTagged = rtDefault and not asBox
-      if asBox and index == 1 and not foldKey and section.label:lower() == unit.label:lower() then
-        bare = true
-      else
-        label = GetShownLabel(section.label, isTagged)
-      end
-
-      blocks[#blocks + 1] = {
-        label = label,
-        keys = order[section.key],
-        area = "top",
-        unit = unit,
-        small = section.small,
-        plain = asBox,
-        bare = bare,
-        rtDefault = isTagged,
-        foldKey = foldKey,
-        inBox = asBox or nil,
-      }
+      self:AddSectionBlock(blocks, unit, order, section, index, foldKey, isDrawnAsBox, isDefault)
     end
   end
 end
 
 --- Add the block of Full Inventory, or of a folded box: a header, with squares only for an open Full Inventory
-function View:AddWholeBoxBlock(blocks, unit, isFolded, rtDefault)
+function View:AddWholeBoxBlock(blocks, unit, isFolded, isDefault)
   local keys
   if unit.all and not isFolded then
     keys = self:GetAllKeys()
@@ -269,12 +288,12 @@ function View:AddWholeBoxBlock(blocks, unit, isFolded, rtDefault)
   end
 
   blocks[#blocks + 1] = {
-    label = GetShownLabel(unit.label, rtDefault),
+    label = GetShownLabel(unit.label, isDefault),
     keys = keys,
     area = unit.all and "all" or nil,
     unit = unit,
     folded = isFolded,
-    rtDefault = rtDefault,
+    rtDefault = isDefault,
     foldKey = unit.key,
   }
 end
@@ -289,14 +308,14 @@ function View:BuildBlocks(order)
 
   for _, unit in ipairs(M.GetUnits()) do
     local isFolded = M.IsCollapsed(unit.key, self.key)
-    local rtDefault = M.IsDefaultBox(unit.key)
+    local isDefault = M.IsDefaultBox(unit.key)
     if unit.all then
-      self:AddWholeBoxBlock(blocks, unit, isFolded, rtDefault)
+      self:AddWholeBoxBlock(blocks, unit, isFolded, isDefault)
     elseif CountSquares(unit, order) > 0 then
       if isFolded then
-        self:AddWholeBoxBlock(blocks, unit, isFolded, rtDefault)
+        self:AddWholeBoxBlock(blocks, unit, isFolded, isDefault)
       else
-        self:AddOpenBoxBlocks(blocks, unit, order, rtDefault)
+        self:AddOpenBoxBlocks(blocks, unit, order, isDefault)
       end
     end
   end
@@ -318,8 +337,8 @@ function View:MeasureLabel(block)
     self.labelWidths = labelWidths
   end
 
-  local keptKey = role .. "\001" .. block.label
-  local width = labelWidths[keptKey]
+  local labelKey = role .. "\001" .. block.label
+  local width = labelWidths[labelKey]
   if not width then
     local measure = self.measureText
     if not measure then
@@ -335,7 +354,7 @@ function View:MeasureLabel(block)
       width = #block.label * LABEL_CHAR_WIDTH
     end
 
-    labelWidths[keptKey] = width
+    labelWidths[labelKey] = width
   end
 
   return width
@@ -424,8 +443,8 @@ local function MovePenPast(pen, block, place, columns)
 
   place.height = blockHeight
   pen.lineHeight = math.max(pen.lineHeight, blockHeight)
-  local ownLine = HasOwnLine(block) or (block.held and block.held.ownLine)
-  pen.column = ownLine and columns or (pen.column + place.span)
+  local isOnOwnLine = HasOwnLine(block) or (block.held and block.held.ownLine)
+  pen.column = isOnOwnLine and columns or (pen.column + place.span)
 end
 
 --- Work out where everything goes at self.columns. Draws nothing, so every window width can be tried

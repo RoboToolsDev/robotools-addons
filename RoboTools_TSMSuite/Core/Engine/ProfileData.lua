@@ -27,14 +27,14 @@ end
 
 ---@class RoboTools.ProfileData
 ---@field files table the file system's part (FileSystem.CopySavedForProfile)
----@field kept table TSM's kept operations (TSM.CopyKeptForProfile)
+---@field kept table TSM's kept operations (TSM.CopyKeptOperationsForProfile)
 ---@field snapshot table|nil the sync's reading of the groups these belong to (Sync.Capture); only in a backup
 
 --- Get what a copy of this profile would start with, or nil when nothing is saved for it
 ---@param profile string
 ---@return RoboTools.ProfileData|nil
 function ProfileData.GetSavedForProfile(profile)
-  local files, keptOperations = FileSystem.CopySavedForProfile(profile), TSM.CopyKeptForProfile(profile)
+  local files, keptOperations = FileSystem.CopySavedForProfile(profile), TSM.CopyKeptOperationsForProfile(profile)
   if not next(files) and not next(keptOperations) then
     return nil
   end
@@ -42,8 +42,8 @@ function ProfileData.GetSavedForProfile(profile)
 end
 
 --[[
-  Get the same for a backup. With nothing saved it's an empty one, so a Restore puts "nothing" back too. Nil when our
-  settings can't be read, so a Restore puts none of ours back.
+  Get what's saved for a profile, for a backup. With nothing saved it's an empty one, so a Restore puts "nothing" back
+  too. Nil when our settings can't be read, so a Restore puts none of ours back.
 ]]
 ---@param profile string
 ---@return RoboTools.ProfileData|nil

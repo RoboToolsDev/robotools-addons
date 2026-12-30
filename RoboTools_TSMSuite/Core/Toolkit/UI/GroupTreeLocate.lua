@@ -12,6 +12,7 @@ local LINGER_SECONDS = 8 -- how long it still glows after tree:LetGoSoon()
 --- Find the nearest row for an item: its own, a variant's (TSM lists the base item), else a group's it is in
 local function FindRow(tree, spot)
   local ranks, itemKey = {}, Core.Item.GetKey(spot.itemString)
+  -- The lowest rank wins: 0 for a variant of the item in its own group, then its groups in order
   for rank, path in ipairs(spot.paths or {}) do
     ranks[path] = ranks[path] or rank
   end
@@ -64,14 +65,14 @@ end
 local function FollowToRow(tree, locating, index)
   local node = tree.rows[index].node
   local rowKey = node.path .. "|" .. (node.itemString or "")
-  local isNextRow = locating.key ~= nil and locating.key ~= rowKey
-  locating.key = rowKey
-  if not isNextRow then
+  local isOtherRow = locating.rowKey ~= nil and locating.rowKey ~= rowKey
+  locating.rowKey = rowKey
+  if not isOtherRow then
     return
   end
 
   -- The player folded or opened a group on the way, so the wait starts over
-  if locating.leaving then
+  if locating.leaveToken then
     tree:LetGoSoon(true)
   end
 
@@ -138,7 +139,7 @@ end
 
 --- Stop the glow now, unless it's on its way out already
 function LocateMethods:LetGo()
-  if self.locating and not self.locating.leaving then
+  if self.locating and not self.locating.leaveToken then
     self:StopLocating()
   end
 end
@@ -147,16 +148,17 @@ end
 ---@param restart boolean|nil
 function LocateMethods:LetGoSoon(restart)
   local locating = self.locating
-  if not locating or (locating.leaving and not restart) then
+  if not locating or (locating.leaveToken and not restart) then
     return
   end
 
+  -- A new one for each wait, so an older timer finds it changed and does nothing
   local leaveToken = {}
-  locating.leaving = leaveToken
+  locating.leaveToken = leaveToken
   C_Timer.After(
     LINGER_SECONDS,
     Core.Guard(self.options.module, "letting go of an item's glow", function()
-      if self.locating == locating and locating.leaving == leaveToken then
+      if self.locating == locating and locating.leaveToken == leaveToken then
         self:StopLocating()
       end
     end)

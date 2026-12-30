@@ -157,13 +157,13 @@ local function AddDevTooltipSwitch(page, anchor)
     "Dev tooltip (hold Ctrl + Alt over anything)",
     UI.IsDevTooltipOn,
     function(isOn) UI.SetDevTooltip(isOn) end,
-    function() end,
+    nil,
     "Hold Ctrl and Alt over an item or a RoboTools window and a box lists what RoboTools knows about it.",
     "debug.devTooltip"
   )
 end
 
---- Add the Show and Clear buttons with the error counts. Gives the Show button and what writes the counts
+--- Add the Show and Clear buttons with the error counts. Returns the Show button and what writes the counts
 local function AddErrorLogSection(page, anchor)
   anchor = page:AddHeader(anchor, "Error log")
   local showButton = Options.CreateSmallButton(page.panel, "Show error log", DEBUG_BUTTON_WIDTH)
@@ -177,6 +177,7 @@ local function AddErrorLogSection(page, anchor)
   local clearButton = Options.CreateSmallButton(page.panel, "Clear error log", DEBUG_BUTTON_WIDTH)
   clearButton:SetPoint("LEFT", showButton, "RIGHT", 10, 0)
   status:SetPoint("LEFT", clearButton, "RIGHT", 10, 0)
+
   local function ShowCounts()
     local thisSession, earlierErrors = Core.Errors.Split()
     status:SetText(("%d this session, %d earlier"):format(#thisSession, #earlierErrors))
@@ -219,6 +220,7 @@ end
 function S.CreateDebugPage()
   local page = Options.NewPage(S, { title = "Debug", parent = S.page, noEnable = true })
   S.debugPage = page
+
   local anchor = page:AddText(page.title, DEBUG_PAGE_TIP, nil, -8)
   anchor = AddDevTooltipSwitch(page, anchor)
   local showButton, ShowCounts = AddErrorLogSection(page, anchor)

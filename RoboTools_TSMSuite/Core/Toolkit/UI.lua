@@ -88,23 +88,23 @@ end
   combat, and every key press then threw an error. So these frames let go of the keyboard as combat starts, just
   before the lockdown, and take it back when it ends.
 ]]
-local escapeAlone = {} -- the frames that do
+local escapeAloneFrames = {} -- the popups that take Esc themselves
 
 local areKeyboardsOn = true -- false from PLAYER_REGEN_DISABLED to PLAYER_REGEN_ENABLED
 
---- Give those frames the keyboard, or take it away
+--- Give those popups the keyboard, or take it away
 local function SetKeyboards(isOn)
   areKeyboardsOn = isOn
-  for frame in pairs(escapeAlone) do frame:EnableKeyboard(isOn) end
+  for frame in pairs(escapeAloneFrames) do frame:EnableKeyboard(isOn) end
 end
 
 -- Registered as the file loads: a popup first made inside PLAYER_REGEN_ENABLED would add to the list being walked
 if not Core.otherCopy then
-  Core.RegisterEvent(escapeAlone, "PLAYER_REGEN_DISABLED", function()
+  Core.RegisterEvent(escapeAloneFrames, "PLAYER_REGEN_DISABLED", function()
     SetKeyboards(false)
   end, "letting go of the keyboard for combat")
 
-  Core.RegisterEvent(escapeAlone, "PLAYER_REGEN_ENABLED", function()
+  Core.RegisterEvent(escapeAloneFrames, "PLAYER_REGEN_ENABLED", function()
     SetKeyboards(true)
   end, "taking the keyboard back after combat")
 end
@@ -113,7 +113,7 @@ end
 ---@param frame Frame
 ---@param onEscape fun(frame: Frame)
 function UI.CloseOnEscapeAlone(frame, onEscape)
-  escapeAlone[frame] = true
+  escapeAloneFrames[frame] = true
   -- A frame made in combat, or as it starts, waits for combat's end
   if areKeyboardsOn and not (InCombatLockdown and InCombatLockdown()) then
     frame:EnableKeyboard(true)
@@ -325,7 +325,10 @@ Theme.ApplyBoxes = function()
   for frame, box in pairs(Theme.boxes) do ApplyBox(frame, box) end
 end
 
---- Give a frame a rounded box in the theme's colors. edge = false has no outline, square keeps those corners square
+--[[
+  Give a frame a rounded box in the theme's colors. edge = false has no outline, square keeps those corners square.
+  A frame made without UI.BACKDROP_TEMPLATE gets no box
+]]
 ---@param frame Frame
 ---@param alpha number 0 to 1
 ---@param fill RoboTools.ColorRole|nil
@@ -391,6 +394,8 @@ function UI.SetEdgeRole(frame, role)
   frame.rtEdgeRole = role
   ApplyKeptBox(frame)
 end
+
+--- Pulses and text colors
 
 --- Make a box's pulse: a frame that moves its outline's color while it shows
 local function CreateEdgePulse(frame)
@@ -498,7 +503,10 @@ local function CreateGlowLine(frame, side)
   return line
 end
 
---- Add a gold edge to a frame of its own (the pulse fades all of it). As it shows, PaintEdge it and play frame.pulse
+--[[
+  Add a gold edge that pulses. Give it a frame of its own, since the whole frame fades.
+  When you show it, call frame:PaintEdge() and play frame.pulse, where there is one
+]]
 ---@param frame Frame
 function UI.AddGlowEdge(frame)
   frame.lines = {}
@@ -508,6 +516,7 @@ function UI.AddGlowEdge(frame)
   end
 
   frame.pulse = UI.AddPulse(frame, Theme.GLOW.alphaLow, Theme.GLOW.alphaHigh, Theme.GLOW.seconds)
+
   function frame:PaintEdge()
     for _, line in ipairs(self.lines) do
       line:SetColorTexture(Theme.GetColor("accent"))
@@ -684,6 +693,8 @@ function UI.CreateButton(parent, width, height, template)
   UI.AddDevInfo(button, "button", nil)
   return button
 end
+
+--- Window titles
 
 --- Place a window's name in its title strip. It gets no reveal, whose hover frame could take the window's drag
 ---@param text FontString

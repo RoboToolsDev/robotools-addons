@@ -351,7 +351,7 @@ local function IsBuiltFrom(ramps)
 end
 
 --- Read TSM's theme again as a window or tooltip opens, so no paint has to. True when it rebuilt the palette
----@return boolean changed
+---@return boolean isChanged
 function Theme.ReadTSMTheme()
   local ramps = Theme.GetTSMTheme()
   if palette and IsBuiltFrom(ramps) then
@@ -359,9 +359,9 @@ function Theme.ReadTSMTheme()
   end
 
   palette = {}
-  for role, token in pairs(ROLES) do
-    local ramp = type(token.ramp) == "table" and token.ramp or ramps[token.ramp]
-    local r, g, b = Theme.ConvertToRGB(token.lightness, ramp[CHROMA], ramp[HUE])
+  for role, roleColor in pairs(ROLES) do
+    local ramp = type(roleColor.ramp) == "table" and roleColor.ramp or ramps[roleColor.ramp]
+    local r, g, b = Theme.ConvertToRGB(roleColor.lightness, ramp[CHROMA], ramp[HUE])
     palette[role] = { r / 255, g / 255, b / 255 }
   end
 
@@ -425,12 +425,12 @@ end
 local loadedFonts = {} -- role (+ "Italic") -> our font object, or false when its file couldn't be loaded
 
 --- Get a role's font from TSM's folder (or our italic), or nil when it can't be loaded
-local function GetLoadedFont(role, italic)
-  local key = italic and (role .. "Italic") or role
+local function GetLoadedFont(role, isItalic)
+  local key = isItalic and (role .. "Italic") or role
   if loadedFonts[key] == nil then
     local style = TEXT_ROLES[role]
     local path = FONT_DIR .. style.file
-    if italic then
+    if isItalic then
       path = ITALIC_FILES[style.file]
     end
 
@@ -448,10 +448,10 @@ end
 
 --- Get a role's font, or the game's when TSM's can't be loaded. A missing italic gives the upright one
 ---@param role RoboTools.TextRole
----@param italic boolean|nil
+---@param isItalic boolean|nil
 ---@return Font
-function Theme.GetFont(role, italic)
-  local italicFont = italic and GetLoadedFont(role, true)
+function Theme.GetFont(role, isItalic)
+  local italicFont = isItalic and GetLoadedFont(role, true)
   return italicFont or GetLoadedFont(role) or _G[TEXT_ROLES[role].fallback]
 end
 

@@ -149,7 +149,7 @@ local function GetCraftingOperation(operations, itemString)
   end
 
   local path = TSM.GetGroupPath(itemString)
-  local savedPath = "" -- the Base Group, for an item with no group
+  local savedPath = TSM.BASE_GROUP -- for an item with no group
   if path then
     savedPath = TSM.GetSavedGroupPath(path) or path
   end
@@ -170,7 +170,7 @@ local function GetCraftingOperation(operations, itemString)
   return nil
 end
 
---- Get the price string TSM values what an item breaks down into by
+--- Get the price string TSM uses for the mats an item breaks down into
 ---@return string
 function TSM.GetDestroyPriceMethod()
   local method = TSM.GetGlobal("destroyPriceMethod")

@@ -48,9 +48,10 @@ local RESET_MODULE_ASK = "Reset %s Settings?\n\nEvery %s setting goes back to it
 local RESET_MODULE_TIP = "Puts every %s setting back to its default. Your TSM is not touched."
 local ALREADY_DEFAULT = "%s is already on its defaults."
 local RESET_MODULE_WIDTH = 200 -- the button at its narrowest
--- the button's right end from the row's left: the page's width less the title's inset on both sides
+-- The button's right end from the row's left: the page's width less the title's inset on both sides
 local RESET_MODULE_RIGHT = Options.PAGE_WIDTH - 32
 
+-- Enter in its box still answers yes, and that needs a function to call. There's nothing to do, so it's empty
 UI.CreateConfirm(BUG_LINK_POPUP, BUG_LINK_LINE, function() end, {
   copy = true,
   title = "Report a Bug: Link to GitHub",
@@ -90,7 +91,7 @@ S.pageSections = {}
 
 --[[
   Add a module's part to the Suite page's TSM Sync group, as a file loads. The first one fills the Preferred settings
-  section, and one after it starts its own. build(page, anchor) gives the new anchor.
+  section, and one after it starts its own. build(page, anchor) returns the new anchor.
 ]]
 function S.AddPageSection(M, build)
   table.insert(S.pageSections, { module = M, build = build })
@@ -123,7 +124,7 @@ function S.RefreshReloadNeeded()
 end
 
 --- Turn a module on or off from its box. It's saved at once, and a running tour's steps follow
-local function TickModule(M, isOn)
+local function SwitchModule(M, isOn)
   SetOn(M, isOn)
   S.OnTourModulesChanged()
 end
@@ -160,6 +161,7 @@ local function AddEnableCheck(page, row)
   local checkbox = UI.CreateCheckbox(row, nil, M)
   UI.SetDevName(checkbox, "Enable " .. tostring(M.title))
   checkbox:SetPoint("LEFT", row, "LEFT", 0, 0)
+
   local text = Core.Theme.StyleText(row:CreateFontString(nil, "ARTWORK"), "text")
   text:SetPoint("LEFT", checkbox, "RIGHT", 6, 0)
   text:SetText("Enable")
@@ -167,7 +169,7 @@ local function AddEnableCheck(page, row)
   checkbox:SetScript(
     "OnClick",
     Core.Guard(S, "turning a module on or off", function(self)
-      TickModule(M, self:GetChecked() and true or false)
+      SwitchModule(M, self:GetChecked() and true or false)
       S.RefreshReloadNeeded()
     end)
   )
@@ -203,7 +205,7 @@ function Options.CreateEnableRow(page)
   end
 end
 
---- The Suite's page. Each part adds its section under `anchor` and gives the next one's anchor. Help is last, with none
+--- The Suite's page. Each part adds its section under `anchor` and returns the next anchor. Help is last, with none
 
 --- Add Look and Feel, the settings our windows share
 local function AddLookAndFeel(page, anchor)
@@ -214,7 +216,7 @@ local function AddLookAndFeel(page, anchor)
     return not S.db.global.minimap.hide
   end, function(isShown)
     S.SetMinimapHidden(not isShown)
-  end, function() end, { toggles = "minimap button" }, "global.minimap.hide (shown turned around)")
+  end, nil, { toggles = "minimap button" }, "global.minimap.hide (shown turned around)")
 
   local opacityRow = page:AddSliderRow(
     minimapRow,
@@ -231,7 +233,7 @@ local function AddLookAndFeel(page, anchor)
   return opacityRow
 end
 
---- Add one setup row under a module's box. Gives the anchor for what comes next
+--- Add one setup row under a module's box. Returns the anchor for what comes next
 local function AddRowUnderModule(page, row, anchor)
   local holder = CreateFrame("Frame", nil, page.panel)
   holder:SetSize(1, 1)
@@ -275,7 +277,7 @@ local function AddRowsUnderModule(page, M, anchor)
   return anchor
 end
 
---- Add a module's box to Modules. Gives the anchor for what comes next
+--- Add a module's box to Modules. Returns the anchor for what comes next
 local function AddModuleCheck(page, M, anchor)
   --- Get what the module has to say right now. Its tip shows this even with help tooltips off
   local function GetNote()
@@ -292,7 +294,7 @@ local function AddModuleCheck(page, M, anchor)
   return page:AddCheckRow(anchor, M.title, function()
     return IsOn(M)
   end, function(isOn)
-    TickModule(M, isOn)
+    SwitchModule(M, isOn)
   end, function()
     S.RefreshReloadNeeded()
     page:Reload()

@@ -6,6 +6,8 @@ local Theme = Core.Theme
 local UI = Core.UI
 local SIZE = Theme.SIZE
 
+--- Settings
+
 local ROW_HEIGHT = SIZE.tsmRow
 local TREE_BUTTON_GAP = 4 -- from the search box to the TSM settings button
 local TREE_MAX_ROWS = 14 -- as TSM's GroupTree
@@ -13,9 +15,11 @@ local TREE_GAP = 6 -- under the search box
 local TREE_NOTE_ROOM, TREE_NOTE_GAP = 16, 4 -- options.note's line, and the gap above it
 local TREE_SCROLLBAR_ROOM = 10 -- for the thin bar
 local TREE_MIN_ROWS = 3 -- however small a drag makes it
-local TREE_TOP_LEVEL_ROW = { path = "", name = "Top level", children = {}, isTopLevel = true } -- for a drag
+local TOP_LEVEL_NODE = { path = "", name = "Top level", children = {}, isTopLevel = true } -- for a drag
 local HEADER_ROOM = 16
 local TREE_ROWS_BEYOND = 2 -- past the last one in view, so a scroll never shows a gap
+
+--- Reading the tree
 
 --- Get the tree's own views, else the ones offered through the core
 local function GetViewOffer(tree)
@@ -104,8 +108,8 @@ local function BuildShownRows(tree)
   end
 
   -- While a row is dragged, "Top level" tops the list, to drop it out of its group
-  if tree.showTopLevelRow then
-    table.insert(rows, 1, { node = TREE_TOP_LEVEL_ROW, depth = 0, label = TREE_TOP_LEVEL_ROW.name })
+  if tree.isTopLevelRowShown then
+    table.insert(rows, 1, { node = TOP_LEVEL_NODE, depth = 0, label = TOP_LEVEL_NODE.name })
   end
 
   return rows, isSearching
@@ -266,6 +270,7 @@ function TreeMethods:Open(currentPath)
   self.current = currentPath
   ReadNodes(self)
   self.collapsed = self.model.GetCollapsed(self.nodes, currentPath, options.openLevels)
+
   -- When every group starts shut, a view with parts does too
   if options.viewRows and (options.openLevels or 0) < 1 then
     UI.ShutViewRows(self.collapsed, GetViewOffer(self))
@@ -370,7 +375,7 @@ local function AddSearchRow(tree)
   })
   tree.search = search
 
-  local tsmGroups = UI.CreateSettingsButton(tree, "tsm", {
+  local tsmGroupsButton = UI.CreateSettingsButton(tree, "tsm", {
     height = ROW_HEIGHT,
     module = module,
     context = "opening TSM's Groups page",
@@ -383,10 +388,10 @@ local function AddSearchRow(tree)
     end,
   })
 
-  tsmGroups:SetPoint("TOPRIGHT", tree, "TOPRIGHT", 0, 0)
-  tree.tsmGroups = tsmGroups
+  tsmGroupsButton:SetPoint("TOPRIGHT", tree, "TOPRIGHT", 0, 0)
+  tree.tsmGroupsButton = tsmGroupsButton
   search:SetPoint("TOPLEFT", tree, "TOPLEFT", 0, 0)
-  search:SetPoint("TOPRIGHT", tsmGroups, "TOPLEFT", -TREE_BUTTON_GAP, 0)
+  search:SetPoint("TOPRIGHT", tsmGroupsButton, "TOPLEFT", -TREE_BUTTON_GAP, 0)
 
   search:SetScript("OnEscapePressed", function(box)
     OnSearchEscape(tree, box)
@@ -548,8 +553,8 @@ end
   options.onDrop(path, link): a bag item dropped on a group, or nil to take none
   options.onMoveGroup, options.onPlaceGroup, options.onMoveFile: drag its rows (UI.AddGroupTreeDrag)
   options.rowMenu(path), options.fileMenu(node), options.emptyMenu(): right-click entries for a group, an item and the
-    empty room entries as UI.OpenMenu takes them. rowMenu's { eye = true } is where Hide / Show in bags goes, else after
-    them
+    empty room, as UI.OpenMenu takes them. In rowMenu's, { eye = true } marks where Hide / Show in bags goes, else it
+    goes after them
   options.tsmEntry: false to leave Open in TSM Groups off a group's menu
   options.groupToggle, options.viewRows, options.folds: true for what a module offers (UI/Offers.lua), or a table of its
     own
