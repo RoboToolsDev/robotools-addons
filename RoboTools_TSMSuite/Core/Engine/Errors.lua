@@ -18,6 +18,7 @@ local MAX_FORWARD = 3 -- times per session each error goes to the game's error h
 local STACK_TOP_LINES, STACK_BOTTOM_LINES = 12, 4 -- of an error's stack, what's kept from each end
 local MAX_OUTSIDE = 10 -- errors from outside our capture, kept for the session
 local OUR_FILES = "RoboTools_TSMSuite" -- our folder's name, in every path of ours an error or its stack names
+local ERROR_MESSAGE_TYPE = 0 -- the game's error window: 0 = an error, 1 = a warning
 
 local BLOCKED_STACK_DEPTH = 20 -- deeper than an error's: the blocked call sits under the event's own frames
 local MAX_WRITTEN_NAMES = 80 -- "written by an addon" names in one log entry
@@ -487,15 +488,14 @@ local function KeepOutsideError(message, stack)
 end
 
 --- Log an error the game's window got that names our files, keep any other
-local function OnGameError(_, message)
-  -- One of ours, already logged, on its way to the game's window
-  if Errors.isForwarding then
+local function OnGameError(_, message, messageType, stack)
+  -- One of ours, already logged, on its way to the game's window, or only a warning
+  if Errors.isForwarding or messageType ~= ERROR_MESSAGE_TYPE then
     return
   end
 
-  message = tostring(message or "?")
-  -- 3 = past this function and the pcall around it
-  local stack = debugstack and debugstack(3, STACK_TOP_LINES, STACK_BOTTOM_LINES) or ""
+  message = tostring(Core.GetReadable(message) or "?")
+  stack = tostring(Core.GetReadable(stack) or "")
   if message:find(OUR_FILES, 1, true) or stack:find(OUR_FILES, 1, true) then
     Errors.RecordError(nil, "running code its own error capture doesn't cover", message, stack)
     return
@@ -510,13 +510,13 @@ function Errors.WatchGameErrors()
     return
   end
 
-  if type(ScriptErrorsFrame) ~= "table" or type(ScriptErrorsFrame.OnError) ~= "function" then
+  if type(ScriptErrorsFrame) ~= "table" or type(ScriptErrorsFrame.DisplayMessageInternal) ~= "function" then
     return
   end
 
   Errors.isWatching = true
   -- pcall: nothing may throw inside the game's own error handling
-  hooksecurefunc(ScriptErrorsFrame, "OnError", function(...)
+  hooksecurefunc(ScriptErrorsFrame, "DisplayMessageInternal", function(...)
     pcall(OnGameError, ...)
   end)
 end
