@@ -386,7 +386,7 @@ local function ReopenTree(focus, from, toPath)
   LayoutPanel()
 end
 
---- Rename a group, with its folds, and show it under its new name
+--- Rename a group, with its folds and eyes, and show it under its new name
 local function RenameGroupFromPanel(path, name)
   local folds, eyes = GetFolds(path), GetEyes(path)
   local newPath = M.RenameGroup(path, name)

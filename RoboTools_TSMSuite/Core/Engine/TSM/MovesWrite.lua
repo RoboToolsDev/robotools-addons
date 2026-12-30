@@ -8,7 +8,7 @@ local Core = ns.Core
 local TSM = Core.TSM
 local GetStore, TellWaitingChanged, CountWaitingTotal =
   TSM.parts.Moves.GetStore, TSM.parts.Moves.TellWaitingChanged, TSM.parts.Moves.CountWaitingTotal
-local GetShownGroupPath = TSM.parts.Moves.GetShownGroupPath
+local GetShownEntryPath = TSM.parts.Moves.GetShownEntryPath
 
 local cancelListeners = Core.Listeners.NewList("TSM groups", "taking your groups back with the cancelled moves")
 local toVerify -- the last session's item moves, { moves, profile }, until VerifyMoves checks them
@@ -150,7 +150,7 @@ end
 local function FindFinalEdits(store, profile, problems)
   local edits, groups = {}, TSM.GetProfileTable("groups", profile)
   for _, edit in ipairs(store.dnsChanges) do
-    local finalPath = GetShownGroupPath(store, edit)
+    local finalPath = GetShownEntryPath(store, edit)
     if finalPath and groups and type(groups[finalPath]) == "table" then
       edits[finalPath] = edit.on == true
     elseif finalPath then
@@ -275,7 +275,7 @@ local function ShouldKeepDNSEdit(store, edit, tsmPath, groups, isNeeded, isShare
   end
 
   -- Not for a deleted group, which didn't show as selling, or where a new group's items go now
-  local isDeleted = GetShownGroupPath(store, edit) == nil
+  local isDeleted = GetShownEntryPath(store, edit) == nil
   return groups[tsmPath] ~= nil and not isDeleted and not isShared[tsmPath]
 end
 
@@ -390,7 +390,7 @@ function TSM.CancelWaiting(keep)
   local groups = TSM.GetProfileTable("groups", store.profile)
   local moves = store.groupMoves
 
-  --- TSM can be on another profile by now, and a group with the same name there says nothing about this one
+  --- Ask keep in the batch's own profile, since TSM can be on another one by now
   local function ShouldKeep(key, move)
     return keep ~= nil and TSM.ReadInProfile(profile, keep, key, move)
   end
@@ -441,7 +441,7 @@ function TSM.GetPathBeforeWaiting(path, profile)
   end
 
   for _, newGroup in ipairs(store.newGroups) do
-    if GetShownGroupPath(store, newGroup) == path then
+    if GetShownEntryPath(store, newGroup) == path then
       return nil
     end
   end

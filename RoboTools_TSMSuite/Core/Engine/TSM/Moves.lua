@@ -74,7 +74,7 @@ local function CountWaitingTotal(store)
 end
 
 --- Get the path a new group or a Do Not Sell edit is shown under now. Nil once its group is deleted
-local function GetShownGroupPath(store, entry)
+local function GetShownEntryPath(store, entry)
   -- A path made before a group move goes through the moves after it, which its rev counts
   return TSM.GetMovedGroupPath(entry.path, store.groupMoves, entry.rev)
 end
@@ -91,7 +91,7 @@ end
 local function GetShownNewPaths(store)
   local newPaths = {}
   for _, newGroup in ipairs(store.newGroups) do
-    newPaths[#newPaths + 1] = GetShownGroupPath(store, newGroup)
+    newPaths[#newPaths + 1] = GetShownEntryPath(store, newGroup)
   end
 
   table.sort(newPaths)
@@ -132,7 +132,7 @@ TSM.parts.Moves = {
   GetStore = GetStore,
   TellWaitingChanged = TellWaitingChanged,
   CountWaitingTotal = CountWaitingTotal,
-  GetShownGroupPath = GetShownGroupPath,
+  GetShownEntryPath = GetShownEntryPath,
 }
 
 --- Check whether a group's own operations came from RoboTools, so Do Not Sell may take them away again
@@ -227,7 +227,7 @@ end
 --- Find the place in the list of the new group or the Do Not Sell edit shown at a path
 local function FindPlace(store, entries, path)
   for place, entry in ipairs(entries) do
-    if GetShownGroupPath(store, entry) == path then
+    if GetShownEntryPath(store, entry) == path then
       return place
     end
   end
