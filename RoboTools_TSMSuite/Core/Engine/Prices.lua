@@ -327,7 +327,7 @@ local function SetImportedLevers(values, wantedLevers, imported)
   for name, value in pairs(values) do
     if
       wantedLevers[name] == nil
-      and value ~= Levers.GetLever(name).default
+      and value ~= Levers.FindLever(name).default
       and not Core.AccountSync.Settings.WasChanged("global.levers.*", name)
       and Levers.Set(name, value)
     then
@@ -529,19 +529,19 @@ function Prices.GetProvidedValue(text, itemString)
   return Sources.CalculateValue(text, itemString)
 end
 
---- Check whether the provider can work a price string out. forTSM = it'll be written into TSM, so only what TSM takes
+--- Check whether the provider can work a price string out. isForTSM = it'll be written into TSM, so only what TSM takes
 ---@param text string
----@param forTSM boolean|nil
+---@param isForTSM boolean|nil
 ---@return boolean valid, string|nil reason
-function Prices.IsValid(text, forTSM)
-  return Sources.IsValid(text, forTSM)
+function Prices.IsValid(text, isForTSM)
+  return Sources.IsValid(text, isForTSM)
 end
 
---- List the providers' own sources, to pick from. forTSM = only the ones TSM itself takes
----@param forTSM boolean|nil
+--- List the providers' own sources, to pick from. isForTSM = only the ones TSM itself takes
+---@param isForTSM boolean|nil
 ---@return { key: string, label: string|nil }[]
-function Prices.GetSourceList(forTSM)
-  return Sources.GetColumns(forTSM)
+function Prices.GetSourceList(isForTSM)
+  return Sources.GetColumns(isForTSM)
 end
 
 -- The formulas as TSM text, kept for the lever values they were made with

@@ -79,7 +79,7 @@ end
 
 --- Get the built-in box a group's job stands for ("gear", "all"), or nil for one of the player's own groups
 local function GetPathRoleSection(path)
-  local role = Core.FileSystem.GetFolderAttr(path, Core.FileSystem.ROLE_ATTR)
+  local role = Core.FileSystem.GetGroupAttr(path, Core.FileSystem.ROLE_ATTR)
   if not role then
     return nil
   end
@@ -527,7 +527,7 @@ function M.OnGroupsMoved() end
 --- Read TSM's groups again, and return whether anything changed. Never at login: TSM is still loading them then
 function M.RebuildGroups()
   local paths, folders = {}, {}
-  for _, path in ipairs(Core.FileSystem.GetFolderPaths()) do -- waiting changes counted
+  for _, path in ipairs(Core.FileSystem.GetGroupPaths()) do -- waiting changes counted
     if type(path) == "string" then
       -- Its job and being kept count too: a job moves after its group does, and Do Not Sell gives a group its box
       local boxKey, keptMark = GetPathRoleSection(path) or "", ""
@@ -609,7 +609,7 @@ function M.SetGroupBranchShown(path, isShown)
 
   isShown = isShown and true or false
   SaveGroupShown(path, isShown)
-  for _, otherPath in ipairs(Core.FileSystem.GetFolderPaths()) do
+  for _, otherPath in ipairs(Core.FileSystem.GetGroupPaths()) do
     if otherPath ~= path and Core.FileSystem.IsUnder(otherPath, path) then
       SaveGroupShown(otherPath, isShown)
     end

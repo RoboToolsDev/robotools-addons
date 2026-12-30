@@ -74,13 +74,7 @@ function M.OnPendingChanged() end
 --- Get the group a new group goes inside, "" for the top level
 M.GetNewGroupParent = TSM.GetNewGroupParent
 
---- Make a new group inside parent, waiting for the reload. A > in the name makes a group inside a group
-M.NewGroup = TSM.AddWaitingGroup
-
 M.CountNewGroups = TSM.CountWaitingNewGroups
-
---- Move a group and all in it into another, at the reload
-M.MoveGroup = TSM.MoveWaitingGroup
 
 --- Get a path's new one after a group moved (path, from, to)
 M.GetPathAfterMove = TSM.GetPathAfterMove
@@ -104,7 +98,7 @@ end
 ---@return string[]
 function M.GetGroupsUnder(path)
   local foundPaths = {}
-  for _, groupPath in ipairs(Core.FileSystem.GetFolderPaths()) do
+  for _, groupPath in ipairs(Core.FileSystem.GetGroupPaths()) do
     if Core.FileSystem.IsUnder(groupPath, path) then
       foundPaths[#foundPaths + 1] = groupPath
     end
@@ -229,12 +223,12 @@ function M.TakeOut(itemString, link)
   return (M.AssignItem(itemString, nil, link))
 end
 
---- Groups, for the sidebar's menu and its drags. The core's file system calls a group a folder
+--- Groups, for the sidebar's menu and its drags.
 
 --- List the items in the bags as one text, whatever slots they sit in
 local function GetCarriedText()
   local items, seenLinks = {}, {}
-  for _, entry in ipairs(Core.Bags.Read("bags").entries) do
+  for _, entry in ipairs(Core.Bags.ReadSlots("bags").entries) do
     if entry.link and not seenLinks[entry.link] then
       seenLinks[entry.link] = true
       items[#items + 1] = entry.link
@@ -252,7 +246,7 @@ local lastCarried
 ---@return table[] nodes
 function M.BuildFileTree()
   local nodes = Core.FileSystem.BuildTree(true)
-  M.namesLoading = nodes.loading
+  M.loadingItems = nodes.loading
   lastCarried = GetCarriedText()
   return nodes
 end
@@ -264,8 +258,8 @@ function M.HaveCarriedItemsChanged()
 end
 
 --[[
-  Properties: what its window shows of a group or an item, { name, icon, rows, boxes }. A box is { key, label, on, can,
-  reason, tip, note, set, module }, where can = false grays it, reason says why and set(isOn) does it.
+  Properties: what its window shows of a group or an item, { name, icon, rows, boxes }. A box is { key, label, isOn,
+  canSet, reason, tip, note, set, module }, where canSet = false grays it, reason says why and set(isOn) does it.
 ]]
 
 --- Write where a group's Do Not Sell comes from when it isn't its own
@@ -318,15 +312,15 @@ end
 --- Build a group's Do Not Sell box
 local function BuildDNSBox(path)
   local isDNS, from, offFrom = Core.FileSystem.IsDNSGroup(path)
-  local canSet, reason = M.CanSetFolderDNS(path, not isDNS)
+  local canSet, reason = M.CanSetGroupDNS(path, not isDNS)
   return {
     key = "dns",
     label = "Do Not Sell",
-    on = isDNS and true or false,
-    can = canSet and true or false,
+    isOn = isDNS and true or false,
+    canSet = canSet and true or false,
     reason = reason,
     note = GetDNSNote(path, isDNS, from, offFrom),
-    set = function(isOn) M.SetFolderDNS(path, isOn) end,
+    set = function(isOn) M.SetGroupDNS(path, isOn) end,
   }
 end
 
@@ -374,8 +368,8 @@ local function BuildEquipmentBox(itemString, link, name)
   local box = {
     key = "equipment",
     label = flag.name,
-    on = isMarked,
-    can = true,
+    isOn = isMarked,
+    canSet = true,
     set = function(isOn)
       if flag.has(itemString) ~= isOn then
         flag.toggle(itemString, link)
@@ -384,10 +378,10 @@ local function BuildEquipmentBox(itemString, link, name)
   }
 
   if Core.Item.IsInEquipmentSet(Core.Item.GetItemID(itemString)) then
-    box.on, box.can, box.note = true, false, "in an equipment set"
+    box.isOn, box.canSet, box.note = true, false, "in an equipment set"
     box.reason = "It's in one of your equipment sets, so RoboTools keeps it. Take it out of the set to change this."
   elseif not isMarked and not Core.Item.IsWearable(itemString) then
-    box.can, box.reason = false, Core.DNSGroup.GetNotWearableLine(name, itemString)
+    box.canSet, box.reason = false, Core.DNSGroup.GetNotWearableLine(name, itemString)
   elseif flag.inGroup(itemString) then
     box.tip = "Off takes it out of the Equipment group, into no group."
   end
@@ -423,7 +417,7 @@ end
 ---@return string
 function M.GetNewGroupName(parent)
   local takenNames = {}
-  for _, path in ipairs(Core.FileSystem.GetFolderPaths()) do
+  for _, path in ipairs(Core.FileSystem.GetGroupPaths()) do
     if Core.FileSystem.GetParent(path) == (parent or "") then
       takenNames[Core.Order.GetPlainName(Core.FileSystem.GetName(path)):lower()] = true
     end
@@ -439,8 +433,8 @@ function M.GetNewGroupName(parent)
 end
 
 --- Make a group inside parent
-function M.NewFolder(name, parent)
-  local path, reason = Core.FileSystem.NewFolder(name, parent)
+function M.CreateGroup(name, parent)
+  local path, reason = Core.FileSystem.CreateGroup(name, parent)
   if not path then
     M:Print(reason)
   end
@@ -448,8 +442,8 @@ function M.NewFolder(name, parent)
 end
 
 --- Rename a group, saying in chat why when it can't
-function M.RenameFolder(path, name)
-  local newPath, reason = Core.FileSystem.RenameFolder(path, name)
+function M.RenameGroup(path, name)
+  local newPath, reason = Core.FileSystem.RenameGroup(path, name)
   if not newPath then
     M:Print(reason)
   end
@@ -457,8 +451,8 @@ function M.RenameFolder(path, name)
 end
 
 --- Move a group inside another
-function M.MoveFolder(path, toParent)
-  local newPath, reason = Core.FileSystem.MoveFolder(path, toParent)
+function M.MoveGroupInto(path, toParent)
+  local newPath, reason = Core.FileSystem.MoveGroupInto(path, toParent)
   if not newPath then
     M:Print(reason)
   end
@@ -466,12 +460,12 @@ function M.MoveFolder(path, toParent)
 end
 
 --- Check where a group would go inside another: its new path, or nil
-function M.CheckMoveFolder(path, toParent)
-  return (Core.FileSystem.CheckMoveFolder(path, toParent))
+function M.CheckMoveGroupInto(path, toParent)
+  return (Core.FileSystem.CheckMoveGroupInto(path, toParent))
 end
 
 --- Move a group right above or below one beside it. A group's place is the number its name starts with, so this renames
-function M.PlaceFolder(path, besidePath, isBelow)
+function M.PlaceGroup(path, besidePath, isBelow)
   local queuedCount, reason, renames = Core.Order.Move(path, besidePath, isBelow)
   if reason then
     M:Print(reason)
@@ -484,13 +478,13 @@ function M.PlaceFolder(path, besidePath, isBelow)
 end
 
 --- Check whether a group could go next to besidePath
-function M.CanPlaceFolder(path, besidePath, isBelow)
+function M.CanPlaceGroup(path, besidePath, isBelow)
   return (Core.Order.CanMove(path, besidePath, isBelow))
 end
 
 --- Delete a group and the groups in it. Their items go up a level
-function M.DeleteFolder(path)
-  local isDeleted, reason = Core.FileSystem.DeleteFolder(path)
+function M.DeleteGroup(path)
+  local isDeleted, reason = Core.FileSystem.DeleteGroup(path)
   if not isDeleted then
     M:Print(reason)
   end
@@ -498,17 +492,17 @@ function M.DeleteFolder(path)
 end
 
 --- Check whether a group is Do Not Sell once the waiting edits are written
-function M.IsFolderDNS(path)
+function M.IsGroupDNS(path)
   return (Core.FileSystem.IsDNSGroup(path))
 end
 
 --- Check whether a group's Do Not Sell can be turned on or off
-function M.CanSetFolderDNS(path, isOn)
+function M.CanSetGroupDNS(path, isOn)
   return Core.FileSystem.CanSetDNS(path, isOn and true or false)
 end
 
 --- Turn a group's Do Not Sell on or off, for its whole branch. TSM's operations come off or back at Sync
-function M.SetFolderDNS(path, isOn)
+function M.SetGroupDNS(path, isOn)
   local isSet, reason = Core.FileSystem.SetDNS(path, isOn and true or false)
   if not isSet then
     M:Print(reason)
@@ -598,7 +592,7 @@ function M:OnEnable()
   Core.DNSGroup.ReconcileBuild()
 
   -- An earlier build's RoboTools-only folders become waiting new groups
-  local upgradedCount = Core.FileSystem.Upgrade()
+  local upgradedCount = Core.FileSystem.UpgradeOldFolders()
   if upgradedCount > 0 then
     AddUpgradeLoginLine(upgradedCount)
   end

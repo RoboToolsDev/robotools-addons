@@ -40,7 +40,7 @@ local function GetStore()
   return getStore and getStore()
 end
 
-Sync.parts = { GetStore = GetStore } -- for ProfileData.Keep, which can put the whole table back after a run that broke
+Sync.parts = { GetStore = GetStore } -- for ProfileData.CreateUndo, which can put the whole table back if a run broke
 
 --- Sign up a source and the kinds it can decide, left out = all of them. The higher priority wins
 ---@param name string

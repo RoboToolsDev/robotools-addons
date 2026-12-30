@@ -378,7 +378,7 @@ end
 ---@param stashedOperations table<string, table>
 ---@param givenPaths table<string, boolean>|nil
 ---@return boolean ok, string|nil reason, string[]|nil notGiven
-function TSM.SyncGroupOperations(profile, edits, stashedOperations, givenPaths)
+function TSM.ApplyDNSEdits(profile, edits, stashedOperations, givenPaths)
   local groups, reason = TSM.GetProfileTable("groups", profile)
   if not groups then
     return false, reason
@@ -549,7 +549,7 @@ end
 ]]
 ---@param before table
 ---@param profile string|nil
-function TSM.DropChangedGiven(before, profile)
+function TSM.DropChangedGivenMarks(before, profile)
   local groups = TSM.GetProfileTable("groups", profile)
   local _, givenPaths = GetKept(profile)
   for path in pairs(groups and givenPaths or {}) do

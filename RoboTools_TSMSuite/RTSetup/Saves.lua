@@ -128,7 +128,7 @@ end
 
 --- Back up now. Returns the backup, or nil and why
 function M.Save(isAutomatic, kind, profile)
-  return Backups.Make(SETUP, kind, { auto = isAutomatic, profile = profile })
+  return Backups.Create(SETUP, kind, { auto = isAutomatic, profile = profile })
 end
 
 --- Get where a backup sits in the list right now. The list shifts, so a popup holds the backup, not its spot
@@ -519,7 +519,7 @@ local function PutBackGroupData(save, groupsBefore, report)
   end
 
   -- A group whose operations just changed isn't marked as given by us anymore
-  TSM.DropChangedGiven(groupsBefore, profile)
+  TSM.DropChangedGivenMarks(groupsBefore, profile)
 end
 
 --- Back up TSM, then put a backup's setup back exactly. Returns true, or false and why. The caller reloads

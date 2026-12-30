@@ -268,7 +268,7 @@ end
 ---@param kind string|nil
 ---@param options table|nil
 ---@return table|nil entry, string|nil reason
-function Backups.Make(name, kind, options)
+function Backups.Create(name, kind, options)
   local entry, reason = Backups.TakeBackup(name, kind, options)
   if not entry then
     return nil, reason

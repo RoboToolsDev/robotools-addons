@@ -431,7 +431,7 @@ function S.BeginGuide()
   end
 
   -- What was picked before the player's own reload isn't kept. Finish's ask says what it'll do
-  S.setupDraft = S.FillSetupDraft()
+  S.setupDraft = S.CreateSetupDraft()
   Options.SetGuide(guide)
   return true
 end

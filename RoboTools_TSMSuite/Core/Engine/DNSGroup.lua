@@ -80,8 +80,8 @@ function DNSGroup.GetRolePath(role)
     return nil
   end
 
-  for _, path in ipairs(FileSystem.GetFolderPaths()) do
-    if FileSystem.GetFolderAttr(path, FileSystem.ROLE_ATTR) == role then
+  for _, path in ipairs(FileSystem.GetGroupPaths()) do
+    if FileSystem.GetGroupAttr(path, FileSystem.ROLE_ATTR) == role then
       return path
     end
   end
@@ -93,7 +93,7 @@ end
 ---@param itemString string|nil
 ---@return string|nil
 function DNSGroup.GetItemRole(itemString)
-  local folder = FileSystem.GetItemFolder(itemString)
+  local folder = FileSystem.GetItemGroup(itemString)
   if not folder then
     return nil
   end
@@ -137,7 +137,7 @@ DNSGroup.GetDefaultName = GetRoleName
 --- Add a bag's item to the candidates, when it's a kept one with a group to go in
 local function AddKeptItem(candidates, entry, itemString, setSlots)
   local answer, facts = Bags.GetSuggest(entry, itemString, setSlots)
-  local role = answer.isKept and GetKeptItemRole(answer.sub, facts.classID)
+  local role = answer.isKept and GetKeptItemRole(answer.keptAs, facts.classID)
   if not role then
     return
   end
@@ -155,7 +155,7 @@ end
 ---@return table
 function DNSGroup.GetCandidates(isFree)
   isFree = isFree or function(itemString)
-    return FileSystem.GetItemFolder(itemString) == nil
+    return FileSystem.GetItemGroup(itemString) == nil
   end
 
   local result = { items = {}, roles = {}, names = {}, counts = { items = 0, groups = #DNSGroup.ROLES, byRole = {} } }
@@ -164,7 +164,7 @@ function DNSGroup.GetCandidates(isFree)
   end
 
   local setSlots, seenKeys = Item.GetEquipmentSetSlots(), {}
-  for _, entry in ipairs(Bags.Read("bags").entries) do -- the keyring too
+  for _, entry in ipairs(Bags.ReadSlots("bags").entries) do -- the keyring too
     local itemString = TSM.GetItemString(entry.link)
     local key = itemString and Item.GetKey(itemString)
     if key and not seenKeys[key] then
@@ -186,7 +186,7 @@ local function HasItems(path, profile)
   for itemString, itemPath in pairs(items or {}) do
     local folder = itemPath
     if not (profile and itemPath) then
-      folder = FileSystem.GetItemFolder(itemString)
+      folder = FileSystem.GetItemGroup(itemString)
     end
 
     if folder == path then
@@ -308,7 +308,7 @@ end
 --- List one level's groups as shown now. "" is the top level
 local function GetShownGroups(parent)
   local siblings = {}
-  for _, path in ipairs(FileSystem.GetFolderPaths()) do
+  for _, path in ipairs(FileSystem.GetGroupPaths()) do
     if type(path) == "string" and FileSystem.GetParent(path) == parent then
       siblings[#siblings + 1] = path
     end
@@ -328,7 +328,7 @@ local function FindOrCreateGroup(role, parent)
   end
 
   if spot.name then
-    return FileSystem.NewFolder(spot.name, parent)
+    return FileSystem.CreateGroup(spot.name, parent)
   end
 
   return nil
@@ -346,7 +346,7 @@ local function EnsureGroup(role, parent, isKept)
     path = newPath
   end
 
-  local isSaved, reason = FileSystem.SetFolderAttr(path, FileSystem.ROLE_ATTR, role)
+  local isSaved, reason = FileSystem.SetGroupAttr(path, FileSystem.ROLE_ATTR, role)
   if not isSaved then
     return nil, reason
   end
@@ -375,8 +375,8 @@ end
 --- Get the first group with each job, as { [role] = path }
 local function GetPathsByRole()
   local pathOf = {}
-  for _, path in ipairs(FileSystem.GetFolderPaths()) do
-    local role = FileSystem.GetFolderAttr(path, FileSystem.ROLE_ATTR)
+  for _, path in ipairs(FileSystem.GetGroupPaths()) do
+    local role = FileSystem.GetGroupAttr(path, FileSystem.ROLE_ATTR)
     if role ~= nil and pathOf[role] == nil then
       pathOf[role] = path
     end
@@ -432,7 +432,7 @@ function DNSGroup.TakeBack()
     end, true).take
 
     if path then
-      FileSystem.SaveFolderAttr(path, FileSystem.ROLE_ATTR, role)
+      FileSystem.SaveGroupAttr(path, FileSystem.ROLE_ATTR, role)
       pathOf[role], takenCount = path, takenCount + 1
     end
   end)
@@ -444,7 +444,7 @@ end
 ---@param path string|nil
 ---@return boolean
 function DNSGroup.IsBlank(path)
-  return type(path) == "string" and BLANK_NAMES[FileSystem.GetFolderAttr(path, FileSystem.ROLE_ATTR) or ""] ~= nil
+  return type(path) == "string" and BLANK_NAMES[FileSystem.GetGroupAttr(path, FileSystem.ROLE_ATTR) or ""] ~= nil
 end
 
 --- Check whether a group is one of RoboTools' own. One the player made inside it isn't
@@ -455,7 +455,7 @@ function DNSGroup.IsDefault(path, profile)
   if type(path) ~= "string" or path == "" then
     return false
   end
-  local role = FileSystem.GetFolderAttr(path, FileSystem.ROLE_ATTR, profile) or ""
+  local role = FileSystem.GetGroupAttr(path, FileSystem.ROLE_ATTR, profile) or ""
   return IS_ROLE[role] == true or BLANK_NAMES[role] ~= nil
 end
 
@@ -494,7 +494,7 @@ end
 local function FindLimitingRole(path)
   local folder = path
   while folder and folder ~= "" do
-    local role = FileSystem.GetFolderAttr(folder, FileSystem.ROLE_ATTR)
+    local role = FileSystem.GetGroupAttr(folder, FileSystem.ROLE_ATTR)
     if role == "equipment" or role == "key" then
       return role
     end
@@ -524,7 +524,7 @@ function DNSGroup.GetItemRefusal(itemString, path, name)
   -- Equipment has the sets' items by default. A group inside it can still take one
   local itemID = Item.GetItemID(itemString)
   if
-    FileSystem.GetFolderAttr(path, FileSystem.ROLE_ATTR) == "equipment"
+    FileSystem.GetGroupAttr(path, FileSystem.ROLE_ATTR) == "equipment"
     and itemID
     and Item.IsInEquipmentSet(itemID)
   then

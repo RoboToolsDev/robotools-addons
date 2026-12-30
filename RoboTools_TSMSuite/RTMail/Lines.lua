@@ -88,7 +88,7 @@ local function ListBadGroups(picks)
     -- A Suggest group's pick is never bad: it's saved by its job, and works before RoboTools' groups are built
     if
       pick.group
-      and not Core.MailTargets.GetPickRole(pick)
+      and not Core.MailTargets.FindPickRole(pick)
       and not knownGroups[Core.MailTargets.GetGroupKey(pick.group)]
     then
       badGroups[#badGroups + 1] = Core.MailTargets.GetPickLabel(pick)

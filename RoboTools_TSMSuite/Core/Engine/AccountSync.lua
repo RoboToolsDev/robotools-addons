@@ -54,7 +54,7 @@ end
 
 --- Put a link in place of the saved one, nil for none
 ---@param saved table|nil
-function AccountSync.Save(saved)
+function AccountSync.SaveLink(saved)
   setStore(saved)
 end
 

@@ -39,7 +39,7 @@ end
 local function BuildChangeText(plan)
   local lines = {}
   for _, waitingLever in ipairs(plan.waiting) do
-    local lever = Levers.GetLever(waitingLever.name)
+    local lever = Levers.FindLever(waitingLever.name)
     lines[#lines + 1] = ("%s: %s to %s"):format(
       lever.title,
       Levers.GetValueText(waitingLever.name, waitingLever.inTSM),

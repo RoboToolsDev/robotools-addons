@@ -5,7 +5,7 @@
 
 local _, ns = ...
 local Lang = ns.Core.Logic.Lang
-local IsItemParam, NEGATION_PRECEDENCE = Lang.parts.IsItemParam, Lang.parts.negationPrecedence
+local IsItemParameter, NEGATION_PRECEDENCE = Lang.parts.IsItemParameter, Lang.parts.negationPrecedence
 
 -- How tightly each operator binds in Python, the higher the tighter
 local PYTHON_PRECEDENCE = { ["+"] = 1, ["-"] = 1, ["*"] = 2, ["/"] = 2, ["%"] = 2, ["^"] = 3 }
@@ -160,7 +160,7 @@ function Python.WriteInline(node, context, precedence, side)
   end
 
   if kind == "var" then
-    return IsItemParam(node.value) and ('"' .. node.value .. '"') or GetShownName(node.value)
+    return IsItemParameter(node.value) and ('"' .. node.value .. '"') or GetShownName(node.value)
   end
 
   if kind == "neg" then

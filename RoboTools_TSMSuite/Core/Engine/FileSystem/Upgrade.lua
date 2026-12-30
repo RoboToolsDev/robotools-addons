@@ -44,7 +44,7 @@ end
   TSM.StartMoves.
 ]]
 ---@return integer folders the old folders' waiting groups and moves
-function FileSystem.Upgrade()
+function FileSystem.UpgradeOldFolders()
   local store = GetStore()
   if not store then
     return 0

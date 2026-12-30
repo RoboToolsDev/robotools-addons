@@ -1,6 +1,6 @@
 --[[
   RT Group Picker: the waiting changes in the sidebar's footer. Loads before Locate.lua and Sidebar.lua, which read
-  M.pickerParts as they load. The footer is the core's Sync footer (UI.BuildSyncFooter): in the sidebar's foot while
+  M.pickerParts as they load. The footer is the core's Sync footer (UI.CreateSyncFooter): in the sidebar's foot while
   that's open, else in RT Bags' bottom row.
 ]]
 
@@ -28,7 +28,7 @@ end
 
 --- Put the Sync footer in the sidebar's foot
 local function AddSyncFooter(frame, onResize)
-  UI.BuildSyncFooter(frame, {
+  UI.CreateSyncFooter(frame, {
     module = M,
     layout = "foot",
     width = FOOT_WIDTH,

@@ -4,11 +4,11 @@ local _, ns = ...
 local Core, M = ns.Core, ns.RTGroupPicker
 local UI, Theme = Core.UI, Core.Theme
 local SIZE = Theme.SIZE
-local Parts = M.pickerParts
-local AddSyncFooter, GetCountText = Parts.AddSyncFooter, Parts.GetCountText
-local RefreshPanelTree = Parts.RefreshPanelTree
-local IsPanelOpen, ShouldOpenOnLeft = Parts.IsPanelOpen, Parts.ShouldOpenOnLeft
-local FOOT_HEIGHT = Parts.footHeight
+local pickerParts = M.pickerParts
+local AddSyncFooter, GetCountText = pickerParts.AddSyncFooter, pickerParts.GetCountText
+local RefreshPanelTree = pickerParts.RefreshPanelTree
+local IsPanelOpen, ShouldOpenOnLeft = pickerParts.IsPanelOpen, pickerParts.ShouldOpenOnLeft
+local FOOT_HEIGHT = pickerParts.footHeight
 
 -- Also M.panel, for Picker.lua and Locate.lua
 local panel
@@ -64,7 +64,7 @@ local function AskText(title, text, onAccept)
 end
 
 --- Ask for a new group's name, and make it inside parent
-local function AskNewFolder(parent)
+local function AskNewGroup(parent)
   local title = parent == "" and "New group at the top level" or ("New group inside %s"):format(M.FormatPath(parent))
   AskText(title, M.GetNewGroupName(parent), function(name)
     M.CreateNewGroup(name, parent)
@@ -238,7 +238,7 @@ local function MoveGroupFromPanel(from, toParent)
   local folds = GetFolds(from)
 
   -- Chat says why when it can't
-  local newPath = M.MoveFolder(from, toParent)
+  local newPath = M.MoveGroupInto(from, toParent)
   if not newPath then
     return
   end
@@ -260,7 +260,7 @@ end
 
 --- Put a group right above or below one beside it. The groups that take a new number keep their folds
 local function PlaceGroupFromPanel(from, besidePath, isBelow)
-  local renames = M.PlaceFolder(from, besidePath, isBelow)
+  local renames = M.PlaceGroup(from, besidePath, isBelow)
   if #renames == 0 then
     return
   end
@@ -333,7 +333,7 @@ end
 
 --- Make a group inside parent, waiting for the reload, with its eye on so it shows in the bags
 function M.CreateNewGroup(name, parent)
-  local path = M.NewFolder(name, parent)
+  local path = M.CreateGroup(name, parent)
   if not path then
     return nil
   end
@@ -389,7 +389,7 @@ end
 --- Rename a group, with its folds, and show it under its new name
 local function RenameGroupFromPanel(path, name)
   local folds, eyes = GetFolds(path), GetEyes(path)
-  local newPath = M.RenameFolder(path, name)
+  local newPath = M.RenameGroup(path, name)
   if not newPath then
     return
   end
@@ -412,14 +412,14 @@ end
 
 --- Build a group menu's Do Not Sell entry, which turns it on or off
 local function BuildDNSEntry(path)
-  local isDNS = M.IsFolderDNS(path)
-  local canSet, reason = M.CanSetFolderDNS(path, not isDNS)
+  local isDNS = M.IsGroupDNS(path)
+  local canSet, reason = M.CanSetGroupDNS(path, not isDNS)
   return {
     label = isDNS and "Remove Do Not Sell" or "Do Not Sell",
     disabled = not canSet,
     reason = reason,
     onPick = function()
-      if M.SetFolderDNS(path, not isDNS) then
+      if M.SetGroupDNS(path, not isDNS) then
         ReloadTree()
       end
     end,
@@ -427,12 +427,12 @@ local function BuildDNSEntry(path)
 end
 
 --- Build a group's right-click menu. The tree puts the eye's entry where { eye = true } is
-local function BuildFolderMenu(path)
+local function BuildGroupMenu(path)
   local dnsEntry = BuildDNSEntry(path)
   return {
     {
       label = "New subgroup",
-      onPick = function() AskNewFolder(path) end,
+      onPick = function() AskNewGroup(path) end,
     },
     {
       label = "Rename",
@@ -485,7 +485,7 @@ end
 local function BuildEmptyMenu()
   return { {
     label = "New group",
-    onPick = function() AskNewFolder("") end,
+    onPick = function() AskNewGroup("") end,
   } }
 end
 
@@ -540,7 +540,7 @@ local function CreateTree(body)
     folds = true, -- a group folds here, in the bags and on their page alike
     rowFields = M.GetGroupDevFields,
     nodes = M.BuildFileTree,
-    rowMenu = BuildFolderMenu,
+    rowMenu = BuildGroupMenu,
     fileMenu = BuildFileMenu,
     emptyMenu = BuildEmptyMenu,
 
@@ -553,13 +553,13 @@ local function CreateTree(body)
 
     onMoveGroup = MoveGroupFromPanel,
     canMoveGroup = function(from, toParent)
-      return M.CheckMoveFolder(from, toParent) ~= nil
+      return M.CheckMoveGroupInto(from, toParent) ~= nil
     end,
 
     -- A group dropped on the edge of one beside it goes right above or below it
     onPlaceGroup = PlaceGroupFromPanel,
     canPlaceGroup = function(from, besidePath, isBelow)
-      return M.CanPlaceFolder(from, besidePath, isBelow)
+      return M.CanPlaceGroup(from, besidePath, isBelow)
     end,
 
     onMoveFile = MoveItemRow,
@@ -579,7 +579,7 @@ end
 
 --- Delete the group the player confirmed, and show the groups without it
 local function DeleteConfirmedGroup(_, path)
-  if not M.DeleteFolder(path) then
+  if not M.DeleteGroup(path) then
     return
   end
 
@@ -621,7 +621,7 @@ end
 --- Queue one tree reload a frame for the item names the sidebar is waiting on
 local function OnItemInfoReceived(_, itemID, isFound)
   -- Only a real answer: asking again for an item the game can't find would go round and round
-  local isAwaited = isFound ~= false and M.namesLoading ~= nil and M.namesLoading[itemID]
+  local isAwaited = isFound ~= false and M.loadingItems ~= nil and M.loadingItems[itemID]
   if isNameReloadQueued or not isAwaited or not IsPanelOpen() then
     return
   end
@@ -703,7 +703,7 @@ local function CreatePanel()
   panel.RefreshTree = RefreshTree
 
   -- A mark or a lever changed on another of the player's accounts
-  Core.AccountSync.OnArrived(panel.RefreshTree)
+  Core.AccountSync.OnSettingsArrived(panel.RefreshTree)
 
   panel.window:SetScript("OnSizeChanged", Core.Guard(M, "fitting the groups sidebar", OnPanelResized))
 end

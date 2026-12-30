@@ -352,7 +352,7 @@ end
 
 --- Create the number node a lever is typed in as
 local function CreateLeverNode(leverName, value)
-  local asMoney = Levers.GetLever(leverName).kind == "money"
+  local asMoney = Levers.FindLever(leverName).kind == "money"
   local kind = "num"
   if asMoney then
     kind = "money"
@@ -424,7 +424,7 @@ end
 ---@param sourceTrees table<string, table>|nil
 ---@return fun(name: string): number|nil read
 function Eval.CreateReader(sources, builtIn, levers, sourceTrees)
-  assert(type(levers) == "table", "Eval.Reader needs the levers")
+  assert(type(levers) == "table", "Eval.CreateReader needs the levers")
   local values, depth = {}, 0
   sourceTrees = sourceTrees or {}
 

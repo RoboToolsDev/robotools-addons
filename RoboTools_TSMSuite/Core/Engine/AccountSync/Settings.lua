@@ -414,7 +414,7 @@ end
   callback writes into a setting that crosses is no change of the player's
 ]]
 ---@param callback fun()
-function AccountSync.OnArrived(callback)
+function AccountSync.OnSettingsArrived(callback)
   arrived.Add(callback)
 end
 

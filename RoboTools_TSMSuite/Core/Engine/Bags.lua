@@ -116,9 +116,9 @@ function Bags.AreBankTabsBags()
   return Core.IsForever()
 end
 
---- Get the container the bank's bags sit in as items, tab N's bag in its slot N. nil where bank tabs aren't bag slots
+--- Find the container the bank's bags sit in as items, tab N's bag in its slot N. nil where bank tabs aren't bag slots
 ---@return number|nil
-function Bags.GetBankBagContainer()
+function Bags.FindBankBagContainer()
   return Bags.AreBankTabsBags() and Enum.BagIndex.Characterbanktab or nil
 end
 
@@ -138,10 +138,10 @@ local function FindBankTab(bag)
   return nil
 end
 
---- Get the item ID of the bag that makes up a container, or nil for the backpack, the bank itself or an empty slot
+--- Find the item ID of the bag that makes up a container, or nil for the backpack, the bank itself or an empty slot
 ---@param bag number
 ---@return number|nil
-function Bags.GetBagItemID(bag)
+function Bags.FindBagItemID(bag)
   local bankTab = FindBankTab(bag)
   if bankTab then
     local slotInfo = C_Container.GetContainerItemInfo(Enum.BagIndex.Characterbanktab, bankTab)
@@ -169,7 +169,7 @@ function Bags.GetBagFamily(bag)
   end
 
   -- The bag item's ID, or else its name: both calls below take either
-  local bagItem = Bags.GetBagItemID(bag)
+  local bagItem = Bags.FindBagItemID(bag)
   if not bagItem and bag > 0 and C_Container.GetBagName then
     bagItem = C_Container.GetBagName(bag)
   end
@@ -213,7 +213,7 @@ end
 ---@param bag number
 ---@param slot number
 ---@return table|nil
-function Bags.GetSlot(bag, slot)
+function Bags.FindSlot(bag, slot)
   local link, itemID, count, quality, isBound, isLocked, icon, isReadable, hasNoValue
 
   if C_Container and C_Container.GetContainerItemInfo then
@@ -256,7 +256,7 @@ end
 --- Asking about a copy: the one way
 
 --- Get what the game says about the copy in a slot (Core.Item.GetSlotFacts), kept on the entry so it's asked once
----@param entry table Bags.GetSlot's or Bags.Read's entry
+---@param entry table Bags.FindSlot's or Bags.ReadSlots's entry
 ---@param setSlots table<number, table<number, boolean>>|nil
 ---@return table facts
 function Bags.GetFacts(entry, setSlots)
@@ -268,7 +268,7 @@ function Bags.GetFacts(entry, setSlots)
       entry.isBound,
       setSlots,
       entry,
-      entry.bag == Bags.GetBankBagContainer() -- a bag in one of the bank's bag slots is in use, like one you wear
+      entry.bag == Bags.FindBankBagContainer() -- a bag in one of the bank's bag slots is in use, like one you wear
     )
   end
 
@@ -280,7 +280,7 @@ end
   Core.FileSystem.GetItemRecord. Never keep the answer on the entry: it changes without a bag change (a group, a price,
   a lever). itemString = TSM's for the entry's link, nil when TSM has none, and then no flag says anything
 ]]
----@param entry table Bags.GetSlot's or Bags.Read's entry
+---@param entry table Bags.FindSlot's or Bags.ReadSlots's entry
 ---@param itemString string|nil
 ---@param setSlots table<number, table<number, boolean>>|nil
 ---@return table answer, table facts
@@ -310,7 +310,7 @@ local function WalkBag(bag, size)
   walkCount = walkCount + 1
   local entries, hasUnnamed = {}, false
   for slot = 1, size do
-    local entry = Bags.GetSlot(bag, slot)
+    local entry = Bags.FindSlot(bag, slot)
     if entry then
       entries[#entries + 1] = entry
       -- No name yet: the game hadn't loaded the item, as just after login. RT Bags sorts and searches by the name
@@ -425,13 +425,13 @@ end
 --[[
   Read every slot of the bags you carry ("bags", the reagent bag and the keyring included) or of the bank ("bank"), in
   bag order. The lists are the caller's, but the entries are shared by every window: read them, never change them
-  bags = { { id, size, isKeyring, isReagentBag } }, entries = Bags.GetSlot's, slots = how many slots there are
+  bags = { { id, size, isKeyring, isReagentBag } }, entries = Bags.FindSlot's, slots = how many slots there are
   isFresh = walk every bag now, for what acts on what is there this moment (the bag sort, RT Mail's Send)
 ]]
 ---@param place "bags"|"bank"
 ---@param isFresh boolean|nil
 ---@return table
-function Bags.Read(place, isFresh)
+function Bags.ReadSlots(place, isFresh)
   local isBank = place == "bank"
   local bagIDs
   if isBank then

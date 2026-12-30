@@ -402,7 +402,7 @@ function UI.AddGroupTreeDrag(tree)
     onMove = function() MarkLanding(tree) end,
     onEnd = function() ClearMarks(tree) end,
   })
-  tree.dragUpdater = tree.drag.driver
+  tree.dragDriver = tree.drag.driver
 
   function tree.StartRowDrag(row) StartRowDrag(tree, row) end
   function tree.FinishRowDrag() FinishRowDrag(tree) end

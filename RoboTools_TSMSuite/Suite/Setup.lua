@@ -52,7 +52,7 @@ end
 
 --- Make a new draft, with each row's value as it is now. touched has the rows picked on the tour
 ---@return table draft { rows = { [row key] = value }, touched = { rows } }
-function S.FillSetupDraft()
+function S.CreateSetupDraft()
   local draft = { rows = {}, touched = { rows = {} } }
   for _, row in ipairs(S.setupRows) do
     draft.rows[row.key] = Core.RunSafely(row.module, "filling in the setup", row.fill)
@@ -76,7 +76,7 @@ end
 --- Get the open setup's draft. It's kept until the setup closes
 ---@return table draft
 function S.GetSetupDraft()
-  S.setupDraft = S.setupDraft or S.FillSetupDraft()
+  S.setupDraft = S.setupDraft or S.CreateSetupDraft()
   return S.setupDraft
 end
 
@@ -231,7 +231,7 @@ end
   (S.FinishTour). In a fight it does nothing: nobody has proven that a reload or an add-on switch works from a click
   there.
 ]]
----@param draft table from S.FillSetupDraft
+---@param draft table from S.CreateSetupDraft
 ---@param beforeReload (fun())|nil
 ---@return string
 function S.RunSetup(draft, beforeReload)

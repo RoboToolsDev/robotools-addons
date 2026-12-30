@@ -731,7 +731,7 @@ end
 ---@param slot number|nil
 ---@param isBound boolean|nil whether this copy is soulbound
 ---@param setSlots table<number, table<number, boolean>>|nil Item.GetEquipmentSetSlots(), when the caller has it
----@param entry table|nil Core.Bags.GetSlot's entry for bag, slot
+---@param entry table|nil Core.Bags.FindSlot's entry for bag, slot
 ---@param isWorn boolean|nil whether this copy is in use (Item.IsTooltipWorn; Core.Bags.GetFacts for the bank's bags)
 ---@return table facts
 function Item.GetSlotFacts(link, bag, slot, isBound, setSlots, entry, isWorn)

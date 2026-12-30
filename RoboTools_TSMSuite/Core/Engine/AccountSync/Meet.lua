@@ -62,7 +62,7 @@ end
 ---@param character string
 ---@param otherCharacter string
 ---@return boolean
-function Meeting.IsSame(character, otherCharacter)
+function Meeting.IsSameCharacter(character, otherCharacter)
   return Messages.GetCharacterKey(character) == Messages.GetCharacterKey(otherCharacter)
 end
 
@@ -89,7 +89,7 @@ end
 function Meeting.End(reason)
   AccountSync.StopWatching()
   Meeting.Forget()
-  AccountSync.Save(reason and { ended = reason } or nil)
+  AccountSync.SaveLink(reason and { ended = reason } or nil)
   if reason then
     endedListeners.Tell(reason)
   end
@@ -165,7 +165,7 @@ end
 ---@param character string
 ---@param reason string|nil Messages' reason
 function Meeting.LoseAccount(link, id, character, reason)
-  if not metCharacters[id] or not Meeting.IsSame(metCharacters[id], character) then
+  if not metCharacters[id] or not Meeting.IsSameCharacter(metCharacters[id], character) then
     return
   end
 
@@ -200,7 +200,7 @@ end
 ---@param id string
 ---@param character string
 function Meeting.MeetAccount(link, id, character)
-  local isNew = not metCharacters[id] or not Meeting.IsSame(metCharacters[id], character)
+  local isNew = not metCharacters[id] or not Meeting.IsSameCharacter(metCharacters[id], character)
   metCharacters[id], tryCounts[id], barred[id] = character, nil, nil
   local guestID
   if Members.FindHolder(link, character) ~= id then
@@ -250,7 +250,7 @@ end
 local function ListGreetNames(link, id)
   local names, lastName = {}, link.lastCharacter and link.lastCharacter[id]
   for _, name in ipairs(link.members[id].characters) do
-    if name ~= lastName and not Meeting.IsSame(name, Core.GetCharacterKey()) then
+    if name ~= lastName and not Meeting.IsSameCharacter(name, Core.GetCharacterKey()) then
       table.insert(names, 1, name)
     end
   end
@@ -445,7 +445,7 @@ end
 local function OnOwnHello(link, hello, character)
   -- Our own hello, or a stranger that has neither the link's key nor a character on its list
   if
-    Meeting.IsSame(character, Core.GetCharacterKey())
+    Meeting.IsSameCharacter(character, Core.GetCharacterKey())
     or (hello.key ~= link.key and not Members.FindHolder(link, character))
   then
     return
@@ -535,7 +535,7 @@ local function OnHello(hello, character)
     end
   end
 
-  if metCharacters[id] and not Meeting.IsSame(metCharacters[id], character) then
+  if metCharacters[id] and not Meeting.IsSameCharacter(metCharacters[id], character) then
     CheckCopy(link, id, metCharacters[id], character, WelcomeAccount)
   else
     WelcomeAccount()

@@ -44,7 +44,7 @@ Config.DNS_TIP = "Do Not Sell"
 -- The label of an item that is kept as Equipment
 Config.EQUIPMENT_NAME = "Equipment"
 
--- What a kept item is (Core.Suggest's sub) -> the name of the group it goes in. The Suggest itself only says DNS
+-- What a kept item is (Core.Suggest's keptAs) -> the name of the group it goes in. The Suggest itself only says DNS
 Config.DNS_SUBTYPES = { equipment = Config.EQUIPMENT_NAME, key = "Keys", quest = "Quest" }
 
 -- The tag of a default RT group, and the end of its name in TSM when the player already has a group with the plain name

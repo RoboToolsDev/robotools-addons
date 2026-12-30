@@ -82,5 +82,5 @@ function Page:AddDropdownRow(anchor, label, getList, getter, setter, tip)
   end
 
   text.dropdown = dropdown
-  return self:Add(text, { Load = refresh })
+  return self:AddRow(text, { Load = refresh })
 end

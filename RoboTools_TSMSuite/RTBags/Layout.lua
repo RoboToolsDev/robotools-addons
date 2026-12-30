@@ -3,14 +3,15 @@
 local _, ns = ...
 local Core, M = ns.Core, ns.RTBags
 local UI, Theme = Core.UI, Core.Theme
-local Parts = M.windowParts
+local windowParts = M.windowParts
 local View, PaintSlot, AddSlotSquare, RefreshButton =
-  Parts.View, Parts.PaintSlot, Parts.AddSlotSquare, Parts.RefreshButton
-local SLOT_SIZE, SLOT_GAP, CELL, SMALL_SCALE = Parts.slotSize, Parts.slotGap, Parts.cell, Parts.smallScale
+  windowParts.View, windowParts.PaintSlot, windowParts.AddSlotSquare, windowParts.RefreshButton
+local SLOT_SIZE, SLOT_GAP, CELL, SMALL_SCALE =
+  windowParts.slotSize, windowParts.slotGap, windowParts.cell, windowParts.smallScale
 local HEADER_HEIGHT, SECTION_GAP, UNIT_PAD, UNIT_GAP =
-  Parts.headerHeight, Parts.sectionGap, Parts.unitPad, Parts.unitGap
-local HEADER_INDENT, HEADING_GAP = Parts.headerIndent, Parts.headingGap
-local DARK_ALPHA, BAG_SLOT_AREA = Parts.darkAlpha, Parts.bagSlotArea
+  windowParts.headerHeight, windowParts.sectionGap, windowParts.unitPad, windowParts.unitGap
+local HEADER_INDENT, HEADING_GAP = windowParts.headerIndent, windowParts.headingGap
+local DARK_ALPHA, BAG_SLOT_AREA = windowParts.darkAlpha, windowParts.bagSlotArea
 local SplitSlotKey = M.SplitSlotKey
 
 local LABEL_CHAR_WIDTH = 6.5 -- for each letter, when the game can't measure the text

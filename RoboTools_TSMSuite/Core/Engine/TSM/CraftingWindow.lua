@@ -103,11 +103,11 @@ local function DescribeFrame(frame, texts)
   return ("%s%s: %s"):format(tostring(kind), name and (" " .. name) or "", table.concat(texts, " | "))
 end
 
---- Find the line of TSM's crafting queue under the mouse and its queued craft. describe also lists what it looked at
----@param describe boolean|nil
+--- Find the line of TSM's queue under the mouse and its queued craft. shouldDescribe lists what it looked at too
+---@param shouldDescribe boolean|nil
 ---@return Frame|nil row, table|nil craft, string[]|nil seen
-function TSM.FindQueueRow(describe)
-  local queue, seenFrames = TSM.GetQueue(), describe and {} or nil
+function TSM.FindQueueRow(shouldDescribe)
+  local queue, seenFrames = TSM.GetQueue(), shouldDescribe and {} or nil
   if #queue == 0 then
     return nil, nil, seenFrames
   end

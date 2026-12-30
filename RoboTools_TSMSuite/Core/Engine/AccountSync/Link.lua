@@ -117,7 +117,7 @@ local function SendHostList()
     link = { id = Members.NewID(), key = Members.NewID(), keyAt = GetServerTime(), members = {}, removed = {} }
     Members.Add(link, link.id, Core.GetCharacterKey())
     Meeting.NoteOwnCharacters(link)
-    AccountSync.Save(link)
+    AccountSync.SaveLink(link)
   end
 
   local welcome = Members.GetList(link)
@@ -266,7 +266,7 @@ local function OnWelcome(message, character)
 
   Members.Settle(link)
   Meeting.NoteOwnCharacters(link)
-  AccountSync.Save(link)
+  AccountSync.SaveLink(link)
   FinishLinking(LINKING.LINKED)
   Meeting.OnListChanged(link)
   return true
@@ -292,7 +292,7 @@ end
 ---@return boolean
 function AccountSync.LinkTo(character)
   character = strtrim(character)
-  if character == "" or Meeting.IsSame(character, Core.GetCharacterKey()) then
+  if character == "" or Meeting.IsSameCharacter(character, Core.GetCharacterKey()) then
     return false
   end
 

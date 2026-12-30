@@ -368,7 +368,7 @@ local function CreateSetupBackup()
   return Core.RunSafely(
     "TSM groups",
     "backing up your TSM setup before the group moves",
-    Backups.Make,
+    Backups.Create,
     Backups.SETUP,
     Backups.MOVES_KIND,
     { auto = true }

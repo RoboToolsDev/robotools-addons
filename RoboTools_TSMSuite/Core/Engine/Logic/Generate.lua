@@ -111,7 +111,7 @@ end
 ---@return string
 function Generate.WriteSource(name, levers)
   assert(Formulas.SOURCES[name], "unknown formula: " .. tostring(name))
-  assert(type(levers) == "table", "Generate.Source needs the levers")
+  assert(type(levers) == "table", "Generate.WriteSource needs the levers")
   local boundTree = Eval.BindLevers(GetTree(name), levers)
   return Lang.WriteTSM(ExpandFormulas(boundTree, GetShortListSet(), levers))
 end

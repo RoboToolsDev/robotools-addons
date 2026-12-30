@@ -3,13 +3,19 @@
 local _, ns = ...
 local Core, M = ns.Core, ns.RTBags
 local UI, Theme = Core.UI, Core.Theme
-local Parts = M.windowParts
+local windowParts = M.windowParts
 local View, PaintSlot, AddSlotSquare, AddHintIcon, RefreshButton =
-  Parts.View, Parts.PaintSlot, Parts.AddSlotSquare, Parts.AddHintIcon, Parts.RefreshButton
-local ShowQuality, CallGlobal = Parts.ShowQuality, Parts.CallGlobal
+  windowParts.View, windowParts.PaintSlot, windowParts.AddSlotSquare, windowParts.AddHintIcon, windowParts.RefreshButton
+local ShowQuality, CallGlobal = windowParts.ShowQuality, windowParts.CallGlobal
 local SLOT_SIZE, CELL, SMALL_SCALE, PAD, ROW_HEIGHT, BOTTOM_BAND, BOTTOM_EDGE =
-  Parts.slotSize, Parts.cell, Parts.smallScale, Parts.pad, Parts.rowHeight, Parts.bottomBand, Parts.bottomEdge
-local BAG_SLOT_AREA = Parts.bagSlotArea
+  windowParts.slotSize,
+  windowParts.cell,
+  windowParts.smallScale,
+  windowParts.pad,
+  windowParts.rowHeight,
+  windowParts.bottomBand,
+  windowParts.bottomEdge
+local BAG_SLOT_AREA = windowParts.bagSlotArea
 local AddColumnLine = Core.Tooltip.AddColumnLine
 
 local SQUARES_HEIGHT = math.ceil(SLOT_SIZE * SMALL_SCALE) -- small, like Keys
@@ -353,7 +359,7 @@ function View:CreateBuySlot()
   end
 
   -- pcall: a client without Blizzard's purchase template just gets no square
-  local ok, buySlot = pcall(CreateFrame, "Button", nil, row, Parts.purchaseTemplate)
+  local ok, buySlot = pcall(CreateFrame, "Button", nil, row, windowParts.purchaseTemplate)
   if not ok or not buySlot then
     return
   end
@@ -381,7 +387,7 @@ function View:CreateBuySlot()
     Theme.StyleText(hoveredSquare.plus, "action")
   end)
 
-  Parts.AddBuyTip(buySlot, "Buy a bank bag slot")
+  windowParts.AddBuyTip(buySlot, "Buy a bank bag slot")
   buySlot:Hide()
   self.window.buySlot = buySlot
 end

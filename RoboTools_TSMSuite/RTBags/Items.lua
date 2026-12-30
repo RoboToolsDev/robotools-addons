@@ -256,7 +256,7 @@ local function CreateItemFromSlot(entry, order, setSlots)
     isKey = facts.isKey,
     facts = facts, -- the game's own, before M.Scan adds to inSet, isQuest and isKey
     -- A waiting move counts already
-    group = itemString and Core.FileSystem.GetItemFolder(itemString) or nil,
+    group = itemString and Core.FileSystem.GetItemGroup(itemString) or nil,
     order = order,
   }
 end
@@ -277,7 +277,7 @@ local function DescribeBag(bag, tidyRead)
     slotsFamily = select(2, C_Container.GetContainerNumFreeSlots(bag))
   end
 
-  local bagItemID = Bags.GetBagItemID(bag)
+  local bagItemID = Bags.FindBagItemID(bag)
   local bagName
   if bag > 0 and C_Container.GetBagName then
     bagName = C_Container.GetBagName(bag)
@@ -356,7 +356,7 @@ end
 function M.Scan(bank)
   local scan = { items = {}, byKey = {}, all = {}, free = 0, reagentFree = 0, slots = 0, special = {} }
   local setSlots = Item.GetEquipmentSetSlots()
-  local read = Bags.Read(bank and "bank" or "bags")
+  local read = Bags.ReadSlots(bank and "bank" or "bags")
   local entryAt = GroupBySlot(read.entries)
   scan.slots = read.slots
   for _, bagInfo in ipairs(read.bags) do

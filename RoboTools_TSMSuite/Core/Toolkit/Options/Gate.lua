@@ -15,7 +15,7 @@ local function ReloadOpenPages()
 end
 
 Options.ReloadOpenPages = ReloadOpenPages
-Core.AccountSync.OnArrived(ReloadOpenPages) -- settings that came in from another account of the player's
+Core.AccountSync.OnSettingsArrived(ReloadOpenPages) -- settings that came in from another account of the player's
 
 --- Show every row's saved value, then fit the page to them on the next frame, once it's laid out
 function Page:Reload()
@@ -93,7 +93,7 @@ end
 ---@param anchor RoboTools.Anchor
 ---@param row { Load: fun() }
 ---@return RoboTools.Anchor anchor
-function Page:Add(anchor, row)
+function Page:AddRow(anchor, row)
   self.rows[#self.rows + 1] = row
   return anchor
 end

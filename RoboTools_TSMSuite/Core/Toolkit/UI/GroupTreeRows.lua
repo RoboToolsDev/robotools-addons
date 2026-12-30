@@ -455,7 +455,7 @@ end
 local function AddColumns(tree, row)
   local module = tree.options.module
   row.syncMark = AddMark(row, COL_SYNC)
-  row.sync = row.syncMark.icon
+  row.syncIcon = row.syncMark.icon
   UI.AddTip(row.syncMark, { text = SYNC_MARK_TIP, module = module, context = "explaining the sync mark" })
   row.sellMark = AddMark(row, COL_TYPE)
   row.sellMark.icon:SetSize(TYPE_ICON, TYPE_ICON)
@@ -551,9 +551,9 @@ end
 --- Add a row's texts: the "TSM" tag, the "(RT)" tag and the name
 local function AddRowTexts(tree, row)
   -- Shows when the tree has other folders too
-  row.tag = Theme.StyleText(row:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
-  row.tag:SetPoint("RIGHT", row.check, "LEFT", -2, 0)
-  row.tag:SetText(TREE_TSM_TAG)
+  row.tsmTag = Theme.StyleText(row:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
+  row.tsmTag:SetPoint("RIGHT", row.check, "LEFT", -2, 0)
+  row.tsmTag:SetText(TREE_TSM_TAG)
   row.rtTag = UI.CreateRTTag(row, tree.options.module) -- PaintRow places and shows it
   row.text = Theme.StyleText(row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
   row.text:SetJustifyH("LEFT")
@@ -565,7 +565,7 @@ end
   A cut name shows in full on a pause instead
 ]]
 local function HasNameTip(row)
-  return row.isRTDefault and not UI.IsCut(row.text)
+  return row.hasRTTag and not UI.IsCut(row.text)
 end
 
 --- Give a row the hover tip of a default RT group's or a view's name
@@ -644,9 +644,9 @@ local function PaintColumns(row, node)
   local isGroupOrItem = not (node.isTopLevel or node.isView)
   local hasSync = isGroupOrItem or (node.isView == true and not node.noGroup)
   row.syncMark:SetShown(hasSync)
-  row.sync:SetShown(hasSync)
+  row.syncIcon:SetShown(hasSync)
   if hasSync then
-    UI.SetIcon(row.sync, "sync", (node.isView or node.synced == false) and "textDim" or "positive")
+    UI.SetIcon(row.syncIcon, "sync", (node.isView or node.synced == false) and "textDim" or "positive")
   end
 
   local sells = GetSellsMark(node)
@@ -676,9 +676,9 @@ end
 --- Show the "TSM" tag when the tree has other folders too. Returns what "(RT)" goes left of
 local function PaintTSMTag(tree, row, node)
   local isTagged = tree.hasNonTSMGroup and node.isTSM and not node.isTopLevel and not node.isView
-  row.tag:SetShown(isTagged and true or false)
-  row.tag:SetText(TREE_TSM_TAG)
-  return isTagged and row.tag or row.check
+  row.tsmTag:SetShown(isTagged and true or false)
+  row.tsmTag:SetText(TREE_TSM_TAG)
+  return isTagged and row.tsmTag or row.check
 end
 
 --- Check if a row wears the "(RT)" tag: a view, or a default RT group
@@ -696,15 +696,15 @@ end
 
 --- Place a row's name and its "(RT)" tag, left of the TSM tag or the check
 local function PaintName(row, shownRow, rightOf, indent)
-  row.isRTDefault = HasRTTag(shownRow.node)
+  row.hasRTTag = HasRTTag(shownRow.node)
   row.rtTag:ClearAllPoints()
   row.rtTag:SetPoint("RIGHT", rightOf, "LEFT", -2, 0)
-  row.rtTag:SetShown(row.isRTDefault)
+  row.rtTag:SetShown(row.hasRTTag)
   row.text:ClearAllPoints()
   row.text:SetPoint("LEFT", row, "LEFT", indent + TREE_EXPANDER_WIDTH + 2, 0)
-  row.text:SetPoint("RIGHT", row.isRTDefault and row.rtTag or rightOf, "LEFT", -4, 0)
+  row.text:SetPoint("RIGHT", row.hasRTTag and row.rtTag or rightOf, "LEFT", -4, 0)
   -- The tag says "(RT)" already
-  row.text:SetText(row.isRTDefault and UI.GetNameWithoutTag(shownRow.label) or shownRow.label)
+  row.text:SetText(row.hasRTTag and UI.GetNameWithoutTag(shownRow.label) or shownRow.label)
 end
 
 --- Get a name's color: gold ("header") for the current group, the ones above it and the picked item
@@ -762,12 +762,12 @@ local function CreateHeading(tree, height)
 
   header.name = Theme.StyleText(header:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
   header.name:SetText("Name")
-  header.sync = header:CreateTexture(nil, "ARTWORK")
-  UI.SetIcon(header.sync, "sync", "textDim")
+  header.syncIcon = header:CreateTexture(nil, "ARTWORK")
+  UI.SetIcon(header.syncIcon, "sync", "textDim")
 
   header.sellMark = Theme.StyleText(header:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
   header.sellMark:SetText("Type")
-  PlaceColumns(header, header.sync, header.sellMark)
+  PlaceColumns(header, header.syncIcon, header.sellMark)
   return header
 end
 

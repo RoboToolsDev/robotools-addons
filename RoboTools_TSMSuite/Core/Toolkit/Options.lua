@@ -233,7 +233,7 @@ end
 ---@param setColor fun(color: number[]|nil)
 ---@return Button swatch
 function Options.CreateColorSwatch(parent, M, getColor, setColor)
-  local pickId = 0 -- which opening of the picker may still set this swatch's color
+  local pickID = 0 -- which opening of the picker may still set this swatch's color
   local swatch = CreateSwatchSquare(parent)
 
   --- Show the color again, for when it changed some other way
@@ -243,7 +243,7 @@ function Options.CreateColorSwatch(parent, M, getColor, setColor)
   end
 
   --- Stop an open picker from setting this swatch, for a list row reused for another entry
-  function swatch.Detach() pickId = pickId + 1 end
+  function swatch.Detach() pickID = pickID + 1 end
 
   swatch:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   swatch:SetScript(
@@ -256,13 +256,13 @@ function Options.CreateColorSwatch(parent, M, getColor, setColor)
         return
       end
 
-      local thisPick = pickId
+      local thisPick = pickID
       -- getColor's second value is true while the color is the default
       local startColor, wasDefault = getColor()
       Options.PickColor(
         startColor,
         Core.Guard(M, "picking a color", function(pickedColor, isCancelled)
-          if thisPick ~= pickId then
+          if thisPick ~= pickID then
             return
           end
 

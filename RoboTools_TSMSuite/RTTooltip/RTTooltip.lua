@@ -624,7 +624,7 @@ end
 ---@param itemString string
 ---@return string
 function M.GetGroupText(itemString)
-  local path = Core.FileSystem.GetItemFolder(itemString)
+  local path = Core.FileSystem.GetItemGroup(itemString)
   return path and TSM.FormatGroup(path) or "Ungrouped"
 end
 

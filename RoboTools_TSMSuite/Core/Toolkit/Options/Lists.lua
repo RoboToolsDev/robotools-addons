@@ -268,7 +268,7 @@ local function CreateDragParts(list, page)
     onMove = function(key) MarkLanding(list, key) end,
     onEnd = function() list.marker:Hide() end,
   })
-  list.dragUpdater = list.drag.driver
+  list.dragDriver = list.drag.driver
 end
 
 --- Make a row's name a box to type in. Enter or a click away saves, Esc puts the saved name back

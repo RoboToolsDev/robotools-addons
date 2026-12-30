@@ -254,7 +254,7 @@ end
 --- Parsing (TSM string -> tree)
 
 --- Check whether a name is an item and not a source
-local function IsItemParam(name)
+local function IsItemParameter(name)
   return name == "baseitem" or name:match("^[ip]:[%d:%-]+$") ~= nil or name:match("^item:[%d:%-]+$") ~= nil
 end
 
@@ -530,7 +530,7 @@ function Lang.CollectNames(node, names)
   names = names or {}
 
   local kind = node.kind
-  if kind == "var" and not IsItemParam(node.value) then
+  if kind == "var" and not IsItemParameter(node.value) then
     names[node.value] = true
   elseif kind == "op" then
     Lang.CollectNames(node.left, names)
@@ -593,7 +593,7 @@ end
 -- What RTItemFlags' Python.lua and Compile.lua and the core's Eval.lua take from this file
 Lang.parts = {
   GetArgumentCountText = GetArgumentCountText,
-  IsItemParam = IsItemParam,
+  IsItemParameter = IsItemParameter,
   ReadMoney = ReadMoney,
   negationPrecedence = NEGATION_PRECEDENCE,
   COPPER_PER_SILVER = COPPER_PER_SILVER,

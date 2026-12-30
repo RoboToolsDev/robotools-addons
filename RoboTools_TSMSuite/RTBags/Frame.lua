@@ -3,19 +3,24 @@
 local _, ns = ...
 local Core, M = ns.Core, ns.RTBags
 local UI, Theme = Core.UI, Core.Theme
-local Parts = M.windowParts
+local windowParts = M.windowParts
 local View, PaintSlot, SetNewGlow, FillGoldTooltip =
-  Parts.View, Parts.PaintSlot, Parts.SetNewGlow, Parts.FillGoldTooltip
-local WriteMoney, GetMoneyText = M.WriteMoney, M.GetMoneyText
-local CELL, PAD, ROW_HEIGHT = Parts.cell, Parts.pad, Parts.rowHeight
+  windowParts.View, windowParts.PaintSlot, windowParts.SetNewGlow, windowParts.FillGoldTooltip
+local GetMoneyText, GetOwnMoneyText = M.GetMoneyText, M.GetOwnMoneyText
+local CELL, PAD, ROW_HEIGHT = windowParts.cell, windowParts.pad, windowParts.rowHeight
 local BOTTOM_EDGE, SEARCH_TOP, TOP_BAND, BOTTOM_BAND =
-  Parts.bottomEdge, Parts.searchTop, Parts.topBand, Parts.bottomBand
+  windowParts.bottomEdge, windowParts.searchTop, windowParts.topBand, windowParts.bottomBand
 local BUY_WIDTH, SORT_WIDTH, GROUPS_WIDTH, GROUPS_ARROW_EDGE, GROUPS_LABEL_LIFT =
-  Parts.buyWidth, Parts.sortWidth, Parts.groupsWidth, Parts.groupsArrowEdge, Parts.groupsLabelLift
-local DOCK_NAME, START_HEIGHT, MIN_HEIGHT = Parts.dockName, Parts.startHeight, Parts.minHeight
+  windowParts.buyWidth,
+  windowParts.sortWidth,
+  windowParts.groupsWidth,
+  windowParts.groupsArrowEdge,
+  windowParts.groupsLabelLift
+local DOCK_NAME, START_HEIGHT, MIN_HEIGHT = windowParts.dockName, windowParts.startHeight, windowParts.minHeight
 local MAX_SCREEN_SHARE, FALLBACK_SCREEN_HEIGHT, FALLBACK_MAX_HEIGHT =
-  Parts.maxScreenShare, Parts.fallbackScreenHeight, Parts.fallbackMaxHeight
-local SORTING_ALPHA, RESIZE_MIN_COLUMNS, WIDTH_BASE = Parts.sortingAlpha, Parts.resizeMinColumns, Parts.widthBase
+  windowParts.maxScreenShare, windowParts.fallbackScreenHeight, windowParts.fallbackMaxHeight
+local SORTING_ALPHA, RESIZE_MIN_COLUMNS, WIDTH_BASE =
+  windowParts.sortingAlpha, windowParts.resizeMinColumns, windowParts.widthBase
 
 -- The top row's tips
 local GROUPS_OPEN_TIP, GROUPS_CLOSE_TIP = "Open Group Picker", "Close Group Picker"
@@ -217,7 +222,7 @@ function View:Refresh(sort, fit)
 
   self:RefreshTopRow()
   window.free:SetText(GetFreeSlotsText(scan))
-  window.money:SetText(GetMoneyText())
+  window.money:SetText(GetOwnMoneyText())
 end
 
 --- Dim and cover the squares while a Sort moves real items, since they show what was there a moment ago
@@ -324,9 +329,9 @@ local function AddCostLine(tooltip)
   end
 
   if (GetMoney and GetMoney() or 0) >= cost then
-    tooltip:AddLine("Cost: " .. WriteMoney(cost), Theme.GetRGB("text"))
+    tooltip:AddLine("Cost: " .. GetMoneyText(cost), Theme.GetRGB("text"))
   else
-    tooltip:AddLine("Cost: " .. WriteMoney(cost) .. " (not enough gold)", Theme.GetRGB("negative"))
+    tooltip:AddLine("Cost: " .. GetMoneyText(cost) .. " (not enough gold)", Theme.GetRGB("negative"))
   end
 end
 
@@ -338,7 +343,7 @@ local function AddBuyTip(button, title)
   )
 end
 
-Parts.AddBuyTip, Parts.purchaseTemplate = AddBuyTip, PURCHASE_TEMPLATE -- for the bag row's buy square
+windowParts.AddBuyTip, windowParts.purchaseTemplate = AddBuyTip, PURCHASE_TEMPLATE -- for the bag row's buy square
 
 --- Make the bank's Buy tab button, only where bank tabs are real tabs
 function View:CreateBuyButton()
