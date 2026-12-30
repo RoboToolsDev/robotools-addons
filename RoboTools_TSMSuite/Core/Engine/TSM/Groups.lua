@@ -234,7 +234,14 @@ end
 --- List every group's path as shown now, waiting changes included
 ---@return string[]
 function TSM.GetGroupPaths()
-  local ok, paths = Call("GetGroupPaths", {})
+  local ok, paths
+  local readProfile = TSM.parts.GetReadProfile()
+  if readProfile then
+    ok, paths = true, TSM.GetRawGroupPaths(readProfile)
+  else
+    ok, paths = Call("GetGroupPaths", {})
+  end
+
   paths = ok and type(paths) == "table" and paths or {}
   if #waitingMoves == 0 and #waitingPaths == 0 or not IsOverlayOn() then
     return paths

@@ -8,7 +8,7 @@ local Core = ns.Core
 local TSM = Core.TSM
 local GetStore, TellWaitingChanged, CountWaitingTotal =
   TSM.parts.Moves.GetStore, TSM.parts.Moves.TellWaitingChanged, TSM.parts.Moves.CountWaitingTotal
-local GetDNSEdits = TSM.parts.Moves.GetDNSEdits
+local GetShownGroupPath = TSM.parts.Moves.GetShownGroupPath
 
 local cancelListeners = Core.Listeners.NewList("TSM groups", "taking your groups back with the cancelled moves")
 local toVerify -- the last session's item moves, { moves, profile }, until VerifyMoves checks them
@@ -77,9 +77,9 @@ end
 --- Make the new groups that were asked for when this many group moves were waiting
 local function WriteNewGroups(store, profile, moveCount, problems)
   local paths = {}
-  for path, madeAt in pairs(store.newGroups) do
-    if (tonumber(madeAt) or 0) == moveCount then
-      paths[#paths + 1] = path
+  for _, newGroup in ipairs(store.newGroups) do
+    if newGroup.rev == moveCount then
+      paths[#paths + 1] = newGroup.path
     end
   end
 
@@ -149,8 +149,8 @@ end
 --- Find the Do Not Sell edits under their groups' new paths. One whose group TSM doesn't have adds a problem line
 local function FindFinalEdits(store, profile, problems)
   local edits, groups = {}, TSM.GetProfileTable("groups", profile)
-  for path, edit in pairs(GetDNSEdits(store)) do
-    local finalPath = TSM.GetMovedGroupPath(path, store.groupMoves, tonumber(edit.rev) or 0)
+  for _, edit in ipairs(store.dnsChanges) do
+    local finalPath = GetShownGroupPath(store, edit)
     if finalPath and groups and type(groups[finalPath]) == "table" then
       edits[finalPath] = edit.on == true
     elseif finalPath then
@@ -216,38 +216,83 @@ local function TakeBackItemMove(items, groups, key, move)
   return 1
 end
 
---- Find the new groups a kept item move goes into. Without them TSM would get an item in a group that doesn't exist
-local function FindKeptNewGroups(store)
-  local newGroupPaths, keptGroups = {}, {}
-  for path, moveCount in pairs(store.newGroups) do
-    newGroupPaths[TSM.GetUnmovedPath(path, store.groupMoves, tonumber(moveCount) or 0)] = true
+--- Get the Do Not Sell edits an older build left, which are bare numbers
+local function GetOldDNSEdits(store)
+  local oldEdits = {}
+  for path, edit in pairs(store.dnsChanges) do
+    if type(edit) ~= "table" then
+      oldEdits[path] = edit
+    end
   end
 
+  return oldEdits
+end
+
+--- List the groups the kept item moves go into, and the ones above those, as { [path] = true }
+local function ListNeededGroups(store)
+  local isNeeded = {}
   for _, move in pairs(store.pending) do
     local path = move.to
     while type(path) == "string" and path ~= "" do
-      if newGroupPaths[path] then
-        keptGroups[path] = 0
-      end
-
+      isNeeded[path] = true
       path = TSM.GetParentGroup(path)
     end
   end
 
-  return keptGroups
+  return isNeeded
+end
+
+--[[
+  List the new groups a kept item move goes into. Without them TSM would get an item in a group that doesn't exist.
+  isShared: the paths where TSM has a group of its own by then, the renamed or deleted one whose name was used again
+]]
+local function ListKeptNewGroups(store, groups, isNeeded)
+  local keptGroups, isKept, isShared = {}, {}, {}
+  for _, newGroup in ipairs(store.newGroups) do
+    local tsmPath = TSM.GetUnmovedPath(newGroup.path, store.groupMoves, newGroup.rev)
+    if isNeeded[tsmPath] and groups and groups[tsmPath] then
+      isShared[tsmPath] = true
+    elseif isNeeded[tsmPath] and not isKept[tsmPath] then
+      keptGroups[#keptGroups + 1], isKept[tsmPath] = { path = tsmPath, rev = 0 }, true
+    end
+  end
+
+  return keptGroups, isShared
+end
+
+--[[
+  Check whether a Do Not Sell edit stays after a Cancel. The group it was made on can be gone then, with another one
+  at its path, so an "off" that isn't this group's own would make that one sell.
+]]
+local function ShouldKeepDNSEdit(store, edit, tsmPath, groups, isNeeded, isShared)
+  if edit.isNew then
+    -- Only while a kept item goes in there: it must not land in a group that sells
+    return edit.on and isNeeded[tsmPath] == true
+  end
+
+  if edit.on then
+    return groups[tsmPath] ~= nil
+  end
+
+  -- Not for a deleted group, which didn't show as selling, or where a new group's items go now
+  local isDeleted = GetShownGroupPath(store, edit) == nil
+  return groups[tsmPath] ~= nil and not isDeleted and not isShared[tsmPath]
 end
 
 --- Get the Do Not Sell edits that stay after a Cancel, under the paths TSM has. None without groups but older builds'
-local function GetKeptDNSEdits(store, groups, keptGroups)
-  local keptDNS = {}
-  for path, edit in pairs(store.dnsChanges) do
-    if type(edit) ~= "table" then
-      keptDNS[path] = edit -- an older build's, for the upgrade
-    elseif groups then
-      -- An edit on a new group stays only if a kept item goes in there: it must not land in a group that sells
-      local tsmPath = TSM.GetUnmovedPath(path, store.groupMoves, tonumber(edit.rev) or 0)
-      if groups[tsmPath] or keptGroups[tsmPath] then
-        keptDNS[tsmPath] = { on = edit.on == true, rev = 0 }
+local function GetKeptDNSEdits(store, groups, isNeeded, isShared)
+  local keptDNS, keptEdits = GetOldDNSEdits(store), {}
+  for _, edit in ipairs(groups and store.dnsChanges or {}) do
+    local tsmPath = TSM.GetUnmovedPath(edit.path, store.groupMoves, edit.rev)
+    if ShouldKeepDNSEdit(store, edit, tsmPath, groups, isNeeded, isShared) then
+      local keptEdit = keptEdits[tsmPath]
+      if keptEdit then
+        -- Two groups that go back to one path: "on" wins, so nothing in it sells
+        keptEdit.on = keptEdit.on or edit.on
+      else
+        -- On TSM's own group from here on, when it has one there: that's the group the windows show it on
+        keptEdits[tsmPath] = { path = tsmPath, on = edit.on, rev = 0, isNew = groups[tsmPath] == nil }
+        keptDNS[#keptDNS + 1] = keptEdits[tsmPath]
       end
     end
   end
@@ -257,18 +302,21 @@ end
 
 --- Drop the group moves, and all but the new groups the kept item moves go into. What stays gets the paths TSM has
 local function DropGroupChanges(store, groups)
-  local keptGroups = FindKeptNewGroups(store)
-  local keptDNS = GetKeptDNSEdits(store, groups, keptGroups)
+  local isNeeded = ListNeededGroups(store)
+  local keptGroups, isShared = ListKeptNewGroups(store, groups, isNeeded)
+  local keptDNS = GetKeptDNSEdits(store, groups, isNeeded, isShared)
   store.dnsChanges, store.newGroups, store.groupMoves = keptDNS, keptGroups, {}
 end
 
---- Take back the item moves keep doesn't want. Gives how many were undone, and the moves that stay
-local function CancelItemMoves(store, items, groups, keep)
+--- Take back the item moves shouldKeep doesn't want. Gives how many were undone, and the moves that stay
+local function CancelItemMoves(store, items, groups, shouldKeep)
   local undoneCount, keptMoves = 0, {}
   for key, move in pairs(items and store.pending or {}) do
-    if keep and keep(key, move) then
-      -- The group moves are dropped after this, so the item goes under the path TSM has
-      local tsmPath = TSM.GetUnmovedPath(move.to, store.groupMoves, move.rev or 0)
+    if shouldKeep(key, move) then
+      -- The group moves are dropped after this, so the item goes under the path TSM has for the group it shows in
+      local shownPath = TSM.GetMoveTarget(move)
+      local tsmPath = shownPath and TSM.GetUnmovedPath(shownPath, store.groupMoves)
+        or TSM.GetUnmovedPath(move.to, store.groupMoves, move.rev or 0)
       if items[key] == move.to then
         items[key] = tsmPath
       end
@@ -283,17 +331,41 @@ local function CancelItemMoves(store, items, groups, keep)
   return undoneCount, keptMoves
 end
 
---- Take back the kept moves keep no longer wants. Gives how many were undone, and whether any was dropped
-local function CancelUnkeptMoves(items, groups, keptMoves, keep)
-  local undoneCount, isAnyDropped = 0, false
+--[[
+  Find the nearest group above a kept move's that's still Do Not Sell. Nil when there is none, or it's the one the item
+  came from
+]]
+local function FindGroupAbove(key, move, shouldKeep)
+  local path = TSM.GetParentGroup(move.to)
+  while path ~= "" do
+    if shouldKeep(key, { to = path, from = move.from, rev = 0 }) then
+      return path ~= move.from and path or nil
+    end
+
+    path = TSM.GetParentGroup(path)
+  end
+end
+
+--[[
+  Look again at the kept moves shouldKeep no longer wants. One goes to the nearest group above that's Do Not Sell, else
+  it's taken back. Gives how many were undone, and whether any changed
+]]
+local function CancelUnkeptMoves(items, groups, keptMoves, shouldKeep)
+  local undoneCount, isAnyChanged = 0, false
   for key, move in pairs(keptMoves) do
-    if not keep(key, move) then
-      undoneCount, isAnyDropped = undoneCount + TakeBackItemMove(items, groups, key, move), true
-      keptMoves[key] = nil
+    if not shouldKeep(key, move) then
+      isAnyChanged = true
+      local groupAbove = items[key] == move.to and FindGroupAbove(key, move, shouldKeep)
+      if groupAbove then
+        items[key], move.to = groupAbove, groupAbove
+      else
+        undoneCount = undoneCount + TakeBackItemMove(items, groups, key, move)
+        keptMoves[key] = nil
+      end
     end
   end
 
-  return undoneCount, isAnyDropped
+  return undoneCount, isAnyChanged
 end
 
 --[[
@@ -318,14 +390,19 @@ function TSM.CancelWaiting(keep)
   local groups = TSM.GetProfileTable("groups", store.profile)
   local moves = store.groupMoves
 
-  local undoneCount, keptMoves = CancelItemMoves(store, items, groups, keep)
+  --- TSM can be on another profile by now, and a group with the same name there says nothing about this one
+  local function ShouldKeep(key, move)
+    return keep ~= nil and TSM.ReadInProfile(profile, keep, key, move)
+  end
+
+  local undoneCount, keptMoves = CancelItemMoves(store, items, groups, ShouldKeep)
   store.pending = keptMoves
   DropGroupChanges(store, keep and groups)
   TellWaitingChanged()
 
   -- Ask again without the group moves: a group that was only Do Not Sell where it was moved to sells again
-  local lateCount, isAnyDropped = CancelUnkeptMoves(items, groups, keptMoves, keep)
-  if isAnyDropped then
+  local lateCount, isAnyChanged = CancelUnkeptMoves(items, groups, keptMoves, ShouldKeep)
+  if isAnyChanged then
     DropGroupChanges(store, keep and groups)
     TellWaitingChanged()
   end
@@ -363,14 +440,13 @@ function TSM.GetPathBeforeWaiting(path, profile)
     return path
   end
 
-  local pathBefore = TSM.GetUnmovedPath(path, store.groupMoves)
-  for newPath, moveCount in pairs(store.newGroups) do
-    if TSM.GetUnmovedPath(newPath, store.groupMoves, tonumber(moveCount) or 0) == pathBefore then
+  for _, newGroup in ipairs(store.newGroups) do
+    if GetShownGroupPath(store, newGroup) == path then
       return nil
     end
   end
 
-  return pathBefore
+  return TSM.GetUnmovedPath(path, store.groupMoves)
 end
 
 --- Take a copy of what waits and of the kept operations. Gives a function that puts them back
@@ -422,7 +498,7 @@ function TSM.DropWaiting(profile)
     return
   end
 
-  for path in pairs(GetDNSEdits(store)) do store.dnsChanges[path] = nil end
+  store.dnsChanges = GetOldDNSEdits(store)
   store.pending, store.newGroups, store.groupMoves, store.profile = {}, {}, {}, nil
   if isStarted then
     TellWaitingChanged()
@@ -430,18 +506,6 @@ function TSM.DropWaiting(profile)
 end
 
 --- Login: what the last session left
-
---- Get the Do Not Sell edits an older build left, which are bare numbers
-local function GetOldDNSEdits(store)
-  local oldEdits = {}
-  for path, edit in pairs(store.dnsChanges) do
-    if type(edit) ~= "table" then
-      oldEdits[path] = edit
-    end
-  end
-
-  return oldEdits
-end
 
 --[[
   Close the last session's batch at login. TSM has it by now, so nothing waits, and the item moves are kept for
