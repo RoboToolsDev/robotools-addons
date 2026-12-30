@@ -183,7 +183,9 @@ end
 
 --- Move what RoboTools keeps for a group along with a rename made in TSM
 local function CarryRenames(changes, profile)
-  for _, change in ipairs(changes) do
+  -- They're listed parents first. The inner groups go first here, while what's kept is still under their old path
+  for index = #changes, 1, -1 do
+    local change = changes[index]
     if change.what == "renamed" or change.what == "renumbered" then
       Core.FileSystem.CarryAttrs(change.from, change.to)
       TSM.CarryKept(change.from, change.to, profile)

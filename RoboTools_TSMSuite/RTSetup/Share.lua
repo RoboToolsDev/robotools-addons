@@ -294,6 +294,10 @@ function M.Decode(text)
 
   -- kind is D for compressed, R for plain
   local format, kind, payload = body:match("^" .. PREFIX .. ":(%d+):([DR]):(.+)$")
+  if not format then
+    return nil, NOT_VALID
+  end
+
   if tonumber(format) > M.FORMAT then
     return nil, NEWER_STRING
   end

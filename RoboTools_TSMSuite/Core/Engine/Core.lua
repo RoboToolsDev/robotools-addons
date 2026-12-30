@@ -448,10 +448,16 @@ local function RunModuleInitializers()
   end
 end
 
+--- Get a saved table, or a new one when what's saved there is something else: a bad write or an edit by hand
+local function GetSavedTable(value)
+  return type(value) == "table" and value or {}
+end
+
 --- Open the saved root and upgrade it, or get an empty stand-in when a newer version saved it
 local function OpenSavedRoot()
-  local root = _G[Core.rootName] or {}
+  local root = GetSavedTable(_G[Core.rootName])
   _G[Core.rootName] = root
+  root.schema = tonumber(root.schema)
   local rootSpec = Core.rootSpec or {}
   if not Core.MigrateSettings(root, rootSpec.schema or 0, rootSpec.migrations) then
     -- An older copy was installed over a newer one: leave the settings alone, run on defaults
@@ -464,14 +470,14 @@ local function OpenSavedRoot()
     )
   end
 
-  root.modules = root.modules or {}
+  root.modules = GetSavedTable(root.modules)
   return root
 end
 
 --- Load every module's settings in load order, so an earlier one (the Suite) can prepare a later one's
 local function LoadAllSettings(root)
   for _, M in ipairs(Core.moduleOrder) do
-    root.modules[M.name] = root.modules[M.name] or {}
+    root.modules[M.name] = GetSavedTable(root.modules[M.name])
     M.db = LoadModuleSettings(M, root.modules[M.name])
     if M.OnSettingsLoaded then
       Core.RunSafely(M, "loading its settings", M.OnSettingsLoaded, M)

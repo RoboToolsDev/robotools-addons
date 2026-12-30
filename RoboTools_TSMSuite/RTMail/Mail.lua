@@ -278,9 +278,9 @@ local function HasAttachedItem()
   return false
 end
 
---- Attach as many of the stacks as one mail fits, and count them
+--- Attach as many of the stacks as one mail fits. Counts them, and the ones the game wouldn't take
 local function AddAttachments(toSend)
-  local attached = 0
+  local attached, refused = 0, 0
   for _, entry in ipairs(toSend) do
     if attached >= MAX_ATTACH then
       break
@@ -291,12 +291,13 @@ local function AddAttachments(toSend)
     ClickSendMailItemButton(attached + 1)
     if CursorHasItem() then
       ClearCursor() -- it can't be mailed, so it's skipped
+      refused = refused + 1
     else
       attached = attached + 1
     end
   end
 
-  return attached
+  return attached, refused
 end
 
 --- Write what chat says once a mail went
@@ -338,8 +339,9 @@ function M.SendBatch(kind)
     return
   end
 
-  local attached = AddAttachments(toSend)
+  local attached, refused = AddAttachments(toSend)
   if attached == 0 then
+    M:Print("The game won't let any of these be mailed.")
     return
   end
 
@@ -355,5 +357,5 @@ function M.SendBatch(kind)
   SendMail(alt, BuildSubject(kind), "")
 
   -- After SendMail, which forgets the line before
-  sentLine = BuildSentLine(alt, attached, #toSend - attached)
+  sentLine = BuildSentLine(alt, attached, #toSend - attached - refused)
 end

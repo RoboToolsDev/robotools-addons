@@ -78,18 +78,28 @@ local function GetParts(M)
   return parts
 end
 
+--- Get the modules that are off, { [module name] = false }, made anew when a bad write left something else there
+local function GetSavedSwitches()
+  local saved = S.db.global
+  if type(saved.enabled) ~= "table" then
+    saved.enabled = {}
+  end
+
+  return saved.enabled
+end
+
 --- Check whether a module is set to on. A change needs a reload, and M.enabled is what's running now
 local function IsOn(M)
   local host = GetHost(M)
   if host and not IsOn(host) then
     return false
   end
-  return S.db.global.enabled[M.name] ~= false
+  return GetSavedSwitches()[M.name] ~= false
 end
 
 --- Turn a module on or off, and its parts with it
 local function SetOn(M, isOn)
-  local enabled = S.db.global.enabled
+  local enabled = GetSavedSwitches()
   local savedValue = nil -- on saves nothing
   if not isOn then
     savedValue = false

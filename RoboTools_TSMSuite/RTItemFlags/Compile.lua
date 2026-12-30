@@ -28,10 +28,12 @@ end
 --- Read money or a number
 local function ReadNumberToken(scanner)
   local text, position = scanner.text, scanner.position
-  local money, moneyEnd, copper = ReadMoney(text, position)
+  -- Money ends with its line: "5s" with "1c" under it are two amounts
+  local lineText = text:match("^[^\n]*", position)
+  local money, moneyLength, copper = ReadMoney(lineText, 1)
   if money then
     AddToken(scanner, "money", copper, (money:gsub("%s+", "")))
-    scanner.position = moneyEnd + 1
+    scanner.position = position + moneyLength
     return
   end
 
