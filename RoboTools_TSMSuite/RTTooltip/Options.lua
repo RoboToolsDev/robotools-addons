@@ -34,7 +34,7 @@ local EMPTY_NOTE_HEIGHT = 22 -- the "nothing here" line of an empty list
 
 local page, editor
 
--- The editor's working copy, saved on every change. top is the first header as a line (M.BuildTopHeader)
+-- The editor's working copy, saved on every change. heading is the first header as a line (M.BuildTopHeader)
 local draft
 
 local editorRow -- the editor's page row (Load, IsDirty, SaveEditor)
