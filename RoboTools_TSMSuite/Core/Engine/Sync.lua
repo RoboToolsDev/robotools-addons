@@ -495,12 +495,16 @@ local function FindPathBefore(oldSnapshot, renamed, path)
     return path
   end
 
+  -- The deepest rename knows best: a group inside a renamed one can have a new name too
+  local pathBefore, deepest = nil, 0
   for _, rename in ipairs(renamed) do
     local oldPath = TSM.GetPathAfterMove(path, rename.to, rename.from)
-    if oldPath and oldPath ~= path and oldSnapshot.paths[oldPath] then
-      return oldPath
+    if oldPath ~= path and oldSnapshot.paths[oldPath] and #rename.to > deepest then
+      pathBefore, deepest = oldPath, #rename.to
     end
   end
+
+  return pathBefore
 end
 
 --- List the groups whose own operations came or went, or that went from some operation to none or back
@@ -557,9 +561,11 @@ end
 
 --- Get a path as it reads after the renames matched so far
 local function FollowRenames(path, renamed)
-  for _, rename in ipairs(renamed) do
+  -- They're listed parents first, so the last one that fits is the closest to the path
+  for index = #renamed, 1, -1 do
+    local rename = renamed[index]
     local movedPath = TSM.GetPathAfterMove(path, rename.from, rename.to)
-    if movedPath and movedPath ~= path then
+    if movedPath ~= path then
       return movedPath
     end
   end

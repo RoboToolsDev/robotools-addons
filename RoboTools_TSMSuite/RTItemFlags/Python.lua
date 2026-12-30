@@ -14,6 +14,8 @@ local PERCENT_PRECEDENCE = PYTHON_PRECEDENCE["%"]
 local PYTHON_OPERATOR = { ["^"] = "**", ["%"] = "/ 100 *" }
 local LINE_INDENT_WIDTH = 2 -- what one level of depth takes off a view line's room
 local CELL_INDENT = "    "
+local MOST_DECIMALS = 20 -- in a number we write
+local ROUNDING_SLACK = 1e-14 -- how far off a number can be, for its size, from a division alone
 
 -- the longest line the view writes before it breaks one into several
 local Python = { width = 72 }
@@ -47,9 +49,17 @@ end
 
 Lang.IsIf = IsIf
 
---- Write a number as text with no trailing zeros
+--- Write a number as text, with as many decimals as it takes to read the same number back
 local function GetNumberText(number)
-  return (("%.6f"):format(number):gsub("0+$", ""):gsub("%.$", ""))
+  local text
+  for decimals = 0, MOST_DECIMALS do
+    text = ("%." .. decimals .. "f"):format(number)
+    if math.abs(tonumber(text) - number) <= math.abs(number) * ROUNDING_SLACK then
+      break
+    end
+  end
+
+  return text
 end
 
 -- callback(name) gives a name's short form, nil shows names as they are

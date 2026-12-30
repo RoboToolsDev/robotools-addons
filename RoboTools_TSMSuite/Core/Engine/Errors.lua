@@ -105,7 +105,10 @@ local function GetLog()
     return nil
   end
 
-  root.errors = root.errors or {}
+  if type(root.errors) ~= "table" then
+    root.errors = {}
+  end
+
   return root.errors
 end
 

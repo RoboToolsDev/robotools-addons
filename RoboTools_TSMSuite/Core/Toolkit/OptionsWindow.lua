@@ -304,19 +304,20 @@ function Options.PlaceGuideBubble()
   local mostOffset = listHeight - (tonumber(bubble:GetHeight()) or 0) - LIST_PAD
   local wantedOffset = isBeside and (listTop - edgeTop) or offsetUnderTabs
   local offset = math.max(leastOffset, math.min(wantedOffset, math.max(mostOffset, leastOffset)))
-  if bubble.offset == offset then
-    return
-  end
 
-  bubble.offset = offset
-  bubble:ClearAllPoints()
-  bubble:SetPoint("TOPLEFT", settingsWindow.pageList, "TOPLEFT", LIST_PAD, -offset)
-  -- The link only shows while the bubble is level with the section
-  local edgeLeft
+  -- The link only shows while the bubble is level with the section. A wider window moves only the section's side
+  local edgeLeft = nil
   if isBeside and offset == wantedOffset then
     edgeLeft = edge:GetLeft()
   end
 
+  if bubble.offset == offset and bubble.edgeLeft == edgeLeft then
+    return
+  end
+
+  bubble.offset, bubble.edgeLeft = offset, edgeLeft
+  bubble:ClearAllPoints()
+  bubble:SetPoint("TOPLEFT", settingsWindow.pageList, "TOPLEFT", LIST_PAD, -offset)
   PlaceBubbleLink(bubble, edgeLeft)
 end
 

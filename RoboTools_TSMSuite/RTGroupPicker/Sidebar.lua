@@ -388,13 +388,14 @@ end
 
 --- Rename a group, with its folds, and show it under its new name
 local function RenameGroupFromPanel(path, name)
-  local folds = GetFolds(path)
+  local folds, eyes = GetFolds(path), GetEyes(path)
   local newPath = M.RenameFolder(path, name)
   if not newPath then
     return
   end
 
   CarryFolds(folds, path, newPath)
+  CarryEyes(eyes, path, newPath)
   FollowGroups(function(oldPath)
     return M.GetPathAfterMove(oldPath, path, newPath)
   end)
