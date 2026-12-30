@@ -45,7 +45,7 @@ end
 
 --- Get the tip's size in screen pixels (0 when the game can't say, or keeps it secret) and its scale
 local function GetScreenSize(tooltip)
-  local scale = tonumber(tooltip.GetEffectiveScale and tooltip:GetEffectiveScale()) or 1
+  local scale = tonumber(tooltip.GetEffectiveScale and Core.GetReadable(tooltip:GetEffectiveScale())) or 1
   local width, height = Core.GetReadable(tooltip:GetWidth()), Core.GetReadable(tooltip:GetHeight())
   return (tonumber(width) or 0) * scale, (tonumber(height) or 0) * scale, scale
 end
