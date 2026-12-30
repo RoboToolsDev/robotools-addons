@@ -26,6 +26,7 @@
 - A new mail line no longer gets the items you'd added with + to a line you removed.
 - An item whose mail line has no character yet now says that, instead of saying no line picks its group.
 - Chat only says "Sent" once the mail really went. If the game asks whether you know the person and you press Cancel, the items go back to your bags and Send works again.
+- Send with TSM's own Send page open no longer mails an empty letter for 30 copper. Chat tells you to click Inbox in TSM's window first.
 - The "not an alt" question only ever mails the name it shows. If that line's character changes while the question is up, nothing is sent. If the new name isn't an alt either, it asks again. It also closes with the mailbox now.
 
 **RT Tooltip**
