@@ -190,8 +190,8 @@ local function GetValueText(line)
     return ""
   end
 
-  if line.verdict then
-    return ("%s: %s"):format(line.value, VERDICT_TEXT[line.verdict]())
+  if line.comparisonResult then
+    return ("%s: %s"):format(line.value, VERDICT_TEXT[line.comparisonResult]())
   end
 
   if line.empty then

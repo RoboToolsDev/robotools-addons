@@ -290,7 +290,7 @@ function Options.PlaceGuideBubble()
     return
   end
 
-  local edge = not bubble.away and settingsWindow.page and settingsWindow.page.guideEdge
+  local edge = not bubble.isAway and settingsWindow.page and settingsWindow.page.guideEdge
   local listTop, edgeTop = settingsWindow.pageList:GetTop(), edge and edge:IsShown() and edge:GetTop()
   local tabsBottom = settingsWindow.tabBar and settingsWindow.tabBar:GetBottom()
   if type(listTop) ~= "number" then
@@ -323,7 +323,7 @@ end
 
 --- Write the lit section's line, or away from the step's page where the tour carries on
 local function SetBubbleText(bubble, guide, currentPage)
-  if bubble.away then
+  if bubble.isAway then
     local name = currentPage and (currentPage.options.shortTitle or currentPage.outer.name) or ""
     bubble.text:SetText(AWAY_LINE:format(name))
     return
@@ -339,15 +339,15 @@ end
 --- Place the buttons under the words and size the bubble to them
 local function LayoutBubble(bubble)
   -- Back to the tour shows only away from the step's page
-  bubble.back:SetShown(bubble.away)
+  bubble.back:SetShown(bubble.isAway)
   bubble.skip:ClearAllPoints()
-  if bubble.away then
+  if bubble.isAway then
     bubble.skip:SetPoint("TOPLEFT", bubble.back, "BOTTOMLEFT", 0, -BUBBLE_BUTTON_GAP)
   else
     bubble.skip:SetPoint("TOPLEFT", bubble.text, "BOTTOMLEFT", 0, -BUBBLE_GAP)
   end
 
-  local buttonsHeight = bubble.away and (2 * Options.BUTTON_HEIGHT + BUBBLE_BUTTON_GAP) or Options.BUTTON_HEIGHT
+  local buttonsHeight = bubble.isAway and (2 * Options.BUTTON_HEIGHT + BUBBLE_BUTTON_GAP) or Options.BUTTON_HEIGHT
   local textHeight = tonumber(bubble.text:GetStringHeight()) or 0
   bubble:SetHeight(BUBBLE_PAD + textHeight + BUBBLE_GAP + buttonsHeight + BUBBLE_PAD)
 end
@@ -365,7 +365,7 @@ local function RefreshGuideBubble(guide)
   end
 
   local currentPage = Core.RunSafely(nil, "finding the tour's page", guide.GetCurrentPage)
-  bubble.away = settingsWindow.page ~= currentPage
+  bubble.isAway = settingsWindow.page ~= currentPage
   SetBubbleText(bubble, guide, currentPage)
   LayoutBubble(bubble)
 

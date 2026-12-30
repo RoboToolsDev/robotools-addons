@@ -10,11 +10,11 @@ Options.windowPages = {}
 
 -- Pages with a parent wait here until every module has made its own, then go in together, sorted
 Options.pendingChildren = {}
-Options.childrenRegistered = false
+Options.areChildrenRegistered = false
 
 --- Add the page to the settings window. One with a parent waits for Options.RegisterChildren, if that hasn't run yet
 function Page:Register()
-  if self.options.parent and not Options.childrenRegistered then
+  if self.options.parent and not Options.areChildrenRegistered then
     Options.pendingChildren[#Options.pendingChildren + 1] = self
     return
   end
@@ -38,7 +38,7 @@ function Options.RegisterChildren(isListedFirst, restHeading)
     return Core.CompareModules(a.M, b.M, a.outer.name, b.outer.name)
   end)
 
-  Options.childrenRegistered = true
+  Options.areChildrenRegistered = true
   for _, page in ipairs(pages) do
     if restHeading and not IsFirstPage(page) then
       page.listHeading, restHeading = restHeading, nil -- only the first of the rest carries it

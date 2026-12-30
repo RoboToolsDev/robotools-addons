@@ -308,9 +308,9 @@ local function OnMissing(message, round, missingText)
 end
 
 --[[
-  Send data (tables, strings, numbers, true / false) to a character of another account, where Messages.Read says who
-  reads its kind. onDone(ok, why) runs once, and can run before this returns. When it can't be sent at all, this returns
-  false and why, and onDone never runs
+  Send data (tables, strings, numbers, true / false) to a character of another account. Messages.SetReader says who
+  reads its kind there. onDone(ok, why) runs once, and can run before this returns. When it can't be sent at all,
+  this returns false and why, and onDone never runs
 ]]
 ---@param character string its full name, spelled as the game does (it tells an e from an accented one)
 ---@param kind string
@@ -373,7 +373,7 @@ end
 ]]
 ---@param kind string
 ---@param callback fun(data: any, character: string): boolean|nil
-function Messages.Read(kind, callback)
+function Messages.SetReader(kind, callback)
   readers[kind] = callback
 end
 

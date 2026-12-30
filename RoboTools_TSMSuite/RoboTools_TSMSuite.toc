@@ -92,7 +92,7 @@ Core\Toolkit\UI\GroupTreeRows.lua
 Core\Toolkit\UI\GroupTreeLocate.lua
 Core\Toolkit\UI\Tabs.lua
 Core\Toolkit\Options.lua
-Core\Toolkit\Options\Gate.lua
+Core\Toolkit\Options\PageLayout.lua
 Core\Toolkit\Options\Rows.lua
 Core\Toolkit\Options\Dropdown.lua
 Core\Toolkit\Options\Guided.lua

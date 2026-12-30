@@ -251,7 +251,7 @@ end
 ---@param mode string|nil
 ---@return boolean
 function M.CanApplyPreferred(mode)
-  if not M.Check() then
+  if not M.CanUseTSMData() then
     return false
   end
   return M.HasChanges(nil, mode) and true or false
@@ -363,7 +363,7 @@ local function PreparePreferredProfile()
 end
 
 --- Check that TSM's saved data looks the way this version expects. When it doesn't, nothing may be written
-function M.Check()
+function M.CanUseTSMData()
   if not TSM.HasSavedData() then
     return false, TSM.WHY_NO_TSM
   end

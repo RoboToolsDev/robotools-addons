@@ -271,9 +271,9 @@ end
 
 --- Count our own groups a Keep makes or takes, and the items that wait for them
 local function CountShape(shapeCounts, shape)
-  shapeCounts.made, shapeCounts.taken = #shape.make, #shape.take
-  for _, group in ipairs(shape.make) do
-    if shape.clash[group.role] then
+  shapeCounts.made, shapeCounts.taken = #shape.groupsToCreate, #shape.takenGroups
+  for _, group in ipairs(shape.groupsToCreate) do
+    if shape.clashPaths[group.role] then
       shapeCounts.renamed[#shapeCounts.renamed + 1] = group.path
     end
   end
@@ -411,7 +411,7 @@ end
 ---@return string[]
 function M.GetPreferredSkippedParts(mode)
   local snapshot = M.UpgradeSnapshot(M.GetPreferred())
-  if not (snapshot and M.Check()) then
+  if not (snapshot and M.CanUseTSMData()) then
     return {}
   end
 

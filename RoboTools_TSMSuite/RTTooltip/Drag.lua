@@ -22,7 +22,7 @@ local drag, marker
 
 --- Get where the player's lines start, below the editor's top
 function M.GetLinesTop()
-  return M.GetDraft().top.on and LAYOUT.linesTop or LAYOUT.headingTop
+  return M.GetDraft().heading.on and LAYOUT.linesTop or LAYOUT.headingTop
 end
 
 --- Get where a drop this far down lands: a slot in the player's lines, or "add" for the add list

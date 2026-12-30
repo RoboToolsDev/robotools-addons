@@ -91,7 +91,7 @@ local settingsOf = {}
 
 ---@param M RoboTools.Module
 ---@return table[]
-function AccountSync.GetSettings(M)
+function AccountSync.GetCrossLines(M)
   if settingsOf[M] then
     return settingsOf[M]
   end
@@ -114,7 +114,7 @@ end
 
 --- Get what a line of crosses holds now, by the key its * stands for. Tables in it can be the module's own
 ---@param M RoboTools.Module
----@param setting table one of GetSettings's
+---@param setting table one of GetCrossLines's
 ---@return table<string, any>
 function AccountSync.GetValues(M, setting)
   local values = {}
@@ -236,7 +236,7 @@ end
 local function StampChanges(link)
   local changes = {}
   for _, M in ipairs(Core.GetModulesOnOwnSettings()) do
-    for _, setting in ipairs(AccountSync.GetSettings(M)) do
+    for _, setting in ipairs(AccountSync.GetCrossLines(M)) do
       LookAtLine(link, M, setting, changes)
     end
   end

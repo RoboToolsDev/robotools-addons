@@ -263,17 +263,17 @@ local function SetFootRoom(page, currentUnit)
   end
 
   local footRoom = (currentUnit and not unitUnder) and CONTINUE_ROOM or 0
-  local isChanged = page.guideLowered ~= loweredUnit or (page.guideFootRoom or 0) ~= footRoom
-  if page.guideLowered ~= loweredUnit then
-    if page.guideLowered then
-      PlaceHeader(page.guideLowered, 0)
+  local isChanged = page.guideLoweredUnit ~= loweredUnit or (page.guideFootRoom or 0) ~= footRoom
+  if page.guideLoweredUnit ~= loweredUnit then
+    if page.guideLoweredUnit then
+      PlaceHeader(page.guideLoweredUnit, 0)
     end
 
     if loweredUnit then
       PlaceHeader(loweredUnit, CONTINUE_ROOM)
     end
 
-    page.guideLowered = loweredUnit
+    page.guideLoweredUnit = loweredUnit
   end
 
   page.guideFootRoom = footRoom
@@ -291,24 +291,24 @@ end
 ---@param page RoboTools.Page
 ---@param panelTop number
 function Options.ShowGuideUnit(page, panelTop)
-  local currentUnit = page.guideCurrent
-  if page.guideShown == currentUnit then
+  local currentUnit = page.guideCurrentUnit
+  if page.guideShownUnit == currentUnit then
     return
   end
 
   if not currentUnit then
-    page.guideShown = nil
+    page.guideShownUnit = nil
     return
   end
 
   local scroll = page.scroll
   local viewHeight = scroll and scroll:GetHeight()
   -- Not laid out yet: this is asked again once it is
-  if not currentUnit.laidOut or type(viewHeight) ~= "number" or viewHeight <= 0 then
+  if not currentUnit.isLaidOut or type(viewHeight) ~= "number" or viewHeight <= 0 then
     return
   end
 
-  page.guideShown = currentUnit
+  page.guideShownUnit = currentUnit
   page:ScrollToShow(panelTop - (currentUnit.top + SECTION.pad), panelTop - currentUnit.bottom)
 end
 
@@ -362,7 +362,7 @@ end
 ---@return boolean
 function Options.RefreshGuide(page)
   local currentUnit = RefreshUnitStates(page)
-  page.guideCurrent = currentUnit
+  page.guideCurrentUnit = currentUnit
 
   -- A page the tour never lit has no edge to hide
   if not (currentUnit or page.guideEdge) then
@@ -384,7 +384,7 @@ end
 ---@param panelTop number
 function Options.PlaceGuide(page, panelTop)
   for _, unit in ipairs(page.units or {}) do
-    if unit.wash and unit.wash:IsShown() and unit.laidOut then
+    if unit.wash and unit.wash:IsShown() and unit.isLaidOut then
       PlaceOverUnit(page, unit.wash, unit, panelTop)
       -- Read each time, so it follows a theme switch
       local r, g, b = Options.GetRGB("wash")
@@ -392,8 +392,8 @@ function Options.PlaceGuide(page, panelTop)
     end
   end
 
-  local currentUnit = page.guideCurrent
-  if currentUnit and currentUnit.laidOut then
+  local currentUnit = page.guideCurrentUnit
+  if currentUnit and currentUnit.isLaidOut then
     local edge = GetEdge(page)
     PlaceOverUnit(page, edge, currentUnit, panelTop)
     edge:PaintEdge()

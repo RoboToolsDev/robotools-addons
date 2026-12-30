@@ -24,14 +24,14 @@ local FOOTER_HEIGHT = 24 -- two lines, if it wraps
 
 --- Check if a tab is locked
 local function IsLocked(bar, button)
-  return bar.lockedTabs ~= nil and button.key ~= nil and bar.lockedTabs[button.key] ~= nil
+  return bar.lockReasons ~= nil and button.key ~= nil and bar.lockReasons[button.key] ~= nil
 end
 
 --- Get a tab's tip: why it's locked, else its own
 local function GetTabTip(button)
   local bar = button:GetParent()
   if bar and IsLocked(bar, button) then
-    return bar.lockedTabs[button.key]
+    return bar.lockReasons[button.key]
   end
 
   local tip = button.tab and button.tab.tip
@@ -225,7 +225,7 @@ end
 --- Lock tabs, by key with a tip that says why, or none for nil. Call bar:Select after
 ---@param keys table<any, string>|nil
 function TabBarMethods:SetLockedTabs(keys)
-  self.lockedTabs = keys
+  self.lockReasons = keys
 end
 
 --[[

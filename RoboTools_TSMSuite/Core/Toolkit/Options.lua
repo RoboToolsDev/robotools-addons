@@ -39,7 +39,7 @@ end
 --- Get the first line of a module's description, or "" when it has none
 ---@param M RoboTools.Module
 ---@return string
-function Options.GetModuleLine(M)
+function Options.GetDescriptionLine(M)
   return (tostring(M.spec.description or ""):match("^[^\n]*"))
 end
 
@@ -308,8 +308,8 @@ function Options.SetReloadNeeded(isNeeded)
   end
 end
 
--- Set by the Suite: Options.EnableRow(page) adds a module page's Enable checkbox and Reset button
-Options.EnableRow = nil
+-- Set by the Suite: Options.CreateEnableRow(page) adds a module page's Enable checkbox and Reset button
+Options.CreateEnableRow = nil
 
 --- The pick arrow inside a text box, and the list of choices it opens
 
@@ -527,8 +527,8 @@ function Options.NewPage(M, options)
 
   Options.pages[#Options.pages + 1] = page
 
-  if Options.EnableRow and not options.noEnable then
-    Options.EnableRow(page)
+  if Options.CreateEnableRow and not options.noEnable then
+    Options.CreateEnableRow(page)
   end
 
   -- Frames start shown. Hidden now, the first open is a real show, so OnShow runs and fills in the saved values
@@ -667,7 +667,7 @@ end)
 --- Note where a section's header is. One that doesn't show has no box either
 local function AddShownSection(section, shownSections)
   local top = section.header:IsShown() and section.header:GetTop()
-  section.laidOut = type(top) == "number" -- Options/Guided.lua reads it, with top and bottom
+  section.isLaidOut = type(top) == "number" -- Options/Guided.lua reads it, with top and bottom
   if type(top) == "number" then
     section.top = top
     shownSections[#shownSections + 1] = section

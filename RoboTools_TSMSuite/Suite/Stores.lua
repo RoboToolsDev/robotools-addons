@@ -20,7 +20,7 @@ Core.UseSyncStore(function() return S.db and S.db.global.sync end)
 
 -- Tells whether those are the saved ones. In a session on defaults, they aren't
 Core.ProfileData.UseSavedCheck(function()
-  return S.db ~= nil and not (S.newerSettings or S.brokenSettings or Core.newerSettings)
+  return S.db ~= nil and not (S.hasNewerSettings or S.hasBrokenSettings or Core.hasNewerSettings)
 end)
 
 Core.UseDebugStore(function() return S.db and S.db.global end)

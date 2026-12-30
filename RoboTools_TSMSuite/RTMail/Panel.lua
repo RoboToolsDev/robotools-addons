@@ -485,7 +485,7 @@ function M.RefreshFromLastScan()
   }, alt and "Nothing to send in this tab." or NOBODY_LINE)
   DrawHeldList(view, kind)
 
-  panel:LayoutPanel()
+  panel:Layout()
 end
 
 --- Scan the bags again and show them
@@ -643,7 +643,7 @@ end
 
 --- Dock the panel to the mail window, as tall as it is
 local function OnDockChanged(target)
-  panel:DockPanel(target)
+  panel:Dock(target)
   CheckTSMMailStuck()
 end
 

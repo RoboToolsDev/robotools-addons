@@ -115,7 +115,7 @@ local function SendHostList()
   if not link then
     Meeting.Forget()
     link = { id = Members.NewID(), key = Members.NewID(), keyAt = GetServerTime(), members = {}, removed = {} }
-    Members.Add(link, link.id, Core.GetCharacterKey())
+    Members.Add(link, link.id, Core.GetOwnCharacterName())
     Meeting.NoteOwnCharacters(link)
     AccountSync.SaveLink(link)
   end
@@ -176,7 +176,7 @@ function DecideNextStep()
   elseif theirState.isLinked then
     attempt.state = LINKING.JOINING
   else
-    local ownKey, otherKey = Messages.GetCharacterKey(Core.GetCharacterKey()), attempt.key
+    local ownKey, otherKey = Messages.GetCharacterKey(Core.GetOwnCharacterName()), attempt.key
     local isLast = attempt.at > theirState.at or (attempt.at == theirState.at and ownKey > otherKey)
     attempt.state = isLast and LINKING.CHOOSE or LINKING.CHOOSE_THERE
   end
@@ -259,7 +259,7 @@ local function OnWelcome(message, character)
   -- Let in by one that is new itself, our settings count for even less than that one's
   local hostNew = type(message.isNew) == "number" and message.isNew or 0
   link.id, link.isNew = Members.NewID(), math.max(1, math.min(math.floor(hostNew) + 1, AccountSync.Settings.MOST_NEW))
-  Members.Add(link, link.id, Core.GetCharacterKey(), message.from)
+  Members.Add(link, link.id, Core.GetOwnCharacterName(), message.from)
   if oldLink then
     KeepUnlinked(link, oldLink)
   end
@@ -272,9 +272,9 @@ local function OnWelcome(message, character)
   return true
 end
 
-Messages.Read(LINK, OnLink)
-Messages.Read(HOST, OnHost)
-Messages.Read(WELCOME, OnWelcome)
+Messages.SetReader(LINK, OnLink)
+Messages.SetReader(HOST, OnHost)
+Messages.SetReader(WELCOME, OnWelcome)
 
 --- Spell a typed name the way the game does: a capital on each part, the realm behind it as typed
 local function SpellName(typedName)
@@ -292,7 +292,7 @@ end
 ---@return boolean
 function AccountSync.LinkTo(character)
   character = strtrim(character)
-  if character == "" or Meeting.IsSameCharacter(character, Core.GetCharacterKey()) then
+  if character == "" or Meeting.IsSameCharacter(character, Core.GetOwnCharacterName()) then
     return false
   end
 

@@ -276,7 +276,7 @@ local function BuildRows(tooltipData, itemString, link, quantity)
     rows[1] = { section = "header", label = M.GetHeading(), color = M.GetHeadingColor() }
   end
 
-  local lineEntries = M.BuildLines(itemString)
+  local lineEntries = M.BuildLineEntries(itemString)
 
   -- The Suggest for a copy in a bag slot is asked through the core's entry for it, so the bags and mail say the same
   local entry = FindHoveredEntry(tooltipData, itemString)

@@ -27,10 +27,10 @@ end
   Sign up a provider. The same id again replaces it
   spec.label: its name in an error line
   spec.read: callback(itemString) -> callback(column) -> number or nil, one item's prices
-  spec.has: callback(column) -> boolean. Left out = it has every column
-  spec.expression: callback(text, itemString) -> number or nil, a whole price string. Left out = it can't
-  spec.valid: callback(text) -> boolean, why. Whether it can work a string out
-  spec.list: callback() -> { { key, label } }, its own columns to pick from
+  spec.hasColumn: callback(column) -> boolean. Left out = it has every column
+  spec.calculateText: callback(text, itemString) -> number or nil, a whole price string. Left out = it can't
+  spec.checkText: callback(text) -> boolean, why. Whether it can work a string out
+  spec.listColumns: callback() -> { { key, label } }, its own columns to pick from
   spec.priority: signs it up in Core.Sync for prices. Left out when it's there already
 ]]
 ---@param id string
@@ -110,8 +110,8 @@ local function FindColumnProvider(column)
 
   local candidates = {}
   for _, provider in ipairs(ListActiveProviders()) do
-    local has = provider.spec.has
-    if not has or AskProvider(provider, "checking which prices it has", has, column) then
+    local hasColumn = provider.spec.hasColumn
+    if not hasColumn or AskProvider(provider, "checking which prices it has", hasColumn, column) then
       candidates[#candidates + 1] = provider
     end
   end
@@ -184,7 +184,7 @@ local function FindExpressionProvider()
 
   local candidates = {}
   for _, provider in ipairs(ListActiveProviders()) do
-    if provider.spec.expression then
+    if provider.spec.calculateText then
       candidates[#candidates + 1] = provider
     end
   end
@@ -227,7 +227,7 @@ function Sources.CalculateValue(text, itemString)
     return nil
   end
 
-  local value = AskProvider(provider, "working out a price", provider.spec.expression, text, itemString)
+  local value = AskProvider(provider, "working out a price", provider.spec.calculateText, text, itemString)
   return type(value) == "number" and value or nil
 end
 
@@ -245,17 +245,18 @@ function Sources.IsValid(text, isForTSM)
     return false, "No price source is loaded."
   end
 
-  if not provider.spec.valid then
+  if not provider.spec.checkText then
     return true
   end
 
-  local valid, reason = AskProvider(provider, "checking a price", provider.spec.valid, text)
+  local valid, reason = AskProvider(provider, "checking a price", provider.spec.checkText, text)
   return valid and true or false, reason
 end
 
 --- Add one provider's own sources to the list, skipping keys that are on it
 local function AddProviderColumns(list, seenKeys, provider)
-  local ownSources = provider.spec.list and AskProvider(provider, "listing its prices", provider.spec.list)
+  local ownSources = provider.spec.listColumns
+    and AskProvider(provider, "listing its prices", provider.spec.listColumns)
   for _, entry in ipairs(type(ownSources) == "table" and ownSources or {}) do
     if type(entry.key) == "string" and not seenKeys[entry.key] then
       seenKeys[entry.key] = true

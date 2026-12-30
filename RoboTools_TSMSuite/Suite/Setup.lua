@@ -265,10 +265,12 @@ function S.RunSetup(draft, beforeReload)
   return "reloading"
 end
 
--- Suite/Guide.lua loads after this file, so StartGuide is looked up when the command runs
-S.AddCommand("setup", S, "take the setup tour", function() S.StartGuide() end)
+-- Suite/Guide.lua loads after this file, so RunSetupCommand is looked up when the command runs
+S.AddCommand("setup", S, "take the setup tour", function()
+  S.RunSetupCommand()
+end)
 S.AddCommand("runsetup", S, "set up RoboTools", function()
-  S.StartGuide()
+  S.RunSetupCommand()
 end, true)
 
 --[[
@@ -372,7 +374,7 @@ function S.ReopenPage()
     return
   end
 
-  if S.db.global.tour and S.BeginGuide() then
+  if S.db.global.tour and S.BeginTour() then
     page = S.GetGuidePage() or page
   end
 

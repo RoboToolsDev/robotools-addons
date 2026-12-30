@@ -707,7 +707,7 @@ function View:CreateSyncNow()
     end,
   })
   window.syncFooter, window.syncNow, window.syncCancel = holder, holder.confirm, holder.cancel
-  UI.OnGroupPanelChanged(holder.Draw) -- draws what's known, without asking again
+  UI.OnGroupPanelChanged(holder.Refresh) -- draws what's known, without asking again
 end
 
 -- What the other window files share with this one

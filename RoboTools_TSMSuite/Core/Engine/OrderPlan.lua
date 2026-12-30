@@ -126,7 +126,7 @@ local function IsEarlierUnnumbered(a, b)
     return a.place < b.place
   end
 
-  return Order.Compare(a.level, b.level)
+  return Order.IsBefore(a.level, b.level)
 end
 
 --- Put a group with no number after the last one whose job comes before its own, or is the same
@@ -161,7 +161,7 @@ local function OrderLevel(entries)
   end
 
   table.sort(numberedEntries, function(a, b)
-    return Order.Compare(a.level, b.level)
+    return Order.IsBefore(a.level, b.level)
   end)
 
   table.sort(looseEntries, IsEarlierUnnumbered)
@@ -327,7 +327,7 @@ local function GetSiblings(path)
   end
 
   table.sort(siblings, function(a, b)
-    return Order.Compare(GetLastLevel(a), GetLastLevel(b))
+    return Order.IsBefore(GetLastLevel(a), GetLastLevel(b))
   end)
 
   local place

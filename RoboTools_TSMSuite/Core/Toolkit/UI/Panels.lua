@@ -459,7 +459,7 @@ local function AddPanelWindow(panel)
 
     return {
       { "Docked on", dockedOn },
-      { "Side", panel.onLeft and "left" or "right" },
+      { "Side", panel.isOnLeft and "left" or "right" },
       { "Collapsed", tostring(options.collapsed and options.collapsed() and true or false) },
       { "Taller than its window", tostring(panel.isTaller and true or false) },
     }
@@ -494,11 +494,11 @@ local function FitPanel(panel)
     ownHeight = options.minHeight
   end
 
-  UI.DockFrame(panel.window, target, panel.onLeft, options.flush, ownHeight)
+  UI.DockFrame(panel.window, target, panel.isOnLeft, options.flush, ownHeight)
   local isTaller = ownHeight ~= nil
   if isTaller ~= (panel.isTaller or false) then
     panel.isTaller = isTaller
-    panel:LayoutPanel() -- its bottom corner is round while it hangs past the target
+    panel:Layout() -- its bottom corner is round while it hangs past the target
   end
 end
 
@@ -508,7 +508,7 @@ local function FindSquareCorners(panel, isCollapsed)
     return nil
   end
 
-  local options, onLeft = panel.options, panel.onLeft
+  local options, onLeft = panel.options, panel.isOnLeft
   local square = {}
   if not options.hideToggle then
     local joined = JOIN_WINDOW
@@ -535,7 +535,7 @@ local function JoinTargetCorners(panel, isCollapsed)
   local joinedCorners = nil
   if not isCollapsed and panel.window:IsShown() then
     local side = "RIGHT"
-    if panel.onLeft then
+    if panel.isOnLeft then
       side = "LEFT"
     end
 
@@ -565,9 +565,9 @@ end
 local SidePanelMethods = {}
 
 --- Apply the collapsed state and the opacity
-function SidePanelMethods:LayoutPanel()
+function SidePanelMethods:Layout()
   local options, window = self.options, self.window
-  local isCollapsed, onLeft = options.collapsed(), self.onLeft
+  local isCollapsed, onLeft = options.collapsed(), self.isOnLeft
   UI.ApplyCollapsed(
     window,
     self.body,
@@ -609,19 +609,19 @@ end
 --- Show the panel beside a target, or hide it for nil
 ---@param target Frame|nil
 ---@param onLeft boolean|nil
-function SidePanelMethods:DockPanel(target, onLeft)
+function SidePanelMethods:Dock(target, onLeft)
   local options, window = self.options, self.window
   if options.flush and self.target and self.target ~= target then
     UI.JoinCorners(self.target, nil)
   end
 
-  self.target, self.onLeft = target, onLeft and true or false
+  self.target, self.isOnLeft = target, onLeft and true or false
   if target then
     Theme.Refresh() -- for a theme switched in TSM since the last time
     FitPanel(self)
     WatchTargetSize(self, target)
     window:Show()
-    self:LayoutPanel()
+    self:Layout()
   else
     window:Hide()
   end
@@ -635,7 +635,7 @@ end
   options.onToggle(): runs after the toggle's click
   options.flush: true for no gap, on one of our own windows
   options.minHeight: the least height its content needs, kept on a shorter window
-  options.hideToggle: true for no toggle or gear. Whatever shuts it calls DockPanel(nil), or an empty strip stays
+  options.hideToggle: true for no toggle or gear. Whatever shuts it calls Dock(nil), or an empty strip stays
   options.openOptions(): opens its settings, for a gear under the toggle
   options.module: for error messages
 ]]
@@ -655,7 +655,7 @@ function UI.CreateSidePanel(options)
     return (options.collapsed() and "Expand %s Panel" or "Collapse %s Panel"):format(options.name)
   end, function()
     options.setCollapsed(not options.collapsed())
-    panel:LayoutPanel()
+    panel:Layout()
     if options.onToggle then
       options.onToggle()
     end
@@ -666,7 +666,7 @@ function UI.CreateSidePanel(options)
   end
 
   sidePanels[#sidePanels + 1] = panel
-  panel:LayoutPanel()
+  panel:Layout()
   return panel
 end
 
@@ -684,7 +684,7 @@ end
 --- Apply a changed opacity to every window and side panel, open or not
 function UI.LayoutPanels()
   Theme.ApplyBoxes()
-  for _, panel in ipairs(sidePanels) do panel:LayoutPanel() end
+  for _, panel in ipairs(sidePanels) do panel:Layout() end
 end
 
 --- Reload: every UI reload goes through UI.Reload.

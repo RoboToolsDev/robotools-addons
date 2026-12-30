@@ -113,7 +113,7 @@ end
 
 --- Write what Start fresh replaces for every profile, or ""
 local function GetReplacedNote()
-  local changes = M.Check() and M.GetPreferredPreview(M.MODE_FRESH)
+  local changes = M.CanUseTSMData() and M.GetPreferredPreview(M.MODE_FRESH)
   if not changes then
     return ""
   end
@@ -238,7 +238,7 @@ local function CreateImportPopup()
     {
       module = M,
       context = "applying an imported TSM setup",
-      window = function() return M.importWin end,
+      window = function() return M.importWindow end,
     }
   )
 end
@@ -275,10 +275,10 @@ local function ReloadPage()
 end
 
 --- Delete the backup the ask holds
-local function DeleteBackup(_, save)
+local function OnDeleteConfirmed(_, save)
   local index = M.FindSaveIndex(save)
   if index then
-    M.Delete(index)
+    M.DeleteBackup(index)
   else
     M:Print(GONE)
   end
@@ -287,11 +287,11 @@ local function DeleteBackup(_, save)
 end
 
 --- Give the backup the name typed in the ask
-local function RenameBackup(popup, save)
+local function OnRenameConfirmed(popup, save)
   local index = M.FindSaveIndex(save)
   local box = popup and popup.editBox
   if index then
-    M.Rename(index, box and box:GetText() or "")
+    M.RenameBackup(index, box and box:GetText() or "")
   else
     M:Print(GONE)
   end
@@ -307,9 +307,9 @@ local function CreatePopups()
 
   -- These hold the backup itself, not its spot: the list can shift while the popup is up
   local deleteOptions = { accept = DELETE or "Delete", module = M, context = "deleting a TSM backup" }
-  UI.CreateConfirm("ROBOTOOLS_RTSETUP_DELETE", 'Delete backup "%s"?', DeleteBackup, deleteOptions)
+  UI.CreateConfirm("ROBOTOOLS_RTSETUP_DELETE", 'Delete backup "%s"?', OnDeleteConfirmed, deleteOptions)
   local renameOptions = { editBox = true, module = M, context = "renaming a TSM backup" }
-  UI.CreateConfirm("ROBOTOOLS_RTSETUP_RENAME", 'Rename backup "%s":', RenameBackup, renameOptions)
+  UI.CreateConfirm("ROBOTOOLS_RTSETUP_RENAME", 'Rename backup "%s":', OnRenameConfirmed, renameOptions)
 end
 
 --- Make the line under the paste box: the error, or which setup it is and what it changes
@@ -378,7 +378,7 @@ local function CreateImportWindow()
     minHeight = IMPORT_MIN_HEIGHT,
     module = M,
   })
-  M.importWin = window
+  M.importWindow = window
 
   window.status = CreateImportStatus(window)
   window.import = UI.CreateButton(window, IMPORT_BUTTON_WIDTH)
@@ -402,11 +402,11 @@ end
 
 --- Open the window where a setup string is pasted. Import reads and previews it, then Apply asks
 function M.OpenImportWindow()
-  if not M.importWin then
+  if not M.importWindow then
     CreateImportWindow()
   end
 
-  local window = M.importWin
+  local window = M.importWindow
   window.box:SetText("")
   ClearImportResult(window)
   window:Show()
@@ -499,7 +499,7 @@ local function AddSetupFace(page, infoNote)
       return
     end
 
-    local isShown = S.IsGuided() and S.IsSetupRowShown(setupBox)
+    local isShown = S.IsTourRunning() and S.IsSetupRowShown(setupBox)
     setupBox:SetShown(isShown)
     if isShown and setupBox.Refresh then
       setupBox.Refresh()
@@ -568,9 +568,9 @@ local function RefreshPreferredNotes(page, isGuided)
   page.infoNote:Set(M.GetInfoNote(pickedMode), "warn")
   local reason = M.GetCantApplyReason()
   if reason then
-    page.preview:Set(reason, "bad")
+    page.appliedNote:Set(reason, "bad")
   else
-    page.preview:Set(M.BuildAppliedLine(true, (M.GetPreferredPreview(page.pick))), "good")
+    page.appliedNote:Set(M.BuildAppliedLine(true, (M.GetPreferredPreview(page.pick))), "good")
   end
 end
 
@@ -594,7 +594,7 @@ local function PlaceProfilePick(page, isOffered, isGuided)
     local dropdownHeight = tonumber(page.profilePick:GetHeight()) or 0
     profileLabel:SetPoint("LEFT", page.choiceBox.slot, "TOPLEFT", 0, -(PROFILE_GAP + dropdownHeight / 2))
   else
-    profileLabel:SetPoint("TOPLEFT", page.preview, "BOTTOMLEFT", 0, -16)
+    profileLabel:SetPoint("TOPLEFT", page.appliedNote, "BOTTOMLEFT", 0, -16)
   end
 
   profileLabel:SetShown(not isGuided)
@@ -608,9 +608,9 @@ local function RefreshPreferredSection(page)
     page.pick = M.GetChoice()
   end
 
-  local isGuided, isOffered = S.IsGuided(), M.IsChoiceOffered()
+  local isGuided, isOffered = S.IsTourRunning(), M.IsChoiceOffered()
   RefreshPreferredNotes(page, isGuided)
-  page.preview:SetShown(not isGuided and not isOffered)
+  page.appliedNote:SetShown(not isGuided and not isOffered)
   page.choiceBox:SetShown(not isGuided and isOffered)
   page.applyButton:SetShown(not isGuided and isOffered)
   page.profileNote:Set(isGuided and "" or GetOtherProfileLine(), "warn") -- before the box, whose room counts this note
@@ -626,7 +626,7 @@ end
 local function PlaceSectionEnd(page)
   local sectionEnd = page.preferredEnd
   sectionEnd:ClearAllPoints()
-  if S.IsGuided() then
+  if S.IsTourRunning() then
     local last = page.setupBox and page.setupBox:IsShown() and page.setupBox or page.infoNote
     sectionEnd:SetPoint("TOPLEFT", last, "BOTTOMLEFT", 0, 0)
   elseif page.applyButton:IsShown() then
@@ -644,8 +644,8 @@ local function AddPreferredSection(page, anchor)
   page:AddTextTip(versionLine, M.PREFERRED, BuildInfoTip)
   local infoNote = page:AddNote(versionLine) -- a newer version, or parts an Apply skips
   -- Already applied, or why it can't be
-  local preview = page:AddNote(infoNote, "", nil, -8)
-  page.info, page.infoNote, page.preview = versionLine, infoNote, preview
+  local appliedNote = page:AddNote(infoNote, "", nil, -8)
+  page.info, page.infoNote, page.appliedNote = versionLine, infoNote, appliedNote
 
   local choiceBox = CreatePageChoiceBox(page)
   choiceBox:SetPoint("TOPLEFT", infoNote, "BOTTOMLEFT", 0, -8)

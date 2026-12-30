@@ -36,7 +36,7 @@ local MAX_OTHERS = 100 -- names in an account's others, well over what one accou
 ---@return string
 function Members.NewID()
   -- The random half alone could repeat, when two games start together
-  local seed = ("%s %s %s"):format(Core.GetCharacterKey(), GetServerTime(), GetTime())
+  local seed = ("%s %s %s"):format(Core.GetOwnCharacterName(), GetServerTime(), GetTime())
   return ("%s%04x%04x"):format(DataText.CalculateChecksum(seed), math.random(0, 0xffff), math.random(0, 0xffff))
 end
 

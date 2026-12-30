@@ -198,7 +198,7 @@ local function AddTotalRows(lines, block, quantity, color)
 end
 
 --- Make a block's line one row to draw: { table, label, color }
----@param lineEntry table a block's entry in M.BuildLines' list
+---@param lineEntry table a block's entry in M.BuildLineEntries' list
 ---@param quantity number
 ---@return table
 function M.BuildTableRow(lineEntry, quantity)

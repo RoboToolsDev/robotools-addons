@@ -293,7 +293,7 @@ end
 local function OpenPanelTree()
   local item = panel.selectedItem
 
-  panel.foot.Draw()
+  panel.foot.Refresh()
 
   local openPath = panel.selected
   if not openPath and item then
@@ -715,10 +715,10 @@ function M.OnPanelChanged()
       CreatePanel()
     end
 
-    panel:DockPanel(M.dockTarget, ShouldOpenOnLeft())
+    panel:Dock(M.dockTarget, ShouldOpenOnLeft())
     OpenPanelTree()
   elseif panel then
-    panel:DockPanel(nil)
+    panel:Dock(nil)
     panel.tree:StopLocating()
 
     -- What Properties sets waits in the sidebar's foot, so it shuts too
@@ -740,14 +740,16 @@ local function CancelAfterBagsClosed()
     return
   end
 
-  local waitingBefore, itemsBefore = M.CountWaiting(), M.CountPending()
+  local waitingBefore, itemsBefore = M.CountWaiting(), M.CountWaitingItems()
   local dnsCount = M.CountDNSWaiting()
   M.CancelPending(true)
 
   local waitingNow = M.CountWaiting()
   local cancelledCount = waitingBefore - waitingNow
   if cancelledCount > 0 then
-    local line = ("Bags closed: %s cancelled."):format(GetCountText(cancelledCount, itemsBefore - M.CountPending()))
+    local line = ("Bags closed: %s cancelled."):format(
+      GetCountText(cancelledCount, itemsBefore - M.CountWaitingItems())
+    )
     if waitingNow > 0 then
       line = line .. " " .. SYNC_WAITS
     end

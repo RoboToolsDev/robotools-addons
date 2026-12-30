@@ -1,6 +1,6 @@
 --[[
   RT Bags: the tidy, what a sort does to the real bags. Stacks combine, special bags fill first, then the normal bags
-  from front to back. M.TidyMoves plans from plain data, so it's tested without the game.
+  from front to back. M.PlanTidyMoves plans from plain data, so it's tested without the game.
 ]]
 
 local _, ns = ...
@@ -295,7 +295,7 @@ local function PlanPackMoves(plan, normalSlots)
 end
 
 --- Plan the next moves, at most limit. No slot is in two of them, so they can all go out at once
-function M.TidyMoves(state, blockedMoves, limit)
+function M.PlanTidyMoves(state, blockedMoves, limit)
   local plan = {
     items = state.items,
     moves = {},
@@ -558,7 +558,7 @@ end
 --- Send the next moves and look again later, or end the run when there are none
 local function SendNextMoves(state)
   while not run.sent do
-    local moves = M.TidyMoves(state, run.blocked, MOVES_PER_PASS)
+    local moves = M.PlanTidyMoves(state, run.blocked, MOVES_PER_PASS)
     if #moves == 0 then
       return FinishRun()
     end

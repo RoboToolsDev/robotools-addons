@@ -311,7 +311,7 @@ end
 local function CreateCharacterBox(frame, spec, slot, entry)
   local box = Core.UI.CreateTextBox(frame, TARGET_CHARACTER_WIDTH, nil, M)
   Core.UI.SetDevName(box, spec.devName .. " " .. slot)
-  box:SetPoint("LEFT", entry.gets, "RIGHT", 2 * LINE_ARROW_GAP + LINE_ARROW_SIZE, 0)
+  box:SetPoint("LEFT", entry.picksList, "RIGHT", 2 * LINE_ARROW_GAP + LINE_ARROW_SIZE, 0)
   box:SetTextInsets(6, Options.PICK_ARROW_ROOM, 0, 0)
   Core.UI.SetHint(box, CHARACTER_BOX_HINT)
   entry.box = box
@@ -339,12 +339,12 @@ local function CreateLine(frame, spec, slot)
   local entry = {}
   local top = -LINE_HEADER_HEIGHT - (slot - 1) * LINE_HEIGHT
 
-  entry.gets = CreatePicksList(frame, spec, slot, entry)
-  entry.gets:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, top)
+  entry.picksList = CreatePicksList(frame, spec, slot, entry)
+  entry.picksList:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, top)
 
   entry.arrow = frame:CreateTexture(nil, "ARTWORK")
   Core.UI.SetIcon(entry.arrow, "caretRight", "textDim")
-  entry.arrow:SetPoint("LEFT", entry.gets, "RIGHT", LINE_ARROW_GAP, 0)
+  entry.arrow:SetPoint("LEFT", entry.picksList, "RIGHT", LINE_ARROW_GAP, 0)
 
   local box = CreateCharacterBox(frame, spec, slot, entry)
   entry.minus = AddMinus(frame, spec, slot, box)
@@ -367,7 +367,7 @@ end
 --- Show a line filled from its saved row, or hide it, and say which
 local function RefreshLine(entry, currentLines, slot)
   local isShown = IsLineShown(currentLines, slot)
-  entry.gets:SetShown(isShown)
+  entry.picksList:SetShown(isShown)
   entry.arrow:SetShown(isShown)
   entry.box:SetShown(isShown)
   entry.minus:SetShown(isShown and not Core.MailTargets.IsBlank(currentLines[slot]))
@@ -375,14 +375,14 @@ local function RefreshLine(entry, currentLines, slot)
     return false
   end
 
-  entry.gets:Refresh()
+  entry.picksList:Refresh()
   if not entry.box:HasFocus() then
     entry.box:SetText(entry.GetSavedName())
   end
 
   entry.box.RefreshHint()
   entry.state = M.GetLineState(currentLines[slot])
-  Core.UI.SetTextRole(entry.gets, STATE_ROLES[entry.state.picks])
+  Core.UI.SetTextRole(entry.picksList, STATE_ROLES[entry.state.picks])
   Core.UI.SetTextRole(entry.box, STATE_ROLES[entry.state.character])
   return true
 end
@@ -532,7 +532,7 @@ function M.CreateOptions()
   })
   M.optionsPage = page
 
-  local description = page:AddText(page.title, Options.GetModuleLine(M), nil, -8)
+  local description = page:AddText(page.title, Options.GetDescriptionLine(M), nil, -8)
   local anchor = AddWhoHeader(description)
   M.NormalizeTargets()
   AddPageLines(anchor)

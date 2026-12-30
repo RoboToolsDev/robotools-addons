@@ -28,7 +28,7 @@ local function SortChildren(node)
       return placeA < placeB
     end
 
-    return Core.Order.Compare(a.level, b.level)
+    return Core.Order.IsBefore(a.level, b.level)
   end)
 
   for _, child in ipairs(node.children) do SortChildren(child) end

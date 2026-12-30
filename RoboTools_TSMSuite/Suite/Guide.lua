@@ -279,7 +279,7 @@ local guide = {
 
 --- Check whether the tour runs
 ---@return boolean
-function S.IsGuided()
+function S.IsTourRunning()
   return Options.GetGuide() == guide
 end
 
@@ -396,7 +396,7 @@ end
 
 --- Follow a module switched on or off while the tour runs, since its step comes or goes
 function S.OnTourModulesChanged()
-  if not S.IsGuided() then
+  if not S.IsTourRunning() then
     return
   end
 
@@ -409,8 +409,8 @@ end
 
 --- Begin the tour, or pick up a saved one, without opening the window. False when it has no step to show
 ---@return boolean
-function S.BeginGuide()
-  if S.IsGuided() then
+function S.BeginTour()
+  if S.IsTourRunning() then
     return true
   end
 
@@ -438,7 +438,7 @@ end
 
 --- Begin the tour, or pick it up again, and open the window on its page
 local function OpenTour()
-  if S.BeginGuide() then
+  if S.BeginTour() then
     Options.OpenWindow(S.GetGuidePage())
   else
     Options.OpenWindow(S.page)
@@ -461,8 +461,8 @@ UI.CreateConfirm(WELCOME_POPUP, WELCOME_TEXT, OpenTour, {
 })
 
 --- Run /rts setup. A new player gets the welcome popup first, and a tour that was begun carries on
-function S.StartGuide()
-  if S.IsGuided() or GetTour() or not S.IsSetupPending() then
+function S.RunSetupCommand()
+  if S.IsTourRunning() or GetTour() or not S.IsSetupPending() then
     return OpenTour()
   end
 
@@ -477,7 +477,7 @@ end
 -- A begun tour carries on, however the window opened. A new player gets the welcome, but not when our reload opened it
 Options.SetGuideStarter(function()
   if GetTour() then
-    S.BeginGuide()
+    S.BeginTour()
   elseif S.IsSetupPending() and not S.reopening then
     UI.ShowConfirm(WELCOME_POPUP)
   end
@@ -491,14 +491,14 @@ end
 -- A new player's tour waits for the window to open again, and our own reload closing it doesn't count
 Options.OnWindowClosed(function()
   local tour = GetTour()
-  if tour and tour.rerun and S.IsGuided() and not S.guideReloading then
+  if tour and tour.rerun and S.IsTourRunning() and not S.guideReloading then
     S.EndTourWithWindow()
   end
 end)
 
 --- End the guide, for S.CloseSetup
 function S.StopGuide()
-  if not S.IsGuided() then
+  if not S.IsTourRunning() then
     return
   end
   Options.SetGuide(nil)

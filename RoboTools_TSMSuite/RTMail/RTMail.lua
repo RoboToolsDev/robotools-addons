@@ -212,7 +212,7 @@ local migrations = {
     end
 
     saved.assign = {}
-    local name = saved.charProfile and saved.charProfile[Core.GetCharacterKey()] or LEGACY_PROFILE
+    local name = saved.charProfile and saved.charProfile[Core.GetOwnCharacterName()] or LEGACY_PROFILE
     if saved.profiles[name] then
       saved.assign[Core.GetRealmFaction()] = name
     end

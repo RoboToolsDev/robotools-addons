@@ -172,22 +172,22 @@ end
 local function CreateVersionNote(page)
   local versionNote = Options.CreateNote(page.panel)
   versionNote:SetPoint("TOPLEFT", page.backupPick, "BOTTOMLEFT", 0, -6)
-  page.backupLineTip = page:AddTextTip(versionNote.text, nil, function()
+  page.versionNoteTip = page:AddTextTip(versionNote.text, nil, function()
     return WONT_FIT_TIP .. "\n" .. table.concat(page.backupWontFit or {}, "\n")
   end, nil, true)
 
-  page.backupLine = versionNote
+  page.versionNote = versionNote
 end
 
 --- Back up TSM now, or say in chat why it can't
 local function SaveBackupNow(page)
-  local ok, reason = M.Check()
+  local ok, reason = M.CanUseTSMData()
   if not ok then
     M:Print(reason)
     return
   end
 
-  local isMade, refusal = M.Save()
+  local isMade, refusal = M.CreateBackup()
   if not isMade then
     return M:Print(("Couldn't back up your TSM setup: %s."):format(tostring(refusal)))
   end
@@ -245,14 +245,14 @@ local function RefreshPickedBackup(page)
   end
 
   page.backupWontFit = wontFit
-  page.backupLine:SetShown(versionText ~= "")
-  page.backupLineTip:SetShown(versionText ~= "")
-  page.backupLine:Set(versionText, "warn")
+  page.versionNote:SetShown(versionText ~= "")
+  page.versionNoteTip:SetShown(versionText ~= "")
+  page.versionNote:Set(versionText, "warn")
   page.refreshBackupPick()
 
   local anchorAbove = page.savesNote
   if versionText ~= "" then
-    anchorAbove = page.backupLine
+    anchorAbove = page.versionNote
   elseif hasBackup then
     anchorAbove = page.backupPick
   end
@@ -263,7 +263,7 @@ end
 
 --- Hide the section while the tour runs, since Restore writes TSM at once. Runs after RefreshPickedBackup shows it
 local function HideWhileGuided(page, anchorAbove)
-  local isShown = not S.IsGuided()
+  local isShown = not S.IsTourRunning()
   for _, region in ipairs({ page.backupLabel, page.savesNote, page.backupButton }) do
     region:SetShown(isShown)
   end
@@ -271,8 +271,8 @@ local function HideWhileGuided(page, anchorAbove)
   page.moreButton:SetShown(isShown and M.SHARING_SHOWN)
   if not isShown then
     for _, region in ipairs(GetPickedParts(page)) do region:Hide() end
-    page.backupLine:Hide()
-    page.backupLineTip:Hide()
+    page.versionNote:Hide()
+    page.versionNoteTip:Hide()
   end
 
   page.backupsEnd:ClearAllPoints()
@@ -281,7 +281,7 @@ end
 
 --- Show a warning while TSM changed since the last backup, else a plain line while there's none yet
 local function RefreshSavesNote(page)
-  local versionAtLastBackup = M.GetTSMVersionBefore()
+  local versionAtLastBackup = M.FindOutdatedBackupVersion()
   local noBackupsText = #M.GetSaves() == 0 and NO_BACKUPS or nil
   if not versionAtLastBackup then
     page.savesNote:Set(noBackupsText or "")

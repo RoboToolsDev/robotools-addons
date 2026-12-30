@@ -41,7 +41,7 @@ end
 
 --- What this account says of each setting
 
-local entriesOf = {} -- setting (AccountSync.GetSettings) -> { key -> its entry }, as of the last look
+local entriesOf = {} -- setting (AccountSync.GetCrossLines) -> { key -> its entry }, as of the last look
 
 --- Forget the entries. Call it when a setting or a stamp changed
 function Settings.ForgetEntries()
@@ -132,7 +132,7 @@ end
 --- Run callback(M, setting) on every line of crosses that is watched
 local function ForEachLine(callback)
   for _, M in ipairs(Core.GetModulesOnOwnSettings()) do
-    for _, setting in ipairs(AccountSync.GetSettings(M)) do
+    for _, setting in ipairs(AccountSync.GetCrossLines(M)) do
       if AccountSync.GetSeen(M, setting) then
         callback(M, setting)
       end
