@@ -100,11 +100,12 @@ local function GetShownNewPaths(store)
   return newPaths
 end
 
---- Get the group each waiting item goes to, under the names the group moves give
+--- Get the group each waiting item goes to, under the names the group moves give. False for none
 local function GetShownTargets(store)
   local targets = {}
   for key, move in pairs(store.pending) do
-    targets[key] = TSM.GetMovedPath(move.to, store.groupMoves, move.rev or 0)
+    -- Never nil, or the item would show where TSM has it: its new top-level group can be deleted by now
+    targets[key] = TSM.GetMovedPath(move.to, store.groupMoves, move.rev or 0) or false
   end
   return targets
 end
