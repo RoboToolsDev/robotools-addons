@@ -33,6 +33,8 @@ Core\Engine\AccountSync\Link.lua
 Core\Engine\AccountSync\Sharing.lua
 Core\Engine\Keybinds.lua
 Core\Engine\Order.lua
+Core\Engine\SharedGroups.lua
+Core\Engine\SharedGroups\Shown.lua
 Core\Engine\TSM.lua
 Core\Engine\TSM\SavedData.lua
 Core\Engine\TSM\Setup.lua
