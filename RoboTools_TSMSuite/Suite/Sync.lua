@@ -27,7 +27,7 @@ end
   Nothing either while the shared groups are on: a repair by itself would cross as the player's change.
 ]]
 local function CountRepairs()
-  if S.IsSetupPending() or Core.SharedGroups.GetView() then
+  if S.IsSetupPending() or Core.SharedGroups.GetRefusal() then
     return { add = 0, strays = 0 }
   end
 
@@ -318,7 +318,7 @@ UI.OnReload(function()
     return
   end
 
-  if HasEquipmentGroup() and not Core.SharedGroups.GetView() then
+  if HasEquipmentGroup() and not Core.SharedGroups.GetRefusal() then
     local plan = Core.Order.PlanOrder()
     if #plan.renames > 0 then
       Core.Order.Apply(plan)

@@ -6,23 +6,33 @@
   Saved where the Suite says (UseStore), only while they're on
   profile: the TSM profile they belong to. nil once that one is deleted: they show nowhere then, but aren't lost
   account: this account's ID in the stamps
+  set: which shared groups these are. Every account that joined them has the same one, and only those merge
+  joining: true while they come in from another account. TSM's own groups show until all are here
   tree: the groups and items (SharedGroups.lua has its shape)
   tsmGroups: { [group path in TSM] = group ID }, which of them TSM has here, and under what path
   edits: what Cancel would put back, nil when there's nothing (Edits.lua has its shape)
+  givenUp: the unlinked accounts whose later changes were given up already, as one text (Crossing.lua)
 ]]
 
 local _, ns = ...
 local Core = ns.Core
 local TSM, FileSystem, SharedGroups = Core.TSM, Core.FileSystem, Core.SharedGroups
+local AccountSync = Core.AccountSync
 
 local TOP, BASE_GROUP = SharedGroups.TOP, TSM.BASE_GROUP
 local WHY_ON = "The shared groups are on already."
 local WHY_WAITING = "Some of your group changes still wait. Sync or Cancel them first."
+local WHY_NOT_LINKED = "Link your other account first."
+local WHY_JOIN = "Another of your accounts has shared groups already. Join those."
+local WHY_NONE_THERE = "None of your other accounts in the game has shared groups to join."
+local WHY_JOINING = "Your other account's groups are still coming in. Nothing was changed."
 SharedGroups.WHY_NOT_YET = "RoboTools can't do this with the shared groups yet. Nothing was changed."
 
 local getStore -- callback() -> the saved table above, or nil while they're off
 local setStore -- callback(table or nil): puts another one in its place
 local currentView -- what GetView worked out last, until something changes
+local movedListeners = Core.Listeners.NewList("TSM groups", "keeping what a group had after another account moved it")
+local joinedListeners = Core.Listeners.NewList("TSM groups", "saying that the shared groups are here")
 
 --- Take where the shared groups are saved from the Suite, once as it loads
 ---@param getter fun(): table|nil
@@ -73,8 +83,8 @@ local function CreateView(saved)
 end
 
 --[[
-  Get what every read of a group answers from, or nil while TSM's own groups answer: the shared ones are off, or belong
-  to another TSM profile than the one in use. Only read it.
+  Get what every read of a group answers from, or nil while TSM's own groups answer: the shared ones are off, still
+  coming in, or belong to another TSM profile than the one in use. Only read it.
     saved: what is saved
     shown: SharedGroups.CalculateShown's answer
     paths: every group's path, sorted
@@ -84,7 +94,7 @@ end
 ---@return table|nil view
 function SharedGroups.GetView()
   local saved = SharedGroups.GetSaved()
-  if not saved or not saved.profile or saved.profile ~= TSM.GetProfile() then
+  if not saved or saved.joining or not saved.profile or saved.profile ~= TSM.GetProfile() then
     return nil
   end
 
@@ -95,12 +105,19 @@ function SharedGroups.GetView()
   return currentView
 end
 
---- Check whether a write of a whole setup is refused for now: the shared groups are what shows, or it goes into theirs
+--[[
+  Get why a change that can't go into the shared groups is refused for now, or nil when it isn't: they are what shows,
+  they're still coming in, or it goes into their TSM profile
+]]
 ---@param profile string|nil the TSM profile it goes into, when that isn't the one in use
----@return boolean
-function SharedGroups.IsReadOnly(profile)
+---@return string|nil reason
+function SharedGroups.GetRefusal(profile)
   local saved = SharedGroups.GetSaved()
-  return SharedGroups.GetView() ~= nil or (saved ~= nil and profile ~= nil and saved.profile == profile)
+  if not saved or not saved.profile or (saved.profile ~= TSM.GetProfile() and saved.profile ~= profile) then
+    return nil
+  end
+
+  return saved.joining and WHY_JOINING or SharedGroups.WHY_NOT_YET
 end
 
 --- Work the view out again at the next read
@@ -115,6 +132,49 @@ function SharedGroups.TellChanged()
   ForgetView()
   FileSystem.Refresh()
   TSM.TellGroupsChanged()
+end
+
+--[[
+  Run callback(moves) after another account's changes gave groups another path, and before anything redraws. moves is
+  { { from, to }, ... }, one for every such group, the ones inside a moved group too. Whoever keeps something by a
+  group's path takes it along here
+]]
+---@param callback fun(moves: { from: string, to: string }[])
+function SharedGroups.OnGroupsMoved(callback)
+  movedListeners.Add(callback)
+end
+
+--- List the groups that show under another path than before
+local function ListMovedGroups(viewBefore, view)
+  local moves, before, now = {}, viewBefore.shown, view.shown
+  for groupID, group in pairs(before.groups) do
+    local shownID = now.homes[groupID]
+    local isDeleted = view.saved.tree.groups[groupID].deleted
+    -- One that joined a group that was there already leaves that one as it is
+    local isItsOwn = shownID == groupID or (shownID and shownID ~= TOP and not isDeleted and not before.groups[shownID])
+    if isItsOwn and now.groups[shownID].path ~= group.path then
+      moves[#moves + 1] = { from = group.path, to = now.groups[shownID].path }
+    end
+  end
+
+  table.sort(moves, function(a, b) return a.from < b.from end)
+  return moves
+end
+
+--- Show what came from another account. viewBefore: GetView from before. isLeaving: at logout, so it's only kept
+---@param viewBefore table|nil
+---@param isLeaving boolean|nil
+function SharedGroups.TellArrived(viewBefore, isLeaving)
+  ForgetView()
+  local view = SharedGroups.GetView()
+  local moves = view and viewBefore and ListMovedGroups(viewBefore, view) or {}
+  if #moves > 0 then
+    movedListeners.Tell(moves)
+  end
+
+  if not isLeaving then
+    SharedGroups.TellChanged()
+  end
 end
 
 --- Get the path of the group an item was put in itself, or nil
@@ -251,7 +311,7 @@ end
 --- Look again which TSM group each shared one is, after TSM's groups may have changed
 function SharedGroups.FollowTSM()
   local saved = SharedGroups.GetSaved()
-  if saved and saved.profile and MatchGroups(saved) then
+  if saved and saved.profile and not saved.joining and MatchGroups(saved) then
     ForgetView()
   end
 end
@@ -303,40 +363,146 @@ local function ReadTSM(profile, account)
   return tree
 end
 
---- Turn the shared groups on for the TSM profile in use, starting from the groups it has. False comes with why
----@return boolean started, string|nil reason
-function SharedGroups.Start()
+--- Get the TSM profile the shared groups can be turned on for, or nil and why not
+local function GetProfileToStart()
   if SharedGroups.GetSaved() then
-    return false, WHY_ON
+    return nil, WHY_ON
   end
 
   local profile = TSM.GetProfile()
   if not profile then
-    return false, TSM.WHY_NO_PROFILE
+    return nil, TSM.WHY_NO_PROFILE
   end
 
   if TSM.CountWaiting() > 0 then
-    return false, WHY_WAITING
+    return nil, WHY_WAITING
   end
 
-  local link = Core.AccountSync.GetSavedLink()
-  local account = link and link.id or Core.AccountSync.Members.NewID()
-  local tree, reason = ReadTSM(profile, account)
-  if not tree then
+  return profile
+end
+
+--- Turn the shared groups on for the TSM profile in use, starting from the groups it has. False comes with why
+---@return boolean started, string|nil reason
+function SharedGroups.Start()
+  local profile, reason = GetProfileToStart()
+  if not profile then
     return false, reason
   end
 
-  local saved = { profile = profile, account = account, tree = tree, tsmGroups = {} }
+  if SharedGroups.Crossing.FindSet() then
+    return false, WHY_JOIN
+  end
+
+  local link = AccountSync.GetSavedLink()
+  local account = link and link.id or AccountSync.Members.NewID()
+  local tree, whyNoTree = ReadTSM(profile, account)
+  if not tree then
+    return false, whyNoTree
+  end
+
+  local saved = { profile = profile, account = account, set = AccountSync.Members.NewID(), tree = tree, tsmGroups = {} }
   MatchGroups(saved)
   setStore(saved)
   SharedGroups.TellChanged()
+  SharedGroups.Crossing.OnTurnedOn()
   return true
+end
+
+--[[
+  Take the shared groups another linked account has, for the TSM profile in use. This account's own stay in TSM, and
+  show until all the shared ones are here (SharedGroups.OnJoined). False comes with why
+]]
+---@return boolean joining, string|nil reason
+function SharedGroups.Join()
+  local profile, reason = GetProfileToStart()
+  if not profile then
+    return false, reason
+  end
+
+  if not AccountSync.IsLinked() then
+    return false, WHY_NOT_LINKED
+  end
+
+  local set = SharedGroups.Crossing.FindSet()
+  if not set then
+    return false, WHY_NONE_THERE
+  end
+
+  local account, tree = AccountSync.GetSavedLink().id, SharedGroups.NewTree()
+  setStore({ profile = profile, account = account, set = set, joining = true, tree = tree, tsmGroups = {} })
+  SharedGroups.TellChanged()
+  SharedGroups.Crossing.OnTurnedOn()
+  return true
+end
+
+--- Run callback() once the shared groups this account joined are all here
+---@param callback fun()
+function SharedGroups.OnJoined(callback)
+  joinedListeners.Add(callback)
+end
+
+--- Show the shared groups, once all of them came in
+function SharedGroups.FinishJoin()
+  SharedGroups.GetSaved().joining = nil
+  SharedGroups.FollowTSM()
+  SharedGroups.TellChanged()
+  joinedListeners.Tell()
 end
 
 --- Turn the shared groups off and forget them. Every window shows TSM's own groups again
 function SharedGroups.Stop()
   setStore(nil)
+  SharedGroups.Crossing.OnTurnedOff()
   SharedGroups.TellChanged()
+end
+
+--- Copy a value with another account's ID in place of one, in every text and key
+local function CopyWithAccount(value, account, newAccount)
+  if type(value) == "string" then
+    return (value:gsub(account, newAccount))
+  end
+
+  if type(value) ~= "table" then
+    return value
+  end
+
+  local copy = {}
+  for key, entry in pairs(value) do
+    copy[CopyWithAccount(key, account, newAccount)] = CopyWithAccount(entry, account, newAccount)
+  end
+
+  return copy
+end
+
+--[[
+  Go by this account's ID in the link. It has another one in the shared groups when they were turned on before it was
+  linked, or when that link ended. They are always a set of their own from then on: another account can still have the
+  old one, from before the end or with a copied saved file, and with the old ID in it. The two would mix every group
+  twice. So the old ID can go everywhere here, and Cancel still knows its edits.
+  Some that were still coming in when the link ended never will, so those go. Returns whether it had another one
+]]
+---@param link table
+---@return boolean isChanged
+function SharedGroups.UseLinkAccount(link)
+  local saved = SharedGroups.GetSaved()
+  if not saved or saved.account == link.id then
+    return false
+  end
+
+  if saved.joining then
+    SharedGroups.Stop()
+    return true
+  end
+
+  local account = saved.account
+  saved.set = AccountSync.Members.NewID()
+  for _, name in ipairs({ "tree", "tsmGroups", "edits" }) do
+    saved[name] = CopyWithAccount(saved[name], account, link.id)
+  end
+
+  saved.account = link.id
+  ForgetView()
+  return true
 end
 
 -- A deleted TSM profile's name can be a renamed one's next, so that one lets go first

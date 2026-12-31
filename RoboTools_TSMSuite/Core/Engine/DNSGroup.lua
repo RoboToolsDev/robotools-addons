@@ -695,8 +695,9 @@ function DNSGroup.Build()
     return nil, NOT_LOADED
   end
 
-  if Core.SharedGroups.GetView() then
-    return nil, Core.SharedGroups.WHY_NOT_YET
+  local whyShared = Core.SharedGroups.GetRefusal()
+  if whyShared then
+    return nil, whyShared
   end
 
   local profile = GetProfileName()

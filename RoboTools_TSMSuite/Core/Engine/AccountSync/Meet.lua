@@ -22,7 +22,7 @@ local Messages = Core.Messages
 AccountSync.ENDED = { COPIED = "copied", UNLINKED = "unlinked", DAMAGED = "damaged" }
 local ENDED = AccountSync.ENDED
 
--- What Link.lua and Sharing.lua use of this file
+-- What Link.lua, Sharing.lua and SharedGroups/Crossing.lua use of this file
 local Meeting = {}
 AccountSync.Meeting = Meeting
 
@@ -52,11 +52,32 @@ local guests = {} -- character key -> the account's ID it proved, while its name
 local isNewCharacter = false -- this account's entry didn't have the character we are on before this login
 
 local endedListeners = Core.Listeners.NewList(OWNER, "saying that a link ended")
+local metListeners = Core.Listeners.NewList(OWNER, "comparing groups with your other account")
+local forgottenListeners = Core.Listeners.NewList(OWNER, "stopping to send groups to your other account")
+local listListeners = Core.Listeners.NewList(OWNER, "following who is linked")
 
 --- Run callback(reason) when the link ends by itself. reason is one of AccountSync.ENDED
 ---@param callback fun(reason: string)
 function AccountSync.OnEnded(callback)
   endedListeners.Add(callback)
+end
+
+--- Run callback(id) when an account came into the game, or is on another character than before
+---@param callback fun(id: string)
+function Meeting.OnMet(callback)
+  metListeners.Add(callback)
+end
+
+--- Run callback() when all that is known of who is in the game is forgotten: the link ended, or is a new one
+---@param callback fun()
+function Meeting.OnForgotten(callback)
+  forgottenListeners.Add(callback)
+end
+
+--- Run callback(link) after the list of linked accounts changed
+---@param callback fun(link: table)
+function Meeting.OnListLearned(callback)
+  listListeners.Add(callback)
 end
 
 ---@param character string
@@ -71,6 +92,7 @@ function Meeting.Forget()
   metCharacters, greetedEntryTimes, searches, tryCounts, guests, barredAccounts, askedAccounts =
     {}, {}, {}, {}, {}, {}, {}
   AccountSync.Sharing.Forget()
+  forgottenListeners.Tell()
 end
 
 --- Get the character each account we met is on, by its ID, as a copy
@@ -216,6 +238,7 @@ function Meeting.MeetAccount(link, id, character)
 
   if isNew then
     AccountSync.Sharing.OnMet(id)
+    metListeners.Tell(id)
   end
 
   AccountSync.NoteMet(character)
@@ -364,6 +387,7 @@ function Meeting.OnListChanged(link, fromID)
     AccountSync.Sharing.PassOn()
   end
 
+  listListeners.Tell(link)
   local charactersToReach = Core.Copy(metCharacters) -- a message that fails at once changes metCharacters
   for id, character in pairs(charactersToReach) do
     if link.removed[id] then

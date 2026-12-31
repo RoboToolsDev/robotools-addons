@@ -48,7 +48,7 @@ end
 ---@return integer queued how many groups and moves it queued
 function FileSystem.UpgradeOldFolders()
   local store = GetStore()
-  if not store or Core.SharedGroups.GetView() then
+  if not store or Core.SharedGroups.GetRefusal() then
     return 0
   end
 

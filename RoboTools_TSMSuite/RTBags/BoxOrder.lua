@@ -464,6 +464,15 @@ function M.ToggleCollapsed(unitKey, viewKey)
   M.SetCollapsed(unitKey, viewKey, not M.IsCollapsed(unitKey, viewKey))
 end
 
+--- Get the fold key of a group that stands for no built-in box
+local function GetOwnFoldKey(path)
+  if Core.FileSystem.GetParent(path) == "" then
+    return M.GetBoxKey(path)
+  end
+
+  return M.GetGroupSectionKey(path)
+end
+
 --- Get the fold key of a group tree's row: a TSM group's path, or "view:<key>"
 ---@param path string
 ---@return string
@@ -478,11 +487,29 @@ function M.GetFoldKey(path)
     return role
   end
 
-  if Core.FileSystem.GetParent(path) == "" then
-    return M.GetBoxKey(path)
-  end
+  return GetOwnFoldKey(path)
+end
 
-  return M.GetGroupSectionKey(path)
+--- Put the folds of groups that another account renamed or moved on their new paths, in the bags and in the bank
+---@param moves { from: string, to: string }[]
+function M.CarryFolds(moves)
+  for _, viewKey in ipairs({ "bags", "bank" }) do
+    local collapsed, folds = GetCollapsedTable(viewKey), {}
+    for index, move in ipairs(moves) do
+      folds[index] = collapsed[GetOwnFoldKey(move.from)]
+    end
+
+    -- All off first: one group can take the path another one had
+    for _, move in ipairs(moves) do
+      collapsed[GetOwnFoldKey(move.from)] = nil
+    end
+    for index, move in ipairs(moves) do
+      -- One with a job folds with its box, wherever it is
+      if not M.GetPathRoleSection(move.to) then
+        collapsed[GetOwnFoldKey(move.to)] = folds[index]
+      end
+    end
+  end
 end
 
 --- List the group tree rows an item in no group stands for, nearest first (the Group Picker's glow)

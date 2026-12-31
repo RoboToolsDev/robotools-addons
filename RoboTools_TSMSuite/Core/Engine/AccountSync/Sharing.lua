@@ -50,13 +50,13 @@ local waitingGives = {} -- the gives that came while the player was busy, in ord
 
 local isPlayerBusy -- callback() -> whether the player is in the middle of something
 
-local compareAt -- when we next compare, nil when it isn't planned
+local comparison -- plans when we next compare (NewDelay)
 local lastSaid = 0 -- the number of the last thing we said of how we stand
 
 --- Forget everything about the others
 function Sharing.Forget()
-  heardAccounts, owedSettings, wantedSettings, sendingGives, toldEntries, waitingGives, compareAt =
-    {}, {}, {}, {}, {}, {}, nil
+  heardAccounts, owedSettings, wantedSettings, sendingGives, toldEntries, waitingGives = {}, {}, {}, {}, {}, {}
+  comparison.Cancel()
 end
 
 --- Take how to tell that the player is in the middle of something from the Suite, once as it loads
@@ -74,6 +74,46 @@ end
 local function EnsureHeard(id)
   heardAccounts[id] = heardAccounts[id] or {}
   return heardAccounts[id]
+end
+
+--[[
+  Plan a compare() with the other accounts. Plan(seconds) runs it once by then, unless it's planned sooner already.
+  Each account adds a little time of its own, so of two that both want to, the other hears the first. Cancel() ends it
+]]
+---@param context string for the error line
+---@param compare fun()
+---@return { Plan: fun(seconds: number), Cancel: fun() } delay
+function Sharing.NewDelay(context, compare)
+  local delay, compareAt = {}, nil
+
+  function delay.Cancel() compareAt = nil end
+
+  function delay.Plan(seconds)
+    local link = AccountSync.GetSavedLink()
+    if not link then
+      return
+    end
+
+    local thisCompare = Core.GetNow() + seconds + (tonumber(link.id:sub(-2), 16) or 0) / 255 * SPREAD_SECONDS
+    if compareAt and compareAt <= thisCompare then
+      return
+    end
+
+    compareAt = thisCompare
+    C_Timer.After(
+      thisCompare - Core.GetNow(),
+      Core.Guard(OWNER, context, function()
+        if compareAt ~= thisCompare then
+          return
+        end
+
+        compareAt = nil
+        compare()
+      end)
+    )
+  end
+
+  return delay
 end
 
 --- Send something to an account, and look for it again when it's gone. onDone(isRead) can run before this returns
@@ -99,6 +139,8 @@ local function Send(link, id, kind, data, onDone)
   end
 end
 
+Sharing.Send = Send -- for SharedGroups/Crossing.lua, as is Sharing.SetLinkedReader below
+
 --- Add how this account stands to a message
 local function AddState(link, message)
   -- Two messages can arrive in either order: the higher number is the later one, after a new login too
@@ -113,8 +155,6 @@ local function SendState(link, id, isAnswer)
 end
 
 --- Comparing
-
-local CompareLater
 
 --- Check whether an account is in the middle of giving, with more of it to come
 local function IsStillGiving(heardAccount)
@@ -143,52 +183,27 @@ local function CompareWithAll()
   end
 
   if isAnyGiving then
-    CompareLater(PASS_ON_SECONDS)
+    comparison.Plan(PASS_ON_SECONDS)
   end
 end
 
---- Compare with them in a moment, unless that is planned sooner already
----@param seconds number
-function CompareLater(seconds)
-  local link = AccountSync.GetSavedLink()
-  if not link then
-    return
-  end
-
-  local thisCompare = Core.GetNow() + seconds + (tonumber(link.id:sub(-2), 16) or 0) / 255 * SPREAD_SECONDS
-  if compareAt and compareAt <= thisCompare then
-    return
-  end
-
-  compareAt = thisCompare
-  C_Timer.After(
-    thisCompare - Core.GetNow(),
-    Core.Guard(OWNER, "comparing settings with your other account", function()
-      if compareAt ~= thisCompare then
-        return
-      end
-
-      compareAt = nil
-      CompareWithAll()
-    end)
-  )
-end
+comparison = Sharing.NewDelay("comparing settings with your other account", CompareWithAll)
 
 --- Compare with the others soon. Call it when settings were taken or given up, which no account was told about
 function Sharing.PassOn()
-  CompareLater(PASS_ON_SECONDS)
+  comparison.Plan(PASS_ON_SECONDS)
 end
 
 --- Forget what we knew of an account that came into the game or changed characters, and compare soon
 ---@param id string
 function Sharing.OnMet(id)
   heardAccounts[id], owedSettings[id], wantedSettings[id], sendingGives[id], toldEntries[id] = nil, nil, nil, nil, nil
-  CompareLater(MEET_SECONDS)
+  comparison.Plan(MEET_SECONDS)
 end
 
 --- Compare with the accounts we met before the settings were watched
 function Sharing.OnStarted()
-  CompareLater(MEET_SECONDS)
+  comparison.Plan(MEET_SECONDS)
 end
 
 --- Giving
@@ -558,8 +573,10 @@ local function OnGive(link, id, message)
   return true
 end
 
---- Set who reads a kind of message, from linked accounts only
-local function SetLinkedReader(kind, callback)
+--- Set who reads a kind of message, from linked accounts only: callback(link, id, message) -> true when it took it
+---@param kind string
+---@param callback fun(link: table, id: string, message: table): boolean|nil
+function Sharing.SetLinkedReader(kind, callback)
   Messages.SetReader(kind, function(message, character)
     local link = AccountSync.GetSavedLink()
     local id = link and not link.leaving and Meeting.FindAccount(link, character)
@@ -567,21 +584,28 @@ local function SetLinkedReader(kind, callback)
       return
     end
 
+    EnsureHeard(id).character = character
+    return callback(link, id, message)
+  end)
+end
+
+--- The same for the settings, which only count while they're watched
+local function SetSettingsReader(kind, callback)
+  Sharing.SetLinkedReader(kind, function(link, id, message)
     AccountSync.NoteChanges() -- what the player changed in the last second counts
     -- Not watching yet: we compare once we do (Sharing.OnStarted)
     if not AccountSync.IsWatching() then
       return true
     end
 
-    EnsureHeard(id).character = character
     return callback(link, id, message)
   end)
 end
 
-SetLinkedReader(STATE, OnState)
-SetLinkedReader(LINES, OnLines)
-SetLinkedReader(HAVE, OnHave)
-SetLinkedReader(GIVE, OnGive)
+SetSettingsReader(STATE, OnState)
+SetSettingsReader(LINES, OnLines)
+SetSettingsReader(HAVE, OnHave)
+SetSettingsReader(GIVE, OnGive)
 
 --- For the page
 
