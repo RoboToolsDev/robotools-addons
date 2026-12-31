@@ -1,58 +1,191 @@
-# RoboTools Addons
+# RoboTools: TSM Enhancement Suite
 
-Small World of Warcraft addons and fixes for **WoW Forever**. The current ones work alongside [TradeSkillMaster](https://tradeskillmaster.com/) (TSM 4.15+) and need TSM installed.
+A helper for [TradeSkillMaster](https://tradeskillmaster.com/) (TSM) on **WoW Forever**. It checks every item you pick up and tells you the best thing to do with it: post it, disenchant it, vendor it or keep it.
 
-**What you need:** [TradeSkillMaster](https://www.curseforge.com/wow/addons/tradeskill-master) and the **TSM Desktop App** from [tradeskillmaster.com](https://tradeskillmaster.com/), with your realm added in it. The app installs TSM's App Helper, which brings in the auction house prices. Without it, TSM has no AH prices, so RoboTools can't suggest Post Auction or Disenchant (it tells you at login and on the Suite page).
+I made it to help some friends get started with TSM a bit quicker, so you don't have to be a TSM expert to use it.
 
-| Addon | Version | What it does |
-| --- | --- | --- |
-| **RoboTools: TSM Enhancement Suite** | 2.4.2 | QOL fixes for TSM in one addon, each one a module you can turn on or off. Replaces TSM Group Mail Fix 2.2.0 and TSM Craft Links 2.1.0. |
+**Version 2.4.2** · [Get it on CurseForge](https://www.curseforge.com/wow/addons/robotools-tsm-enhancement-suite)
 
-**Modules**
+## What you need
 
-- **RT Mail** (was Group Mail Fix): adds a window to the mailbox (Blizzard's or TSM's) with a tab for each character you set up, named for the character: hover a tab to see the groups it gets. On RT Mail's page (or in `/rts setup`) each line reads "Send these groups To this character": pick groups (RoboTools' Suggest > AH, Disenchant and Vendor groups too), then the character. A group can sit on one line only. A line turns green when it's good to go; a red side means a group is gone or TSM hasn't seen that character (hover it to see why), and the - at the end removes the line. It starts blank, and nothing makes you set it. Each Send click mails up to 12 of those bag items to that tab's character. Hit - on anything you want to keep, or + to send something that's held back. Your lines alone decide what goes: anything in a group a line picks gets mailed, even if its Suggest says Vendor or DNS. Soulbound items never go. Grouped Items lists what goes to that tab's character, and Ungrouped Items everything else you could mail. Grey items stay out of RT Mail unless you tick Show junk items. Asks first if that character isn't one of yours (TSM's list, including accounts linked with its Account Syncing).
-- **RT Mat Link** (was Craft Links): shift-click a line in TSM's crafting queue and `Mats for [Item]x3: [Mat]x2, ...` goes in your chat box, on whatever channel it's set to. Shift-click a recipe in TSM's Crafting window for one craft's mats. Nothing is sent until you press Enter.
-- **RT Tooltip** (was Price Tooltip): adds a block to item tooltips with whichever TSM sources you pick, in your order, with your own names, formats (gold, %, count, flag) and colors. One Suggest line says what to do with the item: Vendor Item, Disenchant, Post Auction, or DNS (Do Not Sell) for what you keep. Shows always, or only while Ctrl, Alt, Shift or a key you pick in Keybindings is held. Hold Shift on a stack (or the stack key you pick) to see gold values for the whole stack. Gold lines can show TSM's market trend arrow (`[▲3%]`). Two lines are whole tables: Crafting, for anything that can be crafted (each mat's price, count and cost, then the total and your profit) and Disenchant (each mat's price, its chance and how many drop, what that's worth on average, and the total). /rts setup, with Use RoboTools' TSM settings ticked, makes RoboTools' groups in TSM, the same ones your bags show (Equipment, Suggest, Other, Quest, Junk, Full Inventory, Keys), and move the items it keeps into Equipment, Quest and Keys, which TSM can't post. Suggest, Other, Junk and Full Inventory stay empty: their boxes fill on their own. Already set up? The Sync footer offers to add the ones you're missing. A group of yours with no TSM operations counts as Do Not Sell (it's kept and never suggested; RT Mail only mails it when one of your lines picks that group), until you give it one. Every item gets one Suggest line; an item you keep says `Suggest: DNS`, with `> Equipment`, `> Keys` or `> Quest` when that's why.
-- **RT Bags** (was RoboTools Bags): your bags and bank in boxes like your groups: Equipment, Suggest (Vendor, Disenchant, AH, No Suggestion: a view, no TSM group), Other (kept items in no group), your groups, Quest, Junk (grey items; untick Junk to hide them from the bags), Full Inventory and Keys. Add your own sections from any TSM group, put sections side by side in containers, and turn off the ones you don't use. Fold sections, search, sort; nothing moves while the bags are open. Hover the free slots at the bottom to see how full each bag is; click them to show the bags you're wearing and swap them, or at the bank its bag slots and the **+** that buys the next one. Look and Feel on its page turns each mark on or off: the new loot glow, the red edge on items you can't use, the dimming in Full Inventory for items already showing in an open group above, and the shield on Equipment items. Sort also tidies your real bags and bank: stacks combine, special bags fill first, then one bag at a time. Stays out of the way if another bag addon (like Baganator) is on.
-- **RT Group Picker** (was Group Picker): your TSM groups beside your bags, like a file browser. It's a part of RT Bags: turn RT Bags off and it goes off too. Columns show Name, Type (a coin for Sell, an X for Do Not Sell) and a sync mark that's gray while a change waits in the group or any of its subgroups. Rest your mouse on an item in your bags or bank and the nearest row for it glows until you move off it, so you can see where it goes. Every item you have shows under its group (a group with items starts folded), with a gray sync mark while its move waits for Sync. New groups go at the bottom, in the order you made them. Drag an item from your bags onto a group to move it there, drag a group or an item's row onto another group to move it, or drag an item's row into the empty room under the groups to take it out of its group. Right-click a group for New subgroup, Rename, Delete, Do Not Sell, Show / Hide in bags and Properties, an item for Equipment, Take out of group and Properties, or the empty room under the groups for a new one at the top. Every change shows right away and waits: the footer says "Changes wait for Sync." with **Sync** (writes it into TSM, backed up first, and reloads) and **Cancel** (throws it away, no reload). A plain /reload is the same as Cancel. A change you make in TSM itself just shows up, no questions asked. Do Not Sell works on any group: everything in it (and in the groups inside it) is kept, and TSM's operations come off that group at the next Sync so TSM leaves those items alone too. Remove it and they come back. It works the other way too: any group with no operations in TSM is a Do Not Sell group, whatever it's called. Clicks on items in your bags are left alone: a right-click only uses the item. **DNS** (Do Not Sell) works the way the game does: an item you can't sell or move (soulbound with no vendor price, like your hearthstone or quest items) is always DNS. Anything else is DNS when its group is, so to keep an item, put it in a Do Not Sell group like TSM's `DNS` group. A DNS item is never suggested for the AH, vendor or disenchanting (RT Mail only mails it when one of your lines picks its group), and shows in the DNS box in your bags. The Type column and Properties tell you which it is. Properties shows where a group or item sits, and lets you tick Do Not Sell, Show in bags or Equipment: nothing changes until you click OK. The same goes for **Equipment** on an item's menu: it keeps the item like gear from your equipment sets, and it stays in its TSM group. Quest items and keys are kept too, so they are never suggested for the AH, the vendor or disenchanting. Grey (junk) items always say Vendor, unless you keep them.
-- **RT Setup** (was Quick Setup, on the Suite page): apply the RoboTools Preferred TSM Settings in one click, and keep backups of your TSM setup. Both choices make a TSM profile named "RoboTools" and move every character on your account to it, so they all see the same groups. The profile you were on isn't changed: pick it again under "Every character uses" to go back. Pick **Keep my TSM groups** (the default) to copy the profile you're on into it and add RoboTools' groups, operations and price sources beside your own: your groups, items, operations and TSM settings stay yours (the preview says if any TSM setting changes), and a group of yours with no operations stays Do Not Sell. A group of yours with the same name as one of ours keeps its name, and ours goes beside it as "Name (RT)". Or pick **Start fresh** for a profile with only RoboTools' groups. Either way it asks first, backs up first and deletes nothing.
+- [TradeSkillMaster](https://www.curseforge.com/wow/addons/tradeskill-master) (TSM 4.15+)
+- The free TSM Desktop App from [tradeskillmaster.com](https://tradeskillmaster.com/), with your realm added in it. It installs TSM's App Helper, and that's where the auction house prices come from. Without it, RoboTools can't tell you when to post or disenchant something.
 
-## Install
+## Getting started
 
-Get it on **[CurseForge](https://www.curseforge.com/wow/addons/robotools-tsm-enhancement-suite)**. The CurseForge app installs it and keeps it up to date. To install it by hand:
+1. Install RoboTools from [CurseForge](https://www.curseforge.com/wow/addons/robotools-tsm-enhancement-suite). The CurseForge app keeps it up to date.
+2. Log in and type `/rts setup`. A short tour walks you through the settings that matter, and everything's already picked for you.
+3. Click **Finish**. It asks first, backs up your TSM setup, then reloads once.
 
-1. Close WoW.
-2. Download the latest file from the **[CurseForge page](https://www.curseforge.com/wow/addons/robotools-tsm-enhancement-suite)** and extract the zip.
-3. Copy the `RoboTools_TSMSuite` folder into
-   `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\`.
-   Delete an older `RoboTools_TSMSuite` folder first.
-4. Launch WoW and make sure RoboTools: TSM Enhancement Suite is checked under AddOns.
+Now press **B** and mouse over something in your bags.
 
-## Setup
+## What's in it
 
-Everything is in the RoboTools settings window: type `/robotools opt`, click the **RT** gear on a RoboTools window (like RT Bags), or press **Open RoboTools settings** under **Options > AddOns > RoboTools: TSM Enhancement Suite**. Each part of the Suite has its own page in the list on the left. Settings save as you change them. The Suite tab, top to bottom: **Getting started** (anything still to set up, which glows), **TSM Sync** (the Preferred TSM Settings, your TSM profile and your TSM backups: restoring one never changes your RoboTools settings), **Look and Feel** (window background, and **Show minimap button**, off until you tick it), **Modules** (each one on or off), then **Help** (**Report it on GitHub** gives you the address to copy, and **Reset RoboTools Settings** puts every setting back to its default and never touches your TSM; it asks first, and it can't be undone). It always follows your TSM theme. A new install starts with `/rts setup`: a welcome asks if you want the tour. **Yes** walks you through the few settings that matter, everything already picked: the part you're on glows, and a note beside it says what it's for, with **Continue** and **Skip tour**. Settings save as you change them. Nothing is written to TSM until **Finish**: it asks first, backs up, then reloads once. **Cancel** on the welcome opens the settings with no tour, and your TSM stays untouched. `/rts setup` brings the tour back anytime, and clears nothing.
+You can turn each part on or off in the settings (`/rts opt`), except RT Setup, which is always there.
 
-**Levers:** the numbers RoboTools decides with, like the sale rate it needs, the high-value line and the post prices. Each shows its default and has a Reset. A change waits for **Update TSM** at the top of the page: it backs up first, writes RoboTools' custom sources in TSM again and reloads, so TSM and the Suggest switch together. A RoboTools update that changes its default logic lights **Update TSM** too.
+### RT Tooltip
+Shows what an item's worth and what to do with it when you mouse over it.
+- One **Suggest** line: Post Auction, Disenchant, Vendor Item or DNS (Do Not Sell). It says No Suggestion when nothing fits
+- Any TSM price you want, in your own order, names and colors
+- Crafting costs and your profit, and what an item can disenchant into
+- Hold Shift on a stack to see what the whole stack's worth
 
-**RT Mail:** set it in `/rts setup`, or open its page (the gear on its mailbox window takes you there), and add a line for each character that gets mail (each realm and faction has its own lines, and RoboTools uses the ones for the character you're on): pick one of your characters from the arrow, or type a name, full name with surname, then tick the groups they get (Suggest > AH and the other Suggest groups take what the Suggest puts in them). The most specific pick wins, so an item goes to one character only. Any character works, even your main. Grey items stay out of RT Mail until you tick Show junk items.
+### RT Bags
+Your bags and bank, sorted into groups by the best way to sell each item.
+- Your own TSM groups show up right next to ours
+- Add, move, fold or turn off any section
+- Nothing moves while your bags are open, so you don't sell something by accident
+- **Sort** tidies your real bags and bank too
 
-**RT Mat Link:** no setup. Open a profession and shift-click a queue line or a recipe, then press Enter. Long lists come in parts: shift-click again for the next one. Want the plain recipe link back? Untick "Shift-click links mats instead of the recipe" on its settings page.
+### RT Group Picker
+Your TSM groups next to your bags, kind of like a file explorer.
+- Drag an item onto a group to put it there
+- Mouse over an item and its group lights up
+- Mark a group Do Not Sell and TSM leaves everything in it alone
+- Click **Sync** before you close your bags to save your changes to TSM. It backs up first, then reloads
 
-**RT Tooltip:** works out of the box with the custom sources from the Preferred TSM Settings. On its page (the tour stops there too), pick your own lines: + adds a source, - takes it off, drag a row to reorder. Each header is a title with its lines under it: rename Pricing Info or take it off, add your own with **New Header**, and drag a header to move its lines with it. **New Divider** splits lines with a thin line or a blank one. **Reset RT Tooltip Settings** at the top puts RoboTools' lines back. Turn off the Custom Sources lines in TSM's tooltip settings (`/tsm` > Settings > Tooltip Settings) so they don't show twice. The Crafting and Disenchant blocks take the place of TSM's own, which the setup turns off (or **Apply** on the Suite page). TSM's Mill, Prospect, Transform and Vendor Trade values go off with them; TSM's tooltip settings turn them back on. Each mat shows what it comes to (for a disenchant, what it adds on average), with the price of one in parentheses. A disenchant chance the guides don't agree on says "about".
+### RT Mail
+Mails groups of items to your other characters.
+- Pick which groups go to which character once (in `/rts setup` or on its settings page), then it's a click per mail
+- Works with Blizzard's mailbox or TSM's
+- Hit **-** to keep something, or **+** to send something it held back
+- Asks first if the character isn't one of yours
 
-**RT Bags:** press B. If Baganator or another bag addon is on, the tour (`/rts setup`) turns it off in its one reload at Finish, and asks first (untick RT Bags there to keep it, and RT Bags stays out of the way). After the setup, one chat line at login says it's on, and `/rts bags` opens the page with a button to turn it off. Its page has the sort options and one list for your layout: drag rows by the grip to reorder, **Add a section** for a TSM group, **New container** for a box, minus to remove.
+### RT Mat Link
+Shift-click a craft in TSM and all its mats go in your chat box, ready to send. Nothing's posted until you press Enter.
 
-**Help tooltips:** know your way around? On the main RoboTools page (`/rts opt`), **Show help tooltips** turns them off, or shows them only while you hold Shift, Ctrl or Alt. Prices, gold and group info always show.
+### RT Setup
+Sets TSM up to work with RoboTools, and keeps backups of your TSM setup.
+- **Keep my TSM groups** adds our groups next to yours
+- **Start fresh** gives you a clean TSM profile with only ours
+- Either way it uses its own profile, so the one you were on isn't changed
 
-Type `/rts` (or `/robotools`) for all commands. `/rts setup` starts the tour again, and each module's name opens its settings: `/rts bags`, `/rts grouppicker`, `/rts tooltip`, `/rts mail`, `/rts matlink`. For a bug report, `/rts debug on` then `/rts dtt on` turns on a dev tooltip: hold Ctrl+Alt over any RoboTools element and it lists what that element is using, so a screenshot shows it. `/rts dev on` does both in one go, empties the error log and reloads, so the log only holds what happens next. `/rts debug off` (or `/rts dev off`) turns it all off.
+## Commands
 
-## Notes
+| Type this | To |
+| --- | --- |
+| `/rts` | see every command |
+| `/rts opt` | open the settings |
+| `/rts setup` | take the tour again (it doesn't clear anything) |
+| `/rts bags`, `/rts grouppicker`, `/rts tooltip`, `/rts mail`, `/rts matlink` | open that part's settings |
+| `/rts errors` | see errors to copy into a bug report |
 
-- One hardware click per mail and per chat post; nothing is sent automatically, per Blizzard's addon rules.
-- The flag sources come with the RoboTools Preferred TSM Settings; any TSM source that returns 1 works.
+## Good to know
+
+- **One click per mail and per chat message.** That's Blizzard's rule for addons, so nothing gets sent on its own.
+- **Already use Baganator or another bag addon?** RT Bags stays out of the way while it's on. The tour asks before it turns that one off, or you can do it later from `/rts bags`. Untick RT Bags in the tour if you'd rather keep yours.
+- **Seeing prices twice in your tooltip?** Turn off the Custom Sources lines in TSM: `/tsm` > Settings > Tooltip Settings.
+- **Used TSM Group Mail Fix or TSM Craft Links before?** Those are RT Mail and RT Mat Link now, so you don't need the old ones.
 
 ## Found a bug?
 
-[Report it here](https://github.com/RoboToolsDev/robotools-addons/issues/new/choose) (free GitHub account needed). Type `/rts errors` in game and paste what it shows; a screenshot helps a lot too.
+[Report it here](https://github.com/RoboToolsDev/robotools-addons/issues/new/choose) (you'll need a free GitHub account). Type `/rts errors` in game and paste in what it shows. Screenshots help a lot too!
 
-Made by RoboToolsDev. MIT licensed (see LICENSE). The theme's color math is ported from TradeSkillMaster's LibTSMUtil (MIT), so the Suite's colors match TSM's exactly.
+## The details
+
+Every setting and odd case, for when you want to know exactly how something works.
+
+<details>
+<summary><b>How it decides what to suggest</b></summary>
+
+- Grey items always say Vendor, unless you keep them.
+- Equipment, quest items and keys are always kept.
+- So is anything you can't sell or move, like your hearthstone.
+- To keep anything else, put it in a Do Not Sell group, like TSM's `DNS` group.
+- A TSM group with no operations counts as Do Not Sell. Give it one and its items get suggestions again.
+- **Levers** in the settings are the numbers behind it, like the sale rate and the post prices. Each one shows its default and has a Reset. Click **Update TSM** when you're done: it backs up first, then reloads.
+
+</details>
+
+<details>
+<summary><b>RT Tooltip</b></summary>
+
+- It can show all the time, or only while you hold Ctrl, Alt, Shift or a key you pick.
+- On its settings page, **+** adds a line, **-** takes it off, and you drag a line to move it.
+- **New Header** and **New Divider** split your lines up. Drag a header and its lines come along.
+- Gold lines can show TSM's market trend, like `[▲3%]`.
+- Crafting and Disenchant take the place of TSM's own. TSM's Mill, Prospect, Transform and Vendor Trade values go off with them, and you can turn those back on in TSM's tooltip settings.
+- A disenchant chance says "about" when the guides don't agree on it.
+- **Reset RT Tooltip Settings** puts our lines back.
+
+</details>
+
+<details>
+<summary><b>RT Bags</b></summary>
+
+- Mouse over your free slots to see how full each bag is. Click them to see and swap your bags, or to buy bank slots at the bank.
+- On its settings page, drag the rows to change your layout, or add a section for any TSM group.
+- You can turn off the glow on new loot, the red edge on items you can't use, and the other marks under **Look and Feel**.
+- Sort combines stacks and fills special bags first.
+
+</details>
+
+<details>
+<summary><b>RT Group Picker</b></summary>
+
+- It's part of RT Bags, so turning RT Bags off turns it off too.
+- Right-click a group to rename it, delete it, add a subgroup, mark it Do Not Sell, or show it in your bags.
+- Right-click the empty space under your groups to make a new one.
+- To take an item out of its group, drag its row in the list to that same empty space.
+- **Cancel** throws your changes away. So does closing your bags or a plain /reload before you Sync, but anything you moved into a Do Not Sell group stays, so TSM can't post it by accident.
+- Do Not Sell takes TSM's operations off a group at the next Sync. Turn it off and they come back.
+- Mark an item as **Equipment** to keep it without moving it out of its TSM group.
+
+</details>
+
+<details>
+<summary><b>RT Mail</b></summary>
+
+- Each line on its settings page is "send these groups to this character". Any character works, even your main. If you type the name, use the full name with the surname.
+- Each realm and faction has its own lines, and RoboTools uses the ones for the character you're on.
+- A line turns green when it's good to go. A red side means a group is gone or TSM hasn't seen that character. Mouse over it to see why.
+- Each click sends up to 12 items.
+- If two lines could take the same item, the more specific group wins.
+- Your lines decide what gets mailed, even if the item says Vendor or DNS.
+- Soulbound items never go. Grey items only go if you tick **Show junk items**.
+
+</details>
+
+<details>
+<summary><b>RT Mat Link</b></summary>
+
+- In TSM's crafting queue you get the mats for the whole line. In the Crafting window you get the mats for one craft.
+- Long lists come in parts, so shift-click again for the next one.
+- Want the plain recipe link back? Untick "Shift-click links mats instead of the recipe" on its settings page.
+
+</details>
+
+<details>
+<summary><b>RT Setup and your TSM</b></summary>
+
+- It makes a TSM profile named "RoboTools" and moves every character on your account to it, so they all see the same groups.
+- To go back, pick your old profile under "Every character uses".
+- If one of your groups has the same name as one of ours, yours keeps it and ours gets "(RT)" on the end.
+- It backs up first and deletes nothing. Your backups are under **TSM Sync** on the main settings page.
+- Restoring a backup brings back your TSM setup. It never changes your RoboTools settings.
+- **Reset RoboTools Settings** puts every setting back to its default and never touches TSM. It can't be undone, so it asks first.
+
+</details>
+
+<details>
+<summary><b>Everything else in the settings</b></summary>
+
+- **Show help tooltips** can turn our help tooltips off, or only show them while you hold a key. Prices and group info always show.
+- **Show minimap button** is off until you tick it.
+- RoboTools follows your TSM theme, so if you change it there, our windows change too.
+
+</details>
+
+<details>
+<summary><b>Install it by hand</b></summary>
+
+1. Close WoW.
+2. Download the latest file from the [CurseForge page](https://www.curseforge.com/wow/addons/robotools-tsm-enhancement-suite) and unzip it.
+3. Delete the old `RoboTools_TSMSuite` folder if you have one, then copy the new one into `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\`.
+4. Start WoW and make sure RoboTools: TSM Enhancement Suite is checked under AddOns.
+
+</details>
+
+---
+
+Made by RoboToolsDev. Free and open source (MIT, see LICENSE). Not affiliated with or endorsed by TradeSkillMaster. The theme's color math comes from TradeSkillMaster's LibTSMUtil (MIT), so our colors match TSM's.
