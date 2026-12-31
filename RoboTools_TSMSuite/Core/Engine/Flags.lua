@@ -137,9 +137,10 @@ function Flags.DecideByNets(inputs, canBeDisenchanted, isBound)
     and inputs.vendorNet >= deNet
     and (inputs.vendorFloor > inputs.ahNet or inputs.ahNet <= 1)
 
-  -- Soulbound, can't be disenchanted, and the AH would pay the most: it can't be posted, so it's vendored if it can be
-  if isBound and not canBeDisenchanted and shouldPost and inputs.vendorSell >= 1 then
-    shouldVendor = true
+  -- Soulbound, and the AH would pay the most: it can't be posted, so the next best of the other two it is
+  if isBound and shouldPost then
+    shouldDisenchant = deNet > inputs.vendorNet
+    shouldVendor = not shouldDisenchant and inputs.vendorSell >= 1
   end
 
   return { ah = shouldPost, de = shouldDisenchant, vendor = shouldVendor }
