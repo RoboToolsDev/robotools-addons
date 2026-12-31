@@ -372,7 +372,7 @@ end
 
 --- Sync and Cancel: the Suite offers them, the footers show them
 
-local offer = {} -- { sync = callback, cancel = callback, footer = callback() -> { title, lines, canSync } or nil }
+local offer = {} -- { sync = callback, cancel = callback, footer = callback() -> the footer's words or nil }
 local footerListeners = Core.Listeners.NewList("Sync", "showing what waits for Sync")
 --[[
   What every footer shows. isDirty = work it out at the next read. busyCount = inside Sync, Cancel or a check: redraw
@@ -450,17 +450,21 @@ local function AskFooter()
     }
   end
 
+  local canCancel = waitingCount + sharedGroupCount + sharedItemCount > 0
   return {
     title = tostring(footerWords.title or ""),
     lines = type(footerWords.lines) == "table" and footerWords.lines or {},
-    canCancel = waitingCount + sharedGroupCount + sharedItemCount > 0,
+    canCancel = canCancel,
     canSync = footerWords.canSync ~= false,
+    whyNoCancel = not canCancel and footerWords.whyNoCancel or nil,
   }
 end
 
 --[[
   Get what the footers show, or nil = in sync, no footer: { title, lines = { "2 group changes" }, canCancel, canSync }.
-  canSync is false when there's only something to cancel, or while nothing may be written yet
+  canSync is false when there's only something to cancel, or while nothing may be written yet.
+  whyNoCancel() is what a grayed out Cancel says, when none of what waits can be cancelled on this account but maybe
+  on a linked one. Without it there's no Cancel
 ]]
 ---@return table|nil
 function Sync.GetFooterState()
