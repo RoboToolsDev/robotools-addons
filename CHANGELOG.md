@@ -7,6 +7,7 @@
 - Turning off help tooltips now also hides the ones that say why something is grayed out.
 - "Already applied" now tells you when an item in your bags is still waiting to go into one of RoboTools' groups.
 - When Apply would only change how a custom source shows its number, the preview now says so. It used to be blank.
+- Soulbound gear you can disenchant no longer says No Suggestion when the auction house would've paid the most. It says Disenchant or Vendor now, whichever pays more.
 - If TSM has none of RoboTools' custom sources, changing a lever now changes the Suggest right away.
 - The error report (`/rts errors`) now also lists errors from other addons and the game, unless you use BugSack, which keeps those itself. It never did on WoW Forever.
 
