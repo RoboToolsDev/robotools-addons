@@ -69,6 +69,8 @@ UI.CreateConfirm(
 
 --- What the section says
 
+local TOO_OLD = "%s's account has an older RoboTools. Update it there."
+
 --- Get how a linked account stands: its words, their color, and the hover's
 ---@param account table
 ---@return string text
@@ -88,7 +90,16 @@ local function GetAccountStatus(account)
   end
 
   if account.isUpToDate then
-    if Core.SharedGroups.Crossing.IsBehind(account.id) then
+    local Crossing = Core.SharedGroups.Crossing
+    if Crossing.IsTooOld(account.id) then
+      return "Update needed", "bad", TOO_OLD:format(account.character)
+    end
+
+    if Crossing.HasOtherGroups(account.id) then
+      return "Connected to " .. account.character, "warn", "It shares other TSM groups than this account."
+    end
+
+    if Crossing.IsBehind(account.id) then
       return "Updating " .. account.character, "warn", "TSM groups are on their way."
     end
 
@@ -100,7 +111,7 @@ local function GetAccountStatus(account)
   end
 
   if account.sideToUpdate == "there" then
-    return "Update needed", "bad", ("%s's account has an older RoboTools. Update it there."):format(account.character)
+    return "Update needed", "bad", TOO_OLD:format(account.character)
   end
 
   return "Updating " .. account.character, "warn", "Settings are on their way. They wait while you type, drag or fight."

@@ -116,7 +116,7 @@ function Sharing.NewDelay(context, compare)
   return delay
 end
 
---- Send something to an account, and look for it again when it's gone. onDone(isRead) can run before this returns
+--- Send something to an account, and look for it again when it's gone. onDone(isRead, reason) can run before it returns
 local function Send(link, id, kind, data, onDone)
   local character = Meeting.GetMetCharacter(id) or EnsureHeard(id).character
   local isSent = character
@@ -130,7 +130,7 @@ local function Send(link, id, kind, data, onDone)
       end
 
       if onDone then
-        onDone(ok)
+        onDone(ok, reason)
       end
     end)
 

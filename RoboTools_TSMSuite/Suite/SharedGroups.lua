@@ -15,11 +15,13 @@ local S = ns.Suite
 
 local SHARE_BUTTON, TAKE_BUTTON, STOP_BUTTON = "Share this account's groups", "Take their groups", "Stop"
 local BUTTON_WIDTH, BUTTON_ABOVE = 120, 8
+local AT_LOGIN = "login" -- the check point's name (Suite.lua)
 local JOIN_POPUP, LOSS_POPUP = "ROBOTOOLS_SUITE_JOIN_GROUPS", "ROBOTOOLS_SUITE_LOST_GROUPS"
 
 local NOT_SHARED = "Your TSM groups aren't shared yet. The other accounts can take them once they are."
 local NEEDS_SETUP = "Your TSM groups aren't shared yet. Finish the setup first: /rts setup."
 local OFFERED = "%s shares its TSM groups: %s."
+local OTHER_OFFERED = "%s shares other TSM groups: %s. Take them here, or take this account's groups there."
 local OFFER_ON_PAGE = "%s shares its TSM groups. Take them under Linked Accounts: /rts."
 local COMING_IN = "TSM groups are on their way: %s so far. You see your own until all of them are here."
 local WAITS_FOR_GIVER = "TSM groups are on their way: %s so far. They go on once that account is in the game."
@@ -90,7 +92,10 @@ end
 -- Asked right away by the account the player just linked. Any other time it's a line in chat
 SharedGroups.OnOffered(function(offer)
   local _, state = AccountSync.GetLinking()
-  if state == AccountSync.LINKING.LINKED and not S.IsSetupPending() then
+  local isJustLinked = state == AccountSync.LINKING.LINKED
+  if isJustLinked and offer.isOther then
+    -- The player picked this account's groups, and the other one is asked
+  elseif isJustLinked and not S.IsSetupPending() then
     AskToJoin()
   else
     S:Print(OFFER_ON_PAGE:format(GetAccountName(offer)))
@@ -166,18 +171,27 @@ end
 
 --- Add what the shared groups have to say at a login
 function S.AddGroupLoginLines()
-  S.AddLoginLine(S, "saying that your groups are gone from TSM", function()
-    return lossText and lossText .. " Type /rts sync to say what to do."
-  end)
   S.AddLoginLine(S, "saying why the shared groups weren't written", function()
     local reason = SharedGroups.TakeWriteProblem()
     return reason and ("Your groups couldn't be written into TSM: %s. They still wait."):format(reason)
   end)
-  S.AddLoginLine(S, "saying what TSM didn't take of the shared groups", function()
-    local count = SharedGroups.TakeRefusedCount()
-    return count > 0 and ("TSM didn't take %s. Your other accounts keep them."):format(FormatCount(count, "change"))
-  end)
 end
+
+-- What the login's look at TSM found. It comes after the login lines, so these can't be among them
+Core.Sync.OnCheck(function(reason)
+  if reason ~= AT_LOGIN then
+    return
+  end
+
+  if lossText then
+    S:Print(lossText .. " Type /rts sync to say what to do.")
+  end
+
+  local count = SharedGroups.TakeRefusedCount()
+  if count > 0 then
+    S:Print(("TSM didn't take %s. Your other accounts keep them."):format(FormatCount(count, "change")))
+  end
+end)
 
 --- On the page
 
@@ -185,7 +199,10 @@ end
 local function GetGroupsState()
   local saved, offer = SharedGroups.GetSaved(), SharedGroups.GetOffer()
   if offer and not (saved and saved.joining) then
-    return OFFERED:format(GetAccountName(offer), FormatCounts(offer.groups, offer.items)),
+    return (offer.isOther and OTHER_OFFERED or OFFERED):format(
+      GetAccountName(offer),
+      FormatCounts(offer.groups, offer.items)
+    ),
       "warn",
       TAKE_BUTTON,
       AskToJoin

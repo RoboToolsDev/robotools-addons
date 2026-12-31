@@ -18,6 +18,7 @@ local TSM, DataText, SharedGroups = Core.TSM, Core.DataText, Core.SharedGroups
 
 local BASE, BASE_GROUP = SharedGroups.BASE, TSM.BASE_GROUP
 local FOLLOWS = "" -- the text of a group that sets no kind itself
+local NOT_THERE = "" -- the text of an operation or a source TSM hasn't got
 local OPERATION_KEY, OPERATION_KEY_PATTERN = "%s:%s", "^([^:]+):(.+)$" -- kind, name
 local SOURCE_TEXT, SOURCE_PATTERN = "%s:%s", "^([^:]*):(.*)$" -- format, price text
 local MAX_DEPTH = 5 -- tables in an operation's settings, one in the other
@@ -51,6 +52,14 @@ local function ReadOwnText(text)
   end
 
   return readTexts[text]
+end
+
+--- Get what an older Do Not Sell took off a TSM group, before the groups were shared, as the text of a group's kept
+---@param path string
+---@param profile string
+---@return string
+function SharedGroups.BuildKeptText(path, profile)
+  return BuildOwnText(TSM.FindKeptOperations(path, profile))
 end
 
 --- Check whether another account's text can be a group's operations
@@ -370,11 +379,16 @@ end
 --[[
   Read what a TSM profile has now, in the shape SharedGroups.CalculateWanted gives too, or nil and why
     groups: [path] = its own operations as text, Base Group too. items: TSM's own table, so only read it
-    operations: [key] = its settings as text. sources: [name] = its text. Only those the groups use
+    operations: [key] = its settings as text. sources: [name] = its text. Only those the groups use, and those in the
+      tree: one that no group uses for now can be edited too. "" for one in the tree that TSM hasn't got, so one the
+      player makes again reads as an edit
+    keptTexts: more texts like a group's own operations, whose operations have to be there as well
 ]]
 ---@param profile string
+---@param tree table|nil
+---@param keptTexts table<any, string>|nil
 ---@return table|nil read, string|nil reason
-function SharedGroups.ReadTSMProfile(profile)
+function SharedGroups.ReadTSMProfile(profile, tree, keptTexts)
   local groups, whyGroups = TSM.GetProfileTable("groups", profile)
   if not groups then
     return nil, whyGroups
@@ -393,18 +407,31 @@ function SharedGroups.ReadTSMProfile(profile)
   end
 
   local savedOperations = TSM.GetSetupPart("operations", profile)
-  read.operations = SharedGroups.ListUsedOperations(read.groups, function(key)
+  local function GetOperationText(key)
     local kind, name = SharedGroups.SplitOperationKey(key)
     local kindOperations = type(savedOperations) == "table" and savedOperations[kind]
     local operation = type(kindOperations) == "table" and kindOperations[name]
     return type(operation) == "table" and DataText.Serialize(operation) or nil
-  end)
+  end
 
   local sourceTexts, formats = TSM.GetCustomSourceStrings(), TSM.GetGlobal("customFormats")
-  read.sources = SharedGroups.ListUsedSources(read.operations, function(name)
+  local function GetSourceText(name)
     local format = type(formats) == "table" and formats[name]
     return sourceTexts[name] and SOURCE_TEXT:format(type(format) == "string" and format or "", sourceTexts[name])
-  end)
+  end
+
+  read.operations = SharedGroups.ListUsedOperations(read.groups, GetOperationText)
+  for key, text in pairs(SharedGroups.ListUsedOperations(keptTexts or {}, GetOperationText)) do
+    read.operations[key] = text
+  end
+  for key in pairs(tree and tree.operations or {}) do
+    read.operations[key] = read.operations[key] or GetOperationText(key) or NOT_THERE
+  end
+
+  read.sources = SharedGroups.ListUsedSources(read.operations, GetSourceText)
+  for name in pairs(tree and tree.sources or {}) do
+    read.sources[name] = read.sources[name] or GetSourceText(name) or NOT_THERE
+  end
   return read
 end
 

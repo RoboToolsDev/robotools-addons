@@ -8,6 +8,9 @@
     what the last write put in TSM and TSM didn't take: noted as refused, and never sent as a delete
     most of the groups or items are gone, like with a new saved file. That is a loss: nothing is taken from TSM or
       written until the player says what it is (SharedGroups.AnswerLoss)
+    operations TSM itself brought up to date: taken as barely later than they were, so any edit still wins
+  An account that joined and hasn't written yet still has its own old groups in TSM. Deleting one of those is tidying
+  up, so no delete is taken from it until the first write
 ]]
 
 local _, ns = ...
@@ -76,8 +79,12 @@ local function TakeRefused(saved, now)
       if value ~= nil and now[kind][key] ~= value then
         saved.refused = saved.refused or {}
         saved.refused[kind] = saved.refused[kind] or {}
+        -- Said once, not again each time it's refused
+        if saved.refused[kind][key] ~= value then
+          saved.newRefusedCount = (saved.newRefusedCount or 0) + 1
+        end
+
         saved.refused[kind][key], before[kind][key] = value, now[kind][key]
-        saved.newRefusedCount = (saved.newRefusedCount or 0) + 1
         if kind == "groups" and now.groups[key] == nil then
           saved.tsmGroups[key] = nil
         end
@@ -147,9 +154,9 @@ end
     saved, tree, shown: the shared groups before it. before, now: TSM at the last look and now
     ids: { [path now] = group ID }, pathsBefore: { [path now] = its path at the last look }
     isTaken: { [group ID] = true }, the ones a TSM group stands for. renamed: the matching's
-    stamp: this take's, made with the first change
+    isOwnDoing: TSM changed it itself, at a login. stamp: this take's, made with the first change
 ]]
-local function CreateTake(saved, now, matching)
+local function CreateTake(saved, now, matching, isOwnDoing)
   local take = {
     saved = saved,
     tree = saved.tree,
@@ -160,6 +167,7 @@ local function CreateTake(saved, now, matching)
     pathsBefore = {},
     isTaken = {},
     renamed = matching.renamed,
+    isOwnDoing = isOwnDoing,
   }
 
   -- A group that is there under its old path is that one still, and the ones in a renamed group went with it
@@ -179,16 +187,28 @@ local function GetStamp(take)
   return take.stamp
 end
 
---- List the groups one shows as, itself too. One that doesn't show is on its own
-local function ListMembers(take, groupID)
-  local home = take.shown.groups[take.shown.homes[groupID] or TOP]
+--- Get the stamp of operations that changed. TSM's own doing is a second later than what it changed, not now
+local function GetOperationStamp(take, stampBefore)
+  if take.isOwnDoing and stampBefore then
+    return SharedGroups.BuildStamp(SharedGroups.GetStampTime(stampBefore) + 1, take.saved.account)
+  end
+
+  return GetStamp(take)
+end
+
+--- Find the groups one shows as, itself too, or nil when it doesn't show
+local function FindMembers(shown, groupID)
+  local home = shown.groups[shown.homes[groupID] or TOP]
   for _, memberID in ipairs(home and home.members or {}) do
     if memberID == groupID then
       return home.members
     end
   end
+end
 
-  return { groupID }
+--- List the groups one shows as, itself too. One that doesn't show is on its own
+local function ListMembers(take, groupID)
+  return FindMembers(take.shown, groupID) or { groupID }
 end
 
 --- Change fields of a group, and of those it shows as one with
@@ -281,13 +301,52 @@ local function TakeRename(take, rename)
   SetFields(take, groupID, fields)
 end
 
+--- Find another TSM group that shows as one with this one: its ID, or nil
+local function FindTwin(take, groupID)
+  for _, memberID in ipairs(ListMembers(take, groupID)) do
+    if memberID ~= groupID and take.isTaken[memberID] then
+      return memberID
+    end
+  end
+end
+
+--- Move what other accounts put in a TSM group that is deleted now to its twin: the player didn't delete that with it
+local function MoveToTwin(take, path, twinID)
+  local tree, stamp, groupID, isInTSM = take.tree, GetStamp(take), take.saved.tsmGroups[path], {}
+  for _, tsmID in pairs(take.saved.tsmGroups) do isInTSM[tsmID] = true end
+  for childID, child in pairs(tree.groups) do
+    if child.parent == groupID and not child.deleted and (take.isTaken[childID] or not isInTSM[childID]) then
+      SharedGroups.SetGroup(tree, childID, { parent = twinID }, stamp)
+    end
+  end
+
+  local itemStrings = {}
+  for itemString in pairs(tree.items) do
+    if SharedGroups.GetItemGroupID(tree, itemString) == groupID and take.before.items[itemString] ~= path then
+      itemStrings[#itemStrings + 1] = itemString
+    end
+  end
+
+  for _, itemString in ipairs(itemStrings) do
+    SharedGroups.SetItem(tree, itemString, twinID, stamp)
+  end
+end
+
 --- Take a deleted group. The ones in it are gone with it, so only the one on top says so
 local function TakeDelete(take, path)
   local groupID, parentPath = take.saved.tsmGroups[path], TSM.GetParentGroup(path)
   local isParentGone = parentPath ~= BASE_GROUP
     and take.saved.tsmGroups[parentPath] ~= nil
     and not take.now.groups[Sync.FollowRenames(parentPath, take.renamed)]
-  if groupID and not isParentGone and not take.tree.groups[groupID].deleted then
+  if not groupID or isParentGone or take.tree.groups[groupID].deleted then
+    return
+  end
+
+  local twinID = FindTwin(take, groupID)
+  if twinID then
+    MoveToTwin(take, path, twinID)
+    SharedGroups.SetGroup(take.tree, groupID, { deleted = true }, GetStamp(take))
+  else
     SetFields(take, groupID, { deleted = true })
   end
 end
@@ -350,7 +409,7 @@ local function TakeGroups(take, changes, matching)
 
   for _, rename in ipairs(matching.renamed) do TakeRename(take, rename) end
   for _, change in ipairs(changes) do
-    if change.what == "deleted" then
+    if change.what == "deleted" and not take.saved.hasJoined then
       TakeDelete(take, change.from)
     end
   end
@@ -366,7 +425,7 @@ local function TakeGroups(take, changes, matching)
   end
 end
 
---- Take other operations on a group that was there before, Base Group too
+--- Take other operations on a group that was there before, Base Group too. TSM's own doing: as for TakeTexts
 local function TakeGroupOperations(take)
   for path, ownText in pairs(take.now.groups) do
     local groupID, pathBefore = take.ids[path], take.pathsBefore[path]
@@ -376,9 +435,31 @@ local function TakeGroupOperations(take)
 
     local textBefore = pathBefore and take.before.groups[pathBefore]
     if groupID and textBefore and textBefore ~= ownText then
-      SetFields(take, groupID, { operations = ownText })
+      local group = take.tree.groups[groupID]
+      if not take.isOwnDoing then
+        SetFields(take, groupID, { operations = ownText })
+      elseif not group or group.operations == textBefore then
+        local stamp = GetOperationStamp(take, group and group.stamps.operations)
+        SharedGroups.SetGroup(take.tree, groupID, { operations = ownText }, stamp)
+      end
     end
   end
+end
+
+--- Check whether the shared group an item showed in shows no more since this take deleted it
+local function IsGroupDeleted(take, itemString)
+  local groupID = SharedGroups.GetItemGroupID(take.tree, itemString)
+  if groupID and not FindMembers(take.shown, groupID) then
+    -- Its own was deleted before, so it showed in the one above
+    groupID = take.shown.homes[groupID]
+  end
+
+  if not groupID or groupID == TOP then
+    return false
+  end
+
+  take.shownNow = take.shownNow or SharedGroups.CalculateShown(take.tree)
+  return not FindMembers(take.shownNow, groupID)
 end
 
 --- Take where an item is in TSM now, when that isn't where it was. No path: in no group
@@ -386,6 +467,14 @@ local function TakeItem(take, itemString, path)
   local pathBefore, idsBefore = take.before.items[itemString], take.saved.tsmGroups
   if path == pathBefore and take.ids[path] == idsBefore[path] then
     return
+  end
+
+  if not path then
+    -- It went with its TSM group. Another account may have moved it, or its group, somewhere else before that
+    local isGroupGone = not take.now.groups[Sync.FollowRenames(pathBefore, take.renamed)]
+    if take.saved.hasJoined or (isGroupGone and not IsGroupDeleted(take, itemString)) then
+      return
+    end
   end
 
   -- An item in a group TSM doesn't list shows nowhere
@@ -408,13 +497,24 @@ local function TakeItems(take)
   end
 end
 
---- Take the operations and sources that say something else. One that wasn't used before only when nobody has it yet
+--[[
+  Take the operations and sources that say something else. One that wasn't there before only when nobody has it yet, and
+  TSM's own doing only when the shared one is what TSM had: another one waits to be written. None that others wouldn't
+  take (Check.lua)
+]]
 local function TakeTexts(take)
   for _, kind in ipairs({ "operations", "sources" }) do
     for key, text in pairs(take.now[kind]) do
-      local textBefore = take.before[kind][key]
-      if (textBefore and textBefore ~= text) or (not textBefore and not take.tree[kind][key]) then
-        SharedGroups.SetText(take.tree, kind, key, text, GetStamp(take))
+      local textBefore, entry = take.before[kind][key], take.tree[kind][key]
+      local stampBefore, sharedText
+      if entry then
+        stampBefore, sharedText = SharedGroups.SplitItemText(entry)
+      end
+
+      local isEdited = textBefore and textBefore ~= text and not (take.isOwnDoing and sharedText ~= textBefore)
+      local isNew = not textBefore and not entry
+      if (isEdited or isNew) and SharedGroups.CanCross(kind, key, text) then
+        SharedGroups.SetText(take.tree, kind, key, text, GetOperationStamp(take, stampBefore))
       end
     end
   end
@@ -431,8 +531,8 @@ local function TakeJobs(take)
 end
 
 --- Take all that is different in TSM into the shared groups. changes and matching: MatchReads' for it
-local function TakeEdits(saved, now, changes, matching)
-  local take = CreateTake(saved, now, matching)
+local function TakeEdits(saved, now, isOwnDoing, changes, matching)
+  local take = CreateTake(saved, now, matching, isOwnDoing)
   TakeGroups(take, changes, matching)
   TakeGroupOperations(take)
   TakeItems(take)
@@ -456,7 +556,7 @@ end
 ---@param isLogin boolean
 ---@return boolean isChanged
 function SharedGroups.TakeFromTSM(saved, isLogin)
-  local now = SharedGroups.ReadTSMProfile(saved.profile)
+  local now = SharedGroups.ReadTSMProfile(saved.profile, saved.tree)
   -- TSM's data isn't there, which doesn't mean its groups are gone
   if not now then
     return false
@@ -467,7 +567,8 @@ function SharedGroups.TakeFromTSM(saved, isLogin)
     return false
   end
 
-  if (isLogin or saved.loss) and not saved.isExpected then
+  -- Before the first write after joining, what is gone are this account's old groups
+  if (isLogin or saved.loss) and not saved.isExpected and not saved.hasJoined then
     local _, matching = MatchReads(saved.read, now)
     saved.loss = FindLoss(saved.read, now, matching)
     if saved.loss then
@@ -485,7 +586,7 @@ function SharedGroups.TakeFromTSM(saved, isLogin)
     return false
   end
 
-  TakeEdits(saved, now, MatchReads(saved.read, now))
+  TakeEdits(saved, now, isLogin and not saved.isExpected, MatchReads(saved.read, now))
   return true
 end
 
@@ -506,13 +607,13 @@ end
 ---@param isDelete boolean
 function SharedGroups.AnswerLoss(isDelete)
   local saved = SharedGroups.GetSaved()
-  local now = saved and saved.loss and SharedGroups.ReadTSMProfile(saved.profile)
+  local now = saved and saved.loss and SharedGroups.ReadTSMProfile(saved.profile, saved.tree)
   if not now then
     return
   end
 
   if isDelete then
-    TakeEdits(saved, now, MatchReads(saved.read, now))
+    TakeEdits(saved, now, false, MatchReads(saved.read, now))
   else
     for path in pairs(saved.tsmGroups) do
       if not now.groups[path] then

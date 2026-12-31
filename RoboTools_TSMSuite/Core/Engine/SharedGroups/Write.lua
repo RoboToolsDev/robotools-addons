@@ -27,10 +27,22 @@ end
 
 --- What TSM should have
 
---- Get an operation's or a source's text from the tree, or nil
-local function GetText(tree, kind, key)
-  local entry = tree[kind][key]
-  return entry and (select(2, SharedGroups.SplitItemText(entry)))
+--- Check whether TSM said no to exactly this before
+local function IsRefused(saved, kind, key, value)
+  local refused = saved.refused and saved.refused[kind]
+  return refused ~= nil and value ~= nil and refused[key] == value
+end
+
+--- Get an operation's or a source's text from the tree, or nil. One that TSM refused stays as TSM has it
+local function GetText(saved, kind, key)
+  local entry = saved.tree[kind][key]
+  local text = entry and (select(2, SharedGroups.SplitItemText(entry)))
+  if IsRefused(saved, kind, key, text) then
+    local readText = saved.read[kind][key]
+    return readText ~= "" and readText or nil
+  end
+
+  return text
 end
 
 --- Work out which group each item should be in
@@ -40,7 +52,9 @@ local function CalculateWantedItems(view)
   for itemString, itemText in pairs(tree.items) do
     local _, groupID = SharedGroups.SplitItemText(itemText)
     local group = groups[homes[groupID]]
-    if group then
+    if group and IsRefused(view.saved, "items", itemString, group.path) then
+      items[itemString] = view.shownPaths[readItems[itemString]]
+    elseif group then
       items[itemString] = group.path
     elseif groupID ~= TOP and not tree.groups[groupID] then
       -- Its group isn't here yet, so it stays where TSM has it
@@ -54,26 +68,26 @@ end
 --- Work out what TSM's profile should have: SharedGroups.ReadTSMProfile's shape
 local function CalculateWanted(view)
   local tree, wanted = view.saved.tree, { groups = {} }
-  local base = tree.groups[BASE]
-  wanted.groups[BASE_GROUP] = base and base.operations or view.saved.read.groups[BASE_GROUP] or ""
+  local base, baseText = tree.groups[BASE], view.saved.read.groups[BASE_GROUP]
+  if base and base.operations and not (baseText and IsRefused(view.saved, "groups", BASE_GROUP, base.operations)) then
+    baseText = base.operations
+  end
+  wanted.groups[BASE_GROUP] = baseText or ""
+
   for _, group in pairs(view.shown.groups) do
-    wanted.groups[group.path] = group.operations
+    local readText = view.saved.read.groups[view.savedPaths[group.path]]
+    local isRefused = readText and IsRefused(view.saved, "groups", group.path, group.operations)
+    wanted.groups[group.path] = isRefused and readText or group.operations
   end
 
   wanted.items = CalculateWantedItems(view)
   wanted.operations = SharedGroups.ListUsedOperations(wanted.groups, function(key)
-    return GetText(tree, "operations", key)
+    return GetText(view.saved, "operations", key)
   end)
   wanted.sources = SharedGroups.ListUsedSources(wanted.operations, function(name)
-    return GetText(tree, "sources", name)
+    return GetText(view.saved, "sources", name)
   end)
   return wanted
-end
-
---- Check whether TSM said no to exactly this before
-local function IsRefused(saved, kind, key, value)
-  local refused = saved.refused and saved.refused[kind]
-  return refused ~= nil and value ~= nil and refused[key] == value
 end
 
 --- What waits
@@ -291,19 +305,26 @@ local function WriteWanted(saved, wanted)
     end
   end
 
+  local groupsBefore = TSM.GetProfileTable("groups", profile)
   local isWritten, whyGroups = TSM.WriteGroupData(profile, "groups", SharedGroups.BuildTSMGroups(wanted.groups), false)
   if not isWritten then
     return false, whyGroups
   end
 
-  return TSM.WriteGroupData(profile, "groupItems", wanted.items, false)
+  local hasItems, whyItems = TSM.WriteGroupData(profile, "groupItems", wanted.items, false)
+  if not hasItems then
+    -- Half of it would look like the player's edits at the next login
+    TSM.WriteGroupData(profile, "groups", groupsBefore, false)
+  end
+
+  return hasItems, whyItems
 end
 
---- Check whether today's backup for this is there already
-local function HasBackupOfToday()
+--- Check whether today's backup of this TSM profile is there already
+local function HasBackupOfToday(profile)
   for _, entry in ipairs(Backups.GetList(Backups.SETUP)) do
     if entry.kind == DAILY_KIND then
-      return tostring(entry.date):match(DAY) == date("!%Y-%m-%d")
+      return entry.profile == profile and tostring(entry.date):match(DAY) == date("!%Y-%m-%d")
     end
   end
 
@@ -321,7 +342,7 @@ local function RunWithBackup(saved, isSync, write)
     return Backups.RunWithBackup(Backups.SETUP, nil, options, write)
   end
 
-  if not HasBackupOfToday() then
+  if not HasBackupOfToday(saved.profile) then
     return Backups.RunWithBackup(Backups.SETUP, DAILY_KIND, options, write)
   end
 
@@ -339,10 +360,17 @@ local function SaveJobs(view)
   end
 end
 
---- Note how TSM is after a write
+--- Note how TSM is after a write. What no group uses any more is still there as it was
 local function NoteWritten(view, wanted)
   local saved = view.saved
-  saved.written, saved.read, saved.edits, saved.hasJoined = ListWritten(saved.read, wanted), wanted, nil, nil
+  saved.written = ListWritten(saved.read, wanted)
+  for _, kind in ipairs({ "operations", "sources" }) do
+    for key, text in pairs(saved.read[kind]) do
+      wanted[kind][key] = wanted[kind][key] or text
+    end
+  end
+
+  saved.read, saved.edits, saved.hasJoined = wanted, nil, nil
   saved.tsmGroups = {}
   for path, groupID in pairs(view.shown.ids) do
     saved.tsmGroups[path] = groupID
@@ -369,7 +397,9 @@ function SharedGroups.WriteOnExit(isSync)
   local saved = view.saved
   saved.hasSynced = true
   if not SharedGroups.HasWaiting() then
-    return
+    -- TSM has all of it. Only RoboTools' own jobs can still be others
+    saved.hasJoined = nil
+    return SaveJobs(view)
   end
 
   local wanted = CalculateWanted(view)

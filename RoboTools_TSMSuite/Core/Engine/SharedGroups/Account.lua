@@ -29,6 +29,7 @@ local TSM, FileSystem, SharedGroups = Core.TSM, Core.FileSystem, Core.SharedGrou
 local AccountSync = Core.AccountSync
 
 local TOP, BASE_GROUP = SharedGroups.TOP, TSM.BASE_GROUP
+local FIRST_LOOK_SECONDS = 1 -- between two checks whether the shared groups' TSM profile is in use
 local WHY_ON = "The shared groups are on already."
 local WHY_WAITING = "Some of your group changes still wait. Sync or Cancel them first."
 local WHY_NOT_LINKED = "Link your other account first."
@@ -334,6 +335,25 @@ local function MatchGroups(saved)
 end
 
 local hasLooked = false -- at TSM, since the login
+local isLookPlanned = false -- the first one, for once the shared groups' TSM profile is in use
+
+--- Look at TSM as soon as the shared groups' profile is in use. Later, an edit would look like TSM's own doing
+local function PlanFirstLook()
+  if isLookPlanned then
+    return
+  end
+
+  isLookPlanned = true
+  C_Timer.After(
+    FIRST_LOOK_SECONDS,
+    Core.Guard("Sync", "looking at your TSM groups after another profile", function()
+      isLookPlanned = false
+      if not hasLooked then
+        SharedGroups.FollowTSM()
+      end
+    end)
+  )
+end
 
 --[[
   Look at TSM after its groups may have changed: take what the player changed there (FromTSM.lua), and note again which
@@ -344,6 +364,15 @@ local hasLooked = false -- at TSM, since the login
 function SharedGroups.FollowTSM(isLeaving)
   local saved = SharedGroups.GetSaved()
   if not saved or not saved.profile or saved.joining then
+    return false
+  end
+
+  -- TSM only looks after the profile it's on, so what it refuses of another one shows once that one is in use
+  if not hasLooked and TSM.GetProfile() ~= saved.profile then
+    if not isLeaving then
+      PlanFirstLook()
+    end
+
     return false
   end
 
@@ -403,7 +432,7 @@ end
 --- On and off
 
 --- Put what was read of a TSM profile in a new tree, with its groups' jobs. None of it is anyone's change. nil + why
-local function CreateTree(profile, account, read)
+local function CreateTree(profile, account, read, keptTexts)
   local paths, whyGroups = TSM.GetRawGroupPaths(profile)
   if not paths then
     return nil, whyGroups
@@ -428,7 +457,7 @@ local function CreateTree(profile, account, read)
       job = FileSystem.GetGroupAttr(path, FileSystem.ROLE_ATTR, profile) or false,
       deleted = false,
       operations = read.groups[path] or "",
-      kept = "",
+      kept = keptTexts[path] or "",
     }, stamp)
     return groupIDs[path]
   end
@@ -437,7 +466,9 @@ local function CreateTree(profile, account, read)
   SharedGroups.SetGroup(tree, SharedGroups.BASE, { operations = read.groups[BASE_GROUP] or "" }, stamp)
   for _, kind in ipairs({ "operations", "sources" }) do
     for key, text in pairs(read[kind]) do
-      SharedGroups.SetText(tree, kind, key, text, stamp)
+      if SharedGroups.CanCross(kind, key, text) then
+        SharedGroups.SetText(tree, kind, key, text, stamp)
+      end
     end
   end
   for itemString, path in pairs(read.items) do
@@ -477,18 +508,24 @@ function SharedGroups.Start()
     return false, reason
   end
 
-  if SharedGroups.Crossing.FindSet() then
+  -- The account the player picked starts anyway, and the others are asked to take its groups
+  local link = AccountSync.GetSavedLink()
+  if not (link and link.startsGroups) and SharedGroups.Crossing.FindSet() then
     return false, WHY_JOIN
   end
 
-  local link = AccountSync.GetSavedLink()
   local account = link and link.id or AccountSync.Members.NewID()
-  local read, whyNotRead = SharedGroups.ReadTSMProfile(profile)
+  local keptTexts = {}
+  for _, path in ipairs(TSM.GetRawGroupPaths(profile) or {}) do
+    keptTexts[path] = SharedGroups.BuildKeptText(path, profile)
+  end
+
+  local read, whyNotRead = SharedGroups.ReadTSMProfile(profile, nil, keptTexts)
   if not read then
     return false, whyNotRead
   end
 
-  local tree, whyNoTree = CreateTree(profile, account, read)
+  local tree, whyNoTree = CreateTree(profile, account, read, keptTexts)
   if not tree then
     return false, whyNoTree
   end

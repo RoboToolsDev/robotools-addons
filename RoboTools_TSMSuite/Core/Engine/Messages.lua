@@ -160,8 +160,15 @@ local function PackText(text)
     return text
   end
 
-  local packedText = PACKED .. encoder.EncodeBase64(encoder.CompressString(text))
-  return #packedText < #text and packedText or text
+  -- The game can give nothing back, or raise an error
+  local isPacked, packedText = pcall(function()
+    return encoder.EncodeBase64(encoder.CompressString(text))
+  end)
+  if isPacked and type(packedText) == "string" and packedText ~= "" and #PACKED + #packedText < #text then
+    return PACKED .. packedText
+  end
+
+  return text
 end
 
 --- Unpack a packed text. nil: it isn't one after all

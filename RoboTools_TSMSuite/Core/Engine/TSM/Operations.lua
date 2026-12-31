@@ -424,6 +424,15 @@ local function GetKeptOperations(profile)
     type(givenPaths) == "table" and givenPaths or nil
 end
 
+--- Find the operations RoboTools keeps for a group, as TSM saves them, or nil
+---@param path string the group's path as TSM has it
+---@param profile string|nil
+---@return table|nil
+function TSM.FindKeptOperations(path, profile)
+  local stashedOperations = GetKeptOperations(profile)
+  return stashedOperations and stashedOperations[path]
+end
+
 --- Check whether RoboTools keeps operations for a group, to give back
 ---@param path string the group's path as TSM has it
 ---@param profile string|nil

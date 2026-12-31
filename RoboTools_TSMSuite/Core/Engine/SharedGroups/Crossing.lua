@@ -67,6 +67,7 @@ local isTakePlanned = false -- a look whether the player is still busy is on its
 local changedKeys -- what the player changed since the last push, as in wantedKeys. nil: nothing
 local isTaking = false -- what changes in the tree now came from another account
 local giverID -- the account we join from
+local refusingAccounts = {} -- [account ID] = true: it couldn't read how we stand, so its RoboTools is older
 local lastSaid = 0 -- the number of the last thing we said of how we stand
 local comparison -- plans when we next compare
 
@@ -129,7 +130,11 @@ end
 
 --- Send something to an account. When it doesn't get there the exchange is over, and starts again when we meet
 local function Send(link, id, kind, message, onRead)
-  Sharing.Send(link, id, kind, message, function(isRead)
+  Sharing.Send(link, id, kind, message, function(isRead, reason)
+    if kind == STATE then
+      refusingAccounts[id] = not isRead and reason == Core.Messages.REFUSED or nil
+    end
+
     if not isRead then
       ForgetExchange(id)
       local saved = SharedGroups.GetSaved()
@@ -266,13 +271,14 @@ function Crossing.HasGiver()
 end
 
 --[[
-  Get the groups another account has for this one to take, or nil. One that shares its own already only takes others
-  after it was linked to an account whose settings were kept: { set, character, groups, items }
+  Get the groups another account has for this one to take, or nil: { set, character, groups, items, isOther }
+  isOther: both share their own, so they never become the same by themselves. Each side can take the other's then
+  The account whose settings were kept at the link is offered none before it shares its own
 ]]
 ---@return table|nil offer
 function SharedGroups.GetOffer()
   local saved, link = SharedGroups.GetSaved(), AccountSync.GetSavedLink()
-  if saved and saved.profile and not (link and link.takesGroups) then
+  if link and link.startsGroups then
     return nil
   end
 
@@ -284,6 +290,7 @@ function SharedGroups.GetOffer()
       character = Meeting.GetMetCharacter(id),
       groups = heardAccount.groups or 0,
       items = heardAccount.items or 0,
+      isOther = saved ~= nil and saved.profile ~= nil and not link.takesGroups,
     }
   end
 end
@@ -901,18 +908,21 @@ local function GoOnAfterGive(link, id, message)
     NoteActive(id)
   end
 
-  if owedEntries[id] then
+  local isOwing = owedEntries[id] ~= nil
+  if isOwing then
     Give(link, id)
   elseif not message.isMore then
     activeAt[id] = nil
-    RunWithLots(function(_, savedNow)
-      if savedNow.joining then
-        return TryFinishJoin(link, savedNow)
-      end
-
-      SendState(link, savedNow, id, true)
-    end)
   end
+
+  RunWithLots(function(_, savedNow)
+    if savedNow.joining then
+      -- After each one: a big one is taken bit by bit, and the last can be done before it
+      TryFinishJoin(link, savedNow)
+    elseif not isOwing and not message.isMore then
+      SendState(link, savedNow, id, true)
+    end
+  end)
 end
 
 --- Take what an account gives, and give it what it asks for
@@ -1038,6 +1048,26 @@ end)
 function Crossing.IsBehind(id)
   local saved = SharedGroups.GetSaved()
   return saved ~= nil and not saved.joining and HasSameSet(saved, id) and not Crossing.IsUpToDate(id)
+end
+
+--- Check whether an account in the game shares other groups than this one does
+---@param id string
+---@return boolean
+function Crossing.HasOtherGroups(id)
+  local saved, heardAccount = SharedGroups.GetSaved(), heardAccounts[id]
+  return saved ~= nil
+    and saved.profile ~= nil
+    and not saved.joining
+    and heardAccount ~= nil
+    and heardAccount.set ~= nil
+    and heardAccount.set ~= saved.set
+end
+
+--- Check whether an account in the game has a RoboTools from before groups could cross, while this one shares its own
+---@param id string
+---@return boolean
+function Crossing.IsTooOld(id)
+  return SharedGroups.GetSaved() ~= nil and refusingAccounts[id] == true
 end
 
 --- Check whether an account in the game has the same shared groups as this one, all of them

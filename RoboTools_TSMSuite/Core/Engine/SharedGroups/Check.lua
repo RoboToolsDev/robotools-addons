@@ -17,7 +17,7 @@ local STAMP_PATTERN = "^(" .. ("%d"):rep(10) .. "):(%x+)$" -- time, account
 local GROUP_ID_PATTERN = "^(" .. ("%d"):rep(10) .. ":%x+):%d%d%d%d%d+$" -- the stamp it was made with
 local ITEM_PATTERN = "^[ip]:%d"
 local MAX_NAME, MAX_JOB, MAX_ITEM, MAX_GROUP_ID = 200, 50, 200, 40 -- bytes
-local MAX_OPERATIONS, MAX_OPERATION, MAX_SOURCE = 4000, 20000, 10000 -- bytes, in one group and of one of each
+local MAX_OPERATIONS, MAX_OPERATION, MAX_SOURCE = 20000, 20000, 10000 -- bytes, in one group and of one of each
 
 --- Check whether a stamp is one that an account of the player's can have made by now
 local function IsStamp(stamp)
@@ -96,6 +96,23 @@ local TEXT_CHECKS = {
     return #text <= MAX_SOURCE and SharedGroups.IsSource(name, text)
   end,
 }
+
+local crossingTexts = {} -- [kind .. key] = the last text that was looked at, and whether it can cross
+
+--- Check whether another account would take this operation or source of ours. An empty source, say, it wouldn't
+---@param kind string "operations" or "sources"
+---@param key string
+---@param text string
+---@return boolean
+function SharedGroups.CanCross(kind, key, text)
+  local known = crossingTexts[kind .. key]
+  if not known or known.text ~= text then
+    known = { text = text, canCross = TEXT_CHECKS[kind](key, text) }
+    crossingTexts[kind .. key] = known
+  end
+
+  return known.canCross
+end
 
 --- Read an item's text, an operation's or a source's, or nil when it isn't one
 local function ReadText(link, kind, key, theirText)
