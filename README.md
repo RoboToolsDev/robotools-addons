@@ -4,7 +4,7 @@ A helper for [TradeSkillMaster](https://tradeskillmaster.com/) (TSM) on **WoW Fo
 
 I made it to help some friends get started with TSM a bit quicker, so you don't have to be a TSM expert to use it.
 
-**Version 2.4.2** · [Get it on CurseForge](https://www.curseforge.com/wow/addons/robotools-tsm-enhancement-suite)
+**Version 2.5.0** · [Get it on CurseForge](https://www.curseforge.com/wow/addons/robotools-tsm-enhancement-suite)
 
 ## What you need
 
