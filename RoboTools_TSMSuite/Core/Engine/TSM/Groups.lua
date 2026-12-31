@@ -37,6 +37,14 @@ end
 
 local IsUnder = TSM.IsUnder
 
+--- Get the path of a group in another: BASE_GROUP for one on top
+---@param parentPath string
+---@param level string
+---@return string
+function TSM.JoinGroupPath(parentPath, level)
+  return parentPath == TSM.BASE_GROUP and level or parentPath .. TSM.GROUP_SEPARATOR .. level
+end
+
 --- Split a group path into its levels: "Farming`DNS" gives { "Farming", "DNS" }
 ---@param path string|nil
 ---@return string[]

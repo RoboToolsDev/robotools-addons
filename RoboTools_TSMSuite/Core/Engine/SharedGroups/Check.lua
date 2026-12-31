@@ -17,6 +17,7 @@ local STAMP_PATTERN = "^(" .. ("%d"):rep(10) .. "):(%x+)$" -- time, account
 local GROUP_ID_PATTERN = "^(" .. ("%d"):rep(10) .. ":%x+):%d%d%d%d%d+$" -- the stamp it was made with
 local ITEM_PATTERN = "^[ip]:%d"
 local MAX_NAME, MAX_JOB, MAX_ITEM, MAX_GROUP_ID = 200, 50, 200, 40 -- bytes
+local MAX_OPERATIONS, MAX_OPERATION, MAX_SOURCE = 20000, 20000, 10000 -- bytes, in one group and of one of each
 
 --- Check whether a stamp is one that an account of the player's can have made by now
 local function IsStamp(stamp)
@@ -43,7 +44,11 @@ local CHECKS = {
     return job == false or (AccountSync.IsText(job, MAX_JOB) and job ~= "")
   end,
   deleted = function(isDeleted) return type(isDeleted) == "boolean" end,
+  operations = function(text)
+    return type(text) == "string" and #text <= MAX_OPERATIONS and SharedGroups.IsOwnText(text)
+  end,
 }
+CHECKS.kept = CHECKS.operations
 
 --- Get a stamp as it counts: given up when its account was unlinked by then
 local function GetCountedStamp(link, stamp)
@@ -77,23 +82,67 @@ local function ReadGroup(link, theirGroup)
   return group
 end
 
---- Read an item's text, or nil when it isn't one
-local function ReadItemText(link, theirText)
-  if type(theirText) ~= "string" then
-    return nil
+--- Check whether a key and its value can be one of this kind's
+local TEXT_CHECKS = {
+  items = function(itemString, groupID)
+    return AccountSync.IsText(itemString, MAX_ITEM)
+      and itemString:find(ITEM_PATTERN) ~= nil
+      and (groupID == TOP or IsGroupID(groupID))
+  end,
+  operations = function(key, text)
+    return #text <= MAX_OPERATION and SharedGroups.IsOperation(key, text)
+  end,
+  sources = function(name, text)
+    return #text <= MAX_SOURCE and SharedGroups.IsSource(name, text)
+  end,
+}
+
+local crossingTexts = {} -- [kind .. key] = the last text that was looked at, and whether it can cross
+
+--- Check whether another account would take this operation or source of ours. An empty source, say, it wouldn't
+---@param kind string "operations" or "sources"
+---@param key string
+---@param text string
+---@return boolean
+function SharedGroups.CanCross(kind, key, text)
+  local known = crossingTexts[kind .. key]
+  if not known or known.text ~= text then
+    known = { text = text, canCross = TEXT_CHECKS[kind](key, text) }
+    crossingTexts[kind .. key] = known
   end
 
-  local stamp, groupID = SharedGroups.SplitItemText(theirText)
-  if not stamp or not IsStamp(stamp) or (groupID ~= TOP and not IsGroupID(groupID)) then
-    return nil
-  end
-
-  return SharedGroups.BuildItemText(GetCountedStamp(link, stamp), groupID)
+  return known.canCross
 end
 
---- Check whether a key can be an item's
-local function IsItem(itemString)
-  return AccountSync.IsText(itemString, MAX_ITEM) and itemString:find(ITEM_PATTERN) ~= nil
+--- Read an item's text, an operation's or a source's, or nil when it isn't one
+local function ReadText(link, kind, key, theirText)
+  if type(key) ~= "string" or type(theirText) ~= "string" then
+    return nil
+  end
+
+  local stamp, value = SharedGroups.SplitItemText(theirText)
+  if not stamp or not IsStamp(stamp) or not TEXT_CHECKS[kind](key, value) then
+    return nil
+  end
+
+  return SharedGroups.BuildItemText(GetCountedStamp(link, stamp), value)
+end
+
+--- Check whether what another account sent has the shape of a part of a tree, whatever is in it
+---@param theirTree any
+---@return boolean
+function SharedGroups.IsPart(theirTree)
+  if type(theirTree) ~= "table" then
+    return false
+  end
+
+  for _, kind in ipairs(SharedGroups.KINDS) do
+    if type(theirTree[kind]) ~= "table" then
+      return false
+    end
+  end
+
+  return true
 end
 
 --- Read a part of another account's tree, with nothing else in it, or nil when it isn't one
@@ -101,16 +150,19 @@ end
 ---@param theirTree any
 ---@return table|nil part
 function SharedGroups.ReadPart(link, theirTree)
-  if type(theirTree) ~= "table" or type(theirTree.groups) ~= "table" or type(theirTree.items) ~= "table" then
+  if not SharedGroups.IsPart(theirTree) then
     return nil
   end
 
-  local part = { groups = {}, items = {} }
+  local part = SharedGroups.NewPart()
   for groupID, theirGroup in pairs(theirTree.groups) do
-    part.groups[groupID] = IsGroupID(groupID) and ReadGroup(link, theirGroup) or nil
+    local isKnownID = IsGroupID(groupID) or groupID == SharedGroups.BASE
+    part.groups[groupID] = isKnownID and ReadGroup(link, theirGroup) or nil
   end
-  for itemString, theirText in pairs(theirTree.items) do
-    part.items[itemString] = IsItem(itemString) and ReadItemText(link, theirText) or nil
+  for _, kind in ipairs(SharedGroups.TEXT_KINDS) do
+    for key, theirText in pairs(theirTree[kind]) do
+      part[kind][key] = ReadText(link, kind, key, theirText)
+    end
   end
 
   return part
@@ -136,12 +188,14 @@ function SharedGroups.GiveUpUnlinked(link, tree)
     end
   end
 
-  for itemString, itemText in pairs(tree.items) do
-    local stamp, groupID = SharedGroups.SplitItemText(itemText)
-    local countedStamp = GetCountedStamp(link, stamp)
-    if countedStamp ~= stamp then
-      SharedGroups.SetItem(tree, itemString, groupID, countedStamp)
-      hasGivenUp = true
+  for _, kind in ipairs(SharedGroups.TEXT_KINDS) do
+    for key, text in pairs(tree[kind]) do
+      local stamp, value = SharedGroups.SplitItemText(text)
+      local countedStamp = GetCountedStamp(link, stamp)
+      if countedStamp ~= stamp then
+        SharedGroups.SetText(tree, kind, key, value, countedStamp)
+        hasGivenUp = true
+      end
     end
   end
 

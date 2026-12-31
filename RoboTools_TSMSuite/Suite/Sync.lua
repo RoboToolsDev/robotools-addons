@@ -1,6 +1,7 @@
 --[[
   The one sync between TSM and RoboTools. TSM's groups are the truth, and our windows are views of them.
   An edit made in our windows waits for Sync, and RT Group Picker's exit hook writes it (Core.Sync.SetExitWriter).
+  With the shared groups on, what waits is what they have and TSM hasn't (SharedGroups/Write.lua), whoever changed it.
 ]]
 
 local _, ns = ...
@@ -10,7 +11,12 @@ local TSM = Core.TSM
 local S = ns.Suite
 
 local TITLE = "Changes wait for Sync."
-local SHARED_TITLE = "You changed your shared groups." -- when that is all there is, so nothing waits
+local SHARED_TITLE = "You changed your groups." -- when TSM has it all already, so there's only something to cancel
+local SETUP_TITLE = "Changes wait for your setup. Type /rts setup."
+local LOSS_TITLE = "Changes wait for your answer." -- to the question about the groups that are gone from TSM
+local WRITES_ITSELF, FIRST_SYNC = "A reload or logout syncs too.", "Only Sync writes these the first time."
+local NOTHING_TO_WRITE = "RoboTools and TSM are in sync. Nothing to write."
+local BAGS_OPENED = "bags" -- the check point's name
 local WATCH_EVERY = 1 -- seconds between two looks at TSM while one of our windows is open
 
 --- What waits for Sync
@@ -35,10 +41,34 @@ local function CountRepairs()
   return { add = #DNSGroup.GetMissingRoles(), strays = #DNSGroup.GetStrays() }
 end
 
+--- Add to the count of a kind of change
 local function AddCount(counts, kind, count)
-  if count > 0 then
-    counts[#counts + 1] = { kind = kind, count = count }
+  if count == 0 then
+    return
   end
+
+  for _, entry in ipairs(counts) do
+    if entry.kind == kind then
+      entry.count = entry.count + count
+      return
+    end
+  end
+
+  counts[#counts + 1] = { kind = kind, count = count }
+end
+
+--- Count what the shared groups have and TSM hasn't, or nil while they aren't what shows
+local function CountSharedSync()
+  local waiting = Core.SharedGroups.GetWaiting()
+  if not waiting then
+    return nil
+  end
+
+  local counts = {}
+  AddCount(counts, "group", waiting.groups)
+  AddCount(counts, "item", waiting.items)
+  AddCount(counts, "operation", waiting.operations)
+  return counts
 end
 
 --- Count what Sync would write, with an entry for each kind that has something
@@ -61,23 +91,50 @@ function S.CountWaitingChanges()
   return TSM.CountWaiting()
 end
 
---- Get what the footer says, or nil when nothing waits and there's nothing to cancel
----@return table|nil
-local function GetSyncFooter()
-  local lines, counts = {}, CountSync()
-  local canSync = #counts > 0
-  local sharedGroupCount, sharedItemCount = Core.SharedGroups.CountEdits()
-  AddCount(counts, "shared group", sharedGroupCount)
-  AddCount(counts, "shared item", sharedItemCount)
+--- Write a line for each kind of change
+local function WriteCountLines(counts)
+  local lines = {}
   for _, entry in ipairs(counts) do
     lines[#lines + 1] = ("%d %s %s"):format(entry.count, entry.kind, entry.count == 1 and "change" or "changes")
   end
 
-  if #lines == 0 then
-    return nil
+  return lines
+end
+
+--- Get what the footer says for the shared groups, or nil when TSM has it all and there's nothing to cancel
+local function GetSharedFooter(counts)
+  if #counts == 0 then
+    local groupCount, itemCount = Core.SharedGroups.CountEdits()
+    AddCount(counts, "group", groupCount)
+    AddCount(counts, "item", itemCount)
+    return #counts > 0 and { title = SHARED_TITLE, lines = WriteCountLines(counts), canSync = false } or nil
   end
 
-  return { title = canSync and TITLE or SHARED_TITLE, lines = lines, canSync = canSync }
+  local lines, canSync, isAutomatic = WriteCountLines(counts), Core.SharedGroups.CanWrite()
+  if canSync then
+    lines[#lines + 1] = isAutomatic and WRITES_ITSELF or FIRST_SYNC
+    return { title = TITLE, lines = lines, canSync = true }
+  end
+
+  return { title = S.IsSetupPending() and SETUP_TITLE or LOSS_TITLE, lines = lines, canSync = false }
+end
+
+--- Get what the footer says, or nil when nothing waits and there's nothing to cancel
+---@return table|nil
+local function GetSyncFooter()
+  local sharedCounts = CountSharedSync()
+  if sharedCounts and TSM.CountWaiting() == 0 then
+    return GetSharedFooter(sharedCounts)
+  end
+
+  -- Changes made on another TSM profile can still wait beside the shared ones
+  local counts = CountSync()
+  for _, entry in ipairs(sharedCounts or {}) do
+    AddCount(counts, entry.kind, entry.count)
+  end
+
+  local lines = WriteCountLines(counts)
+  return #lines > 0 and { title = TITLE, lines = lines, canSync = true } or nil
 end
 
 --- Get the footer as one text, for the tests
@@ -139,8 +196,8 @@ Core.Sync.SetOffer({ sync = ReloadAndSync, cancel = CancelWaitingEdits, footer =
 
 --- Run Sync from chat, for a player who can't see the footer
 local function RunSyncCommand()
-  -- RT Group Picker writes what waits, and it's part of RT Bags
-  if not Core.Sync.HasExitWriter() then
+  -- RT Group Picker writes what waits, and it's part of RT Bags. The shared groups are written without it
+  if not Core.SharedGroups.GetView() and not Core.Sync.HasExitWriter() then
     S:Print(
       "Sync needs RT Bags on (the RT Group Picker is part of it). Turn it on under Modules on the RoboTools page."
     )
@@ -149,6 +206,11 @@ local function RunSyncCommand()
 
   -- This reads TSM first, and works out the footer again
   Core.Sync.Check("command")
+  if Core.SharedGroups.HasLoss() then
+    S.AskAboutLoss()
+    return
+  end
+
   local footerState = Core.Sync.GetFooterState()
   if footerState and footerState.canSync then
     Core.Sync.RunSync()
@@ -156,7 +218,7 @@ local function RunSyncCommand()
   end
 
   if footerState then
-    S:Print("Your changes are in the shared groups. RoboTools doesn't write those into TSM yet.")
+    S:Print(footerState.title == SHARED_TITLE and NOTHING_TO_WRITE or footerState.title)
     return
   end
 
@@ -165,7 +227,7 @@ local function RunSyncCommand()
     return
   end
 
-  S:Print("RoboTools and TSM are in sync. Nothing to write.")
+  S:Print(NOTHING_TO_WRITE)
 end
 
 S.AddCommand("sync", S, "sync changes with TSM, then reload", RunSyncCommand)
@@ -224,9 +286,11 @@ end
 
 --[[
   Read what changed in TSM since the last snapshot, keep what RoboTools saves in step with it, and redraw our windows.
-  Nothing is asked, and nothing is written into TSM.
+  Nothing is written into TSM, and nothing asked but where groups went that are gone from it, once the bags open.
+  reason: which check point this is
 ]]
-function S.CheckSync()
+---@param reason string
+function S.CheckSync(reason)
   -- First, since everything below reads by the profile's name
   Core.ProfileMatch.Run()
 
@@ -240,7 +304,12 @@ function S.CheckSync()
   -- TSM drops waiting items on a switch, so there was one, seen here or not
   hasSwitched = TSM.PutBackDropped() or hasSwitched
 
+  -- What the player changed in TSM is a change of the shared groups, and crosses
   Core.SharedGroups.FollowTSM()
+  if reason == BAGS_OPENED and Core.SharedGroups.HasLoss() then
+    S.AskAboutLoss()
+  end
+
   -- Do Not Sell comes from what TSM lists for a group, so that's read again
   Core.FileSystem.ClearInferred()
   -- An older build's jobs go to their profiles, and a share that was held back once TSM can read it

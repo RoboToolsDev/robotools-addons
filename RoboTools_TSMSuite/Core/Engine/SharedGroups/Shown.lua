@@ -7,7 +7,7 @@
       delete; one from before it goes too
     Same name in the same place: one group, under the lowest ID (the oldest). Groups one account's TSM had side by side
       ("010 - Herbs", "020 - Herbs") stay apart. The same full name is always one group: two can't have one path.
-      Its number is the oldest one's, its job that of the oldest one that has any
+      Its number is the oldest one's, its job and its operations those of the oldest one that has any
     A parent that isn't in the tree (yet): the top level, so nothing is ever out of sight
 ]]
 
@@ -133,6 +133,13 @@ local function FindHomes(groups, parents)
   return homes, children
 end
 
+--- Get the stamp a group was made with. Two with the same one stay apart, whatever they're called
+---@param groupID string
+---@return string stamp
+function SharedGroups.GetMadeAt(groupID)
+  return groupID:match(MADE_AT)
+end
+
 --- Check whether a group of one set was read from one account's TSM together with a group of the other
 local function AreMadeTogether(memberIDs, otherIDs)
   for _, memberID in ipairs(memberIDs) do
@@ -189,21 +196,22 @@ local function JoinPlainNames(sets)
   return level
 end
 
---- Find the job of a set: the first one in ID order, or false when no group in it has one
-local function FindJob(groups, memberIDs)
-  local jobID
+--- Find the job or the operations of a set: those of the first one in ID order that has any, or nothing
+local function FindOldest(groups, memberIDs, field, nothing)
+  local oldestID
   for _, memberID in ipairs(memberIDs) do
-    if groups[memberID].job and (not jobID or memberID < jobID) then
-      jobID = memberID
+    if (groups[memberID][field] or nothing) ~= nothing and (not oldestID or memberID < oldestID) then
+      oldestID = memberID
     end
   end
 
-  return jobID and groups[jobID].job or false
+  return oldestID and groups[oldestID][field] or nothing
 end
 
 --[[
   Work out what shows of a tree:
-    groups: [group ID] = { id, path, fullName, parent, number, job, members }. parent is a shown group's ID, or TOP.
+    groups: [group ID] = { id, path, fullName, parent, number, job, operations, members }
+      parent: a shown group's ID, or TOP
       members: the ID of every group it stands for, its own first
     ids: [path] = group ID
     homes: [any group's ID] = the shown group its items are in, or TOP. Also for deleted groups and members
@@ -232,7 +240,8 @@ function SharedGroups.CalculateShown(tree)
         fullName = set.fullName,
         parent = parentID,
         number = groups[shownID].number,
-        job = FindJob(groups, set.members),
+        job = FindOldest(groups, set.members, "job", false),
+        operations = FindOldest(groups, set.members, "operations", ""),
         members = set.members,
       }
       shown.ids[path] = shownID
@@ -246,6 +255,29 @@ function SharedGroups.CalculateShown(tree)
     shown.homes[groupID] = shownIDs[homeID]
   end
   return shown
+end
+
+--- Find the shown group with this name in a group: the same full name first, else the oldest with the same plain name
+---@param shown table
+---@param parentID string
+---@param fullName string
+---@return string|nil groupID
+function SharedGroups.FindChild(shown, parentID, fullName)
+  local plainName, childID = Order.GetPlainName(fullName):lower(), nil
+  for groupID, group in pairs(shown.groups) do
+    if group.parent == parentID then
+      if group.fullName == fullName then
+        return groupID
+      end
+
+      local isSameName = Order.GetPlainName(group.fullName):lower() == plainName
+      if isSameName and (not childID or groupID < childID) then
+        childID = groupID
+      end
+    end
+  end
+
+  return childID
 end
 
 --[[

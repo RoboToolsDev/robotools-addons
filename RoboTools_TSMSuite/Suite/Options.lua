@@ -454,11 +454,7 @@ local function CreateSuitePage()
   anchor = AddLookAndFeel(page, anchor)
   anchor = AddModuleChecks(page, anchor)
   anchor = AddHelpTooltips(page, anchor)
-  -- Only in test builds until groups cross too. An account linked in one keeps it in any build, or it couldn't unlink
-  if Core.IsTestBuild() or Core.AccountSync.GetSavedLink() then
-    anchor = S.AddLinkedAccounts(page, anchor)
-  end
-
+  anchor = S.AddLinkedAccounts(page, anchor)
   AddHelp(page, anchor)
 
   page:AddLoader(S.RefreshReloadNeeded)

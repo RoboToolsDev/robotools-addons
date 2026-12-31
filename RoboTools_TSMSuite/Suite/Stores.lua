@@ -39,6 +39,9 @@ end, function(saved)
   S.db.global.sharedGroups = saved
 end)
 
+-- Nothing goes into TSM before the setup is done
+Core.SharedGroups.SetWriteCheck(function() return not S.IsSetupPending() end)
+
 -- What a linked account sends waits while the player is busy, but not at logout
 Core.AccountSync.UseBusyCheck(Core.UI.IsPlayerBusy)
 

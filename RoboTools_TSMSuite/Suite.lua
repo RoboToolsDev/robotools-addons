@@ -515,7 +515,11 @@ end
 
 function S:OnEnable()
   -- This has to run before RT Group Picker's exit hook, which writes or cancels what waits. The Suite starts first
-  S:RegisterEvent("PLAYER_LOGOUT", Core.ProfileMatch.Run, "following a TSM profile renamed just before a reload")
+  S:RegisterEvent("PLAYER_LOGOUT", function()
+    Core.RunSafely(S, "following a TSM profile renamed just before a reload", Core.ProfileMatch.Run)
+    -- After that one, since it goes by the profile's name
+    Core.SharedGroups.WriteOnExit(Core.Sync.IsReloading())
+  end, "writing the shared groups into TSM")
   S.CreateOptions()
   CreateMinimapButton()
   S:RegisterEvent("PLAYER_LOGIN", FinishLogin, "adding pages for turned-off modules")
@@ -525,6 +529,7 @@ function S:OnEnable()
   -- The older TSM knobs a player tuned become their levers, once
   Core.RunSafely(S, "reading your tuned TSM knobs into RoboTools' levers", Core.Prices.ImportOldLevers)
   S.AddLoginLine(S, "saying which TSM knobs RoboTools read", Core.Prices.TakeImportLine)
+  S.AddGroupLoginLines()
 
   S:RegisterEvent("PLAYER_ENTERING_WORLD", function(...)
     S.StartDev(...)

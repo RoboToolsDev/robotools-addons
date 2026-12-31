@@ -330,7 +330,7 @@ local function CreateFileNode(itemString, link, folder, loadingItems)
     link = shownLink,
     isDNS = isDNS,
     dnsFrom = dnsFrom,
-    synced = TSM.GetWaitingMove(itemString) == nil,
+    synced = not TSM.IsItemWaiting(itemString),
     kind = FileSystem.GetKind and FileSystem.GetKind(folder),
     groupType = FileSystem.GetGroupType and FileSystem.GetGroupType(folder),
   }
@@ -620,6 +620,12 @@ function FileSystem.SetGroupAttr(path, name, value)
 
   if not FileSystem.DoesGroupExist(path) then
     return false, GONE
+  end
+
+  if SharedGroups.GetView() then
+    SharedGroups.SetGroupJob(path, value or false)
+    TellChanged()
+    return true
   end
 
   local whyShared = SharedGroups.GetRefusal()

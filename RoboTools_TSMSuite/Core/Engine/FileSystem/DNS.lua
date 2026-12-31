@@ -2,13 +2,13 @@
   Do Not Sell for a group and an item. A group is Do Not Sell when TSM lists no operation of any kind for it. Nothing is
   saved for that, and a name never makes a group Do Not Sell. A click in a RoboTools window is an edit that waits for
   Sync: the windows show it at once, and Cancel drops it. Base Group never is. An item in no group is only when Blizzard
-  leaves it no way out (IsDefaultDNS).
+  leaves it no way out (IsDefaultDNS). While the shared groups are on, their operations say it and an edit crosses.
   Nothing in here prints.
 ]]
 
 local _, ns = ...
 local Core = ns.Core
-local TSM, Item, FileSystem = Core.TSM, Core.Item, Core.FileSystem
+local TSM, Item, FileSystem, SharedGroups = Core.TSM, Core.Item, Core.FileSystem, Core.SharedGroups
 local GetStore, TellChanged = FileSystem.parts.GetStore, FileSystem.parts.TellChanged
 local NOT_LOADED, GONE = Core.Config.WHY_NOT_LOADED, Core.Config.WHY_GROUP_GONE
 
@@ -95,6 +95,12 @@ function FileSystem.IsDNSGroup(path)
     return false, nil, nil
   end
 
+  local view = SharedGroups.GetView()
+  if view then
+    local isDNS = view.shown.ids[path] ~= nil and SharedGroups.HasOperations(view, path) == false
+    return isDNS, isDNS and path or nil, nil
+  end
+
   local profile = TSM.GetProfile()
   if profile ~= answersProfile then
     answers, answersProfile = {}, profile
@@ -125,6 +131,17 @@ local function GetOperationsParent(path, savedPath)
   return TSM.GetSavedGroupPath(currentPath) or ""
 end
 
+--- Check whether there's an operation to give a group
+local function CanGiveOperations(path)
+  local view = SharedGroups.GetView()
+  if view then
+    return not FileSystem.IsDNSGroup(path) or SharedGroups.CanGiveOperations(view, path)
+  end
+
+  local savedPath = TSM.GetSavedGroupPath(path)
+  return TSM.CanGiveOperations(savedPath, GetOperationsParent(path, savedPath))
+end
+
 --- Check whether Do Not Sell can be changed for a group. Off needs an operation to give it, or it says why not
 ---@param path string
 ---@param isOn boolean
@@ -138,12 +155,7 @@ function FileSystem.CanSetDNS(path, isOn)
     return false, GONE
   end
 
-  if isOn then
-    return true
-  end
-
-  local savedPath = TSM.GetSavedGroupPath(path)
-  if TSM.CanGiveOperations(savedPath, GetOperationsParent(path, savedPath)) then
+  if isOn or CanGiveOperations(path) then
     return true
   end
 
@@ -163,6 +175,15 @@ function FileSystem.SetDNS(path, isOn)
   local can, reason = FileSystem.CanSetDNS(path, isOn)
   if not can then
     return false, reason
+  end
+
+  if SharedGroups.GetView() then
+    if FileSystem.IsDNSGroup(path) ~= isOn then
+      SharedGroups.SetGroupDNS(path, isOn)
+      TellChanged()
+    end
+
+    return true
   end
 
   if ReadDNS(path, true) == isOn then

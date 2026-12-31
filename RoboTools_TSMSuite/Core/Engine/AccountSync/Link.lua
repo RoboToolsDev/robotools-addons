@@ -118,6 +118,8 @@ local function SendHostList()
     link = { id = Members.NewID(), key = Members.NewID(), keyAt = GetServerTime(), members = {}, removed = {} }
     Members.Add(link, link.id, Core.GetOwnCharacterName())
     Meeting.NoteOwnCharacters(link)
+    -- Everything starts from this account, its TSM groups too when it doesn't share them yet (SharedGroups/Account.lua)
+    link.startsGroups = Core.SharedGroups.GetSaved() == nil or nil
     AccountSync.SaveLink(link)
   end
 
@@ -261,6 +263,7 @@ local function OnWelcome(message, character)
   local hostNewLevel = type(message.isNew) == "number" and message.isNew or 0
   link.id = Members.NewID()
   link.isNew = math.max(1, math.min(math.floor(hostNewLevel) + 1, AccountSync.Settings.MOST_NEW))
+  link.takesGroups = true -- it's asked for the others' groups, also when it shared its own before
   Members.Add(link, link.id, Core.GetOwnCharacterName(), message.from)
   if oldLink then
     KeepUnlinked(link, oldLink)

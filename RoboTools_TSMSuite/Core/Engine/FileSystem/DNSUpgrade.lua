@@ -203,7 +203,8 @@ end
 function FileSystem.UpgradeDNS()
   local store = GetStore()
   local heldSettings = store and store.dnsBefore
-  if type(heldSettings) ~= "table" then
+  -- In the shared groups an edit would cross as the player's
+  if type(heldSettings) ~= "table" or Core.SharedGroups.GetRefusal() then
     return 0, {}
   end
 
