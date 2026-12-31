@@ -6,7 +6,8 @@
 
 --[[
   Saved where the Suite says (Core.UseFileSystemStore), in global.fileSystem
-  groupAttrs: { [TSM profile] = { [group path] = { dnsRole } } }, a group's job, by its path as shown
+  groupAttrs: { [TSM profile] = { [group path] = { dnsRole } } }, a group's job, by its path as shown. While the shared
+    groups are on those have the jobs that count, and these stay with TSM's own groups (SharedGroups/Account.lua)
   attrs: an older build's jobs for the whole account. Every profile reads it until JobUpgrade.lua hands it out
   jobsHeld: { [TSM profile] = its share of attrs }, for a profile TSM couldn't read at the hand-out
   dnsGroup: what was built of the shape (DNSGroup.lua has its layout)
@@ -17,7 +18,7 @@
 
 local _, ns = ...
 local Core = ns.Core
-local TSM, Item = Core.TSM, Core.Item
+local TSM, Item, SharedGroups = Core.TSM, Core.Item, Core.SharedGroups
 
 local FileSystem = {}
 Core.FileSystem = FileSystem
@@ -137,12 +138,12 @@ local function FindProfileJobs(store, name, shouldMake)
 end
 
 --[[
-  Find a profile's attributes, by group path. Nil when the settings aren't ready or TSM can't name the profile, so
+  Find a profile's own attributes, by group path. Nil when the settings aren't ready or TSM can't name the profile, so
   nothing is ever saved under no name. An older build's table answers for every profile until it's handed out, or a
   login step that asks before TSM lists its profiles would find no jobs.
   shouldMake: make the table when it's missing, for a write. Without it, nil can also mean nothing is saved yet
 ]]
-local function FindJobs(profile, shouldMake)
+local function FindOwnJobs(profile, shouldMake)
   local store = GetStore()
   if not store then
     return nil
@@ -162,6 +163,12 @@ local function FindJobs(profile, shouldMake)
   end
 
   return FindHeldJobs(store, name) or FindProfileJobs(store, name, shouldMake)
+end
+
+--- Find the attributes of the groups as shown now, only to read. A profile that is named has its own, by TSM's paths
+local function FindJobs(profile)
+  local view = profile == nil and SharedGroups.GetView()
+  return view and view.jobs or FindOwnJobs(profile)
 end
 
 --- Move every attribute to the path getNewPath(path) gives, in place, since this is the saved table
@@ -214,7 +221,7 @@ FileSystem.IsUnder = TSM.IsUnder -- (path, folder)
 
 --- Move the attributes of a group and the groups in it to a new path, in the profile in use
 local function RepathAttrs(oldPath, newPath)
-  local jobs = FindJobs()
+  local jobs = FindOwnJobs()
   if jobs then
     RepathJobs(jobs, function(path)
       return TSM.GetPathAfterMove(path, oldPath, newPath)
@@ -245,7 +252,7 @@ end
 
 -- After a Cancel, the attributes go back too, in the profile the changes were made in, whichever TSM is on now
 TSM.OnWaitingCancelled(function(unmove, profile)
-  local jobs = FindJobs(profile)
+  local jobs = FindOwnJobs(profile)
   if not jobs or not next(jobs) then
     return
   end
@@ -522,7 +529,7 @@ end
 
 --- Save one attribute. False when TSM can't name the profile it belongs to
 local function SaveAttr(path, name, value, profile)
-  local jobs = FindJobs(profile, value ~= nil)
+  local jobs = FindOwnJobs(profile, value ~= nil)
   if not jobs then
     return value == nil and TSM.GetProfileName(profile) ~= ""
   end
@@ -573,7 +580,7 @@ function FileSystem.CopyJobs(fromProfile, toProfile)
   end
 
   -- First, since it may hand the older jobs out, and that clears store.attrs
-  local jobs = FindJobs(fromProfile)
+  local jobs = FindOwnJobs(fromProfile)
   if type(store.attrs) ~= "table" then
     if type(store.groupAttrs) ~= "table" then
       store.groupAttrs = {}
@@ -606,6 +613,10 @@ function FileSystem.SetGroupAttr(path, name, value)
 
   if not FileSystem.DoesGroupExist(path) then
     return false, GONE
+  end
+
+  if SharedGroups.GetView() then
+    return false, SharedGroups.WHY_READ_ONLY
   end
 
   if value == false then

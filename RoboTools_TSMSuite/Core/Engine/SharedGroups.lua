@@ -1,7 +1,7 @@
 --[[
   The groups and items a player's linked accounts share, kept beside TSM's own, and the one rule that merges
   two accounts' copies: the later change is right, whatever order the changes come in. What shows of it is worked out in
-  SharedGroups/Shown.lua. Nothing here is saved, sent or read from TSM.
+  SharedGroups/Shown.lua, and SharedGroups/Account.lua saves this account's. Nothing here is sent or read from TSM.
 
   A tree is plain data: { latestAt, groups = { [group ID] = group }, items = { [itemString] = item text } }
     group: { name, parent, number, job, deleted, stamps = { [field] = stamp } }. Each field has a stamp of its own, so a
@@ -58,20 +58,22 @@ end
 
 --[[
   Get an ID no group in the tree has. madeAt is the stamp the group is made with, which is how one that nobody moved is
-  known, or BuildStamp of the time TSM's groups were read, the same for all of them
+  known, or BuildStamp of the time TSM's groups were read, the same for all of them. With many to make, lastCount is
+  what the one before gave, so none of them counts up from 1
 ]]
 ---@param tree table
 ---@param madeAt string
----@return string groupID
-function SharedGroups.NewGroupID(tree, madeAt)
-  local count = 0
+---@param lastCount integer|nil
+---@return string groupID, integer count
+function SharedGroups.NewGroupID(tree, madeAt, lastCount)
+  local count = lastCount or 0
   local groupID
   repeat
     count = count + 1
     groupID = GROUP_ID_FORMAT:format(madeAt, count)
   until not tree.groups[groupID]
 
-  return groupID
+  return groupID, count
 end
 
 --- Reading and changing

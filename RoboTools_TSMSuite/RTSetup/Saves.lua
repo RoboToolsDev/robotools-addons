@@ -288,9 +288,13 @@ end
   windows, and a reload asked for after that can be blocked.
 ]]
 
---- Check that TSM's data is what this version expects, and that a backup can be kept
-local function CanWrite()
+--- Check that TSM's data is what this version expects, that no shared groups are in the way, and a backup can be kept
+local function CanWrite(isPreferred)
   local ok, reason = M.CanUseTSMData()
+  if ok then
+    ok, reason = M.CanChangeGroups(isPreferred)
+  end
+
   if not ok then
     return false, reason
   end
@@ -310,7 +314,7 @@ function M.CanApply(snapshot, mode)
     return false, CANT_READ_SETUP
   end
 
-  local ok, reason = CanWrite()
+  local ok, reason = CanWrite(snapshot == nil)
   if not ok then
     return false, reason
   end

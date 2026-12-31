@@ -33,6 +33,12 @@ end, function(saved)
   S.db.global.accountSync = saved
 end)
 
+Core.SharedGroups.UseStore(function()
+  return S.db and S.db.global.sharedGroups
+end, function(saved)
+  S.db.global.sharedGroups = saved
+end)
+
 -- What a linked account sends waits while the player is busy, but not at logout
 Core.AccountSync.UseBusyCheck(Core.UI.IsPlayerBusy)
 

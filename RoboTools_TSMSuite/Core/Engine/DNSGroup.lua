@@ -189,6 +189,10 @@ end
 
 --- Check whether any item sits in a group, waiting moves counted. With a profile it's that one's saved items instead
 local function HasItems(path, profile)
+  if Core.SharedGroups.GetView() and not profile then
+    return TSM.CountGroupItems()[path] ~= nil
+  end
+
   local items = TSM.GetProfileTable("groupItems", profile)
   for itemString, itemPath in pairs(items or {}) do
     local folder = itemPath
@@ -411,11 +415,12 @@ end
 --[[
   Give the shape's jobs back to groups that look like ours: the right name, place and order number, and it can take the
   job. For settings that never knew them, like on a new PC. It's saved in RoboTools only: nothing is written into TSM.
+  Never while the shared groups are on: those know their jobs, and a job is a change there, which is the player's.
 ]]
 ---@return integer taken
 function DNSGroup.TakeBack()
   local section = GetSection()
-  if not section then
+  if not section or Core.SharedGroups.GetView() then
     return 0
   end
 

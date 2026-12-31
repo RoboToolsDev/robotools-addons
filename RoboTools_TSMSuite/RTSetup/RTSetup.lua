@@ -274,11 +274,22 @@ function M.CanUseTSMData()
   return true
 end
 
+--- Check that the groups linked accounts share don't stand in a write's way
+---@param isPreferred boolean|nil whether it's an Apply of the Preferred settings, which goes into our own TSM profile
+---@return boolean ok, string|nil reason
+function M.CanChangeGroups(isPreferred)
+  if Core.SharedGroups.IsReadOnly(isPreferred and M.GetTargetProfile() or nil) then
+    return false, Core.SharedGroups.WHY_READ_ONLY
+  end
+
+  return true
+end
+
 --- Check whether a choice would change anything in TSM. No mode means Start fresh
 ---@param mode string|nil
 ---@return boolean
 function M.CanApplyPreferred(mode)
-  if not M.CanUseTSMData() then
+  if not M.CanUseTSMData() or not M.CanChangeGroups(true) then
     return false
   end
   return M.HasChanges(nil, mode) and true or false

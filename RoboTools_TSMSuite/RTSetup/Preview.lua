@@ -145,6 +145,10 @@ function M.GetCantApplyReason(snapshot)
   end
 
   local ok, reason = M.CanUseTSMData()
+  if ok then
+    ok, reason = M.CanChangeGroups(snapshot == nil)
+  end
+
   if not ok then
     return tostring(reason)
   end
