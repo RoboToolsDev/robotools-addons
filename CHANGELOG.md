@@ -21,6 +21,7 @@
 - An item you just moved no longer ends up in no group at all. It could happen after renaming or moving its Do Not Sell group, after switching your TSM profile and back, or when you renamed or deleted its old or new group in TSM before the Sync.
 - An item you put in a new Do Not Sell group stays there when you rename that group before the Sync.
 - Moving an item into a group and then deleting that group no longer says TSM didn't keep it after the Sync.
+- Put an item in a group that isn't inside another one and then delete that group, and the item shows in no group right away. It used to show in its old group until the Sync.
 - An item that's already Do Not Sell isn't told to go into a Do Not Sell group anymore.
 - Fixed two words running into each other in an item's Properties.
 

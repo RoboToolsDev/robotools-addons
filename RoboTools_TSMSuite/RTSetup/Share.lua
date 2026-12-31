@@ -19,7 +19,9 @@ local NEWER_STRING = "That setup string comes from a newer RoboTools: TSM Enhanc
   .. "then import it."
 local NEEDS_TSM = "That setup string can't be read until TradeSkillMaster is loaded."
 local DAMAGED = "That setup string is damaged. Copy the whole string and try again."
-local MAX_STRING = 4 * 1024 * 1024 -- characters, as pasted and once unpacked
+local MAX_STRING = 2 ^ 21 -- characters, as pasted and once unpacked
+-- Characters of a D payload, which can unpack to a thousand times as many. Room for some 20,000 items
+local MAX_PACKED = 2 ^ 18
 local MAX_LABEL_LENGTH, MAX_INFO_LENGTH = 60, 32 -- the label's, and the date's and TSM version's
 -- The kinds of TSM operation that are shared. Not Mailing: those name the player's characters
 M.SHARED_KINDS = {
@@ -227,18 +229,26 @@ end
 
 --- Unpack a compressed payload, or return nil and why
 local function ReadCompressedPayload(payload)
+  if #payload > MAX_PACKED then
+    return nil, NOT_VALID
+  end
+
   local deflate = GetLibDeflate()
   if not deflate then
     return nil, NEEDS_TSM
   end
 
   local compressed = deflate:DecodeForPrint(payload)
-  local unpacked = compressed and deflate:DecompressDeflate(compressed)
-  if type(unpacked) ~= "string" then
+  if not compressed then
     return nil, DAMAGED
   end
 
-  -- A short string can unpack into a huge one
+  -- Not with LibDeflate: a huge one would freeze the game. This can raise an error on a damaged one
+  local isRead, unpacked = pcall(C_EncodingUtil.DecompressString, compressed)
+  if not isRead or type(unpacked) ~= "string" then
+    return nil, DAMAGED
+  end
+
   if #unpacked > MAX_STRING then
     return nil, NOT_VALID
   end
