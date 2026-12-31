@@ -6,7 +6,8 @@
     Deleted: its items go up to the nearest group above that shows. So does a group made, renamed or moved after that
       delete; one from before it goes too
     Same name in the same place: one group, under the lowest ID (the oldest). Groups one account's TSM had side by side
-      ("010 - Herbs", "020 - Herbs") stay apart. The same full name is always one group: two can't have one path
+      ("010 - Herbs", "020 - Herbs") stay apart. The same full name is always one group: two can't have one path.
+      Its number is the oldest one's, its job that of the oldest one that has any
     A parent that isn't in the tree (yet): the top level, so nothing is ever out of sight
 ]]
 
@@ -188,6 +189,18 @@ local function JoinPlainNames(sets)
   return level
 end
 
+--- Find the job of a set: the first one in ID order, or false when no group in it has one
+local function FindJob(groups, memberIDs)
+  local jobID
+  for _, memberID in ipairs(memberIDs) do
+    if groups[memberID].job and (not jobID or memberID < jobID) then
+      jobID = memberID
+    end
+  end
+
+  return jobID and groups[jobID].job or false
+end
+
 --[[
   Work out what shows of a tree:
     groups: [group ID] = { id, path, fullName, parent, number, job, members }. parent is a shown group's ID, or TOP.
@@ -219,7 +232,7 @@ function SharedGroups.CalculateShown(tree)
         fullName = set.fullName,
         parent = parentID,
         number = groups[shownID].number,
-        job = groups[shownID].job,
+        job = FindJob(groups, set.members),
         members = set.members,
       }
       shown.ids[path] = shownID
