@@ -8,6 +8,7 @@
   account: this account's ID in the stamps
   tree: the groups and items (SharedGroups.lua has its shape)
   tsmGroups: { [group path in TSM] = group ID }, which of them TSM has here, and under what path
+  edits: what Cancel would put back, nil when there's nothing (Edits.lua has its shape)
 ]]
 
 local _, ns = ...
@@ -17,7 +18,7 @@ local TSM, FileSystem, SharedGroups = Core.TSM, Core.FileSystem, Core.SharedGrou
 local TOP, BASE_GROUP = SharedGroups.TOP, TSM.BASE_GROUP
 local WHY_ON = "The shared groups are on already."
 local WHY_WAITING = "Some of your group changes still wait. Sync or Cancel them first."
-SharedGroups.WHY_READ_ONLY = "The shared groups can't be changed yet. Nothing was changed."
+SharedGroups.WHY_NOT_YET = "RoboTools can't do this with the shared groups yet. Nothing was changed."
 
 local getStore -- callback() -> the saved table above, or nil while they're off
 local setStore -- callback(table or nil): puts another one in its place
@@ -102,9 +103,16 @@ function SharedGroups.IsReadOnly(profile)
   return SharedGroups.GetView() ~= nil or (saved ~= nil and profile ~= nil and saved.profile == profile)
 end
 
---- Work the view out again at the next read, and have everything that shows a group redraw
-function SharedGroups.TellChanged()
+--- Work the view out again at the next read
+local function ForgetView()
   currentView = nil
+end
+
+SharedGroups.parts = { ForgetView = ForgetView } -- for Edits.lua
+
+--- Work the view out again, and have everything that shows a group redraw
+function SharedGroups.TellChanged()
+  ForgetView()
   FileSystem.Refresh()
   TSM.TellGroupsChanged()
 end
@@ -115,6 +123,14 @@ local function GetOwnPath(view, itemString)
   if groupID and groupID ~= TOP then
     return view.shown.groups[groupID].path
   end
+end
+
+--- Check whether an item was put in a group itself, one that shows
+---@param view table
+---@param itemString string
+---@return boolean
+function SharedGroups.HasOwnGroup(view, itemString)
+  return GetOwnPath(view, itemString) ~= nil
 end
 
 --- Get the path of an item's group, or nil. As in TSM, one with no group of its own is where its base item is
@@ -236,7 +252,7 @@ end
 function SharedGroups.FollowTSM()
   local saved = SharedGroups.GetSaved()
   if saved and saved.profile and MatchGroups(saved) then
-    currentView = nil
+    ForgetView()
   end
 end
 

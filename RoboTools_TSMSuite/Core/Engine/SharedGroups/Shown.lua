@@ -266,6 +266,14 @@ function SharedGroups.KeepCuts(tree, account)
   return cuts
 end
 
+--- Check whether a stamp of a parent is KeepCuts' for the move with the other stamp, whichever account wrote it
+---@param stamp string
+---@param movedAt string
+---@return boolean
+function SharedGroups.IsCutOf(stamp, movedAt)
+  return tonumber(stamp:match(TIME)) == tonumber(movedAt:match(TIME)) + 1
+end
+
 --- Get the shown group an item is in: TOP when it's in none, or its group isn't here yet. nil: the tree doesn't know it
 ---@param tree table
 ---@param shown table CalculateShown's answer for this tree

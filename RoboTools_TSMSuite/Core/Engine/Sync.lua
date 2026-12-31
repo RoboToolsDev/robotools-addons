@@ -348,7 +348,7 @@ end
 
 --- Sync and Cancel: the Suite offers them, the footers show them
 
-local offer = {} -- { sync = callback, cancel = callback, footer = callback() -> { title, lines } or nil }
+local offer = {} -- { sync = callback, cancel = callback, footer = callback() -> { title, lines, canSync } or nil }
 local footerListeners = Core.Listeners.NewList("Sync", "showing what waits for Sync")
 --[[
   What every footer shows. isDirty = work it out at the next read. busyCount = inside Sync, Cancel or a check: redraw
@@ -414,6 +414,7 @@ end
 local function AskFooter()
   local footerWords = offer.footer and Core.RunSafely("Sync", "saying what Sync writes", offer.footer)
   local waitingCount = TSM.CountWaiting()
+  local sharedGroupCount, sharedItemCount = Core.SharedGroups.CountEdits()
   if type(footerWords) ~= "table" then
     if waitingCount == 0 then
       return nil
@@ -428,11 +429,15 @@ local function AskFooter()
   return {
     title = tostring(footerWords.title or ""),
     lines = type(footerWords.lines) == "table" and footerWords.lines or {},
-    canCancel = waitingCount > 0,
+    canCancel = waitingCount + sharedGroupCount + sharedItemCount > 0,
+    canSync = footerWords.canSync ~= false,
   }
 end
 
---- Get what the footers show: { title, lines = { "2 group changes" }, canCancel }, or nil = in sync, no footer
+--[[
+  Get what the footers show, or nil = in sync, no footer: { title, lines = { "2 group changes" }, canCancel, canSync }.
+  canSync is false when only the shared groups have changes: those aren't written into TSM yet
+]]
 ---@return table|nil
 function Sync.GetFooterState()
   if footer.isDirty then

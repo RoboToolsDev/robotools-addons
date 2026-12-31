@@ -279,7 +279,7 @@ end
 ---@return boolean ok, string|nil reason
 function M.CanChangeGroups(isPreferred)
   if Core.SharedGroups.IsReadOnly(isPreferred and M.GetTargetProfile() or nil) then
-    return false, Core.SharedGroups.WHY_READ_ONLY
+    return false, Core.SharedGroups.WHY_NOT_YET
   end
 
   return true

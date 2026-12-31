@@ -43,12 +43,12 @@ end
 --[[
   Turn an older build's own folders into waiting new groups, and their items into waiting moves. What TSM has by now is
   forgotten, and the rest waits again at every login. A name never makes a group Do Not Sell. Call it at login, after
-  TSM.StartMoves.
+  TSM.StartMoves. Not while the shared groups are on: there it would count as the player's own change.
 ]]
 ---@return integer queued how many groups and moves it queued
 function FileSystem.UpgradeOldFolders()
   local store = GetStore()
-  if not store then
+  if not store or Core.SharedGroups.GetView() then
     return 0
   end
 

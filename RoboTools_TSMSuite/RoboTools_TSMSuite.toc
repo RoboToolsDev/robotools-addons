@@ -67,6 +67,7 @@ Core\Engine\DNSGroupWrite.lua
 Core\Engine\ProfileData.lua
 Core\Engine\ProfileMatch.lua
 Core\Engine\SharedGroups\Account.lua
+Core\Engine\SharedGroups\Edits.lua
 Core\Engine\OrderPlan.lua
 Core\Engine\Suggest.lua
 Core\Engine\MailTargets.lua
