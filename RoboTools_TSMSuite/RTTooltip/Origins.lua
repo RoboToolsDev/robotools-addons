@@ -1,6 +1,4 @@
--- RT Tooltip: where a source comes from, for the options page: who (the Data Source column, and "From: <who>" in its
--- hover) and a 5 to 10 word line.
--- Looked up by the source's lowercase key, never by TSM's label (TSM translates its labels). No frames here.
+-- RT Tooltip: where a source comes from, for the options page. By its key, since TSM translates its labels
 
 local _, ns = ...
 local Core = ns.Core
@@ -8,14 +6,13 @@ local M = ns.RTTooltip
 local Flags = Core.Flags
 local NET_SOURCES = Core.Config.NET_SOURCES
 
-local FROM_RT = Core.Config.TITLE:match("^[^:]+") -- (the Suite's own name, before the ": TSM ...")
+local FROM_RT = Core.Config.TITLE:match("^[^:]+") -- the Suite's own name, before the ": TSM ..."
 local FROM_TSM, FROM_GAME = "TradeSkillMaster", "Blizzard"
--- key -> { from, line }. RoboTools' are the sources RT Setup adds to TSM (the flags, each row's meaning in
--- Core.Flags, and the nets they're worked out from by their names in Core.Config); an add-on's say which add-on (TSM
--- reads their prices for it).
+
+-- [key] = { from, line }. The flags are added below
 local SOURCE_ORIGINS = {
   [NET_SOURCES.ahNet] = { FROM_RT, "What you'd net selling it on the AH." },
-  ["rt:heading"] = { FROM_RT, "The title over your lines." }, -- (M.HEADING_SOURCE)
+  ["rt:heading"] = { FROM_RT, "The title over your lines." }, -- M.HEADING_SOURCE
   ahprofit = { FROM_RT, "Predicted sale price after the AH cut and deposits." },
   craftvalue = { FROM_RT, "The best of its AH, disenchant or vendor value." },
   crashing = { FROM_RT, "1 when the recent price fell well below market." },
@@ -50,7 +47,7 @@ local SOURCE_ORIGINS = {
   ["rt:header"] = { FROM_RT, "Your own title for the lines under it." },
   ["rt:divider"] = { FROM_RT, "Splits the lines above it from those below." },
   ["rt:tsmgroup"] = { FROM_RT, "Debug: the TSM group this item sits in." },
-  -- TSM's own (AuctionDB, Accounting, Crafting, its operations, your inventory)
+  -- TSM's own
   dbmarket = { FROM_TSM, "Your realm's market value, from TSM's AuctionDB data." },
   dbminbuyout = { FROM_TSM, "Lowest buyout on your realm's AH in TSM's data." },
   dbrecent = { FROM_TSM, "Your realm's market value from the most recent data." },
@@ -84,7 +81,7 @@ local SOURCE_ORIGINS = {
   shoppingopmax = { FROM_TSM, "Max price from its Shopping operation in TSM." },
   sniperopmax = { FROM_TSM, "Max price from its Sniper operation in TSM." },
   numinventory = { FROM_TSM, "How many you own across all your characters." },
-  -- The game's own item data (TSM passes it on)
+  -- The game's own item data, which TSM passes on
   vendorbuy = { FROM_GAME, "What a vendor charges you to buy it." },
   [NET_SOURCES.vendorSell] = { FROM_GAME, "What a vendor pays when you sell it." },
   itemquality = { FROM_GAME, "The item's quality, from poor to legendary." },
@@ -102,24 +99,34 @@ local SOURCE_ORIGINS = {
   ahdbminbid = { "AHDB", "Lowest bid the AHDB add-on saw." },
   ahdbmedianbuyout = { "AHDB", "Median buyout the AHDB add-on saw." },
 }
--- The flags, under their names now and from before their rename (a TSM setup from then still has them)
-for _, key in ipairs(Flags.Keys()) do
-  local row = Flags.Row(key)
-  if row.source and row.meaning then SOURCE_ORIGINS[row.source] = { FROM_RT, row.meaning } end
-  if row.oldSource then
-    SOURCE_ORIGINS[row.oldSource] = { FROM_RT, "Old name of RoboTools' " .. row.suggestion .. " flag." }
+
+-- The flags, under their names now and from before their rename, which an older TSM setup still has
+for _, key in ipairs(Flags.GetKeys()) do
+  local flag = Flags.GetRow(key)
+  if flag.source and flag.meaning then
+    SOURCE_ORIGINS[flag.source] = { FROM_RT, flag.meaning }
+  end
+
+  if flag.oldSource then
+    SOURCE_ORIGINS[flag.oldSource] = { FROM_RT, "Old name of RoboTools' " .. flag.suggestion .. " flag." }
   end
 end
+
 M.SOURCE_ORIGINS = SOURCE_ORIGINS
 
--- Where a source comes from: who ("Blizzard", "TradeSkillMaster", "RoboTools" or the add-on's name) and a short line
--- about it. tsmLabel = TSM's description of it (nil for a custom source); isCustom = one of your TSM custom sources.
--- A source not in the table: your own custom source, or another of TSM's with its description as the line.
+--- Get where a source comes from: who, and a short line about it
 ---@return string from
 ---@return string line
-function M.SourceOrigin(source, tsmLabel, isCustom)
+function M.GetSourceOrigin(source, tsmLabel, isCustom)
   local origin = SOURCE_ORIGINS[strtrim(source or ""):lower()]
-  if origin then return origin[1], origin[2] end
-  if isCustom then return FROM_TSM, "Your own custom source, made in TSM." end
+  if origin then
+    local from, line = origin[1], origin[2]
+    return from, line
+  end
+
+  if isCustom then
+    return FROM_TSM, "Your own custom source, made in TSM."
+  end
+
   return FROM_TSM, tsmLabel or "A TSM price source."
 end

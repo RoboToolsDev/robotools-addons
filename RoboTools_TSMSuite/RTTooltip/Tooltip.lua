@@ -1,245 +1,396 @@
--- RT Tooltip: what you see. Adds the price block to item tooltips (laid out like a TSM tooltip section),
--- priced for the whole stack while the stack total key (Shift unless changed) is held. The lines and their
--- values come from RTTooltip.lua (the module's logic); this file never touches TSM. It makes the rows, and Drawing.lua
--- puts them on the tooltip.
+-- RT Tooltip: turns the lines' values into rows on the item tooltips. Drawing.lua puts them there
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTTooltip
 local Theme = Core.Theme
 
--- ============================================================================
--- Colors: the heading in the player's TSM theme's gold, lines in its text color; flags and % in TSM's fixed
--- auction percent colors (the same in every theme), the trend in TSM's green / red
--- ============================================================================
-
 local FLAG_PERCENT = 50 -- a flag line is the green TSM gives 50% to 80%
-M.FLAG_COLOR = { Theme.PercentColor(FLAG_PERCENT) }
+M.FLAG_COLOR = { Theme.GetPercentColor(FLAG_PERCENT) }
 
--- Default heading / text colors: the TSM theme's gold and text color
-function M.DefaultHeadingColor()
-  return Theme.Palette().accent
+local FormatGold = Core.Item.GetMoneyText
+
+-- TSM's caret, from its own icon file. It points down, and swapping its top and bottom (%s) points it up
+local CARET = "|T" .. Core.UI.ICON_FILE .. ":12:12:0:0:256:256:134:146:%s:%d:%d:%d|t"
+local CARET_UP, CARET_DOWN = "104:92", "92:104"
+
+-- One plain dash for no trend, since TSM's own "[---]" read as noise
+local NO_TREND = "-"
+M.NO_VALUE = NO_TREND
+
+-- The part of the game's modifier name ("LSHIFT", "RCTRL") each choice looks for
+local MODIFIER_TOKENS = { ctrl = "CTRL", alt = "ALT", shift = "SHIFT" }
+
+local STACK_COUNT_RETURN = 4 -- GetInboxItem and GetSendMailItem give the stack size as their 4th return
+
+--- Get the color of a heading without one of its own
+function M.GetDefaultHeadingColor()
+  return Theme.GetPalette().accent
 end
 
-function M.DefaultTextColor()
-  return Theme.Palette().text
+--- Get the color of a line without one of its own
+function M.GetDefaultTextColor()
+  return Theme.GetPalette().text
 end
 
-function M.HeadingColor()
-  return M.db.global.headingColor or M.DefaultHeadingColor()
+function M.GetHeadingColor()
+  return M.db.global.headingColor or M.GetDefaultHeadingColor()
 end
 
--- A line's color: its own, or the default for its format (a header's and a table's title: the block's own heading's)
-function M.LineColor(line)
-  if line.format == "header" or line.format == M.BLOCK_FORMAT then return line.color or M.HeadingColor() end
-  return line.color or (line.format == "flag" and M.FLAG_COLOR or M.DefaultTextColor())
+--- Get a line's color: its own, or its format's
+function M.GetLineColor(line)
+  if line.color then
+    return line.color
+  end
+
+  if line.format == "header" or line.format == M.BLOCK_FORMAT then
+    return M.GetHeadingColor()
+  end
+
+  if line.format == "flag" then
+    return M.FLAG_COLOR
+  end
+
+  return M.GetDefaultTextColor()
 end
 
--- ============================================================================
--- Formatting a value
--- ============================================================================
+--- Formatting a value
 
--- A number as text: one decimal for a small fraction (1.5), else rounded with thousands separators (12,345)
+--- Format a number: one decimal for a small fraction, else rounded with thousands separators
 local function FormatNumber(value)
-  if value ~= math.floor(value) and math.abs(value) < 100 then return ("%.1f"):format(value) end
+  if value ~= math.floor(value) and math.abs(value) < 100 then
+    return ("%.1f"):format(value)
+  end
+
   value = math.floor(value + 0.5)
   local addSeparators = FormatLargeNumber or BreakUpLargeNumbers
   return addSeparators and addSeparators(value) or tostring(value)
 end
 
--- Copper as gold/silver/copper with coin icons (the core's one money look, the same as the bags')
-local FormatGold = Core.Item.MoneyText
-
--- TSM's 12x12 caret from its own icon file (Media/IconPack.tga, LibTSMApp Config/TexturePacks.lua),
--- tinted like TSM tints it. The game's texture code is |Tfile:height:width:x:y:sheetWidth:sheetHeight:
--- left:right:top:bottom:r:g:b|t. The caret sits at 134-146 across and 92-104 down the sheet and points down;
--- giving its top / bottom the other way round (%s) points it up.
-local CARET = "|T" .. Core.UI.ICON_FILE .. ":12:12:0:0:256:256:134:146:%s:%d:%d:%d|t"
-local CARET_UP, CARET_DOWN = "104:92", "92:104"
-
--- "[^3%]" in TSM's green (0% counts as up, like TSM), "[v1%]" in its red, one plain dash with no trend (TSM's own
--- "[---]" read as noise)
-local NO_TREND = "-"
-M.NO_VALUE = NO_TREND -- (a table's cell with nothing to say reads the same)
+--- Format a trend: "[^3%]" in TSM's green (0% counts as up, like TSM), "[v1%]" in its red
 function M.FormatTrend(trend)
-  if not trend then return NO_TREND end
+  if not trend then
+    return NO_TREND
+  end
+
   local isUp = trend >= 0
-  local r, g, b = unpack(isUp and Theme.POSITIVE or Theme.NEGATIVE) -- (0 to 255, what the texture code takes)
+
+  -- These are 0 to 255, what the texture code takes
+  local r, g, b = unpack(isUp and Theme.POSITIVE or Theme.NEGATIVE)
   local caret = CARET:format(isUp and CARET_UP or CARET_DOWN, r, g, b)
-  return "[" .. caret .. Theme.Code(isUp and "positive" or "negative") .. ("%d%%|r"):format(math.abs(trend)) .. "]"
+  return "[" .. caret .. Theme.GetCode(isUp and "positive" or "negative") .. ("%d%%|r"):format(math.abs(trend)) .. "]"
 end
 
--- The text for one value, or nil when the line should be hidden. quantity (default 1) multiplies
--- gold values only, like TSM's own tooltip with Shift held on a stack. reference: the trend line's
--- reference value (M.TrendReference), false when TSM has none for this item, nil = just the price.
+--- Format one value, or return nil when the line should be hidden. quantity multiplies gold values only
 function M.FormatValue(line, value, quantity, reference)
-  if type(value) ~= "number" then return nil end
-  if line.format == "flag" then return value > 0 and "" or nil end
-  if line.hideZero and value == 0 then return nil end
-  if line.format == "gold" then return FormatGold(value * (quantity or 1)) end
+  if type(value) ~= "number" then
+    return nil
+  end
+
+  if line.format == "flag" then
+    return value > 0 and "" or nil
+  end
+
+  if line.hideZero and value == 0 then
+    return nil
+  end
+
+  if line.format == "gold" then
+    return FormatGold(value * (quantity or 1))
+  end
+
   if line.format == "trend" then
     local gold = FormatGold(value * (quantity or 1))
-    if reference == nil then return gold end -- called without a reference: just the price
-    return M.FormatTrend(M.Trend(value, reference)) .. " " .. gold
+    if reference == nil then
+      return gold
+    end
+
+    return M.FormatTrend(M.CalculateTrend(value, reference)) .. " " .. gold
   end
-  if line.format == "percent" then return Theme.PercentCode(value) .. FormatNumber(value) .. "%|r" end
+
+  if line.format == "percent" then
+    return Theme.GetPercentCode(value) .. FormatNumber(value) .. "%|r"
+  end
+
   return FormatNumber(value)
 end
 
--- ============================================================================
--- The block on item tooltips
--- ============================================================================
+--- Our lines on item tooltips
 
--- Whether the block shows now (global.show). A Custom key with nothing bound yet shows it (it never vanishes
--- silently: the options page says no key is bound), and so does a value this version doesn't know.
-local function ShouldShowBlock()
+--- Check whether our lines show now. A Custom key with nothing bound yet shows them, so they never vanish silently
+local function ShouldShowLines()
   local show = M.db.global.show
-  if not M.KEY_OFFERED[show] then return true end
-  if show == "custom" and not Core.Keybinds.KeyText(M.SHOW_ACTION) then return true end
-  return Core.Keybinds.ChoiceHeld(show, M.SHOW_ACTION)
+  if not M.KEY_OFFERED[show] then
+    return true
+  end
+
+  if show == "custom" and not Core.Keybinds.FindKeyText(M.SHOW_ACTION) then
+    return true
+  end
+
+  return Core.Keybinds.IsChoiceHeld(show, M.SHOW_ACTION)
 end
 
--- The part of the game's modifier name ("LSHIFT", "RCTRL") each modifier choice looks for
-local MODIFIER_TOKENS = { ctrl = "CTRL", alt = "ALT", shift = "SHIFT" }
-
--- Redraws the tooltip being shown (a show or stack key went down or up)
+--- Redraw the item tooltips on screen
 local function RefreshTooltip()
-  if GameTooltip and GameTooltip:IsShown() and GameTooltip.RefreshData then GameTooltip:RefreshData() end
+  for _, itemTooltip in ipairs({ GameTooltip, ItemRefTooltip }) do
+    -- Only with an item on it: a player's or a mob's can hold secret colors in a fight, and our redraw errors on them
+    local hasItem = Core.GetReadable(itemTooltip:IsShown()) and Core.Item.GetTooltipLink(itemTooltip)
+    if hasItem and itemTooltip.RefreshData then
+      itemTooltip:RefreshData()
+    end
+  end
 end
 
--- The two rows in the game's Keybindings (Bindings.xml); the key going down or up redraws the tooltip
+-- The two rows in the game's Keybindings (Bindings.xml)
 Core.Keybinds.Register(M, M.SHOW_ACTION, "RT Tooltip: show prices", RefreshTooltip)
 Core.Keybinds.Register(M, M.STACK_ACTION, "RT Tooltip: stack total", RefreshTooltip)
 
-local STACK_COUNT_RETURN = 4 -- the game's GetInboxItem / GetSendMailItem give the stack size as their 4th return
-
--- How many the hovered slot holds, read like TSM does: bag / bank / reagent bag / warbank slots through
--- the item's GUID, mailbox items through the tooltip's getter. 1 for anything else.
-local function StackCount(tooltip, data)
-  local location = Core.Item.TooltipBagLocation(data)
+--- Count how many the hovered slot holds, or 1 for anything else
+local function CountStack(tooltip, tooltipData)
+  local location = Core.Item.GetTooltipBagLocation(tooltipData)
   if location then
-    if C_Item.GetStackCount then return C_Item.GetStackCount(location) end
-    local entry = Core.Bags.SlotAt(location.bagID, location.slotIndex)
+    if C_Item.GetStackCount then
+      return C_Item.GetStackCount(location)
+    end
+
+    local entry = Core.Bags.FindSlot(location.bagID, location.slotIndex)
     return entry and entry.count
   end
+
   -- Otherwise ask the game function that filled the tooltip, with the arguments it was called with
-  local filledBy = Core.Item.TooltipSource(tooltip)
-  local getter, args = filledBy and filledBy.getterName, filledBy and filledBy.getterArgs
-  if type(args) ~= "table" then return 1 end
-  if getter == "GetInboxItem" and GetInboxItem then -- (mail index, attachment index)
-    return (select(STACK_COUNT_RETURN, GetInboxItem(args[1], args[2] or 1)))
+  local filledBy = Core.Item.GetTooltipSource(tooltip)
+  local getterName, getterArguments = filledBy and filledBy.getterName, filledBy and filledBy.getterArgs
+  if type(getterArguments) ~= "table" then
+    return 1
   end
-  if getter == "GetSendMailItem" and GetSendMailItem then -- (attachment index)
-    return (select(STACK_COUNT_RETURN, GetSendMailItem(args[1])))
+
+  if getterName == "GetInboxItem" and GetInboxItem then
+    return (select(STACK_COUNT_RETURN, GetInboxItem(getterArguments[1], getterArguments[2] or 1)))
   end
-  if getter == "GetBagItem" then -- (bag, slot)
-    local entry = Core.Bags.SlotAt(args[1], args[2])
+
+  if getterName == "GetSendMailItem" and GetSendMailItem then
+    return (select(STACK_COUNT_RETURN, GetSendMailItem(getterArguments[1])))
+  end
+
+  if getterName == "GetBagItem" then
+    local entry = Core.Bags.FindSlot(getterArguments[1], getterArguments[2])
     return entry and entry.count
   end
+
   return 1
 end
-M.StackCount = StackCount
 
--- The stack size to price while the stack total key is held (global.stackKey, Shift unless changed; 1 without
--- the key, for single items, or if it can't be read)
-local function Quantity(tooltip, data)
-  if not Core.Keybinds.ChoiceHeld(M.db.global.stackKey, M.STACK_ACTION) then return 1 end
-  -- (the extra parentheses keep it to one value: with no stack size to read there's nothing returned at all,
-  -- and tonumber() with nothing is an error)
-  local stackSize = tonumber((Core.SafeCall(M, "reading the stack size", StackCount, tooltip, data)))
+M.CountStack = CountStack
+
+--- Get the stack size to price while the stack total key is held, else 1
+local function GetQuantity(tooltip, tooltipData)
+  if not Core.Keybinds.IsChoiceHeld(M.db.global.stackKey, M.STACK_ACTION) then
+    return 1
+  end
+
+  -- The extra parentheses keep it to one value: with nothing to read nothing is returned, and tonumber() errors on that
+  local stackSize = tonumber((Core.RunSafely(M, "reading the stack size", CountStack, tooltip, tooltipData)))
   return stackSize and stackSize > 1 and math.floor(stackSize) or 1
 end
 
--- The Suggest's line as a row: what to do with the copy being hovered ("Suggest: Vendor Item"), "Suggest: DNS" for one
--- you keep (never why). Each answer has its own color until the player picks one for the line. Nothing to do with it
--- (soulbound with no vendor value, say): "No Suggestion", so it doesn't read as a missing line; or nil when no line
--- has a value to go by (TSM may just not know the item).
+--- Make the Suggest's row: what to do with the copy being hovered
 ---@param line table
----@param suggest table M.SuggestForCopy's
+---@param suggest table M.GetSuggestForCopy's
 ---@param hasValue boolean
 ---@return table|nil
-function M.SuggestRow(line, suggest, hasValue)
+function M.BuildSuggestRow(line, suggest, hasValue)
   if not (suggest.isKept or suggest.kind) then
-    return hasValue and { label = Core.Config.NO_SUGGESTION, flag = true, color = { Theme.Color("textDim") } } or nil
-  end
-  local flag = not suggest.isKept and Core.Flags.Row(suggest.kind)
-  local ownColor = flag and (flag.color or M.FLAG_COLOR) or M.DefaultTextColor()
-  local name = line.label ~= "" and line.label or Core.Config.SUGGEST_NAME
-  return { label = name .. ": " .. Core.Suggest.Text(suggest), flag = true, color = line.color or ownColor }
-end
-
-local function AddBlock(tooltip, data)
-  if tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip then return end
-  if not ShouldShowBlock() then return end
-  local link = Core.Item.TooltipLink(tooltip)
-  if not Core.Item.ItemID(link) then return end -- (not an item: nothing to price)
-  local itemString = M.ItemString(link)
-  if not itemString then return end
-  -- (once per tooltip: a theme switched in TSM shows here too, and in any window of ours already open)
-  if Theme.ReadTSMTheme() then Theme.Refresh() end
-  -- The stack key held on a stack: gold lines are for the whole stack and their label ends in " x20", like TSM's
-  local quantity = Quantity(tooltip, data)
-  -- What gets drawn: { label, text, flag, color } for each line with something to show, and { section = "header" /
-  -- "divider", label, color, format }: the block's own heading first (unless it's off), then the player's. A table is
-  -- one row (M.TableRow)
-  local rows = {}
-  if M.IsHeadingOn() then rows[1] = { section = "header", label = M.Heading(), color = M.HeadingColor() } end
-  local hasValue = false -- (whether any line has a value)
-  local suggestLine, suggestAt = nil, nil -- (the Suggest's line and its place in rows: what it says needs hasValue)
-  local pricedLines = M.BuildLines(itemString) -- (each priced line: { line, source, value, reference })
-  -- The copy in a bag slot is asked about through the core's entry for that slot (bound, in a set, its quality and
-  -- quest facts: the same answer the bags and the mailbox give); anything else by the item (M.SuggestForCopy)
-  local location = Core.Item.TooltipBagLocation(data)
-  local entry = nil
-  if location and location.GetBagAndSlot then entry = Core.Bags.SlotAt(location:GetBagAndSlot()) end
-  if entry and M.ItemString(entry.link) ~= itemString then entry = nil end -- (the slot changed under the tooltip)
-  local suggest = M.SuggestForCopy(itemString, link, entry, not entry and Core.Item.TooltipIsBound(data),
-    not entry and Core.Item.TooltipIsWorn(data))
-  for _, priced in ipairs(pricedLines) do
-    local line = priced.line
-    local text = priced.text or M.FormatValue(line, priced.value, quantity, priced.reference)
-    if priced.isSuggest then
-      suggestLine, suggestAt = line, #rows + 1
-    elseif priced.section then
-      local label = line.label ~= "" and line.label or M.SectionOf(priced.source).label
-      rows[#rows + 1] = { section = priced.section, label = label, color = M.LineColor(line), format = line.format }
-    elseif priced.block then
-      rows[#rows + 1] = M.TableRow(priced, quantity)
-    elseif text then
-      local label = line.label ~= "" and line.label or priced.source
-      local isGold = line.format == "gold" or line.format == "trend"
-      if quantity > 1 and isGold then label = label .. " x" .. quantity end
-      rows[#rows + 1] = { label = label, text = text, flag = line.format == "flag", color = M.LineColor(line) }
+    if not hasValue then
+      return nil
     end
-    hasValue = hasValue or not priced.section and (priced.block or text) ~= nil
+    return { label = Core.Config.NO_SUGGESTION, isLabelOnly = true, color = { Theme.GetColor("textDim") } }
   end
-  local suggestRow = suggestLine and M.SuggestRow(suggestLine, suggest, hasValue)
-  if suggestRow then table.insert(rows, suggestAt, suggestRow) end
-  M.DrawRows(tooltip, M.RowsToDraw(rows))
-end
 
--- Hooked once when the module turns on (tooltip hooks can't be removed; turning the module off
--- takes a /reload, like every module). From M:OnEnable (RTTooltip.lua).
-function M.EnableHook()
-  local guardedAddBlock = Core.Guard(M, "adding prices to an item tooltip", AddBlock)
-  if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
-    TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, guardedAddBlock)
+  local flag = not suggest.isKept and Core.Flags.GetRow(suggest.kind)
+  local ownColor
+  if flag then
+    ownColor = flag.color or M.FLAG_COLOR
   else
-    for _, itemTooltip in ipairs({ GameTooltip, ItemRefTooltip }) do
-      if itemTooltip and itemTooltip.HookScript then
-        itemTooltip:HookScript("OnTooltipSetItem", guardedAddBlock)
-      end
+    ownColor = M.GetDefaultTextColor()
+  end
+
+  local name = line.label ~= "" and line.label or Core.Config.SUGGEST_NAME
+  return {
+    label = name .. ": " .. Core.Suggest.GetSuggestText(suggest),
+    isLabelOnly = true,
+    color = line.color or ownColor,
+  }
+end
+
+--- Get a line's value for the copy in a bag slot: with used charges the game pays less than TSM's Vendor Sell says
+local function GetValueForCopy(lineEntry, entry, tooltipData)
+  -- One item only: the game's price is for the whole stack
+  local isVendorSell = lineEntry.source:lower() == Core.Config.NET_SOURCES.vendorSell
+  if not (isVendorSell and lineEntry.value and entry and entry.count == 1) then
+    return lineEntry.value
+  end
+
+  local gamePrice = Core.Item.GetTooltipSellPrice(tooltipData)
+  return gamePrice and math.min(gamePrice, lineEntry.value) or lineEntry.value
+end
+
+--- Get the core's entry for the bag slot the tooltip shows, nil anywhere else
+local function FindHoveredEntry(tooltipData, itemString)
+  local location = Core.Item.GetTooltipBagLocation(tooltipData)
+  if not (location and location.GetBagAndSlot) then
+    return nil
+  end
+
+  local entry = Core.Bags.FindSlot(location:GetBagAndSlot())
+
+  -- The slot changed under the tooltip
+  if entry and M.GetItemString(entry.link) ~= itemString then
+    return nil
+  end
+
+  return entry
+end
+
+--- Make the row for a header or a divider
+local function BuildSectionRow(lineEntry)
+  local line = lineEntry.line
+  local label = line.label ~= "" and line.label or M.GetSourceSection(lineEntry.source).label
+  return { section = lineEntry.section, label = label, color = M.GetLineColor(line), format = line.format }
+end
+
+--- Make the row for a line with a value, its label saying how many a gold one is priced for
+local function BuildValueRow(lineEntry, text, quantity)
+  local line = lineEntry.line
+  local label = line.label ~= "" and line.label or lineEntry.source
+  local isGold = line.format == "gold" or line.format == "trend"
+  if quantity > 1 and isGold then
+    label = label .. " x" .. quantity
+  end
+
+  return { label = label, text = text, isLabelOnly = line.format == "flag", color = M.GetLineColor(line) }
+end
+
+--[[
+  Make what is drawn: { label, text, isLabelOnly, color } for a line, { section, label, color, format } for a header or
+  divider, and M.BuildTableRow's for a block
+]]
+local function BuildRows(tooltipData, itemString, link, quantity)
+  local rows = {}
+  if M.IsHeadingOn() then
+    rows[1] = { section = "header", label = M.GetHeading(), color = M.GetHeadingColor() }
+  end
+
+  local lineEntries = M.BuildLineEntries(itemString)
+
+  -- The Suggest for a copy in a bag slot is asked through the core's entry for it, so the bags and mail say the same
+  local entry = FindHoveredEntry(tooltipData, itemString)
+  local suggest = M.GetSuggestForCopy(
+    itemString,
+    link,
+    entry,
+    not entry and Core.Item.IsTooltipBound(tooltipData),
+    not entry and Core.Item.IsTooltipWorn(tooltipData)
+  )
+
+  -- The Suggest's row goes in last, since what it says needs hasValue: whether any line has a value
+  local suggestLine, suggestAt, hasValue = nil, nil, false
+
+  for _, lineEntry in ipairs(lineEntries) do
+    local line = lineEntry.line
+    local text = lineEntry.text
+      or M.FormatValue(line, GetValueForCopy(lineEntry, entry, tooltipData), quantity, lineEntry.reference)
+    if lineEntry.isSuggest then
+      suggestLine, suggestAt = line, #rows + 1
+    elseif lineEntry.section then
+      rows[#rows + 1] = BuildSectionRow(lineEntry)
+    elseif lineEntry.block then
+      rows[#rows + 1] = M.BuildTableRow(lineEntry, quantity)
+    elseif text then
+      rows[#rows + 1] = BuildValueRow(lineEntry, text, quantity)
+    end
+
+    if not lineEntry.section and (lineEntry.block or text) then
+      hasValue = true
     end
   end
-  -- Redraw the tooltip when the show key or the stack key goes down or up (a Custom key redraws through its
-  -- binding, above)
-  M:RegisterEvent("MODIFIER_STATE_CHANGED", function(_, key)
-    if type(key) ~= "string" then return end
-    for _, choice in ipairs({ M.db.global.show, M.db.global.stackKey }) do
-      local token = MODIFIER_TOKENS[choice]
-      if token and key:find(token) then
-        RefreshTooltip()
-        return
-      end
+
+  local suggestRow = suggestLine and M.BuildSuggestRow(suggestLine, suggest, hasValue)
+  if suggestRow then
+    table.insert(rows, suggestAt, suggestRow)
+  end
+
+  return rows
+end
+
+--- Work out the rows for the item on a tooltip, and draw them
+local function AddLinesToTooltip(tooltip, tooltipData)
+  if tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip then
+    return
+  end
+
+  if not ShouldShowLines() then
+    return
+  end
+
+  local link = Core.Item.GetTooltipLink(tooltip)
+  if not Core.Item.GetItemID(link) then
+    return
+  end
+
+  local itemString = M.GetItemString(link)
+  if not itemString then
+    return
+  end
+
+  -- A theme switched in TSM shows here too, and in any window of ours that's open
+  if Theme.ReadTSMTheme() then
+    Theme.Refresh()
+  end
+
+  -- More than 1 only on a stack, with the stack key held or set to Always
+  local quantity = GetQuantity(tooltip, tooltipData)
+  M.DrawRows(tooltip, M.GetRowsToDraw(BuildRows(tooltipData, itemString, link, quantity)))
+end
+
+--- Run callback for every item tooltip, through the game's newer hook or the older tooltip script
+local function HookItemTooltips(callback)
+  if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
+    TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, callback)
+    return
+  end
+
+  for _, itemTooltip in ipairs({ GameTooltip, ItemRefTooltip }) do
+    if itemTooltip and itemTooltip.HookScript then
+      itemTooltip:HookScript("OnTooltipSetItem", callback)
     end
-  end, "redrawing the tooltip for the show key")
+  end
+end
+
+--- Redraw when the key that went down or up is one a setting waits for
+local function OnModifierChanged(_, key)
+  if type(key) ~= "string" then
+    return
+  end
+
+  for _, choice in ipairs({ M.db.global.show, M.db.global.stackKey }) do
+    local token = MODIFIER_TOKENS[choice]
+    if token and key:find(token) then
+      RefreshTooltip()
+      return
+    end
+  end
+end
+
+--- Put our lines on item tooltips. A tooltip hook can't be taken off, so turning the module off takes a reload
+function M.EnableHook()
+  HookItemTooltips(Core.Guard(M, "adding prices to an item tooltip", AddLinesToTooltip))
+
+  -- Another of the player's accounts changed the lines, or what the Suggest is worked out from
+  Core.AccountSync.OnSettingsArrived(function()
+    M.OnSettingsChanged()
+    RefreshTooltip()
+  end)
+
+  -- A Custom key redraws through its binding, above
+  M:RegisterEvent("MODIFIER_STATE_CHANGED", OnModifierChanged, "redrawing the tooltip for the show key")
 end

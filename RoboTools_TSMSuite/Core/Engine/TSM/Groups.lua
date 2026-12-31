@@ -1,46 +1,121 @@
--- RoboToolsCore, back end: TSM's groups, the second half of Core/Engine/TSM.lua: reading them (with the changes waiting
--- for a reload laid over what TSM has), and making, moving and deleting them in TSM's saved data. (Who else may
--- touch TSM's saved data is in Core/Engine/TSM.lua's header.)
+--[[
+  TSM's groups: reading them, with the changes that wait for a reload laid over what TSM has, and making, moving and
+  deleting them in TSM's saved data. While the shared groups are on (SharedGroups/Account.lua), the reads of what shows
+  answer from those instead.
+]]
 
 local _, ns = ...
 local Core = ns.Core
-local TSM = Core.TSM
+local TSM, SharedGroups = Core.TSM, Core.SharedGroups
 local Call = TSM.parts.Call
 
 TSM.GROUP_SEPARATOR = "`" -- what TSM puts between the levels of a group path (typed here only)
+-- Base Group's path in TSM's saved groups, so the parent of every top-level group
+TSM.BASE_GROUP = ""
 
--- Whether `path` is the group `group` or one inside it
+local NO_PENDING = {}
+
+-- The item moves TSM hasn't loaded yet, by TSM's own key for the item: a group path, or false for no group
+local waitingGroups = {}
+local groupListeners = Core.Listeners.NewList("TSM groups", "redrawing after an item's group changed")
+-- The TSM profile the waiting changes were made in, nil when none wait. They only show while TSM is on that one
+local waitingProfile
+-- The group moves TSM hasn't loaded yet, oldest first: { from = "Sell", to = "DNS`Sell" }. A delete has to = false
+local waitingMoves = {}
+-- The new groups TSM doesn't have yet. Inside the Suite they count right away
+local waitingPaths = {}
+
+--- Paths and TSM's saved tables
+
+--- Check whether a path is a group or one inside it
 ---@param path string|nil
 ---@param group string
 ---@return boolean
 function TSM.IsUnder(path, group)
   return type(path) == "string" and (path == group or path:sub(1, #group + 1) == group .. TSM.GROUP_SEPARATOR)
 end
+
 local IsUnder = TSM.IsUnder
 
--- Group moves TSM hasn't loaded yet (RT Group Picker's, waiting for a reload): { [the item's key in TSM's items
--- table] = group path, or false for "out of its group" }. Inside the Suite they count right away, so the bags,
--- the tooltip and the mailbox show an item in its new group the moment it's moved.
-local waitingGroups = {}
--- told after the waiting moves change
-local groupListeners = Core.Listeners.New("TSM groups", "redrawing after an item's group changed")
+--- Get the path of a group in another: BASE_GROUP for one on top
+---@param parentPath string
+---@param level string
+---@return string
+function TSM.JoinGroupPath(parentPath, level)
+  return parentPath == TSM.BASE_GROUP and level or parentPath .. TSM.GROUP_SEPARATOR .. level
+end
 
--- The TSM profile the waiting changes were made in (Core/Engine/TSM/Moves.lua hands it over; nil = none waiting). They
--- are shown only while TSM is on that profile: another profile's groups are not the ones that were changed.
-local waitingProfile
+--- Split a group path into its levels: "Farming`DNS" gives { "Farming", "DNS" }
+---@param path string|nil
+---@return string[]
+function TSM.SplitGroupPath(path)
+  local levels = {}
+  for level in (path or ""):gmatch("[^" .. TSM.GROUP_SEPARATOR .. "]+") do
+    levels[#levels + 1] = level
+  end
+  return levels
+end
 
--- Hands over the profile the waiting changes belong to (nil when none wait)
+--- Split a path into its levels without their order numbers, for showing and for matching by name
+---@param path string|nil
+---@return string[]
+function TSM.GetPlainLevels(path)
+  local levels = TSM.SplitGroupPath(path)
+  for index, level in ipairs(levels) do
+    levels[index] = Core.Order.GetPlainName(level)
+  end
+  return levels
+end
+
+--- Get the path of the group above. A top-level group's is Base Group, ""
+---@param path string
+---@return string
+function TSM.GetParentGroup(path)
+  local levels = TSM.SplitGroupPath(path)
+  return table.concat(levels, TSM.GROUP_SEPARATOR, 1, math.max(#levels - 1, 0))
+end
+
+--- Get a profile's saved table by its TSM.KEYS name, or nil + why. It's TSM's own: only Core/Engine/TSM/ writes to it
+---@param name string
+---@param profile string|nil
+---@return table|nil saved, string|nil reason
+function TSM.GetProfileTable(name, profile)
+  local db = TSM.GetDB()
+  if not db then
+    return nil, TSM.WHY_NO_TSM
+  end
+
+  local key = TSM.GetProfileKey(TSM.KEYS[name], profile)
+  if not key then
+    return nil, TSM.WHY_NO_PROFILE
+  end
+
+  local saved = db[key]
+  if type(saved) ~= "table" then
+    -- stylua: ignore
+    return nil, (
+      "TSM's saved groups aren't where this version expects them (built for TSM %s). "
+      .. "Nothing was changed."
+    ):format(TSM.BUILT_FOR)
+  end
+
+  return saved
+end
+
+--- The waiting changes, laid over what TSM has
+
+--- Set the profile the waiting changes belong to
 ---@param profile string|nil
 function TSM.SetWaitingProfile(profile)
   waitingProfile = profile
 end
 
--- Whether the waiting changes apply right now (none waiting, or TSM is on the profile they were made in)
-local function OverlayOn()
-  return waitingProfile == nil or waitingProfile == TSM.Profile()
+--- Check whether the waiting changes show right now
+local function IsOverlayOn()
+  return waitingProfile == nil or waitingProfile == TSM.GetProfile()
 end
 
--- Hands over the waiting moves (all of them, each time they change), then tells whoever asked to hear
+--- Replace the waiting item moves with these (pass all of them), and tell the listeners
 ---@param moves table<string, string|false>
 function TSM.SetWaitingGroups(moves)
   waitingGroups = {}
@@ -48,160 +123,200 @@ function TSM.SetWaitingGroups(moves)
   groupListeners.Tell()
 end
 
--- The group move waiting for an item (RT Group Picker's, until TSM reloads): its path, false for "out of its
--- group", or nil when none is waiting. A read only; the dev tooltip shows it for a bag item.
+--- Get the group an item waits to move to: false for no group, nil when no move of its own waits
 ---@param itemString string
 ---@return string|false|nil
-function TSM.WaitingGroup(itemString)
-  if not OverlayOn() then return nil end
+function TSM.GetItemWaitingGroup(itemString)
+  if not IsOverlayOn() then
+    return nil
+  end
   return waitingGroups[itemString]
 end
 
--- fn() runs whenever an item's group changed inside the Suite (a waiting move made or cancelled)
----@param fn fun()
-function TSM.OnItemGroupChanged(fn)
-  groupListeners.Add(fn)
+--- Run callback() whenever items or groups change inside the Suite, before TSM has loaded it
+---@param callback fun()
+function TSM.OnItemGroupChanged(callback)
+  groupListeners.Add(callback)
 end
 
--- Group moves TSM hasn't loaded yet (a group dragged into another in the RT Group Picker's sidebar, renamed or
--- deleted), oldest first: { { from = "Sell", to = "DNS`Sell" }, { from = "Old", to = false }, ... } (to = false: the
--- group is deleted). TSM still has the old paths until it reloads; inside the Suite every path TSM gives is shown
--- under its new name right away (TSM.GroupPath, TSM.GroupPaths), and a deleted group is gone.
-local waitingMoves = {}
+--- Tell them the shared groups changed, which TSM and the waiting changes know nothing of
+function TSM.TellGroupsChanged()
+  groupListeners.Tell()
+end
 
--- Where an ITEM's group path goes when the group `from` is moved to `to`: the group itself, and every group under
--- it, take the new path ("Sell`Mats" under "Sell" moved to "DNS`Sell" is "DNS`Sell`Mats"). to = false: `from` is
--- deleted, and an item in it or in a group under it goes up to the group above `from` (nil: out of every group),
--- the way TSM's own Groups page deletes a group. Any other path is as it was.
+--[[
+  Get an item's group path after one group move. A group's subgroups move with it. When its group is deleted, the item
+  goes up to the group above, or out of every group (nil). TSM's own delete takes it out of every group.
+]]
 ---@param path string|nil
 ---@param from string
 ---@param to string|false
 ---@return string|nil
-function TSM.MovePath(path, from, to)
-  if type(path) ~= "string" or from == "" or not IsUnder(path, from) then return path end
-  if to == false then
-    local parent = TSM.ParentGroup(from)
-    return parent ~= "" and parent or nil
+function TSM.GetPathAfterMove(path, from, to)
+  if type(path) ~= "string" or from == TSM.BASE_GROUP or not IsUnder(path, from) then
+    return path
   end
+
+  if to == false then
+    local parent = TSM.GetParentGroup(from)
+    return parent ~= TSM.BASE_GROUP and parent or nil
+  end
+
   return to .. path:sub(#from + 1)
 end
 
--- An item's group path after the moves in a list, from the one after `after` on (0 = all of them): what a path
--- made before those moves is called now
+--- Get an item's group path after the moves that come after number `after` (none given: all of them)
 ---@param path string|nil
 ---@param moves { from: string, to: string|false }[]
 ---@param after number|nil
 ---@return string|nil
-function TSM.MovedPath(path, moves, after)
-  for index = (after or 0) + 1, #moves do path = TSM.MovePath(path, moves[index].from, moves[index].to) end
-  return path
-end
-
--- A GROUP's path after the moves in a list (from the one after `after` on): like TSM.MovedPath, but a group that a
--- delete covers is gone (nil), not moved up
----@param path string|nil
----@param moves { from: string, to: string|false }[]
----@param after number|nil
----@return string|nil
-function TSM.MovedGroupPath(path, moves, after)
+function TSM.GetMovedPath(path, moves, after)
   for index = (after or 0) + 1, #moves do
-    local move = moves[index]
-    if move.to == false and IsUnder(path, move.from) then return nil end
-    path = TSM.MovePath(path, move.from, move.to)
+    path = TSM.GetPathAfterMove(path, moves[index].from, moves[index].to)
   end
   return path
 end
 
--- A group's path as it was before the moves in a list (the first `upTo` of them; all when left out), last move
--- first: the moves taken back (a Cancel). A delete takes nothing back: the group kept its path.
+--- Get a group's own path after those moves. Unlike an item's, a deleted group's is nil
+---@param path string|nil
+---@param moves { from: string, to: string|false }[]
+---@param after number|nil
+---@return string|nil
+function TSM.GetMovedGroupPath(path, moves, after)
+  for index = (after or 0) + 1, #moves do
+    local move = moves[index]
+    if move.to == false and IsUnder(path, move.from) then
+      return nil
+    end
+
+    path = TSM.GetPathAfterMove(path, move.from, move.to)
+  end
+
+  return path
+end
+
+--- Get the path a group had before the first `upTo` moves (none given: all of them). A delete takes nothing back
 ---@param path string|nil
 ---@param moves { from: string, to: string|false }[]
 ---@param upTo number|nil
 ---@return string|nil
-function TSM.UnmovedPath(path, moves, upTo)
+function TSM.GetUnmovedPath(path, moves, upTo)
   for index = math.min(upTo or #moves, #moves), 1, -1 do
     local move = moves[index]
-    if move.to and IsUnder(path, move.to) then path = move.from .. path:sub(#move.to + 1) end
+    if move.to and IsUnder(path, move.to) then
+      path = move.from .. path:sub(#move.to + 1)
+    end
   end
+
   return path
 end
 
--- Hands over the waiting group moves (all of them, each time they change), then tells whoever asked to hear
--- about group changes
+--- Replace the waiting group moves with these (pass all of them), and tell the listeners
 ---@param moves { from: string, to: string|false }[]
 function TSM.SetWaitingGroupMoves(moves)
   waitingMoves = {}
-  for index, move in ipairs(moves) do waitingMoves[index] = { from = move.from, to = move.to } end
+  for index, move in ipairs(moves) do
+    waitingMoves[index] = { from = move.from, to = move.to }
+  end
   groupListeners.Tell()
 end
 
--- The TSM group an item is in ("Farming`DNS"), or nil when it's in none. A waiting move counts already.
+--- Get the group TSM itself has an item in, or nil
 ---@param itemString string
 ---@return string|nil
-function TSM.GroupPath(itemString)
-  local overlay = OverlayOn()
-  if overlay then
-    local waiting = waitingGroups[itemString]
-    if waiting ~= nil then return waiting or nil end
-  end
+function TSM.GetTSMGroupPath(itemString)
   local ok, path = Call("GetGroupPathByItem", itemString)
-  path = ok and path or nil
-  if not overlay then return path end
-  -- A move of the base item moves every variant that follows it (TSM groups a variant with its base item
-  -- unless the variant has a group of its own)
-  local base = next(waitingGroups) and Core.Item.Key(itemString)
-  if base and base ~= itemString and waitingGroups[base] ~= nil then
-    local okBase, basePath = Call("GetGroupPathByItem", base)
-    if (okBase and basePath or nil) == path then return waitingGroups[base] or nil end
-  end
-  return TSM.MovedPath(path, waitingMoves) -- (TSM's path, under the name a waiting group move gave it)
+  return ok and path or nil
 end
 
-local NO_PENDING = {}
+local GetTSMGroupPath = TSM.GetTSMGroupPath
 
--- Runs fn(key, path) for every item in TSM's items table, path = the group it shows in inside the Suite: the same
--- answer as TSM.GroupPath(key), read from the table's own values (each one already is the item's group) instead of
--- one TSM call per item. A key a waiting move wrote holds the group TSM had before it (the move's `from`), which is
--- what TSM would answer for it. The base-item rule is TSM.GroupPath's, copied as it is: a variant under its own key,
--- in the same group as its base item, follows the base item's waiting move (tech-debt.md, Sync). false when TSM's
--- items aren't there.
----@param fn fun(key: string, path: string|nil)
+--- Get the group an item is in, waiting moves included, or nil when it's in none
+---@param itemString string
+---@return string|nil
+function TSM.GetGroupPath(itemString)
+  local view = SharedGroups.GetView()
+  if view then
+    return SharedGroups.GetItemPath(view, itemString)
+  end
+
+  local isOverlayOn = IsOverlayOn()
+  if isOverlayOn then
+    local waitingGroup = waitingGroups[itemString]
+    if waitingGroup ~= nil then
+      return waitingGroup or nil
+    end
+  end
+
+  local path = GetTSMGroupPath(itemString)
+  if not isOverlayOn then
+    return path
+  end
+
+  -- TSM groups a variant with its base item unless it has a group of its own, so it follows the base item's move
+  local baseItem = next(waitingGroups) and Core.Item.GetKey(itemString)
+  if baseItem and baseItem ~= itemString and waitingGroups[baseItem] ~= nil then
+    if GetTSMGroupPath(baseItem) == path then
+      return waitingGroups[baseItem] or nil
+    end
+  end
+
+  return TSM.GetMovedPath(path, waitingMoves)
+end
+
+--[[
+  Run callback(key, path) for every item in TSM's items table, path as TSM.GetGroupPath would give it but with no TSM
+  call per item. The base-item rule is copied from there, so change both. False when TSM's items aren't there. With the
+  shared groups on, it's every item in one of those.
+]]
+---@param callback fun(key: string, path: string|nil)
 ---@return boolean read
-function TSM.EachGroupedItem(fn)
-  local items = TSM.ProfileTable("groupItems")
-  if type(items) ~= "table" then return false end
-  local overlay = OverlayOn()
-  local anyWaiting = overlay and next(waitingGroups) ~= nil
-  local pending = anyWaiting and TSM.WaitingMoves() or NO_PENDING
-  local function InTSM(key) -- (what TSM itself has for a key)
-    local move = pending[key]
-    if move then return move.from or nil end
+function TSM.ForEachGroupedItem(callback)
+  local view = SharedGroups.GetView()
+  if view then
+    SharedGroups.ForEachItem(view, callback)
+    return true
+  end
+
+  local items = TSM.GetProfileTable("groupItems")
+  if type(items) ~= "table" then
+    return false
+  end
+
+  local isOverlayOn = IsOverlayOn()
+  local isAnyWaiting = isOverlayOn and next(waitingGroups) ~= nil
+  local pendingMoves = isAnyWaiting and TSM.GetWaitingMoves() or NO_PENDING
+  local function GetTSMPath(key)
+    -- A waiting move already wrote its new group to this table. TSM itself still has the one it came from
+    local move = pendingMoves[key]
+    if move then
+      return move.from or nil
+    end
+
     return items[key]
   end
-  for key, saved in pairs(items) do
-    local path = saved
-    if overlay then
-      local waiting = waitingGroups[key]
-      local base = anyWaiting and waiting == nil and Core.Item.Key(key)
-      if waiting ~= nil then
-        path = waiting or nil
-      elseif base and base ~= key and waitingGroups[base] ~= nil and InTSM(base) == path then
-        path = waitingGroups[base] or nil
+
+  for key, savedPath in pairs(items) do
+    local path = savedPath
+    if isOverlayOn then
+      local waitingGroup = waitingGroups[key]
+      local baseItem = isAnyWaiting and waitingGroup == nil and Core.Item.GetKey(key)
+      if waitingGroup ~= nil then
+        path = waitingGroup or nil
+      elseif baseItem and baseItem ~= key and waitingGroups[baseItem] ~= nil and GetTSMPath(baseItem) == path then
+        path = waitingGroups[baseItem] or nil
       else
-        path = TSM.MovedPath(path, waitingMoves)
+        path = TSM.GetMovedPath(path, waitingMoves)
       end
     end
-    fn(key, path)
+
+    callback(key, path)
   end
+
   return true
 end
 
--- Groups the Suite will make in TSM at the next reload (RT Group Picker's New group): TSM doesn't have them
--- yet, but inside the Suite they count as groups right away, like a waiting move.
-local waitingPaths = {}
-
--- Hands over the groups waiting to be made (all of them, each time they change), then tells whoever asked to
--- hear about group changes
+--- Replace the waiting new groups with these (pass all of them), and tell the listeners
 ---@param paths string[]
 function TSM.SetWaitingGroupPaths(paths)
   waitingPaths = {}
@@ -209,343 +324,447 @@ function TSM.SetWaitingGroupPaths(paths)
   groupListeners.Tell()
 end
 
--- Every TSM group's path, the ones waiting to be made included, the ones a waiting move moved under their new
--- paths, and none a waiting delete took away
----@return string[]
-function TSM.GroupPaths()
-  local ok, paths = Call("GetGroupPaths", {})
-  paths = ok and type(paths) == "table" and paths or {}
-  if #waitingMoves == 0 and #waitingPaths == 0 or not OverlayOn() then return paths end
-  if #waitingMoves > 0 then
-    local moved = {}
-    for _, path in ipairs(paths) do moved[#moved + 1] = TSM.MovedGroupPath(path, waitingMoves) end
-    paths = moved
-  end
-  if #waitingPaths == 0 then return paths end
-  local all, known = {}, {}
-  for _, path in ipairs(paths) do
-    all[#all + 1] = path
-    known[path] = true
-  end
-  for _, path in ipairs(waitingPaths) do
-    if not known[path] then all[#all + 1] = path end
-  end
-  return all
-end
-
--- A saved group's path as the Suite shows it now: its new path when a waiting move moved it, nil when a waiting delete
--- took it away, itself otherwise (and in any profile but the one in use: nothing waits there). A reader of TSM's saved
--- groups asks this before it looks up what RoboTools keeps for one: a group's job follows a waiting move at once.
----@param path string
----@param profile string|nil the TSM profile the path was read from (the one in use when left out)
----@return string|nil
-function TSM.ShownGroupPath(path, profile)
-  if #waitingMoves == 0 or not OverlayOn() then return path end
-  if profile ~= nil and profile ~= TSM.ProfileName() then return path end
-  return TSM.MovedGroupPath(path, waitingMoves)
-end
-
--- Every group TSM has saved in a profile as TSM has it: no waiting change laid over it (TSM.GroupPaths has them).
--- What the sync compares against its last snapshot (Core/Engine/Sync.lua). nil + why when TSM's data isn't there.
+--- List a profile's groups as TSM has them, with no waiting change laid over. Nil + why when TSM's data isn't there
 ---@param profile string|nil the TSM profile (the active one when left out)
----@return string[]|nil paths, string|nil why
-function TSM.RawGroupPaths(profile)
-  local groups, why = TSM.ProfileTable("groups", profile)
-  if not groups then return nil, why end
+---@return string[]|nil paths, string|nil reason
+function TSM.GetRawGroupPaths(profile)
+  local groups, reason = TSM.GetProfileTable("groups", profile)
+  if not groups then
+    return nil, reason
+  end
+
   local paths = {}
   for path in pairs(groups) do
-    if type(path) == "string" and path ~= "" then paths[#paths + 1] = path end
+    if type(path) == "string" and path ~= TSM.BASE_GROUP then
+      paths[#paths + 1] = path
+    end
   end
+
   table.sort(paths)
   return paths
 end
 
--- Whether there's a group at this path as shown now: one waiting to be made counts, one waiting to be deleted
--- doesn't (anyCase = true: whatever its letter case). Base Group ("") is never one: TSM doesn't list it either.
+--- List every group's path as shown now, waiting changes included
+---@return string[]
+function TSM.GetGroupPaths()
+  local view = SharedGroups.GetView()
+  if view then
+    return Core.Copy(view.paths)
+  end
+
+  local ok, paths
+  local readProfile = TSM.parts.GetReadProfile()
+  if readProfile then
+    ok, paths = true, TSM.GetRawGroupPaths(readProfile)
+  else
+    ok, paths = Call("GetGroupPaths", {})
+  end
+
+  paths = ok and type(paths) == "table" and paths or {}
+  if #waitingMoves == 0 and #waitingPaths == 0 or not IsOverlayOn() then
+    return paths
+  end
+
+  if #waitingMoves > 0 then
+    local movedPaths = {}
+    -- A deleted group gives nil, so it drops out
+    for _, path in ipairs(paths) do
+      movedPaths[#movedPaths + 1] = TSM.GetMovedGroupPath(path, waitingMoves)
+    end
+
+    paths = movedPaths
+  end
+
+  if #waitingPaths == 0 then
+    return paths
+  end
+
+  local allPaths, knownPaths = {}, {}
+  for _, path in ipairs(paths) do
+    allPaths[#allPaths + 1] = path
+    knownPaths[path] = true
+  end
+
+  for _, path in ipairs(waitingPaths) do
+    if not knownPaths[path] then
+      allPaths[#allPaths + 1] = path
+    end
+  end
+
+  return allPaths
+end
+
+--[[
+  Get the path a saved group shows under now, or nil when a waiting delete took it. Ask before looking up its settings.
+  With a profile it's for that one's own jobs, which stay by TSM's paths while the shared groups are on
+]]
+---@param path string
+---@param profile string|nil the TSM profile the path was read from (the one in use when left out)
+---@return string|nil
+function TSM.GetShownGroupPath(path, profile)
+  if profile ~= nil and profile ~= TSM.GetProfileName() then
+    return path
+  end
+
+  local view = SharedGroups.GetView()
+  if view then
+    return profile and path or view.shownPaths[path]
+  end
+
+  if #waitingMoves == 0 or not IsOverlayOn() then
+    return path
+  end
+
+  return TSM.GetMovedGroupPath(path, waitingMoves)
+end
+
+--- Check whether a group shows at this path now. Base Group ("") never counts, since TSM doesn't list it either
 ---@param path string|nil
 ---@param anyCase boolean|nil
 ---@return boolean
-function TSM.GroupExists(path, anyCase)
-  if type(path) ~= "string" or path == "" then return false end
-  for _, existing in ipairs(TSM.GroupPaths()) do
-    if existing == path then return true end
-    if anyCase and type(existing) == "string" and existing:lower() == path:lower() then return true end
+function TSM.DoesGroupExist(path, anyCase)
+  if type(path) ~= "string" or path == TSM.BASE_GROUP then
+    return false
   end
-  return false
-end
 
--- The path TSM has the group shown at `path` under: the waiting renames and moves taken back. nil when TSM doesn't
--- have it: a group waiting to be made, or no group at all. (What TSM lists for a group, its operations, is asked
--- under this path.)
----@param path string|nil
----@return string|nil
-function TSM.SavedGroupPath(path)
-  if type(path) ~= "string" or path == "" then return nil end
-  local saved = path
-  if OverlayOn() then
-    for _, waiting in ipairs(waitingPaths) do
-      if waiting == path then return nil end
+  for _, existingPath in ipairs(TSM.GetGroupPaths()) do
+    if existingPath == path then
+      return true
     end
-    saved = TSM.UnmovedPath(path, waitingMoves)
-  end
-  local groups = TSM.ProfileTable("groups")
-  return groups and type(groups[saved]) == "table" and saved or nil
-end
 
--- A group path's levels: "Farming`DNS" -> { "Farming", "DNS" }
----@param path string|nil
----@return string[]
-function TSM.GroupLevels(path)
-  local levels = {}
-  for level in (path or ""):gmatch("[^" .. TSM.GROUP_SEPARATOR .. "]+") do levels[#levels + 1] = level end
-  return levels
-end
-
--- A group path's levels without order numbers (Core/Engine/Order.lua): "010 - Sell`020 - Mats" -> { "Sell", "Mats" }.
--- What anything shows or matches by name uses these; the paths themselves keep the numbers.
----@param path string|nil
----@return string[]
-function TSM.PlainLevels(path)
-  local levels = TSM.GroupLevels(path)
-  for index, level in ipairs(levels) do levels[index] = Core.Order.PlainName(level) end
-  return levels
-end
-
--- Whether TSM has a group (the ones waiting to be made included) that goes by the same plain name as `path`, at the
--- same place, whatever its numbers and letter case: "Consumable" next to "020 - Consumable" would be two groups with
--- one name. `except` = a path that doesn't count (the group being renamed or moved itself).
----@param path string
----@param except string|nil
----@return boolean
-function TSM.PlainPathExists(path, except)
-  if type(path) ~= "string" then return false end
-  local plain = Core.Order.PlainPath(path):lower()
-  for _, existing in ipairs(TSM.GroupPaths()) do
-    if type(existing) == "string" and existing ~= except and Core.Order.PlainPath(existing):lower() == plain then
+    if anyCase and type(existingPath) == "string" and existingPath:lower() == path:lower() then
       return true
     end
   end
+
   return false
 end
 
--- ============================================================================
--- Writing TSM's groups. TSM_API reads groups but can't change them, so a change goes into TSM's saved data for a
--- profile, and TSM loads it on the next reload. Callers: the waiting moves at Sync (Core/Engine/TSM/MovesWrite.lua) and
--- RT Setup's Apply and Restore.
--- ============================================================================
-
--- A TSM profile's saved table under a TSM.KEYS name ("groups", "groupItems"; the active profile's unless
--- `profile` names another), or nil + why not (said in plain words). The table is TSM's own: a caller outside
--- Core/Engine/TSM/ only reads it (the sync's snapshot, the shape's build), and changes it through a function in here.
----@param name string
----@param profile string|nil
----@return table|nil saved, string|nil why
-function TSM.ProfileTable(name, profile)
-  local db = TSM.DB()
-  if not db then return nil, TSM.WHY_NO_TSM end
-  local key = TSM.ProfileKey(TSM.KEYS[name], profile)
-  if not key then return nil, TSM.WHY_NO_PROFILE end
-  local saved = db[key]
-  if type(saved) ~= "table" then
-    return nil, ("TSM's saved groups aren't where this version expects them (built for TSM %s). "
-      .. "Nothing was changed."):format(TSM.BUILT_FOR)
+--- Get the path TSM itself has a shown group under, to look up what TSM saves for it. Nil when TSM doesn't have it yet
+---@param path string|nil
+---@return string|nil
+function TSM.GetSavedGroupPath(path)
+  if type(path) ~= "string" or path == TSM.BASE_GROUP then
+    return nil
   end
-  return saved
+
+  local savedPath, view = path, SharedGroups.GetView()
+  if view then
+    savedPath = view.savedPaths[path]
+  elseif IsOverlayOn() then
+    for _, waitingPath in ipairs(waitingPaths) do
+      if waitingPath == path then
+        return nil
+      end
+    end
+
+    savedPath = TSM.GetUnmovedPath(path, waitingMoves)
+  end
+
+  local groups = TSM.GetProfileTable("groups")
+  return savedPath and groups and type(groups[savedPath]) == "table" and savedPath or nil
 end
 
--- The group a path sits under: "Sell`Mats" -> "Sell"; a top-level group's is Base Group, ""
+--- Check for a group with the same plain name in the same place, whatever its number and letter case, except one path
 ---@param path string
----@return string
-function TSM.ParentGroup(path)
-  local levels = TSM.GroupLevels(path)
-  return table.concat(levels, TSM.GROUP_SEPARATOR, 1, math.max(#levels - 1, 0))
+---@param exceptPath string|nil
+---@return boolean
+function TSM.DoesPlainPathExist(path, exceptPath)
+  if type(path) ~= "string" then
+    return false
+  end
+
+  local plainPath = Core.Order.GetPlainPath(path):lower()
+  for _, existingPath in ipairs(TSM.GetGroupPaths()) do
+    if
+      type(existingPath) == "string"
+      and existingPath ~= exceptPath
+      and Core.Order.GetPlainPath(existingPath):lower() == plainPath
+    then
+      return true
+    end
+  end
+
+  return false
 end
 
--- Makes a TSM group, and any missing group above it, the way TSM's own Groups page does: a new group starts
--- with its parent's operations, not overriding them (TSM fills in the rest when it loads). TSM shows it after
--- a reload. true (also when it's there already), or false + why.
--- opts.profile = the TSM profile it is made in (the active one when left out); opts.blockOperations = operation
--- kinds ("Auctioning", ...) the new group sets for itself with no operations (override), instead of taking its
--- parent's, so TSM does nothing of that kind with its items (a DNS group must never be posted).
+--[[
+  Writing TSM's groups. TSM_API can't, so a change goes into TSM's saved data, and TSM loads it at the next reload.
+  These write at once and take no backup: a window's change goes through Moves.lua instead.
+]]
+
+--- Copy a group's operation names, kind by kind, without the override flags
+local function CopyOperationLists(source)
+  local operations = {}
+  for kind, names in pairs(type(source) == "table" and source or {}) do
+    if type(names) == "table" then
+      local copiedNames = {}
+      for _, operationName in ipairs(names) do
+        copiedNames[#copiedNames + 1] = operationName
+      end
+      operations[kind] = copiedNames
+    end
+  end
+
+  return operations
+end
+
+--- Add a group to TSM's saved groups with its parent's operations, but none of the blocked kinds
+local function AddSavedGroup(groups, path, blockOperations)
+  local operations = CopyOperationLists(groups[TSM.GetParentGroup(path)])
+  for _, kind in ipairs(blockOperations or {}) do
+    operations[kind] = { override = true }
+  end
+
+  groups[path] = operations
+end
+
+--[[
+  Make a TSM group and any missing group above it. Like on TSM's own Groups page, a new one copies its parent's
+  operations and keeps following them. One that's there already stays as it is. TSM shows it after a reload.
+  profile: the TSM profile, the active one when left out
+  blockOperations: kinds ("Auctioning") the new groups set to none instead. A Do Not Sell group must never be posted
+]]
 ---@param path string
----@param opts { profile: string|nil, blockOperations: string[]|nil }|nil
----@return boolean ok, string|nil why
-function TSM.CreateGroup(path, opts)
-  if type(path) ~= "string" or #TSM.GroupLevels(path) == 0 then return false, TSM.WHY_NO_GROUP_NAME end
-  opts = opts or {}
-  local groups, why = TSM.ProfileTable("groups", opts.profile)
-  if not groups then return false, why end
-  local levels = TSM.GroupLevels(path)
+---@param options { profile: string|nil, blockOperations: string[]|nil }|nil
+---@return boolean ok, string|nil reason
+function TSM.CreateGroup(path, options)
+  if type(path) ~= "string" or #TSM.SplitGroupPath(path) == 0 then
+    return false, TSM.WHY_NO_GROUP_NAME
+  end
+
+  options = options or {}
+  local groups, reason = TSM.GetProfileTable("groups", options.profile)
+  if not groups then
+    return false, reason
+  end
+
+  local levels = TSM.SplitGroupPath(path)
   for depth = 1, #levels do
     local levelPath = table.concat(levels, TSM.GROUP_SEPARATOR, 1, depth)
     if type(groups[levelPath]) ~= "table" then
-      local operations = {}
-      local parentOperations = groups[TSM.ParentGroup(levelPath)]
-      for typeName, names in pairs(type(parentOperations) == "table" and parentOperations or {}) do
-        if type(names) == "table" then
-          local inherited = {}
-          for _, operationName in ipairs(names) do inherited[#inherited + 1] = operationName end
-          operations[typeName] = inherited
-        end
-      end
-      for _, typeName in ipairs(opts.blockOperations or {}) do operations[typeName] = { override = true } end
-      groups[levelPath] = operations
+      AddSavedGroup(groups, levelPath, options.blockOperations)
     end
   end
+
   return true
 end
 
--- The key an item is grouped under in TSM's items table (`items`: TSM.ProfileTable("groupItems")): its own
--- string, or its base item's (Core.Item.Key: TSM groups every variant of a base item that's grouped). nil when it
--- isn't grouped.
+--- Get the key an item is grouped under in TSM's items table: its own, or its base item's. Nil when it isn't grouped
 ---@param itemString string
 ---@param items table<string, string>
 ---@return string|nil
-function TSM.StoredItemKey(itemString, items)
-  if items[itemString] then return itemString end
-  local base = Core.Item.Key(itemString)
-  if base and items[base] then return base end
+function TSM.GetStoredItemKey(itemString, items)
+  if items[itemString] then
+    return itemString
+  end
+
+  local baseItem = Core.Item.GetKey(itemString)
+  if baseItem and items[baseItem] then
+    return baseItem
+  end
 end
 
--- The key a new (ungrouped) item gets, the way TSM's Groups page adds items: its "Ungrouped item mode"
--- (TSM > Groups > Items). "specific" keeps the variant; "base" and "level" use the base item (on Forever an
--- item's level string is its base string).
+--- Get the key a new item goes under, by TSM's "Ungrouped item mode". On Forever, "level" is the base item too
 ---@param itemString string
 ---@return string
-function TSM.NewItemKey(itemString)
-  local mode = TSM.Global("ungroupedMode") or "specific"
-  if mode == "base" or mode == "level" then return Core.Item.Key(itemString) or itemString end
+function TSM.GetNewItemKey(itemString)
+  local mode = TSM.GetGlobal("ungroupedMode") or "specific"
+  if mode == "base" or mode == "level" then
+    return Core.Item.GetKey(itemString) or itemString
+  end
   return itemString
 end
 
--- Sorts group paths from the top level down (a group before the groups in it), then by the path's own text: the order
--- for table.sort wherever parents have to come first (re-inheriting operations here, giving groups their operations
--- in Core/Engine/TSM/Operations.lua, the sync matching renamed groups)
+--- Sort group paths from the top level down, for table.sort where a parent has to come before its groups
 ---@param a string
 ---@param b string
 ---@return boolean
-function TSM.ByDepth(a, b)
-  local depthA, depthB = #TSM.GroupLevels(a), #TSM.GroupLevels(b)
-  if depthA ~= depthB then return depthA < depthB end
+function TSM.IsHigherGroup(a, b)
+  local depthA, depthB = #TSM.SplitGroupPath(a), #TSM.SplitGroupPath(b)
+  if depthA ~= depthB then
+    return depthA < depthB
+  end
   return a < b
 end
-local ByDepth = TSM.ByDepth
 
--- A group that doesn't set its own operations of a kind takes its parent's, from the top of `paths` down (TSM does
--- the same: it re-inherits, then every group below follows)
-local function Reinherit(groups, paths)
-  table.sort(paths, ByDepth)
+local IsHigherGroup = TSM.IsHigherGroup
+
+--- Change a list's names to these, keeping the list itself
+local function ReplaceNames(names, newNames)
+  for index = #names, 1, -1 do names[index] = nil end
+  for _, operationName in ipairs(type(newNames) == "table" and newNames or {}) do
+    names[#names + 1] = operationName
+  end
+end
+
+--- Give each group its parent's operations for the kinds it doesn't set itself, from the top down, like TSM does
+local function InheritOperations(groups, paths)
+  table.sort(paths, IsHigherGroup)
   for _, path in ipairs(paths) do
-    local operations, parentOperations = groups[path], groups[TSM.ParentGroup(path)]
-    for typeName, names in pairs(type(operations) == "table" and operations or {}) do
+    local operations, parentOperations = groups[path], groups[TSM.GetParentGroup(path)]
+
+    for kind, names in pairs(type(operations) == "table" and operations or {}) do
       if type(names) == "table" and not names.override then
-        for index = #names, 1, -1 do names[index] = nil end
-        local inherited = type(parentOperations) == "table" and parentOperations[typeName]
-        for _, operationName in ipairs(type(inherited) == "table" and inherited or {}) do
-          names[#names + 1] = operationName
-        end
+        ReplaceNames(names, type(parentOperations) == "table" and parentOperations[kind])
       end
     end
   end
 end
-TSM.parts.Groups = { Reinherit = Reinherit } -- (what Core/Engine/TSM/Operations.lua takes at its top)
 
--- Moves a TSM group, and every group under it, to a new path the way TSM's own Groups page does (its
--- GroupOperation.MoveGroup): the groups take the new paths, every item in them follows, and a group that doesn't
--- set its own operations of a kind takes its new parent's. TSM shows it after a reload. Nothing is written unless
--- the whole move fits: TSM has the group, the group it goes into, and no group at any new path.
--- keepItems = { [item key] = true }: items that already have their new path (put in a group after the move was
--- asked for), left as they are. profile = the TSM profile it is moved in (the active one when left out).
--- true, or false + why (in plain words)
----@param from string
----@param to string
----@param keepItems table<string, boolean>|nil
----@param profile string|nil
----@return boolean ok, string|nil why
-function TSM.MoveGroup(from, to, keepItems, profile)
-  local groups, why = TSM.ProfileTable("groups", profile)
-  if not groups then return false, why end
-  local items, whyItems = TSM.ProfileTable("groupItems", profile)
-  if not items then return false, whyItems end
-  if type(from) ~= "string" or from == "" or type(groups[from]) ~= "table" then
-    return false, ("TSM doesn't have the group %s."):format(TSM.FormatGroup(tostring(from)))
-  end
-  if type(to) ~= "string" or #TSM.GroupLevels(to) == 0 then return false, "A group needs a place to go." end
-  local parent = TSM.ParentGroup(to)
-  if parent ~= "" and type(groups[parent]) ~= "table" then
-    return false, ("TSM doesn't have the group %s it was moved into."):format(TSM.FormatGroup(parent))
-  end
-  if IsUnder(to, from) then return false, TSM.WHY_INSIDE_ITSELF end
-  -- Every group that moves, and the path it takes (all checked before the first one is touched)
+TSM.parts.Groups = { InheritOperations = InheritOperations }
+
+--[[
+  Work out the new path of a group and of every group in it. Gives { [old path] = new path } and the list of new paths.
+  When TSM has one of those already, it's nil, nil and why.
+]]
+local function PlanGroupPaths(groups, from, to)
   local changes, newPaths = {}, {}
   for path in pairs(groups) do
-    if type(path) == "string" and TSM.MovePath(path, from, to) ~= path then
-      local newPath = TSM.MovePath(path, from, to)
+    if type(path) == "string" and TSM.GetPathAfterMove(path, from, to) ~= path then
+      local newPath = TSM.GetPathAfterMove(path, from, to)
       if groups[newPath] ~= nil then
-        return false, ("TSM already has a group %s."):format(TSM.FormatGroup(newPath))
+        return nil, nil, ("TSM already has a group %s."):format(TSM.FormatGroup(newPath))
       end
+
       changes[path] = newPath
       newPaths[#newPaths + 1] = newPath
     end
   end
+
+  return changes, newPaths
+end
+
+--- Give the items of a moved group their new paths, but for the ones in keepItems
+local function MoveItems(items, from, to, keepItems)
+  for key, path in pairs(items) do
+    if type(path) == "string" and not (keepItems and keepItems[key]) then
+      local newPath = TSM.GetPathAfterMove(path, from, to)
+      if newPath ~= path then
+        items[key] = newPath
+      end
+    end
+  end
+end
+
+--[[
+  Move a TSM group and all in it to a new path, the way TSM's own Groups page does (GroupOperation.MoveGroup). TSM shows
+  it after a reload. Everything is checked before the first write, so a move that doesn't fit changes nothing.
+  keepItems: { [item key] = true }, items put in a group after the move was asked for. They have their new path already
+  profile: the TSM profile, the active one when left out
+]]
+---@param from string
+---@param to string
+---@param keepItems table<string, boolean>|nil
+---@param profile string|nil
+---@return boolean ok, string|nil reason
+function TSM.MoveGroup(from, to, keepItems, profile)
+  local groups, reason = TSM.GetProfileTable("groups", profile)
+  if not groups then
+    return false, reason
+  end
+
+  local items, whyItems = TSM.GetProfileTable("groupItems", profile)
+  if not items then
+    return false, whyItems
+  end
+
+  if type(from) ~= "string" or from == TSM.BASE_GROUP or type(groups[from]) ~= "table" then
+    return false, ("TSM doesn't have the group %s."):format(TSM.FormatGroup(tostring(from)))
+  end
+
+  if type(to) ~= "string" or #TSM.SplitGroupPath(to) == 0 then
+    return false, "A group needs a place to go."
+  end
+
+  local parent = TSM.GetParentGroup(to)
+  if parent ~= TSM.BASE_GROUP and type(groups[parent]) ~= "table" then
+    return false, ("TSM doesn't have the group %s it was moved into."):format(TSM.FormatGroup(parent))
+  end
+
+  if IsUnder(to, from) then
+    return false, TSM.WHY_INSIDE_ITSELF
+  end
+
+  -- All checked before the first one is touched
+  local changes, newPaths, refusal = PlanGroupPaths(groups, from, to)
+  if not changes then
+    return false, refusal
+  end
+
   for oldPath, newPath in pairs(changes) do
     groups[newPath] = groups[oldPath]
     groups[oldPath] = nil
   end
-  for key, path in pairs(items) do
-    if type(path) == "string" and not (keepItems and keepItems[key]) then
-      local newPath = TSM.MovePath(path, from, to)
-      if newPath ~= path then items[key] = newPath end
-    end
-  end
-  Reinherit(groups, newPaths)
+
+  MoveItems(items, from, to, keepItems)
+  InheritOperations(groups, newPaths)
   return true
 end
 
--- Deletes a TSM group and every group under it the way TSM's own Groups page does: their items go up to the group
--- above it (out of every group for a top-level one), their operations go with them. TSM shows it after a reload.
--- keepItems = { [item key] = true }: items put somewhere after the delete was asked for, left as they are.
--- profile = the TSM profile (the active one when left out). true, or false + why (in plain words)
+--[[
+  Delete a TSM group and every group under it with their operations. The items go up to the group above, or out of every
+  group (TSM's own delete takes them all out). TSM shows it after a reload.
+  keepItems: { [item key] = true }, items put somewhere after the delete was asked for
+  profile: the TSM profile, the active one when left out
+]]
 ---@param path string
 ---@param keepItems table<string, boolean>|nil
 ---@param profile string|nil
----@return boolean ok, string|nil why
+---@return boolean ok, string|nil reason
 function TSM.DeleteGroup(path, keepItems, profile)
-  local groups, why = TSM.ProfileTable("groups", profile)
-  if not groups then return false, why end
-  local items, whyItems = TSM.ProfileTable("groupItems", profile)
-  if not items then return false, whyItems end
-  if type(path) ~= "string" or path == "" or type(groups[path]) ~= "table" then
+  local groups, reason = TSM.GetProfileTable("groups", profile)
+  if not groups then
+    return false, reason
+  end
+
+  local items, whyItems = TSM.GetProfileTable("groupItems", profile)
+  if not items then
+    return false, whyItems
+  end
+
+  if type(path) ~= "string" or path == TSM.BASE_GROUP or type(groups[path]) ~= "table" then
     return false, ("TSM doesn't have the group %s."):format(TSM.FormatGroup(tostring(path)))
   end
+
   for groupPath in pairs(groups) do
-    if IsUnder(groupPath, path) then groups[groupPath] = nil end
-  end
-  for key, itemPath in pairs(items) do
-    if IsUnder(itemPath, path) and not (keepItems and keepItems[key]) then
-      items[key] = TSM.MovePath(itemPath, path, false)
+    if IsUnder(groupPath, path) then
+      groups[groupPath] = nil
     end
   end
+
+  for key, itemPath in pairs(items) do
+    if IsUnder(itemPath, path) and not (keepItems and keepItems[key]) then
+      items[key] = TSM.GetPathAfterMove(itemPath, path, false)
+    end
+  end
+
   return true
 end
 
--- Writes whole groups or group items into a TSM profile's saved data (RT Setup's Apply and Restore, and the core's
--- DNSGroup.BuildInto, which that Apply asks for; the one write path for groups besides the waiting moves,
--- Core/Engine/TSM/Moves.lua). part = "groups" or "groupItems". merge = true adds and replaces the entries in `value`,
--- never removing yours; merge = false makes the part exactly `value`. The part has to be there already and be a
--- table (TSM.WriteSaved's rules). true, or false + why (plain words, the way RT Setup's report says what it
--- skipped).
+--[[
+  Write whole groups or group items into a profile, for RT Setup's Apply and Restore. The caller backs up and cancels
+  the waiting changes first, and reloads right after.
+  With merge, entries are added and replaced and none removed. Without it, the part becomes exactly `value`.
+]]
 ---@param profile string|nil the TSM profile (the active one when left out)
 ---@param part string "groups" or "groupItems"
 ---@param value table
 ---@param merge boolean
----@return boolean ok, string|nil why
+---@return boolean ok, string|nil reason
 function TSM.WriteGroupData(profile, part, value, merge)
   if (part ~= "groups" and part ~= "groupItems") or type(value) ~= "table" then
     return false, "that isn't groups or group items"
   end
-  if not TSM.DB() then return false, TSM.WHY_NO_TSM end
-  local key = TSM.ProfileKey(TSM.KEYS[part], profile)
-  if not key then return false, TSM.WHY_NO_PROFILE end
+
+  if not TSM.GetDB() then
+    return false, TSM.WHY_NO_TSM
+  end
+
+  local key = TSM.GetProfileKey(TSM.KEYS[part], profile)
+  if not key then
+    return false, TSM.WHY_NO_PROFILE
+  end
+
   return TSM.WriteSaved(key, value, merge)
 end

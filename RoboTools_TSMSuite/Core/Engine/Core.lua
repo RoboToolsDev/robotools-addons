@@ -1,91 +1,110 @@
--- RoboToolsCore: modules, saved settings (profiles), the event frame, addon info (realm helpers: Realm.lua; the
--- event handlers and every listener list: Listeners.lua).
--- The core's files load in the TOC's order (the TOC is the full list), back end first. The main ones: this file,
--- Config.lua (shared values), Errors.lua (error capture), TSM.lua and the TSM folder (every TSM call), Item.lua (the
--- game's item, bag, money and chat helpers), then the files that answer questions about an item (FileSystem.lua: its
--- group and record; Suggest.lua: what to do with it). Front end after that: Theme.lua (colors, fonts, sizes), UI.lua
--- and the UI folder (tooltip + widgets), Options.lua and the Options folder (settings pages).
---
--- Rules that keep modules easy to edit on their own:
---   * A module lives in its own folder and only talks to the core and its own M.db, never to
---     another module's code or saved settings.
---   * A module registers events, frames and panels only in M:OnEnable, so a turned-off module costs nothing.
+--[[
+  The start of the core: modules, saved settings (M.db), the event frame and addon info. The TOC loads the core's files
+  back end first, in an order that counts.
+  A module lives in its own folder and only talks to the core and its own M.db. It registers events, frames and panels
+  only in M:OnEnable, so one that is turned off costs nothing
+]]
 
 local ADDON_NAME, ns = ...
 local Core = { modules = {}, moduleOrder = {} }
 ns.Core = Core
 Core.ADDON_NAME = ADDON_NAME
 
--- Two copies of the Suite on at once (an old copy left in a second folder, or a test build next to the
--- released one): only the first one runs. They'd share the saved settings, slash commands, popups and minimap
--- button and break each other, so a second copy does nothing but say so at login (see Lifecycle).
--- Core.otherCopy = the folder the first copy loaded from; true for a copy from before this check (it doesn't
--- say its folder, but every version registers /robotools as it loads); nil when this is the only one.
+--[[
+  Two copies of the Suite on at once would share the saved settings, slash commands, popups and minimap button and break
+  each other, so only the first one runs. otherCopy is the folder the first copy loaded from, or true for one from
+  before this check: it doesn't say its folder, but every version registers /robotools as it loads
+]]
 Core.SLASH_KEY = "ROBOTOOLS" -- the Suite's SlashCmdList key (/robotools, /rts)
 Core.otherCopy = type(RoboTools_TSMSuiteLoadedFrom) == "string" and RoboTools_TSMSuiteLoadedFrom
-  or (type(SlashCmdList) == "table" and SlashCmdList[Core.SLASH_KEY] ~= nil) or nil
-if not Core.otherCopy then RoboTools_TSMSuiteLoadedFrom = ADDON_NAME end
+  or (type(SlashCmdList) == "table" and SlashCmdList[Core.SLASH_KEY] ~= nil)
+  or nil
+if not Core.otherCopy then
+  RoboTools_TSMSuiteLoadedFrom = ADDON_NAME
+end
 
--- ============================================================================
--- Tables
--- ============================================================================
+--- Tables
 
--- A deep copy (nil gives an empty table)
+--- Make a deep copy (nil gives an empty table)
 ---@param source table|nil
 ---@return table
 function Core.Copy(source)
   local copy = {}
   for key, value in pairs(source or {}) do
-    copy[key] = type(value) == "table" and Core.Copy(value) or value
+    if type(value) == "table" then
+      copy[key] = Core.Copy(value)
+    else
+      copy[key] = value
+    end
   end
+
   return copy
 end
 
--- Keeps a table as it is now: the function returned puts that back into the same table
+--- Keep a table as it is now. The function returned puts that back into the same table
 ---@param target table|nil
 ---@return fun() undo
-function Core.KeepTable(target)
-  local kept = Core.Copy(target)
+function Core.CreateTableUndo(target)
+  local keptValues = Core.Copy(target)
   return function()
-    if not target then return end
+    if not target then
+      return
+    end
+
     for key in pairs(target) do target[key] = nil end
-    for key, value in pairs(kept) do target[key] = value end
+    for key, value in pairs(keptValues) do target[key] = value end
   end
 end
 
--- Fill missing keys from defaults (tables are copied). Goes into nested tables, but not into
--- lists ({ "DNS" }), so a list the user emptied stays empty.
+--- Fill in missing keys from the defaults, but nothing in a list ({ "DNS" }), so one the player emptied stays empty
 ---@param target table
 ---@param defaults table|nil
 ---@return table target
 function Core.Fill(target, defaults)
   for key, default in pairs(defaults or {}) do
     if target[key] == nil then
-      target[key] = type(default) == "table" and Core.Copy(default) or default
+      if type(default) == "table" then
+        target[key] = Core.Copy(default)
+      else
+        target[key] = default
+      end
     elseif type(default) == "table" and type(target[key]) == "table" and default[1] == nil then
       Core.Fill(target[key], default)
     end
   end
+
   return target
 end
 
--- Whether two values are the same, tables compared deeply (every key in both, the same value under each)
+--- Check whether two values are the same, tables compared all the way down
 ---@param a any
 ---@param b any
 ---@return boolean
-function Core.Same(a, b)
-  if type(a) ~= type(b) then return false end
-  if type(a) ~= "table" then return a == b end
+function Core.IsSame(a, b)
+  if type(a) ~= type(b) then
+    return false
+  end
+
+  if type(a) ~= "table" then
+    return a == b
+  end
+
   for key, value in pairs(a) do
-    if not Core.Same(value, b[key]) then return false end
+    if not Core.IsSame(value, b[key]) then
+      return false
+    end
   end
+
   for key in pairs(b) do
-    if a[key] == nil then return false end
+    if a[key] == nil then
+      return false
+    end
   end
+
   return true
 end
 
--- Sorts a list of names a to z, ignoring letter case (in place)
+--- Sort a list of names a to z in place, ignoring letter case
 ---@param names string[]
 ---@return string[] names
 function Core.SortNames(names)
@@ -93,63 +112,68 @@ function Core.SortNames(names)
   return names
 end
 
--- Seconds since the game started (with fractions), for timing things; 0 where the client can't say
+--- Get the game's clock in seconds, for timing things, or 0 where the client can't say
 ---@return number
-function Core.Now()
-  return GetTime and GetTime() or 0
+function Core.GetNow()
+  if not GetTime then
+    return 0
+  end
+
+  return GetTime() or 0
 end
 
--- A value the game gave us, or nil when it keeps that one secret from addons (a text or a size on a tooltip, say). A
--- secret passes for a normal one, type() and tonumber() included, until math, a compare or a string call on it errors:
--- ask here first.
+--[[
+  Get a value the game gave us, or nil when it keeps that one secret from addons (a text or a size on a tooltip, say).
+  type() and tonumber() let a secret through, but math, a compare or a string call on it errors: ask here first
+]]
 ---@param value any
 ---@return any
-function Core.Readable(value)
-  if issecretvalue and issecretvalue(value) then return nil end
+function Core.GetReadable(value)
+  if issecretvalue and issecretvalue(value) then
+    return nil
+  end
   return value
 end
 
--- ============================================================================
--- Addon info (the TOC's fields)
--- ============================================================================
+--- Addon info (the TOC's fields)
 
--- A TOC field ("Version") of an addon (default: this one), or nil
+--- Get a TOC field ("Version") of an addon, or of this one when none is named
 ---@param field string
 ---@param addon string|nil
 ---@return string|nil
-function Core.Meta(field, addon)
+function Core.GetMeta(field, addon)
   local getMetadata = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
-  return getMetadata and getMetadata(addon or ADDON_NAME, field) or nil
+  if not getMetadata then
+    return nil
+  end
+
+  return getMetadata(addon or ADDON_NAME, field) or nil
 end
 
--- This addon's version ("2.1.0"), or "?"
+--- Get this addon's version ("2.1.0"), or "?"
 ---@return string
-function Core.Version()
-  return Core.Meta("Version") or "?"
+function Core.GetVersion()
+  return Core.GetMeta("Version") or "?"
 end
 
--- Whether an addon is loaded (by its folder name; the client's C_AddOns, or the older global)
+--- Check whether an addon is loaded, by its folder name
 ---@param name string
 ---@return boolean
 function Core.IsAddOnLoaded(name)
   local isAddOnLoaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
-  return isAddOnLoaded ~= nil and isAddOnLoaded(name) and true or false
+  if not isAddOnLoaded then
+    return false
+  end
+
+  return isAddOnLoaded(name) and true or false
 end
 
--- (The realm, faction and character names are Core/Engine/Realm.lua's.)
-
--- ============================================================================
--- Events: one frame for the whole core. Owners (modules, the tooltip helper) register handlers with
--- Core.RegisterEvent (Core/Engine/Listeners.lua keeps them, in the order they registered); the frame's script
--- stays here, so the core's start-up below runs first, then the event's handlers.
--- ============================================================================
+--- Events: one frame for the whole core. Its script stays here, so the core's start-up runs before any handler
 
 local frame = CreateFrame("Frame")
 Core.frame = frame
 
--- ============================================================================
--- Modules
--- ============================================================================
+--- Modules
 
 ---@class RoboTools.Module
 ---@field name string its key in the saved settings ("RTMail")
@@ -162,52 +186,67 @@ Core.frame = frame
 local Module = {}
 Module.__index = Module
 
--- spec = { title, description, schema, migrations = { [n] = fn(saved, startedAt) },
---          defaults = { global = {}, profile = {} }, profiles = false (no per realm + faction profiles),
---          devOnly = true (only the dev copy runs it, Core.IsHidden), order = its place in every module list
---          (Core.CompareModules), keepGlobal = { global keys Reset RoboTools Settings keeps, Core/Engine/Reset.lua },
---          loginRecords = { global keys a login writes as a record, not a setting: Reset clears them, no compare
---          counts them, Core/Engine/Reset.lua },
---          resetNote = one line its page's Reset button adds to its ask: what a player would miss most }
--- The module's saved settings live in the saved root (Core.SetSavedRoot) under modules[name].
--- migrations[n] upgrades them to schema n; they run in order at PLAYER_LOGIN. startedAt = the schema the
--- settings were at before this login's upgrade began (0 = a new install, nothing saved yet).
--- Lifecycle at PLAYER_LOGIN: settings migrated and filled (M.db) for every module in load order, each
--- followed by M:OnSettingsLoaded() if it has one; shared profiles merged; then M:OnEnable() for every
--- module that's turned on (M.enabled). Turned-off modules get M.db but nothing runs.
+--[[
+  Make a module. Its settings are saved under modules[name] in the saved root (Core.SetSavedRoot)
+  spec.title, spec.description: its words on screen
+  spec.schema, spec.migrations: { [n] = callback(saved, startedAt) } brings the settings to schema n, in order at login.
+    startedAt is the schema they were at before this login, 0 for a new install. They also run on an empty table each
+    time Reset.lua works out a new install's settings, so change nothing but `saved`
+  spec.defaults: { global = {}, profile = {} }
+  spec.profiles: false when it saves nothing per realm + faction
+  spec.devOnly: true when only the dev copy runs it (Core.IsHidden)
+  spec.alwaysOn: true when it can't be turned off
+  spec.order: its place in every module list (Core.CompareModules)
+  spec.keepGlobal: global keys that Reset RoboTools Settings keeps (Reset.lua)
+  spec.loginRecords: global keys a login writes as a record, not a setting. Reset clears them, no compare counts them
+  spec.crosses: the settings a player's linked accounts share (AccountSync.lua). The rest stay on their account
+  spec.resetNote: one line its page's Reset button adds to its question, what a player would miss most
+  spec.statusNote: callback() -> what it has to say right now in the Suite page's module list
+]]
 ---@param name string
 ---@param spec table
 ---@return RoboTools.Module
 function Core:NewModule(name, spec)
   local M = setmetatable({ name = name, spec = spec, title = spec.title or name, enabled = false }, Module)
-  -- Opens the module's settings page (M.optionsPage, which its Options file sets): its windows' gear buttons call
-  -- this. Nothing happens before the page exists.
+
+  --- Open the module's settings page, which its Options file makes. Nothing happens before that
   function M.OpenOptions()
-    if M.optionsPage then M.optionsPage:Open() end
+    if M.optionsPage then
+      M.optionsPage:Open()
+    end
   end
+
   self.modules[name] = M
   self.moduleOrder[#self.moduleOrder + 1] = M
   return M
 end
 
--- The one order modules are listed in everywhere (the settings window's page list, the Suite's Modules list):
--- spec.order first (a module without one goes after), then a to z by title (or by the names given)
----@param first RoboTools.Module|nil
----@param second RoboTools.Module|nil
+--- Get a module's own place in the list, after every placed one when it has none
+local function GetListOrder(M)
+  if M and M.spec.order then
+    return M.spec.order
+  end
+  return math.huge
+end
+
+--- Compare two modules for the one order they're listed in everywhere: spec.order first, then a to z by title or name
+---@param firstModule RoboTools.Module|nil
+---@param secondModule RoboTools.Module|nil
 ---@param firstName string|nil
 ---@param secondName string|nil
 ---@return boolean
-function Core.CompareModules(first, second, firstName, secondName)
-  local firstOrder = first and first.spec.order or math.huge
-  local secondOrder = second and second.spec.order or math.huge
-  if firstOrder ~= secondOrder then return firstOrder < secondOrder end
-  firstName, secondName = firstName or (first and first.title) or "", secondName or (second and second.title) or ""
+function Core.CompareModules(firstModule, secondModule, firstName, secondName)
+  local firstOrder, secondOrder = GetListOrder(firstModule), GetListOrder(secondModule)
+  if firstOrder ~= secondOrder then
+    return firstOrder < secondOrder
+  end
+
+  firstName = firstName or (firstModule and firstModule.title) or ""
+  secondName = secondName or (secondModule and secondModule.title) or ""
   return tostring(firstName):lower() < tostring(secondName):lower()
 end
 
--- A module that isn't for players yet (spec.devOnly = true) runs only in the dev copy, whose TOC loads a start-up
--- file first that sets ns.devStart (Suite/Debug.lua). Anywhere else it's as if it weren't there: the Suite keeps it
--- off, with no settings page, module checkbox or /rts command.
+--- Check whether a module isn't for players yet and stays out of sight: only the dev copy sets ns.devStart
 ---@param M RoboTools.Module
 ---@return boolean
 function Core.IsHidden(M)
@@ -220,353 +259,277 @@ function Core:GetModule(name)
   return self.modules[name]
 end
 
--- The module's own event handlers (see Core.RegisterEvent)
+--- Register one of the module's own event handlers (Core.RegisterEvent)
 ---@param event string
----@param fn fun(event: string, ...: any)
+---@param callback fun(event: string, ...: any)
 ---@param context string|nil
-function Module:RegisterEvent(event, fn, context) Core.RegisterEvent(self, event, fn, context) end
----@param event string
-function Module:UnregisterEvent(event) Core.UnregisterEvent(self, event) end
+function Module:RegisterEvent(event, callback, context)
+  Core.RegisterEvent(self, event, callback, context)
+end
 
--- One chat line, "<name>: message", with the name in the Suite's chat color (Config.CHAT)
+---@param event string
+function Module:UnregisterEvent(event)
+  Core.UnregisterEvent(self, event)
+end
+
+--- Print a chat line, "<name>: message", with the name in the Suite's chat color
 ---@param name string
 ---@param message string
 function Core.Print(name, message)
   print(Core.Config.CHAT.name .. name .. "|r: " .. message)
 end
 
--- A chat line under the module's own name
+--- Print a chat line under the module's own name
 ---@param message string
 function Module:Print(message)
   Core.Print(self.title, message)
 end
 
--- key is the SlashCmdList key ("ROBOTOOLS"); commands = { "/robotools", "/rts" }
+--- Set slash commands. key is the SlashCmdList key ("ROBOTOOLS"), commands = { "/robotools", "/rts" }
 ---@param key string
 ---@param commands string[]
----@param fn fun(message: string)
-function Module:RegisterSlash(key, commands, fn)
-  if Core.otherCopy then return end -- (the commands stay the first copy's)
-  for index, command in ipairs(commands) do _G["SLASH_" .. key .. index] = command end
-  SlashCmdList[key] = fn
+---@param callback fun(message: string)
+function Module:RegisterSlash(key, commands, callback)
+  -- The commands stay the first copy's
+  if Core.otherCopy then
+    return
+  end
+
+  for index, command in ipairs(commands) do
+    _G["SLASH_" .. key .. index] = command
+  end
+
+  SlashCmdList[key] = callback
 end
 
--- The SavedVariables global that holds every module's settings: root.modules[module name].
--- The root has its own schema too, for changes to the file's layout itself (not a module's settings):
--- spec = { schema = N, migrations = { [n] = fn(root) } }.
+--- Set who decides at login whether a module runs: callback(M) -> true or false. Without it they all run
+---@param callback fun(M: RoboTools.Module): boolean
+function Core.SetEnabledCheck(callback)
+  Core.enabledCheck = callback
+end
+
+--[[
+  Saved settings. A module only touches M.db, never the SavedVariables global
+  db.saved = { schema = N, global = { account-wide }, profiles = { ["Horde - Roleplay PvP"] = {...} } }
+  Every character on a realm + faction shares its profile, so there is nothing to pick or name
+]]
+
+--[[
+  Set the SavedVariables global that holds every module's settings. The root has a schema of its own, for changes to the
+  file's layout: spec = { schema = N, migrations = { [n] = callback(root) } }
+]]
 ---@param globalName string the SavedVariables global's name, as the TOC lists it
 ---@param spec table|nil
 function Core.SetSavedRoot(globalName, spec)
   Core.rootName, Core.rootSpec = globalName, spec or {}
 end
 
--- Runs migrations[n] for every schema after saved.schema up to `latest`, in order.
--- Returns false (and changes nothing) if `saved` is from a newer version than this code knows.
--- (Core/Engine/Reset.lua builds a new install's settings the same way.)
+--- Run the migrations up to latestSchema in order, or change nothing and return false when a newer version saved this
 ---@param saved table
----@param latest number
+---@param latestSchema number
 ---@param migrations table<number, fun(saved: table, startedAt: number)>|nil
 ---@return boolean
-function Core.Migrate(saved, latest, migrations)
-  if (saved.schema or 0) > latest then return false end
-  local startedAt = saved.schema or 0 -- (0 = nothing saved yet: a new install)
-  for schema = startedAt + 1, latest do
-    if migrations and migrations[schema] then migrations[schema](saved, startedAt) end
+function Core.MigrateSettings(saved, latestSchema, migrations)
+  if (saved.schema or 0) > latestSchema then
+    return false
+  end
+
+  local startedAt = saved.schema or 0 -- 0 = nothing saved yet: a new install
+  for schema = startedAt + 1, latestSchema do
+    if migrations and migrations[schema] then
+      migrations[schema](saved, startedAt)
+    end
+
     saved.schema = schema
   end
+
   return true
 end
-local Migrate = Core.Migrate
-
--- Decides at login whether a module runs this session: fn(M) -> true/false (default: all on)
----@param fn fun(M: RoboTools.Module): boolean
-function Core.SetEnabledCheck(fn)
-  Core.enabledCheck = fn
-end
-
--- ============================================================================
--- Saved settings (M.db). Modules only touch M.db, never the SavedVariables global.
---   db.saved = { schema = N, global = { account-wide }, profiles = { [name] = {...} },
---                assign = { ["Horde - Roleplay PvP"] = profile name } }
--- Each realm + faction uses its own profile (named like "Horde - Roleplay PvP") unless it was
--- pointed at another saved one. Every character there shares it.
---
--- Shared profiles: one module (the Suite, Core.SetProfileOwner) owns the profile list and the
--- realm + faction assignments, so one profile covers every module. Each module still keeps its own
--- settings per profile name in its own saved.profiles. Profile actions on any db (use, copy, reset,
--- delete) go to the owner, which applies them to every module.
--- ============================================================================
 
 ---@class RoboTools.DB
 ---@field saved table the module's saved settings, as stored
----@field module RoboTools.Module
 ---@field global table account-wide settings
----@field profile table the active profile's settings (always filled with the defaults)
+---@field profile table the settings of the realm + faction you're on (always filled with the defaults)
 ---@field defaults table a profile's defaults
 local DB = {}
 DB.__index = DB
 
--- The module that owns the profile list and the realm + faction assignments (the Suite)
----@param M RoboTools.Module
-function Core.SetProfileOwner(M)
-  Core.profileOwner = M
-end
-
--- The owner's db when profiles are shared and this db isn't the owner's
----@return RoboTools.DB|nil
-function DB:Owner()
-  local owner = Core.profileOwner
-  if owner and owner ~= self.module and owner.db then return owner.db end
-end
-
--- Every module's db that keeps profile settings, other than the owner's
-local function SharedDBs()
-  local shared = {}
-  for _, M in ipairs(Core.moduleOrder) do
-    if M ~= Core.profileOwner and M.db and M.spec.profiles ~= false then shared[#shared + 1] = M.db end
-  end
-  return shared
-end
-
--- The db for a module's saved settings (migrated and filled), or nil when they're from a newer version
+--- Make the db for a module's saved settings, migrated and filled, or nil when they're from a newer version
 local function NewDB(M, saved)
   local spec = M.spec
   saved.profiles = saved.profiles or {}
-  if not Migrate(saved, spec.schema or 0, spec.migrations) then return end
-  saved.global = Core.Fill(saved.global or {}, spec.defaults and spec.defaults.global)
-  saved.assign = saved.assign or {}
-  local db = setmetatable({ saved = saved, module = M, global = saved.global,
-    defaults = spec.defaults and spec.defaults.profile or {} }, DB)
-  if spec.profiles ~= false then db:Refresh() end
+  if not Core.MigrateSettings(saved, spec.schema or 0, spec.migrations) then
+    return
+  end
+
+  local defaults = spec.defaults or {}
+  saved.global = Core.Fill(saved.global or {}, defaults.global)
+  local db = setmetatable({ saved = saved, global = saved.global, defaults = defaults.profile or {} }, DB)
+  if spec.profiles ~= false then
+    db:Refresh()
+  end
+
   return db
 end
 
--- A profile's settings with any it's missing filled in from the defaults
+--- Fill in what a profile is missing from the defaults
 ---@param profile table
 ---@return table profile
 function DB:FillProfile(profile)
   return Core.Fill(profile, self.defaults)
 end
 
--- The profile this realm + faction uses
----@return string
-function DB:GetProfileName()
-  local owner = self:Owner()
-  if owner then return owner:GetProfileName() end
-  local home = Core.RealmFaction()
-  local name = self.saved.assign[home]
-  if name and self.saved.profiles[name] then return name end
-  return home
-end
-
--- Re-reads the active profile (creating and filling it if needed) into db.profile.
--- Every profile change below calls it, so db.profile is always the active, filled profile.
+--- Read the profile of the realm + faction you're on into db.profile, made and filled if needed
 ---@return table profile
 function DB:Refresh()
-  local name = self:GetProfileName()
-  self.saved.profiles[name] = self:FillProfile(self.saved.profiles[name] or {})
-  self.profile = self.saved.profiles[name]
+  local realmFaction = Core.GetRealmFaction()
+  self.saved.profiles[realmFaction] = self:FillProfile(self.saved.profiles[realmFaction] or {})
+  self.profile = self.saved.profiles[realmFaction]
   return self.profile
 end
 
--- After a profile change: the owner and every module re-read their active profile
-function DB:Changed()
-  local affected = { self }
-  if Core.profileOwner and Core.profileOwner.db == self then
-    for _, db in ipairs(SharedDBs()) do affected[#affected + 1] = db end
-  end
-  for _, db in ipairs(affected) do
-    db:Refresh()
-    local M = db.module
-    if M.OnProfileChanged then Core.SafeCall(M, "switching to the new profile", M.OnProfileChanged, M) end
-  end
-end
+--- Lifecycle
 
----@param name string
----@return boolean
-function DB:HasProfile(name)
-  local owner = self:Owner()
-  if owner then return owner:HasProfile(name) end
-  return self.saved.profiles[name] ~= nil
-end
-
--- Every profile name, A to Z
----@return string[]
-function DB:ListProfiles()
-  local owner = self:Owner()
-  if owner then return owner:ListProfiles() end
-  local names = {}
-  for name in pairs(self.saved.profiles) do names[#names + 1] = name end
-  return Core.SortNames(names)
-end
-
--- Profile names other than the active one (for Copy From and Delete)
----@return string[]
-function DB:OtherProfiles()
-  local others, active = {}, self:GetProfileName()
-  for _, name in ipairs(self:ListProfiles()) do
-    if name ~= active then others[#others + 1] = name end
-  end
-  return others
-end
-
--- Point this realm + faction at a profile (created with defaults if new)
----@param name string
-function DB:UseProfile(name)
-  local owner = self:Owner()
-  if owner then return owner:UseProfile(name) end
-  if not self.saved.profiles[name] then self.saved.profiles[name] = self:FillProfile({}) end
-  local home = Core.RealmFaction()
-  self.saved.assign[home] = name ~= home and name or nil
-  self:Changed()
-end
-
--- This db and (for the owner) every module: run fn(db) on each, then Changed()
-local function Everywhere(self, fn)
-  fn(self)
-  if Core.profileOwner and Core.profileOwner.db == self then
-    for _, db in ipairs(SharedDBs()) do fn(db) end
-  end
-  self:Changed()
-end
-
--- Copy every setting from another profile into the active one (in every module)
----@param source string the profile to copy from
-function DB:CopyProfile(source)
-  local owner = self:Owner()
-  if owner then return owner:CopyProfile(source) end
-  local target = self:GetProfileName()
-  Everywhere(self, function(db)
-    db.saved.profiles[target] = db:FillProfile(Core.Copy(db.saved.profiles[source]))
-  end)
-end
-
--- Puts a profile back to the defaults (in every module)
----@param name string
-function DB:ResetProfile(name)
-  local owner = self:Owner()
-  if owner then return owner:ResetProfile(name) end
-  Everywhere(self, function(db) db.saved.profiles[name] = db:FillProfile({}) end)
-end
-
--- Anything using it goes back to its own realm - faction profile. The active one can't be deleted.
----@param name string
----@return boolean deleted
-function DB:DeleteProfile(name)
-  local owner = self:Owner()
-  if owner then return owner:DeleteProfile(name) end
-  if name == self:GetProfileName() then return false end
-  for realmFaction, assigned in pairs(self.saved.assign) do
-    if assigned == name then self.saved.assign[realmFaction] = nil end
-  end
-  Everywhere(self, function(db) db.saved.profiles[name] = nil end)
-  return true
-end
-
--- At login: a module's own profile names and realm + faction assignments (from before profiles were
--- shared) move to the owner. An assignment the owner already has wins. Names are added, never removed,
--- so no settings are lost.
-local function MergeIntoOwner(db)
-  local ownerDb = Core.profileOwner and Core.profileOwner.db
-  if not ownerDb or db == ownerDb then return end
-  for name in pairs(db.saved.profiles) do
-    if not ownerDb.saved.profiles[name] then ownerDb.saved.profiles[name] = ownerDb:FillProfile({}) end
-  end
-  for realmFaction, name in pairs(db.saved.assign) do
-    if ownerDb.saved.assign[realmFaction] == nil then ownerDb.saved.assign[realmFaction] = name end
-    db.saved.assign[realmFaction] = nil
-  end
-end
-
--- ============================================================================
--- Lifecycle
--- ============================================================================
-
-frame:RegisterEvent("ADDON_LOADED")
-frame:RegisterEvent("PLAYER_LOGIN")
-
--- Defaults-only settings for this session, not saved: already at the latest schema, so no migration runs
-local function DefaultsDB(M)
+--- Make a db of only defaults for this session. It isn't saved
+local function CreateDefaultsDB(M)
+  -- At the latest schema already, so no migration runs
   return NewDB(M, { schema = M.spec.schema or 0 })
 end
 
--- Settings for one module at login, migrated and filled. A failed migration (a bug) is logged; the module
--- then runs on defaults this session and its saved settings stay at the last step that worked, so the
--- next login tries again after a fix.
+--- Load a module's settings at login, or defaults for this session when they can't be used
 local function LoadModuleSettings(M, saved)
-  -- (NewDB gives nil for newer settings too, so a flag tells that apart from a migration that threw)
-  local migrated = true
-  local db = Core.SafeCall(M, ("upgrading its saved settings to schema %d"):format(M.spec.schema or 0), function()
-    migrated = false
-    local result = NewDB(M, saved)
-    migrated = true
-    return result
+  -- NewDB gives nil for newer settings too, so a flag tells that apart from a migration that threw
+  local isFinished = false
+  local db = Core.RunSafely(M, ("upgrading its saved settings to schema %d"):format(M.spec.schema or 0), function()
+    local newDB = NewDB(M, saved)
+    isFinished = true
+    return newDB
   end)
-  if not migrated then
-    M.brokenSettings = true
-    return DefaultsDB(M)
+
+  if not isFinished then
+    -- What is saved stays at the last step that worked, so the next login tries again after a fix
+    M.hasBrokenSettings = true
+    return CreateDefaultsDB(M)
   end
+
   if not db then
-    -- Settings from a newer version (an older copy was installed over it): leave them alone
-    M.newerSettings = true
-    M:Print("these settings are from a newer version. Update the addon; until then this module runs on "
-      .. "defaults and leaves your saved settings alone.")
-    return DefaultsDB(M)
+    -- An older copy was installed over a newer one: leave the settings alone
+    M.hasNewerSettings = true
+    M:Print(
+      "these settings are from a newer version. Update the addon; until then this module runs on "
+        .. "defaults and leaves your saved settings alone."
+    )
+    return CreateDefaultsDB(M)
   end
+
   return db
 end
 
-frame:SetScript("OnEvent", function(_, event, ...)
-  if Core.otherCopy then
-    -- A second copy: no settings, modules, pages or events, just one line at login naming the copy that runs
-    if event == "PLAYER_LOGIN" then
-      local which = Core.otherCopy == true and "an older version" or ("the %s folder"):format(Core.otherCopy)
-      Core.Print(Core.Meta("Title") or ADDON_NAME, ("another copy is already on (%s), so this one stays off. "
-        .. "Turn one of them off in the AddOns list."):format(which))
+--- A second copy gets no settings, modules, pages or events, just one line at login naming the copy that runs
+local function PrintOtherCopyLine()
+  local otherCopyName = "an older version"
+  if Core.otherCopy ~= true then
+    otherCopyName = ("the %s folder"):format(Core.otherCopy)
+  end
+
+  -- stylua: ignore
+  Core.Print(
+    Core.GetMeta("Title") or ADDON_NAME,
+    ("another copy is already on (%s), so this one stays off. "
+      .. "Turn one of them off in the AddOns list."):format(otherCopyName)
+  )
+end
+
+--- Run every module's OnInitialize, as the addon loads
+local function RunModuleInitializers()
+  for _, M in ipairs(Core.moduleOrder) do
+    if M.OnInitialize then
+      Core.RunSafely(M, "loading", M.OnInitialize, M)
     end
+  end
+end
+
+--- Get a saved table, or a new one when what's saved there is something else: a bad write or an edit by hand
+local function GetSavedTable(value)
+  return type(value) == "table" and value or {}
+end
+
+--- Open the saved root and upgrade it, or get an empty stand-in when a newer version saved it
+local function OpenSavedRoot()
+  local root = GetSavedTable(_G[Core.rootName])
+  _G[Core.rootName] = root
+  root.schema = tonumber(root.schema)
+  local rootSpec = Core.rootSpec or {}
+  if not Core.MigrateSettings(root, rootSpec.schema or 0, rootSpec.migrations) then
+    -- An older copy was installed over a newer one: leave the settings alone, run on defaults
+    root = { modules = {} }
+    Core.hasNewerSettings = true
+    Core.Print(
+      Core.ADDON_NAME,
+      "your settings are from a newer version. Update the addon; "
+        .. "until then it runs on defaults and leaves your saved settings alone."
+    )
+  end
+
+  root.modules = GetSavedTable(root.modules)
+  return root
+end
+
+--- Load every module's settings in load order, so an earlier one (the Suite) can prepare a later one's
+local function LoadAllSettings(root)
+  for _, M in ipairs(Core.moduleOrder) do
+    root.modules[M.name] = GetSavedTable(root.modules[M.name])
+    M.db = LoadModuleSettings(M, root.modules[M.name])
+    if M.OnSettingsLoaded then
+      Core.RunSafely(M, "loading its settings", M.OnSettingsLoaded, M)
+    end
+  end
+end
+
+--- Start the modules that are on
+local function EnableModules()
+  for _, M in ipairs(Core.moduleOrder) do
+    M.enabled = not Core.enabledCheck or Core.enabledCheck(M)
+    if M.enabled and M.OnEnable then
+      Core.RunSafely(M, "starting up", M.OnEnable, M)
+    end
+  end
+end
+
+--- Open what's saved, then start the modules that are on
+local function StartAtLogin()
+  Core.root = OpenSavedRoot()
+
+  -- The backups' own saved table goes before any module's settings: a module's upgrade moves its old list in
+  Core.Backups.OpenFile()
+  Core.Errors.FlushErrors() -- caught before the saved settings were ready
+  Core.Errors.WatchGameErrors() -- errors the game shows that never came through our own capture
+
+  -- All settings first, then the start-up
+  LoadAllSettings(Core.root)
+  EnableModules()
+end
+
+--- Run the start-up on the two loading events, then every event's handlers
+local function OnFrameEvent(_, event, ...)
+  if Core.otherCopy then
+    if event == "PLAYER_LOGIN" then
+      PrintOtherCopyLine()
+    end
+
     return
   end
+
   if event == "ADDON_LOADED" and ... == ADDON_NAME then
-    for _, M in ipairs(Core.moduleOrder) do
-      if M.OnInitialize then Core.SafeCall(M, "loading", M.OnInitialize, M) end
-    end
+    RunModuleInitializers()
   elseif event == "PLAYER_LOGIN" then
-    local root = _G[Core.rootName] or {}
-    _G[Core.rootName] = root
-    local rootSpec = Core.rootSpec or {}
-    if not Migrate(root, rootSpec.schema or 0, rootSpec.migrations) then
-      -- Saved by a newer version (an older copy was installed over it): leave it alone, run on defaults
-      root = { modules = {} }
-      Core.newerSettings = true
-      Core.Print(Core.ADDON_NAME, "your settings are from a newer version. Update the addon; "
-        .. "until then it runs on defaults and leaves your saved settings alone.")
-    end
-    root.modules = root.modules or {}
-    Core.root = root
-    -- (the backups' own saved table, before any module's settings load: a module's upgrade moves its old list in)
-    Core.Backups.OpenFile()
-    Core.Errors.Flush() -- anything caught before the saved settings were ready
-    Core.Errors.WatchGameErrors() -- errors the game shows that never came through our own capture
-    -- 1. Every module's settings, in load order, so an earlier module (the Suite) can prepare later
-    --    modules' settings in M:OnSettingsLoaded
-    for _, M in ipairs(Core.moduleOrder) do
-      root.modules[M.name] = root.modules[M.name] or {}
-      M.db = LoadModuleSettings(M, root.modules[M.name])
-      if M.OnSettingsLoaded then Core.SafeCall(M, "loading its settings", M.OnSettingsLoaded, M) end
-    end
-    -- 2. Shared profiles: profile names and assignments move to the owner, then everyone re-reads
-    local owner = Core.profileOwner
-    if owner and owner.db then
-      for _, db in ipairs(SharedDBs()) do MergeIntoOwner(db) end
-      owner.db:Refresh()
-      for _, db in ipairs(SharedDBs()) do db:Refresh() end
-    end
-    -- 3. Start the modules that are on
-    for _, M in ipairs(Core.moduleOrder) do
-      M.enabled = not Core.enabledCheck or Core.enabledCheck(M)
-      if M.enabled and M.OnEnable then Core.SafeCall(M, "starting up", M.OnEnable, M) end
-    end
+    StartAtLogin()
   end
-  -- (after the start-up above: a handler a module registered in its OnEnable runs in this same login)
+
+  -- After the start-up above, so a handler a module registered in its OnEnable runs in this same login
   Core.Listeners.TellEvent(event, ...)
-end)
+end
+
+frame:RegisterEvent("ADDON_LOADED")
+frame:RegisterEvent("PLAYER_LOGIN")
+frame:SetScript("OnEvent", OnFrameEvent)

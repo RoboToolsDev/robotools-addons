@@ -1,9 +1,7 @@
--- RoboToolsCore, back end: writes the TSM strings for the short list (Formulas.SHORT_LIST) from the core's formulas.
--- Every lever is typed in as its number, and every formula that isn't on the short list is typed in where it is
--- read, the way TSM would read it as a named source: rounded to whole copper, 0 or below read as nothing
--- (check(round(x), round(x))), unless its shape says that can't matter (Formulas.SHAPES). So each string gives what
--- the old named sources gave; the tests hold that in TSM's own code.
--- Pure Lua, no game calls; RT Setup's Apply and the levers page's Update TSM write what this returns.
+--[[
+  Writes the short list as strings for TSM: each lever as its number, and each formula that isn't on the list typed in
+  where it's read, the way TSM reads a named source (rounded, 0 or below as nothing), so the value stays the same.
+]]
 
 local _, ns = ...
 local Core = ns.Core
@@ -12,81 +10,119 @@ local Lang, Eval, Formulas = Logic.Lang, Logic.Eval, Logic.Formulas
 local Generate = {}
 Logic.Generate = Generate
 
-local parsed = {} -- formula name -> its tree, levers not yet typed in
+local parsedTrees = {} -- formula name -> its tree, no levers typed in yet
 
-local function Tree(name)
-  local tree = parsed[name]
+--- Get a formula's tree, parsed once
+local function GetTree(name)
+  local tree = parsedTrees[name]
   if not tree then
     tree = assert(Lang.Parse(Formulas.SOURCES[name]))
-    parsed[name] = tree
+    parsedTrees[name] = tree
   end
+
   return tree
 end
 
-local function CallNode(name, args)
-  return { kind = "call", value = name, raw = name, args = args }
+local function CreateCallNode(name, arguments)
+  return { kind = "call", value = name, raw = name, args = arguments }
 end
 
--- A formula as it is typed into another, by its shape
-local function AsTypedIn(name, tree)
+--- Wrap a formula for typing it into another one, by its shape (Formulas.SHAPES)
+local function WrapFormula(name, tree)
   local shape = Formulas.SHAPES[name]
-  if shape == "flag" or shape == "whole" then return tree end
-  if shape == "round" then return CallNode("round", { tree }) end
-  return CallNode("check", { CallNode("round", { tree }), CallNode("round", { tree }) })
-end
-
-local function Expand(tree, named, levers)
-  local kind = tree.kind
-  -- math on numbers alone is typed as its result, as TSM folds it ((100-10)/100*dbmarket -> 0.9*dbmarket)
-  if kind == "op" or kind == "neg" then
-    local constant = Eval.Constant(tree)
-    if constant and constant >= 0 and constant == constant and constant ~= math.huge then
-      return { kind = "num", value = constant, raw = Eval.NumberText(constant) }
-    end
-  end
-  if kind == "var" then
-    local name = tree.value
-    if Formulas.SOURCES[name] and not named[name] then
-      return AsTypedIn(name, Expand(Eval.Bind(Tree(name), levers), named, levers))
-    end
+  if shape == "flag" or shape == "whole" then
     return tree
   end
-  if kind == "neg" then return { kind = "neg", arg = Expand(tree.arg, named, levers) } end
+
+  if shape == "round" then
+    return CreateCallNode("round", { tree })
+  end
+
+  return CreateCallNode("check", { CreateCallNode("round", { tree }), CreateCallNode("round", { tree }) })
+end
+
+--- Find the number node for math on numbers alone, as TSM folds it: (100-10)/100*dbmarket -> 0.9*dbmarket
+local function FindFoldedNode(tree)
+  if tree.kind ~= "op" and tree.kind ~= "neg" then
+    return nil
+  end
+
+  -- Below 0, endless and not a number stay as written
+  local constant = Eval.CalculateConstant(tree)
+  if constant and constant >= 0 and constant < math.huge then
+    return { kind = "num", value = constant, raw = Eval.WriteNumber(constant) }
+  end
+
+  return nil
+end
+
+--- Type every formula that isn't in `keptNames` into a tree
+local function ExpandFormulas(tree, keptNames, levers)
+  local foldedNode = FindFoldedNode(tree)
+  if foldedNode then
+    return foldedNode
+  end
+
+  local kind = tree.kind
+  if kind == "var" then
+    local name = tree.value
+    if Formulas.SOURCES[name] and not keptNames[name] then
+      local boundTree = Eval.BindLevers(GetTree(name), levers)
+      return WrapFormula(name, ExpandFormulas(boundTree, keptNames, levers))
+    end
+
+    return tree
+  end
+
+  if kind == "neg" then
+    return { kind = "neg", arg = ExpandFormulas(tree.arg, keptNames, levers) }
+  end
+
   if kind == "op" then
-    return { kind = "op", operator = tree.operator, left = Expand(tree.left, named, levers),
-      right = Expand(tree.right, named, levers) }
+    return {
+      kind = "op",
+      operator = tree.operator,
+      left = ExpandFormulas(tree.left, keptNames, levers),
+      right = ExpandFormulas(tree.right, keptNames, levers),
+    }
   end
+
   if kind == "call" then
-    local args = {}
-    for index, argument in ipairs(tree.args) do args[index] = Expand(argument, named, levers) end
-    return CallNode(tree.value, args)
+    local arguments = {}
+    for index, argument in ipairs(tree.args) do
+      arguments[index] = ExpandFormulas(argument, keptNames, levers)
+    end
+
+    return CreateCallNode(tree.value, arguments)
   end
+
   return tree
 end
 
-local function NamedSet()
-  local named = {}
-  for _, name in ipairs(Formulas.SHORT_LIST) do named[name] = true end
-  return named
+local function GetShortListSet()
+  local keptNames = {}
+  for _, name in ipairs(Formulas.SHORT_LIST) do keptNames[name] = true end
+  return keptNames
 end
 
----One formula as a TSM string: levers typed in, every formula not on the short list typed in where it is read
----(any formula can be asked for, on the list or not: a formula off the list then reads only short-list names and
----TSM's own sources)
+--- Write one formula as a TSM string. It doesn't have to be on the short list
 ---@param name string a formula's name (Formulas.SOURCES)
----@param levers table<string, number> lever name -> value, always handed over (Levers.Values(), or (true) defaults)
+---@param levers table<string, number> lever name -> value: Levers.GetValues(), or GetValues(true) for the defaults
 ---@return string
-function Generate.Source(name, levers)
+function Generate.WriteSource(name, levers)
   assert(Formulas.SOURCES[name], "unknown formula: " .. tostring(name))
-  assert(type(levers) == "table", "Generate.Source needs the levers")
-  return Lang.ToTSM(Expand(Eval.Bind(Tree(name), levers), NamedSet(), levers))
+  assert(type(levers) == "table", "Generate.WriteSource needs the levers")
+  local boundTree = Eval.BindLevers(GetTree(name), levers)
+  return Lang.WriteTSM(ExpandFormulas(boundTree, GetShortListSet(), levers))
 end
 
----The short list as TSM strings, by name
----@param levers table<string, number> lever name -> value (always handed over, as for Generate.Source)
+--- Write the short list as TSM strings, by name
+---@param levers table<string, number> lever name -> value, as for Generate.WriteSource
 ---@return table<string, string>
-function Generate.ShortList(levers)
+function Generate.WriteShortList(levers)
   local strings = {}
-  for _, name in ipairs(Formulas.SHORT_LIST) do strings[name] = Generate.Source(name, levers) end
+  for _, name in ipairs(Formulas.SHORT_LIST) do
+    strings[name] = Generate.WriteSource(name, levers)
+  end
   return strings
 end

@@ -1,280 +1,368 @@
--- RoboToolsCore, back end: the sync between TSM and RoboTools. It works like a file system: TSM's groups are the
--- disk and RoboTools' windows are views of them. An edit made in TSM is saved: the views redraw, nothing is asked.
--- Only RoboTools' own edits wait (Core/Engine/TSM/Moves.lua), until the player clicks Sync (written, backup first, one
--- reload) or Cancel (thrown away). Three jobs, kept in one place:
---
--- 1. Who wins. Which source is the authority for each kind of thing is DATA, not a code path: TSM is the truth
---    today, and RoboTools' own saves may become it later. `Sync.Winner(kind, sides)` reads the table, and every kind
---    says TSM. Nothing asks it yet (an edit made in TSM simply wins); it is here so nothing ever asks "is it TSM?".
--- 2. What TSM changed. A snapshot of each TSM profile's groups (saved, Core.UseSyncStore) is compared with TSM's
---    groups now (`Sync.Diff`), so a group renamed in TSM keeps its identity (the same number, else the same items)
---    and its attributes move with it, and an item put in, moved or taken out in TSM is read too (the group's items
---    changed), so the views redraw. The snapshot is for that only, never for undoing.
--- 3. The one Sync. The Suite offers what Sync and Cancel do and the footer's line (Suite/Sync.lua); the RT Group
---    Picker's footer and RT Bags' bottom row show them through here.
+--[[
+  Keeps RoboTools and TSM in step. TSM's groups are the truth and RoboTools' windows show them. An edit made in TSM just
+  counts: a snapshot of the groups is compared with TSM's now (Sync.ListDifferences), so a renamed group keeps its job
+  and settings. Only RoboTools' own edits wait, for the player's Sync (written with a backup, one reload) or Cancel.
+]]
 
 local _, ns = ...
 local Core = ns.Core
 local TSM = Core.TSM
 local Order = Core.Order
+local GetProfileName = TSM.GetProfileName
 
 local Sync = {}
 Core.Sync = Sync
 
--- The kinds of thing that have an authority
+-- The kinds of thing two sources can disagree on
 Sync.KINDS = { "groupNames", "membership", "itemFlags", "prices" }
 Sync.TSM_SOURCE, Sync.ROBOTOOLS_SOURCE = "tsm", "robotools"
 
-local getStore -- fn() -> the saved table, or nil
+-- Keep the sums small enough to stay exact. Saved signatures depend on both, so never change them
+local ITEM_NUMBER_LIMIT, SUM_LIMIT = 99991, 2147483647
+local SYNCING_PREFIX, DECLINED_PREFIX = "syncing:", "declined:"
+-- What the store keeps for one profile is under its name, behind one of these
+local PROFILE_PREFIXES = { "", SYNCING_PREFIX, DECLINED_PREFIX }
+
+-- Splits a path into its parent and its last level
+local SEPARATOR = TSM.GROUP_SEPARATOR
+local PARENT_AND_LAST = "^(.*)" .. SEPARATOR .. "([^" .. SEPARATOR .. "]*)$"
+
+local getStore -- callback() -> the saved table, or nil
 local sources = {} -- name -> { priority, kinds = { [kind] = true } }
 
--- The Suite offers where the snapshots are saved (called once when the Suite loads; Core.UseMovesStore's pattern)
+--- Set where the snapshots are saved
 ---@param get fun(): table|nil
 function Core.UseSyncStore(get)
   getStore = get
 end
 
--- What is saved, each entry under its profile's name (TSM.ProfileName): { [profile] = its snapshot,
--- ["syncing:<profile>"] = true while one of our own reloads is under way } (and an older build's
--- ["declined:<profile>"], which Sync.Save clears; its ["numbering:<profile>"] went at Suite schema 8), or nil until
--- the Suite's settings load
-local function Store()
+--[[
+  Get what is saved, or nil until the Suite's settings load:
+  [TSM profile] = its snapshot (Sync.Capture)
+  ["syncing:" .. profile] = true while one of our own reloads is under way
+  ["declined:" .. profile] = an older build's, cleared by Sync.Save
+]]
+local function GetStore()
   return getStore and getStore()
 end
-Sync.parts = { Store = Store } -- (what Core/Engine/ProfileMatch.lua keeps, to undo a run that broke)
-local ProfileName = TSM.ProfileName
 
--- A source of data (a stream) says what it can be the authority for. kinds = a list of Sync.KINDS (every kind when
--- left out); the higher priority wins a conflict. Registering a name again replaces it.
+Sync.parts = { GetStore = GetStore } -- for ProfileData.CreateUndo, which can put the whole table back if a run broke
+
+--- Sign up a source and the kinds it can decide, left out = all of them. The higher priority wins
 ---@param name string
 ---@param definition { priority: number, kinds: string[]|nil }
 function Sync.RegisterSource(name, definition)
   local kinds = {}
-  for _, kind in ipairs(definition.kinds or Sync.KINDS) do kinds[kind] = true end
+  for _, kind in ipairs(definition.kinds or Sync.KINDS) do
+    kinds[kind] = true
+  end
   sources[name] = { priority = tonumber(definition.priority) or 0, kinds = kinds }
 end
 
-Sync.RegisterSource(Sync.TSM_SOURCE, { priority = 100 }) -- (the truth for now)
-Sync.RegisterSource(Sync.ROBOTOOLS_SOURCE, { priority = 10 }) -- (RoboTools' own saves, the player's picks)
+Sync.RegisterSource(Sync.TSM_SOURCE, { priority = 100 }) -- TSM is the truth for now
+Sync.RegisterSource(Sync.ROBOTOOLS_SOURCE, { priority = 10 }) -- RoboTools' own saves
 
--- Which of these sources decides a conflict over this kind of thing: the one with the highest priority that can be
--- the authority for it (the first listed when they tie). nil when none of them can.
+--- Get which of these sources decides this kind of thing: the highest priority, the first when they tie
 ---@param kind string one of Sync.KINDS
----@param sides string[] the sources that changed it
+---@param sourceNames string[] the sources that changed it
 ---@return string|nil winner
-function Sync.Winner(kind, sides)
-  local winner, best
-  for _, name in ipairs(sides) do
+function Sync.PickWinner(kind, sourceNames)
+  local winner, bestPriority
+  for _, name in ipairs(sourceNames) do
     local source = sources[name]
-    if source and source.kinds[kind] and (best == nil or source.priority > best) then
-      winner, best = name, source.priority
+    if source and source.kinds[kind] and (bestPriority == nil or source.priority > bestPriority) then
+      winner, bestPriority = name, source.priority
     end
   end
+
   return winner
 end
 
--- ============================================================================
--- The snapshot
--- ============================================================================
+--- The snapshot
 
--- A number for an item, to add up into a group's item signature and the fingerprint. Not the item's key: the first
--- digits of whatever TSM saved are enough to tell two sets of items apart, and saved signatures depend on it.
-local function ItemNumber(itemString)
+--- Get a number for an item, to add up into a signature. Saved signatures depend on it, so it can never change
+local function GetItemNumber(itemString)
   return tonumber(tostring(itemString):match("%d+")) or #tostring(itemString)
 end
 
--- Runs fn(itemString, path) for every item TSM has in a group. A RoboTools item move that waits for Sync is written
--- into the same table at once (Core/Engine/TSM/Moves.lua), so an item with one is read as the group TSM last had it in
--- (its `from`): our own edits never read as TSM's. waitingIn = the profile whose waiting moves count (this one when
--- left out). false when TSM's items aren't there.
-local function EachItemInTSM(profile, fn, waitingIn)
-  local items = TSM.ProfileTable("groupItems", profile)
-  if type(items) ~= "table" then return false end
-  local waiting = TSM.WaitingMovesIn(waitingIn or ProfileName(profile))
+--[[
+  Run callback(itemString, path) for every item in a group in TSM. A move that waits for Sync is already in TSM's table,
+  so an item with one counts in the group it came from, or our own edits would read as TSM's. waitingIn = the profile
+  whose waiting moves count, when it isn't this one.
+]]
+local function ForEachItemInTSM(profile, callback, waitingIn)
+  local items = TSM.GetProfileTable("groupItems", profile)
+  if type(items) ~= "table" then
+    return false
+  end
+
+  local waitingMoves = TSM.GetWaitingMovesIn(waitingIn or GetProfileName(profile))
   for itemString, path in pairs(items) do
-    local move = waiting[itemString]
-    if move then path = move.from end
-    if path then fn(itemString, path) end
+    local move = waitingMoves[itemString]
+    if move then
+      path = move.from
+    end
+
+    if path then
+      callback(itemString, path)
+    end
   end
-  for itemString, move in pairs(waiting) do -- (taken out of its group here: gone from TSM's table meanwhile)
-    if move.from and items[itemString] == nil then fn(itemString, move.from) end
+
+  -- One that was taken out of its group here isn't in TSM's table anymore
+  for itemString, move in pairs(waitingMoves) do
+    if move.from and items[itemString] == nil then
+      callback(itemString, move.from)
+    end
   end
+
   return true
 end
 
--- What TSM's groups are now: every group's path (as TSM has it, numbers and all), which have operations of their own,
--- which list no operation at all (`none`: those are Do Not Sell), and each group's own items as a short `signature`
--- (count and sum: the same items give the same one; a rename with no number is matched by it, and a different one
--- says the group's items changed in TSM). nil + why when TSM's data isn't there. A profile renamed in TSM is read with
--- the moves still saved under its old name (waitingIn, Core/Engine/ProfileMatch.lua).
+--- Give each group in a snapshot the signature of its own items. forEachItem(callback) runs callback(itemString, path)
+local function AddSignatures(snapshot, forEachItem)
+  local counts, sums = {}, {}
+  forEachItem(function(itemString, path)
+    if snapshot.paths[path] then
+      counts[path] = (counts[path] or 0) + 1
+      sums[path] = ((sums[path] or 0) + GetItemNumber(itemString) % ITEM_NUMBER_LIMIT) % SUM_LIMIT
+    end
+  end)
+
+  for path, count in pairs(counts) do
+    snapshot.signature[path] = count .. ":" .. sums[path]
+  end
+end
+
+--[[
+  Read what TSM's groups are now, or nil and why
+  paths: { [path] = true }, as TSM has them, numbers and all
+  own: the groups with operations of their own. none: the ones that list no operation at all, which means Do Not Sell
+  signature: each group's own items as "count:sum", the same for the same items
+  waitingIn = the profile whose waiting moves count: a profile renamed in TSM still has them under its old name
+]]
 ---@param profile string|nil
 ---@param waitingIn string|nil the profile whose waiting item moves are taken back (this one when left out)
 ---@return table|nil snapshot { paths, own, none = { [path] = true }, signature = { [path] = string } }
----@return string|nil why
+---@return string|nil reason
 function Sync.Capture(profile, waitingIn)
-  local paths, why = TSM.RawGroupPaths(profile)
-  if not paths then return nil, why end
+  local paths, reason = TSM.GetRawGroupPaths(profile)
+  if not paths then
+    return nil, reason
+  end
+
   local snapshot = { paths = {}, own = {}, none = {}, signature = {} }
   for _, path in ipairs(paths) do
     snapshot.paths[path] = true
-    if TSM.GroupHasOwnOperations(path, profile) == true then snapshot.own[path] = true end
-    if TSM.GroupHasOperations(path, profile) == false then snapshot.none[path] = true end
-  end
-  local counts, sums = {}, {}
-  EachItemInTSM(profile, function(itemString, path)
-    if snapshot.paths[path] then
-      counts[path] = (counts[path] or 0) + 1
-      sums[path] = ((sums[path] or 0) + ItemNumber(itemString) % 99991) % 2147483647
+    if TSM.HasOwnOperations(path, profile) == true then
+      snapshot.own[path] = true
     end
-  end, waitingIn)
-  for path, count in pairs(counts) do snapshot.signature[path] = count .. ":" .. sums[path] end
+
+    if TSM.HasOperations(path, profile) == false then
+      snapshot.none[path] = true
+    end
+  end
+
+  AddSignatures(snapshot, function(callback)
+    ForEachItemInTSM(profile, callback, waitingIn)
+  end)
   return snapshot
 end
 
--- A short fingerprint of TSM's groups, which of them list no operation (Do Not Sell) and which group each item is in,
--- cheap enough to read every second: it changes when the player changes any of those in TSM (the Suite's watcher
--- while an RT window is open, Suite/Sync.lua), and not when an item is moved in a RoboTools window (EachItemInTSM).
--- nil when TSM's data isn't there.
+--- Create a snapshot of groups and items that were read before, with only what Sync.MatchGroups needs
+---@param groups table<string, any> by path
+---@param items table<string, string> itemString -> path
+---@return table snapshot { paths, signature }
+function Sync.CreateSnapshot(groups, items)
+  local snapshot = { paths = {}, signature = {} }
+  for path in pairs(groups) do
+    if path ~= TSM.BASE_GROUP then
+      snapshot.paths[path] = true
+    end
+  end
+
+  AddSignatures(snapshot, function(callback)
+    for itemString, path in pairs(items) do callback(itemString, path) end
+  end)
+  return snapshot
+end
+
+--[[
+  Get a short text that changes with TSM's groups, which of them are Do Not Sell, and which group an item is in. Not
+  with other operation changes, nor with our own waiting moves. The watcher asks every second, so keep it cheap.
+]]
 ---@param profile string|nil
 ---@return string|nil
-function Sync.Fingerprint(profile)
-  local paths = TSM.RawGroupPaths(profile)
-  if not paths then return nil end
-  local pathHash, count, sum, none = {}, 0, 0, 0
+function Sync.CalculateFingerprint(profile)
+  local paths = TSM.GetRawGroupPaths(profile)
+  if not paths then
+    return nil
+  end
+
+  local pathHash, count, sum, noOperationsHash = {}, 0, 0, 0
   for index, path in ipairs(paths) do
     pathHash[path] = index + 1
-    if TSM.GroupHasOperations(path, profile) == false then none = (none + (index + 1) * 31) % 2147483647 end
+    if TSM.HasOperations(path, profile) == false then
+      noOperationsHash = (noOperationsHash + (index + 1) * 31) % SUM_LIMIT
+    end
   end
-  local read = EachItemInTSM(profile, function(itemString, path)
+
+  local isRead = ForEachItemInTSM(profile, function(itemString, path)
     count = count + 1
-    sum = (sum + (ItemNumber(itemString) % 99991) * (pathHash[path] or 1)) % 2147483647
+    sum = (sum + (GetItemNumber(itemString) % ITEM_NUMBER_LIMIT) * (pathHash[path] or 1)) % SUM_LIMIT
   end)
-  if not read then return nil end
-  return table.concat(paths, "/") .. "|" .. count .. "|" .. sum .. "|" .. none
+
+  if not isRead then
+    return nil
+  end
+
+  return table.concat(paths, "/") .. "|" .. count .. "|" .. sum .. "|" .. noOperationsHash
 end
 
--- The snapshot saved for a TSM profile, or nil when the sync hasn't seen it yet
+--- Get the snapshot saved for a TSM profile
 ---@param profile string|nil
 ---@return table|nil
-function Sync.Snapshot(profile)
-  local store = Store()
-  return store and store[ProfileName(profile)] or nil
+function Sync.GetSnapshot(profile)
+  local store = GetStore()
+  return store and store[GetProfileName(profile)] or nil
 end
 
--- Saves what TSM's groups are now as the snapshot (every check point does, after it read what changed; and the
--- first time a profile is seen). It replaces whatever an older build kept under the profile's name (one kept a
--- whole copy of TSM's groups there). true, or false + why.
+--- Save what TSM's groups are now as the snapshot. Call Sync.ListDifferences before: this throws the old one away
 ---@param profile string|nil
----@return boolean saved, string|nil why
+---@return boolean saved, string|nil reason
 function Sync.Save(profile)
-  local store = Store()
-  if not store then return false, "The Suite's settings aren't loaded." end
-  local snapshot, why = Sync.Capture(profile)
-  if not snapshot then return false, why end
-  local key = ProfileName(profile)
+  local store = GetStore()
+  if not store then
+    return false, "The Suite's settings aren't loaded."
+  end
+
+  local snapshot, reason = Sync.Capture(profile)
+  if not snapshot then
+    return false, reason
+  end
+
+  local key = GetProfileName(profile)
   store[key] = snapshot
-  store["declined:" .. key] = nil -- (an older build's "Not now": gone with the popup)
-  Core.ProfileMatch.BaseIsOld(key)
+  store[DECLINED_PREFIX .. key] = nil -- an older build's
+  Core.ProfileMatch.DropBase(key)
   return true
 end
 
--- Makes a kept snapshot (Sync.Capture's) this profile's: a Restore wrote the groups it was taken of
+--- Save a kept snapshot as this profile's, after a restore wrote the groups it was taken of
 ---@param profile string
 ---@param snapshot table
 function Sync.PutSnapshot(profile, snapshot)
-  local store = Store()
-  if not store then return end
+  local store = GetStore()
+  if not store then
+    return
+  end
+
   store[profile] = Core.Copy(snapshot)
-  Core.ProfileMatch.BaseIsOld(profile)
+  Core.ProfileMatch.DropBase(profile)
 end
 
--- The TSM profiles there is a snapshot of
+--- List the TSM profiles there is a snapshot of
 ---@return string[]
-function Sync.SnapshotProfiles()
+function Sync.GetSnapshotProfiles()
   local names = {}
-  for key, saved in pairs(Store() or {}) do
-    if type(saved) == "table" then names[#names + 1] = key end -- (the marks beside them are true)
+  for key, saved in pairs(GetStore() or {}) do
+    -- The marks beside the snapshots are just true
+    if type(saved) == "table" then
+      names[#names + 1] = key
+    end
   end
+
   return names
 end
 
--- What is saved here for a TSM profile renamed in TSM (Core/Engine/ProfileMatch.lua) is under its new name now, over
--- anything left there: its snapshot and its syncing mark
+--- Move what is saved for a TSM profile to its new name, after the player renamed it in TSM
 ---@param from string
 ---@param to string
 function Sync.MoveProfile(from, to)
-  local store = Store()
-  if not store then return end
-  for _, prefix in ipairs({ "", "syncing:", "declined:" }) do
+  local store = GetStore()
+  if not store then
+    return
+  end
+
+  for _, prefix in ipairs(PROFILE_PREFIXES) do
     store[prefix .. to], store[prefix .. from] = store[prefix .. from], nil
   end
 end
 
--- Drops the snapshot and the mark a deleted TSM profile left under a name another one has now
+--- Forget what a deleted TSM profile left under a name another one has now
 ---@param profile string
 function Sync.ForgetProfile(profile)
-  local store = Store()
-  if not store then return end
-  for _, prefix in ipairs({ "", "syncing:", "declined:" }) do store[prefix .. profile] = nil end
+  local store = GetStore()
+  if not store then
+    return
+  end
+
+  for _, prefix in ipairs(PROFILE_PREFIXES) do
+    store[prefix .. profile] = nil
+  end
 end
 
--- A Sync (or RT Setup's Apply or restore, the same write) is reloading: at the next login TSM has what we wrote, so
--- that is the new snapshot and nothing reads as a TSM change. MarkSyncing before the reload, TakeSyncing at login
--- (true once).
-local markedNow = {} -- [TSM profile] = true: marked this session, so TSM has yet to load that write
+--- Our own reload
 
+-- A write of ours is reloading: TSM has it at the next login, and nothing of it counts as a change made in TSM
+local markedNow = {} -- [TSM profile] = true: marked this session, so TSM hasn't loaded that write yet
+
+--- Mark a profile right before a reload that writes to TSM: Sync, or RT Setup's Apply or restore
 ---@param profile string|nil
 function Sync.MarkSyncing(profile)
-  local store = Store()
-  if not store then return end
-  local key = ProfileName(profile)
-  store["syncing:" .. key], markedNow[key] = true, true
-  Core.ProfileMatch.BaseIsOld(key)
+  local store = GetStore()
+  if not store then
+    return
+  end
+
+  local key = GetProfileName(profile)
+  store[SYNCING_PREFIX .. key], markedNow[key] = true, true
+  Core.ProfileMatch.DropBase(key)
 end
 
--- Whether that mark is up (it stays)
+--- Check whether that mark is up, without taking it
 ---@param profile string
 ---@return boolean isUp
 ---@return boolean isDone the write was an earlier session's: TSM has it now, and the profile wasn't in use since
 function Sync.IsSyncing(profile)
-  local store = Store()
-  local isUp = store ~= nil and store["syncing:" .. profile] == true
+  local store = GetStore()
+  local isUp = store ~= nil and store[SYNCING_PREFIX .. profile] == true
   return isUp, isUp and not markedNow[profile]
 end
 
+--- Take the mark at login: true once
 ---@param profile string|nil
 ---@return boolean synced
 function Sync.TakeSyncing(profile)
-  local store = Store()
-  local key = "syncing:" .. ProfileName(profile)
-  if not (store and store[key]) then return false end
+  local store = GetStore()
+  local key = SYNCING_PREFIX .. GetProfileName(profile)
+  if not (store and store[key]) then
+    return false
+  end
+
   store[key] = nil
   return true
 end
 
--- Sync asked for the reload under way, so whatever closes on its way (the bags, the reload's exit hook) keeps what
--- waits. This session only: the game reloads at once, or it refused (the bags opening again clear it). Apart from
--- MarkSyncing, which is saved for the next login and set by RT Setup's writes too.
-local reloading = false
+-- Sync asked for this reload, so what closes on the way (the bags, the exit hook) keeps what waits. Never saved
+local isReloading = false
 
----@param on boolean
-function Sync.SetReloading(on)
-  reloading = on == true
+---@param isOn boolean
+function Sync.SetReloading(isOn)
+  isReloading = isOn == true
 end
 
 ---@return boolean
 function Sync.IsReloading()
-  return reloading
+  return isReloading
 end
 
--- What waits reaches TSM only through a module's exit hook (as the UI reloads or the game closes): that module says
--- so here, with a function that answers whether it is on now, and Sync from chat asks before it reloads (with no
--- writer on, nothing would write it). One at a time; nil = none.
-local exitWriter -- fn() -> boolean
+-- What waits reaches TSM only through a module's exit hook, so Sync from chat asks whether one is on before it reloads
+local exitWriter -- callback() -> boolean
 
----@param isOn (fun(): boolean)|nil
-function Sync.SetExitWriter(isOn)
-  exitWriter = isOn
+--- Set the module that writes on exit, one at a time. nil = none
+---@param callback (fun(): boolean)|nil
+function Sync.SetExitWriter(callback)
+  exitWriter = callback
 end
 
 ---@return boolean
@@ -282,258 +370,383 @@ function Sync.HasExitWriter()
   return exitWriter ~= nil and exitWriter() == true
 end
 
--- ============================================================================
--- Sync and Cancel: the Suite offers them, the footers show them
--- ============================================================================
+--- Sync and Cancel: the Suite offers them, the footers show them
 
-local offer = {} -- { sync = fn, cancel = fn, footer = fn() -> { title, lines }|nil }
-local footerListeners = Core.Listeners.New("Sync", "showing what waits for Sync")
--- What the footers show: worked out once per redraw, on the first read after it (Sync.FooterState), so every footer
--- shows the same answer from one ask. dirty = a redraw since the last ask; busy = inside Sync, Cancel or a check
--- point, whose own waiting changes only mark it dirty: they redraw once, at the end.
-local footer = { dirty = true, state = nil, busy = 0 }
+local offer = {} -- { sync = callback, cancel = callback, footer = callback() -> the footer's words or nil }
+local footerListeners = Core.Listeners.NewList("Sync", "showing what waits for Sync")
+--[[
+  What every footer shows. isDirty = work it out at the next read. busyCount = inside Sync, Cancel or a check: redraw
+  after it.
+]]
+local footer = { isDirty = true, state = nil, busyCount = 0 }
 
--- The footers look again: the next read works the state out anew
-local function Redraw()
-  footer.dirty = true
-  if footer.busy == 0 then footerListeners.Tell() end
+--- Have every footer look again
+local function RefreshFooters()
+  footer.isDirty = true
+  if footer.busyCount == 0 then
+    footerListeners.Tell()
+  end
 end
 
--- fn, with the footers redrawn once when it's done, however many waiting changes it made
-local function OneRedraw(fn, ...)
-  footer.busy = footer.busy + 1
-  local ok, why = pcall(fn, ...)
-  footer.busy = footer.busy - 1
-  Redraw()
-  if not ok then error(why, 0) end
+--- Run callback and redraw the footers once when it's done, however many waiting changes it made
+local function RunWithOneRefresh(callback, ...)
+  footer.busyCount = footer.busyCount + 1
+  local ok, reason = pcall(callback, ...)
+  footer.busyCount = footer.busyCount - 1
+  RefreshFooters()
+  if not ok then
+    error(reason, 0)
+  end
 end
 
--- Every waiting change; every Cancel once its groups' jobs are back (the cancel listeners run after the waiting
--- change, and the file system's, which puts the jobs back, signed up before this one); and every change the file
--- system tells, which comes after a renamed or moved group's job went with it (the waiting change is told before, while
--- the job still sits under the old path and the group would read as missing)
-TSM.OnWaitingChanged(Redraw)
-TSM.OnWaitingCancelled(Redraw)
-Core.FileSystem.OnChanged(Redraw)
+--[[
+  The file system tells after a renamed group's job went with it: before that the group would still read as missing. It
+  also signed up for a Cancel before this file did (it loads first), so the jobs are back when this redraws.
+]]
+TSM.OnWaitingChanged(RefreshFooters)
+TSM.OnWaitingCancelled(RefreshFooters)
+Core.FileSystem.OnChanged(RefreshFooters)
 
--- The modules offer a check point (the bags opening, login...) and the Suite answers it. Sync.Check(reason) runs
--- every listener, each guarded, then the footers redraw once (whatever the listeners did: a check that found TSM not
--- loaded yet still clears a state worked out before it).
-local checkListeners = Core.Listeners.New("Sync", "checking whether TSM and RoboTools agree")
----@param fn fun(reason: string)
-function Sync.OnCheck(fn)
-  checkListeners.Add(fn)
-end
-
----@param reason string
-function Sync.Check(reason)
-  OneRedraw(checkListeners.Tell, reason)
-end
-
--- The Suite says what Sync and Cancel do and what the footer says (Suite/Sync.lua, once)
+--- Set what Sync and Cancel do and what the footer says. The Suite calls it once
 ---@param definition { sync: fun(), cancel: fun(), footer: fun(): table|nil }
-function Sync.Offer(definition)
+function Sync.SetOffer(definition)
   offer = definition or {}
-  Redraw()
+  RefreshFooters()
 end
 
--- Writes RoboTools' waiting edits (and a shape repair) to TSM, backup first, and reloads: the footer's Sync. The
--- reload is asked for first, inside the click (the Suite's UI.Reload(nil, prepare)); the footers redraw after it.
-function Sync.Sync()
-  if offer.sync then OneRedraw(Core.SafeCall, "Sync", "syncing TSM and RoboTools", offer.sync) end
+--- Write what waits to TSM, backup first, and reload. Call it first thing in a click or a chat command (UI.Reload)
+function Sync.RunSync()
+  if offer.sync then
+    RunWithOneRefresh(Core.RunSafely, "Sync", "syncing TSM and RoboTools", offer.sync)
+  end
 end
 
--- Throws RoboTools' waiting edits away; TSM is untouched, no reload: the footer's Cancel
+--- Throw our waiting edits away. TSM isn't touched, nothing reloads, and a repair of our groups still waits
 function Sync.Cancel()
-  if offer.cancel then OneRedraw(Core.SafeCall, "Sync", "cancelling RoboTools' waiting changes", offer.cancel) end
+  if offer.cancel then
+    RunWithOneRefresh(Core.RunSafely, "Sync", "cancelling RoboTools' waiting changes", offer.cancel)
+  end
 end
 
--- Whether a RoboTools edit waits (the footer's Cancel shows only then)
+--- Check whether a RoboTools edit waits
 ---@return boolean
 function Sync.HasWaiting()
-  return TSM.WaitingCount() > 0
+  return TSM.CountWaiting() > 0 or Core.SharedGroups.HasWaiting()
 end
 
--- What the footer says, asked of the Suite now: { title, lines, canCancel }, or nil while nothing waits and nothing
--- needs repairing. While something waits and the Suite can't say, the plain count stands in.
+--- Ask the Suite what the footer says, or count what waits when it can't say. nil = nothing waits and nothing to repair
 local function AskFooter()
-  local said = offer.footer and Core.SafeCall("Sync", "saying what Sync writes", offer.footer)
-  local waiting = TSM.WaitingCount()
-  if type(said) ~= "table" then
-    if waiting == 0 then return nil end
-    said = { title = ("%d TSM group %s waiting"):format(waiting, waiting == 1 and "change" or "changes"), lines = {} }
+  local footerWords = offer.footer and Core.RunSafely("Sync", "saying what Sync writes", offer.footer)
+  local waitingCount = TSM.CountWaiting()
+  local sharedGroupCount, sharedItemCount = Core.SharedGroups.CountEdits()
+  if type(footerWords) ~= "table" then
+    if waitingCount == 0 then
+      return nil
+    end
+
+    footerWords = {
+      title = ("%d TSM group %s waiting"):format(waitingCount, waitingCount == 1 and "change" or "changes"),
+      lines = {},
+    }
   end
-  return { title = tostring(said.title or ""), lines = type(said.lines) == "table" and said.lines or {},
-    canCancel = waiting > 0 }
+
+  local canCancel = waitingCount + sharedGroupCount + sharedItemCount > 0
+  return {
+    title = tostring(footerWords.title or ""),
+    lines = type(footerWords.lines) == "table" and footerWords.lines or {},
+    canCancel = canCancel,
+    canSync = footerWords.canSync ~= false,
+    whyNoCancel = not canCancel and footerWords.whyNoCancel or nil,
+  }
 end
 
--- What the footers show (the RT Group Picker's foot, or RT Bags' bottom row while the Picker is shut): the state
--- the last redraw worked out, worked out now if it hasn't been. { title, lines = { "2 group changes", ... },
--- canCancel }, or nil = in sync, no footer.
+--[[
+  Get what the footers show, or nil = in sync, no footer: { title, lines = { "2 group changes" }, canCancel, canSync }.
+  canSync is false when there's only something to cancel, or while nothing may be written yet.
+  whyNoCancel() is what a grayed out Cancel says, when none of what waits can be cancelled on this account but maybe
+  on a linked one. Without it there's no Cancel
+]]
 ---@return table|nil
-function Sync.FooterState()
-  if footer.dirty then
-    footer.state, footer.dirty = AskFooter(), false
+function Sync.GetFooterState()
+  if footer.isDirty then
+    footer.state, footer.isDirty = AskFooter(), false
   end
+
   return footer.state
 end
 
--- The footer's text asked fresh, title and lines joined by line breaks (`/rts sync` after its own check point reads
--- the kept state instead; this is for the tests and the dev copy's session log), or nil when in sync
+--- Get the footer's text asked fresh, for the tests and the dev copy's session log
 ---@return string|nil
-function Sync.FooterLine()
+function Sync.GetFooterText()
   local state = AskFooter()
-  if not state then return nil end
+  if not state then
+    return nil
+  end
+
   local text = { state.title }
   for _, line in ipairs(state.lines) do text[#text + 1] = line end
   return table.concat(text, "\n")
 end
 
--- Runs fn whenever the footers redraw: a RoboTools edit made or cancelled, a check point, Sync or Cancel. fn reads
--- Sync.FooterState().
----@param fn fun()
-function Sync.OnFooterChanged(fn)
-  footerListeners.Add(fn)
+--- Run callback() whenever the footers redraw. It reads Sync.GetFooterState
+---@param callback fun()
+function Sync.OnFooterChanged(callback)
+  footerListeners.Add(callback)
 end
 
--- The footers look again (a check point read TSM: a shape repair may be due, or done)
-function Sync.FooterChanged()
-  Redraw()
+--- Tell the footers to look again, after a check read TSM
+function Sync.TellFooterChanged()
+  RefreshFooters()
 end
 
--- ============================================================================
--- What TSM changed
--- ============================================================================
+--- Check points: the bags opened, a login
 
-local SEPARATOR = TSM.GROUP_SEPARATOR
-local PARENT_AND_LAST = "^(.*)" .. SEPARATOR .. "([^" .. SEPARATOR .. "]*)$"
+local checkListeners = Core.Listeners.NewList("Sync", "checking whether TSM and RoboTools agree")
 
--- A path's parent and its last level, split
-local function Split(path)
+--- Run callback(reason) at every check point
+---@param callback fun(reason: string)
+function Sync.OnCheck(callback)
+  checkListeners.Add(callback)
+end
+
+--- Run every check. The footers redraw after it, whatever the checks did
+---@param reason string
+function Sync.Check(reason)
+  RunWithOneRefresh(checkListeners.Tell, reason)
+end
+
+--- What TSM changed
+
+--- Split a path into its parent and its last level
+local function SplitPath(path)
   local parent, last = path:match(PARENT_AND_LAST)
-  if parent then return parent, last end
-  return "", path
-end
-
--- A path without its numbers (a rename that only changes a number is the same plain path)
-local function PlainOf(path)
-  return Order.PlainPath(path):lower()
-end
-
--- The path a group of today had in the snapshot `old` (its old one when TSM renamed it or a group above it; renamed =
--- the { from, to } pairs Sync.Diff matched), or nil for a group that wasn't there before
-local function PathBefore(old, renamed, path)
-  if old.paths[path] then return path end
-  for _, rename in ipairs(renamed) do
-    local back = TSM.MovePath(path, rename.to, rename.from)
-    if back and back ~= path and old.paths[back] then return back end
+  if parent then
+    return parent, last
   end
+  return TSM.BASE_GROUP, path
 end
 
--- The groups whose own operations came or went since the snapshot `old`, or that went from listing some operation
--- to none or back (a snapshot an older build saved doesn't say: not compared), sorted: only groups that were there
--- before
-local function OperationChanges(old, now, renamed)
-  local oldOwn = type(old.own) == "table" and old.own or {}
-  local oldNone = type(old.none) == "table" and old.none or nil
-  local operated = {}
-  for path in pairs(now.paths) do
-    local was = PathBefore(old, renamed, path)
-    if was and ((now.own[path] == true) ~= (oldOwn[was] == true)
-        or (oldNone ~= nil and (now.none[path] == true) ~= (oldNone[was] == true))) then
-      operated[#operated + 1] = path
-    end
-  end
-  table.sort(operated)
-  return operated
+--- Get a path without its numbers, so a new number alone is still the same path
+local function GetComparePath(path)
+  return Order.GetPlainPath(path):lower()
 end
 
--- The groups whose own items changed in TSM since the snapshot `old` (one came, left or was swapped: its signature
--- differs), sorted: only groups that were there before. An item moved between two groups lists both. {} for a
--- snapshot an older build saved without signatures.
-local function ItemChanges(old, now, renamed)
-  local changed = {}
-  if type(old.signature) ~= "table" then return changed end
-  for path in pairs(now.paths) do
-    local was = PathBefore(old, renamed, path)
-    if was and old.signature[was] ~= now.signature[path] then changed[#changed + 1] = path end
-  end
-  table.sort(changed)
-  return changed
-end
-
--- The changes made in TSM since the last snapshot, as { side = "tsm", what, from, to, gained }: what "added",
--- "deleted", "renumbered" (the number changed, the name didn't), "renamed" (the same group by its number, else by its
--- items; the groups in it come along and aren't listed), "operations" (own operations came or went, or the group
--- went from some operation to none or back: it flips Do Not Sell; gained = own ones came), "items" (the group
--- `from`, under its name now, has other items of its own than it had:
--- nothing to carry, the views redraw). {} when the profile has no snapshot yet (the caller saves one).
----@param profile string|nil
----@return table[] changes
----@return string|nil why
-function Sync.Diff(profile)
-  local old = Sync.Snapshot(profile)
-  local now, why = Sync.Capture(profile)
-  if not now then return {}, why end
-  if not old or type(old.paths) ~= "table" then return {} end
-  local oldSignatures = type(old.signature) == "table" and old.signature or {}
-  local removed, added = {}, {}
-  for path in pairs(old.paths) do if not now.paths[path] then removed[#removed + 1] = path end end
-  for path in pairs(now.paths) do if not old.paths[path] then added[#added + 1] = path end end
-  -- (parents first, so a renamed group's own groups are matched through it)
-  table.sort(removed, TSM.ByDepth)
-  table.sort(added)
-  local changes, taken, renamed = {}, {}, {}
-  local function Through(path)
-    for _, rename in ipairs(renamed) do
-      local moved = TSM.MovePath(path, rename.from, rename.to)
-      if moved and moved ~= path then return moved end
-    end
+--- Get the path a group had in the old snapshot, or nil when it wasn't there. renamed = the { from, to } matched so far
+local function FindPathBefore(oldSnapshot, renamed, path)
+  if oldSnapshot.paths[path] then
     return path
   end
-  -- The first added group nothing has matched yet that passes `test`
-  local function Match(test)
-    for _, to in ipairs(added) do
-      if not taken[to] and test(to) then return to end
+
+  -- The deepest rename knows best: a group inside a renamed one can have a new name too
+  local pathBefore, deepest = nil, 0
+  for _, rename in ipairs(renamed) do
+    local oldPath = TSM.GetPathAfterMove(path, rename.to, rename.from)
+    if oldPath ~= path and oldSnapshot.paths[oldPath] and #rename.to > deepest then
+      pathBefore, deepest = oldPath, #rename.to
     end
   end
-  for _, from in ipairs(removed) do
-    local carried = Through(from)
-    if carried ~= from and now.paths[carried] and not taken[carried] then
-      taken[carried] = true -- (inside a group renamed or moved in TSM: it came along)
+
+  return pathBefore
+end
+
+--- List the groups whose own operations came or went, or that went from some operation to none or back
+local function ListOperationChanges(oldSnapshot, currentSnapshot, renamed)
+  local oldOwn = type(oldSnapshot.own) == "table" and oldSnapshot.own or {}
+  -- nil = an older build's snapshot: not compared
+  local oldNone = type(oldSnapshot.none) == "table" and oldSnapshot.none or nil
+
+  local changedPaths = {}
+  for path in pairs(currentSnapshot.paths) do
+    local oldPath = FindPathBefore(oldSnapshot, renamed, path)
+    if oldPath then
+      local isOwnChanged = (currentSnapshot.own[path] == true) ~= (oldOwn[oldPath] == true)
+      local isNoneChanged = oldNone ~= nil and (currentSnapshot.none[path] == true) ~= (oldNone[oldPath] == true)
+      if isOwnChanged or isNoneChanged then
+        changedPaths[#changedPaths + 1] = path
+      end
+    end
+  end
+
+  table.sort(changedPaths)
+  return changedPaths
+end
+
+--- List the groups whose own items changed, or none when an older build saved the snapshot without signatures
+local function ListItemChanges(oldSnapshot, currentSnapshot, renamed)
+  local changedPaths = {}
+  if type(oldSnapshot.signature) ~= "table" then
+    return changedPaths
+  end
+
+  for path in pairs(currentSnapshot.paths) do
+    local oldPath = FindPathBefore(oldSnapshot, renamed, path)
+    if oldPath and oldSnapshot.signature[oldPath] ~= currentSnapshot.signature[path] then
+      changedPaths[#changedPaths + 1] = path
+    end
+  end
+
+  table.sort(changedPaths)
+  return changedPaths
+end
+
+--- List the paths of one set that the other doesn't have
+local function ListPathsNotIn(paths, otherPaths)
+  local missingPaths = {}
+  for path in pairs(paths) do
+    if not otherPaths[path] then
+      missingPaths[#missingPaths + 1] = path
+    end
+  end
+
+  return missingPaths
+end
+
+--- Get a path as it reads after the renames matched so far
+local function FollowRenames(path, renamed)
+  -- They're listed parents first, so the last one that fits is the closest to the path
+  for index = #renamed, 1, -1 do
+    local rename = renamed[index]
+    local movedPath = TSM.GetPathAfterMove(path, rename.from, rename.to)
+    if movedPath ~= path then
+      return movedPath
+    end
+  end
+
+  return path
+end
+
+Sync.FollowRenames = FollowRenames -- for SharedGroups/FromTSM.lua
+
+--- Find the first new group that nothing matched yet and that passes the test
+local function FindMatch(matching, test)
+  for _, to in ipairs(matching.addedPaths) do
+    if not matching.takenPaths[to] and test(to) then
+      return to
+    end
+  end
+end
+
+--[[
+  Find what a group that's gone is called now: the same path with a new number, else the group with its number under the
+  same parent, else the one with its items. Gives the path, or nil, and what happened to it.
+]]
+local function FindNewPath(from, matching)
+  local newPath = FindMatch(matching, function(candidate)
+    return GetComparePath(candidate) == GetComparePath(from)
+  end)
+  if newPath then
+    return newPath, "renumbered"
+  end
+
+  local parent, last = SplitPath(from)
+  local number = Order.GetNumber(last)
+  if number then
+    newPath = FindMatch(matching, function(candidate)
+      local candidateParent, candidateLast = SplitPath(candidate)
+      return FollowRenames(parent, matching.renamed) == candidateParent and Order.GetNumber(candidateLast) == number
+    end)
+  end
+
+  local signature = matching.oldSignatures[from]
+  if not newPath and signature then
+    newPath = FindMatch(matching, function(candidate)
+      return matching.newSignatures[candidate] == signature
+    end)
+  end
+
+  if newPath then
+    return newPath, "renamed"
+  end
+
+  return nil
+end
+
+--- Add what became of a group that's gone: renamed or renumbered to a new one, else deleted
+local function AddGoneChange(changes, from, matching)
+  local to, changeWord = FindNewPath(from, matching)
+  if not to then
+    changes[#changes + 1] = { side = Sync.TSM_SOURCE, what = "deleted", from = from }
+    return
+  end
+
+  matching.takenPaths[to] = true
+  matching.renamed[#matching.renamed + 1] = { from = from, to = to }
+  changes[#changes + 1] = { side = Sync.TSM_SOURCE, what = changeWord, from = from, to = to }
+end
+
+--[[
+  Match the groups that are gone with the new ones. Gives the renamed, renumbered and deleted changes, and the matching:
+  addedPaths, takenPaths (the new ones that are spoken for), renamed ({ from, to }), oldSignatures and newSignatures
+]]
+local function MatchGroups(oldSnapshot, currentSnapshot)
+  local removedPaths = ListPathsNotIn(oldSnapshot.paths, currentSnapshot.paths)
+  local matching = {
+    addedPaths = ListPathsNotIn(currentSnapshot.paths, oldSnapshot.paths),
+    takenPaths = {},
+    renamed = {},
+    oldSignatures = type(oldSnapshot.signature) == "table" and oldSnapshot.signature or {},
+    newSignatures = currentSnapshot.signature,
+  }
+
+  -- Parents first, so a renamed group's own groups are matched through it
+  table.sort(removedPaths, TSM.IsHigherGroup)
+  table.sort(matching.addedPaths)
+
+  local changes = {}
+  for _, from in ipairs(removedPaths) do
+    local carriedPath = FollowRenames(from, matching.renamed)
+    if carriedPath ~= from and currentSnapshot.paths[carriedPath] and not matching.takenPaths[carriedPath] then
+      -- Inside a group that was renamed or moved in TSM: it came along
+      matching.takenPaths[carriedPath] = true
     else
-      local parent, last = Split(from)
-      local number = Order.NumberOf(last)
-      local what = "renumbered"
-      local to = Match(function(candidate) return PlainOf(candidate) == PlainOf(from) end)
-      if not to and number then
-        what = "renamed"
-        to = Match(function(candidate)
-          local candidateParent, candidateLast = Split(candidate)
-          return Through(parent) == candidateParent and Order.NumberOf(candidateLast) == number
-        end)
-      end
-      if not to and oldSignatures[from] then
-        what = "renamed"
-        to = Match(function(candidate) return now.signature[candidate] == oldSignatures[from] end)
-      end
-      if to then
-        taken[to] = true
-        renamed[#renamed + 1] = { from = from, to = to }
-        changes[#changes + 1] = { side = Sync.TSM_SOURCE, what = what, from = from, to = to }
-      else
-        changes[#changes + 1] = { side = Sync.TSM_SOURCE, what = "deleted", from = from }
-      end
+      AddGoneChange(changes, from, matching)
     end
   end
-  for _, to in ipairs(added) do
-    if not taken[to] then changes[#changes + 1] = { side = Sync.TSM_SOURCE, what = "added", to = to } end
+
+  return changes, matching
+end
+
+Sync.MatchGroups = MatchGroups -- for SharedGroups/FromTSM.lua, with two of Sync.CreateSnapshot's
+
+--[[
+  List what changed in TSM since the last snapshot, as { side = "tsm", what, from, to, gained }
+  "added", "deleted"
+  "renumbered": only the number changed
+  "renamed": the same group by its number, else by its items. The groups in it come along and aren't listed
+  "operations": own operations came (gained = true) or went, or it went from some operation to none or back, which turns
+    Do Not Sell on or off
+  "items": the group `from`, by its name now, has other items. Nothing to carry, the windows just redraw
+]]
+---@param profile string|nil
+---@return table[] changes
+---@return string|nil reason
+function Sync.ListDifferences(profile)
+  local oldSnapshot = Sync.GetSnapshot(profile)
+  local currentSnapshot, reason = Sync.Capture(profile)
+  if not currentSnapshot then
+    return {}, reason
   end
-  for _, path in ipairs(OperationChanges(old, now, renamed)) do
-    changes[#changes + 1] = { side = Sync.TSM_SOURCE, what = "operations", from = path, gained = now.own[path] == true }
+
+  -- No snapshot yet, or one that can't be read
+  if not oldSnapshot or type(oldSnapshot.paths) ~= "table" then
+    return {}
   end
-  for _, path in ipairs(ItemChanges(old, now, renamed)) do
+
+  local changes, matching = MatchGroups(oldSnapshot, currentSnapshot)
+  for _, to in ipairs(matching.addedPaths) do
+    if not matching.takenPaths[to] then
+      changes[#changes + 1] = { side = Sync.TSM_SOURCE, what = "added", to = to }
+    end
+  end
+
+  for _, path in ipairs(ListOperationChanges(oldSnapshot, currentSnapshot, matching.renamed)) do
+    changes[#changes + 1] =
+      { side = Sync.TSM_SOURCE, what = "operations", from = path, gained = currentSnapshot.own[path] == true }
+  end
+
+  for _, path in ipairs(ListItemChanges(oldSnapshot, currentSnapshot, matching.renamed)) do
     changes[#changes + 1] = { side = Sync.TSM_SOURCE, what = "items", from = path }
   end
+
   return changes
 end

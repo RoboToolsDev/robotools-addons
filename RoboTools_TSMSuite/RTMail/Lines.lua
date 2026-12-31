@@ -1,90 +1,127 @@
--- RT Mail, logic: the mail lines' helpers for the page: a copy of the rows (M.CopyTargets, M.WithoutLine) and how a
--- line reads (M.LineState: good, bad or neither, side by side).
--- Part of RTMail.lua (loads right after it).
+-- RT Mail: copying the mail lines, and how each one reads on the options page
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTMail
 
--- A copy of some rows: every filled row (its key, character and picks, each pick copied), then one blank row
----@param rows table[]|nil the rows to copy (nil = the saved ones)
+--- Copy every filled line, with one blank line after them
+---@param lines table[]|nil the lines to copy (nil = the saved ones)
 ---@return table[]
-function M.CopyTargets(rows)
-  local copy = {}
-  for _, row in ipairs(rows or Core.MailTargets.Rows()) do
-    if not Core.MailTargets.IsBlank(row) then
+function M.CopyTargets(lines)
+  local copiedLines = {}
+  for _, line in ipairs(lines or Core.MailTargets.GetRows()) do
+    if not Core.MailTargets.IsBlank(line) then
       local picks = {}
-      for _, pick in ipairs(row.picks or {}) do picks[#picks + 1] = { role = pick.role, group = pick.group } end
-      copy[#copy + 1] = { key = row.key, name = strtrim(row.name or ""), picks = picks }
+      for _, pick in ipairs(line.picks or {}) do
+        picks[#picks + 1] = { role = pick.role, group = pick.group }
+      end
+
+      copiedLines[#copiedLines + 1] = { key = line.key, name = strtrim(line.name or ""), picks = picks }
     end
   end
-  copy[#copy + 1] = { name = "", picks = {} }
-  return copy
+
+  copiedLines[#copiedLines + 1] = { name = "", picks = {} }
+  return copiedLines
 end
 
--- A copy of some rows with one line taken out (the line's minus); the others keep their keys and order. The line goes
--- by its place in the rows as given, before any line left blank above it drops out (so it's never its neighbor).
----@param rows table[]
+--- Copy the lines with one taken out. slot is its place in the lines as given, before any blank line drops out
+---@param lines table[]
 ---@param slot integer
 ---@return table[]
-function M.WithoutLine(rows, slot)
-  local kept = {}
-  for index, row in ipairs(rows) do
-    if index ~= slot then kept[#kept + 1] = row end
-  end
-  return M.CopyTargets(kept)
-end
+function M.CopyWithoutLine(lines, slot)
+  local keptLines = {}
 
--- ============================================================================
--- How a line reads on the page: each side good, bad or neither
--- ============================================================================
-
--- Whether another line than this one already has this pick (a group sits on one line only, the Suggest's groups
--- too). Matched as the scan matches it (Core.MailTargets.PickId: numbers aside, a Suggest group by its job).
----@param lines table[] the lines (saved or a draft)
----@param slot integer the line asking
----@param pick table the pick ({ group = path } or { role = job }; Core.MailTargets.PickOfGroup)
----@return boolean
-function M.PickOnOtherLine(lines, slot, pick)
-  local wanted = Core.MailTargets.PickId(pick)
-  for index, line in ipairs(lines or {}) do
+  for index, line in ipairs(lines) do
     if index ~= slot then
-      for _, other in ipairs(line.picks or {}) do
-        if Core.MailTargets.PickId(other) == wanted then return true end
-      end
+      keptLines[#keptLines + 1] = line
     end
   end
+
+  return M.CopyTargets(keptLines)
+end
+
+--- How a line reads on the page
+
+--- Check whether a line has the pick with this ID
+local function HasPick(line, pickID)
+  for _, pick in ipairs(line.picks or {}) do
+    if Core.MailTargets.GetPickID(pick) == pickID then
+      return true
+    end
+  end
+
   return false
 end
 
--- What a line says, side by side. { picks = state, character = state, badGroups = { "Name", ... }, characterWhy }
--- with state "good" (the whole line will mail: every group it picks exists and TSM has seen its character on this
--- account), "bad" (that side is wrong) or nil (neither yet: half filled in, or TSM can't say). Each group is checked
--- on its own: only the ones TSM doesn't have (renamed or deleted since) are bad. characterWhy = "notSeen" (TSM hasn't
--- seen it on this account). The character you're on is never bad: the lines are shared by every character of the
--- realm, so its line is fine on any of the others, and the pick list never offers it.
----@param line table|nil { name, picks }
----@return table
-function M.LineState(line)
-  local state, picks = { badGroups = {} }, line and line.picks or {}
-  local paths = M.GroupChoices()
-  if #paths > 0 then -- (no groups at all = TSM isn't there yet: nothing to call bad)
-    local known = {} -- (by Core.MailTargets.GroupKey: a group TSM numbered since it was picked still mails)
-    for _, choice in ipairs(paths) do known[Core.MailTargets.GroupKey(choice.path)] = true end
-    for _, pick in ipairs(picks) do
-      -- (a Suggest group's pick is never bad: it's saved by its job and works before RoboTools' groups are built)
-      if pick.group and not Core.MailTargets.PickRole(pick) and not known[Core.MailTargets.GroupKey(pick.group)] then
-        state.badGroups[#state.badGroups + 1] = Core.MailTargets.PickLabel(pick)
-      end
+--- Check whether another line already has a pick, since a group sits on one line only
+---@param lines table[] the lines (saved or a draft)
+---@param slot integer the line asking
+---@param pick table the pick ({ group = path } or { role = job }; Core.MailTargets.BuildGroupPick)
+---@return boolean
+function M.IsPickOnOtherLine(lines, slot, pick)
+  local wantedID = Core.MailTargets.GetPickID(pick)
+  for index, line in ipairs(lines or {}) do
+    if index ~= slot and HasPick(line, wantedID) then
+      return true
     end
   end
+
+  return false
+end
+
+--- List the labels of the picked groups TSM doesn't have
+local function ListBadGroups(picks)
+  local badGroups = {}
+
+  -- No groups at all means TSM isn't there yet, so there's nothing to call bad
+  local groupChoices = M.GetGroupChoices()
+  if #groupChoices == 0 then
+    return badGroups
+  end
+
+  -- By GetGroupKey, since a group TSM numbered after it was picked still mails
+  local knownGroups = {}
+  for _, choice in ipairs(groupChoices) do
+    knownGroups[Core.MailTargets.GetGroupKey(choice.path)] = true
+  end
+
+  for _, pick in ipairs(picks) do
+    -- A Suggest group's pick is never bad: it's saved by its job, and works before RoboTools' groups are built
+    if
+      pick.group
+      and not Core.MailTargets.FindPickRole(pick)
+      and not knownGroups[Core.MailTargets.GetGroupKey(pick.group)]
+    then
+      badGroups[#badGroups + 1] = Core.MailTargets.GetPickLabel(pick)
+    end
+  end
+
+  return badGroups
+end
+
+--- Work out how each side of a line reads: "good", "bad", or nil when it's half filled in or TSM can't say
+---@param line table|nil { name, picks }
+---@return table
+function M.GetLineState(line)
+  local picks = line and line.picks or {}
+  local state = { badGroups = ListBadGroups(picks) }
+
   local name = strtrim(line and line.name or "")
-  local own = nil -- (true / false, or nil when TSM can't say or there's no name)
-  if name ~= "" then own = M.IsOwnCharacter(name) end
-  if own == false then state.characterWhy = "notSeen" end
-  if #state.badGroups > 0 then state.picks = "bad" end
-  if state.characterWhy then state.character = "bad" end
-  if #picks > 0 and not state.picks and own == true and not state.characterWhy then
+  local isOwn = nil -- nil when there's no name or TSM can't say
+  if name ~= "" then
+    isOwn = M.IsOwnCharacter(name)
+  end
+
+  if isOwn == false then
+    state.characterWhy, state.character = "notSeen", "bad"
+  end
+
+  if #state.badGroups > 0 then
+    state.picks = "bad"
+  end
+
+  if #picks > 0 and not state.picks and isOwn == true then
     state.picks, state.character = "good", "good"
   end
+
   return state
 end

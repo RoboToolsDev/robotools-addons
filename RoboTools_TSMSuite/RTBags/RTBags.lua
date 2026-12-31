@@ -1,201 +1,212 @@
--- RT Bags (RoboTools: TSM Enhancement Suite module; key and folder RTBags): your bags, and your bank in the same
--- window design. On top, a box per thing to look at: each TSM group whose eye is on, Equipment, Quest, Keys, Suggest
--- (what the flags say to vendor, disenchant or auction), Other and Junk. Below them Full Inventory: every slot in
--- its real bag spot, so nothing shifts when you sell or loot. Items shown in an open box above are dimmed in Full
--- Inventory; fold a box (click its header) and its items show normally down there again.
--- It's only a view: items never move in your real bags, so sorting is instant. Blizzard's own item buttons
--- (ContainerFrameItemButtonTemplate) do the clicking, so using, selling, mail attach, splitting and dragging
--- work like the default bags (an item shown twice has two buttons for the same slot; both work).
--- The one thing that does move real items is the Sort button's tidy (Tidy.lua): stacks combine, special bags
--- fill first, then one bag at a time.
--- Files, in load order. Logic: RTBags.lua (this one: saved settings, other bag addons, start-up), BoxOrder.lua (the
--- order of the boxes), Sections.lua (the sections, the boxes, each group's eye), Items.lua (the scan, which section
--- an item goes in, the order of the squares), SlotInfo.lua (facts about a slot, gold, bank tabs), Tidy.lua (the Sort
--- button's tidy of the real bags). UI: Window.lua, Layout.lua, Frame.lua and Takeover.lua (the two windows, taking
--- over B), Options.lua (its page).
+--[[
+  RT Bags: your bags and bank in boxes by what to do with each item, with every slot in Full Inventory below them.
+  Only a view: just the tidy moves real items (Tidy.lua). This file has the settings and makes no frames.
+]]
 
 local _, ns = ...
 local Core = ns.Core
 local TSM = Core.TSM
 
--- ============================================================================
--- Saved settings: RoboTools_TSMSuiteDB.modules.RTBags (account-wide; the key was TSMBags before the modules were
--- renamed, the root migration 2 in Suite.lua moves it)
---   schema = 9 (1: first saved settings; 2: your own sections and containers; 3: the sections follow TSM's
---     group tree and each group's eye, so the saved sections, containers, order and names are gone; 4: a new
---     install starts with Other on; 5: ...off again; 6: global.sizes keys follow the windows' new frame names;
---     7: a new install starts folded except Suggest; 8: Junk starts off, for everyone once; 9: two saved keys
---     nothing could set any more go: global.names (a player's own name for a built-in section: a renamed section
---     reads its own name again) and global.sizes.RoboToolsBagsGroupPopup (the size of 1.x's "Add a section for a
---     TSM group" popup). Never reuse those keys)
---   global.shown = { [a TSM group's path without its order numbers, lowercase] = true / false }: the eyes the
---     player flipped (the eye on each group in a group tree: on = that group is a section in your bags). Missing =
---     that group's default: on for a kept group (Do Not Sell), off for any other.
---   global.knownGroups = { [the same key] = true }: the groups the bags have seen, so one made later starts shown
---   global.hidden = { [built-in section key, or "all" for Full Inventory] = true }: the built-in boxes that are
---     turned off (missing = none). A section turned off still claims its items, so they land in no other section:
---     they show in Full Inventory only (Junk's not even there). Each has a checkbox on the RT Bags page, and where a
---     TSM group has that job the group's eye is the same setting. "other" (No Suggestion) has its own row under
---     Suggest in the page's Item Groups (it has no group of its own); a new install has it off (migration 5).
---   global.boxOrder = { box key, ... }: the boxes' order as the page last saved it (missing = the default;
---     BoxOrder.lua). A first setup's picked order is saved here too, with "*groups*" standing for the player's own
---     groups (between the fourth and the fifth default box)
---   global.layoutBefore = { customSections, containers, order, labels, nextId }: the layout from before
---     schema 3, kept as it was. Nothing reads it.
---   global.autoSort = "open" (sort when the bags open) / "button" (only the Sort button); read it with
---     M.SortMode()
---   global.tidy = false when "Also tidy your real WoW bags" is off (missing = on; Tidy.lua)
---   global.point = { point, x, y }: where the window was dragged (nil = the default spot)
---   global.collapsed = { [unit or section key] = true / false }: boxes, and sections inside a box (a subgroup's
---     "group:<plain path>", a Suggest part's), folded (true) or opened (false) by clicking their header (bags), or
---     their caret in a group tree (one fold everywhere: BoxOrder.lua's M.FOLDS); global.bankCollapsed the same for the
---     bank, which no tree follows. Nothing saved for a box: global.foldNew decides (a section starts open).
---   global.bankPoint = { point, x, y }: where the bank window was dragged
---   global.sizes = { [window frame name] = { width, height } }: a window's size once its corner grip was dragged
---   global.newItemGlow = false when "Highlight newly looted items" is off (missing = on)
---   global.unusableMark / dimShownAbove / setMark = false when "Highlight items you can't use" / "Dim items whose
---     group is open" / "Mark Equipment items" is off (missing = on; read with M.UnusableMarkOn and the like)
---   global.refusingBags = { [bag item ID] = true }: bags (a Box of Souls, a quiver...) that read as normal bags
---     but refused an item the tidy put in them; the tidy never puts anything in them again (missing = none;
---     Tidy.lua). /rts debug bags reset empties it.
---   global.foldNew = true on a new install: a box nothing is saved for starts folded when it's one of the kept ones
---     (Equipment, Quest, Keys; Sections.lua's FOLDED_AT_START), open otherwise (false for anyone who had the bags
---     before schema 7: every unsaved box open; a box the player folded or opened is saved, so it wins).
---   global.keptBagAddons = { [addon name] = true }: another bag addon the player chose to keep (Keep it, in the
---     setup, or at login in builds before the login popup was dropped); RT Bags never asks about it again and says
---     nothing at login (its page's Turn off button still can). Options.lua, Takeover.lua.
--- ============================================================================
+--[[
+  Saved settings, account-wide
+  global.shown: { [group key] = true or false }, the eyes the player flipped. A group key is its TSM path, lowercase and
+    without its order numbers
+  global.knownGroups: { [group key] = true }, the groups the bags have seen, so one made later starts shown
+  global.hidden: { [section key, or "all" for Full Inventory] = true }, the built-in sections that are off. They
+    still claim their items
+  global.boxOrder: { box key, ... }, or nil for the default. "*groups*" stands for the player's own groups
+  global.layoutBefore: the layout from before schema 3. Nothing reads it
+  global.autoSort: "open" (when the bags open) or "button". Read it with M.GetSortMode
+  global.tidy: false when the real bags aren't tidied
+  global.point, global.bankPoint: { point, x, y, the screen's point }, where a window was dragged
+  global.collapsed, global.bankCollapsed: { [box or section key] = true for folded, false for open }
+  global.foldNew: true when the kept boxes start folded (BoxOrder.lua's FOLDED_AT_START). false for bags from before
+    schema 7
+  global.sizes: { [window frame name] = { width, height } }
+  global.newItemGlow, global.unusableMark, global.dimShownAbove, global.setMark: false when that highlight is off
+  global.refusingBags: { [bag item ID] = true }, bags that refused an item from the tidy (Tidy.lua)
+  global.keptBagAddons: { [addon name] = true }, other bag addons the player chose to keep
+]]
 
--- What migration 2 worked with (frozen: migrations never change). The flag container was saved then.
+-- What migration 2 worked with (frozen: a migration never changes)
 local OLD_FLAGS_CONTAINER = { key = "actions", label = "AH / Disenchant / Vendor", parts = { "vendor", "ah", "de" } }
-local OLD_FLAGS_ORDER = { "ah", "de", "vendor" } -- how 1.4.0 drew them (kept for players who had it)
+local OLD_FLAGS_ORDER = { "ah", "de", "vendor" } -- how 1.4.0 drew them
 local OLD_FOLDED, OLD_BANK_FOLDED = { gear = true, dns = true, quest = true, keys = true }, { quest = true }
 
--- What migration 6 renames (frozen: migrations never change): the windows' old frame names, which keyed global.sizes
+-- What migration 6 renames (frozen): the windows' old frame names
 local OLD_SIZE_KEYS = { RoboToolsTSMBags = "RoboTools_RTBagsWindow", RoboToolsTSMBank = "RoboTools_RTBagsBankWindow" }
+
+-- It counts only while its own bags are on, and its bag setting is the switch, so it's never turned off from here
+local ELVUI = "ElvUI"
+
+--- Migration 2: what a new install starts folded is saved as open for whoever had the bags before (frozen)
+local function SaveOldFoldsOpen(global)
+  for setting, startsFolded in pairs({ collapsed = OLD_FOLDED, bankCollapsed = OLD_BANK_FOLDED }) do
+    if type(global[setting]) ~= "table" then
+      global[setting] = {}
+    end
+
+    for unitKey in pairs(startsFolded) do
+      if global[setting][unitKey] == nil then
+        global[setting][unitKey] = false
+      end
+    end
+  end
+end
 
 local M = Core:NewModule("RTBags", {
   title = "RT Bags",
-  order = 1, -- (every module list: RT Bags, RT Group Picker, RT Tooltip, RT Mail, RT Mat Link)
+  order = 1, -- first in every module list
   description = "RT Bags allows you to see your bags and bank in sections by what to do with each item.",
   schema = 9,
   migrations = {
-    -- 2: sections and containers the player makes. The flag container was built in before; now it's saved,
-    -- under the same key, so the saved order and folds still fit.
-    -- A player who had Bags before keeps what they saw: the flag sections in their old order, and nothing
-    -- newly folded (a new install has no global table yet here, and starts on the defaults below).
+    -- The player's own sections and containers. Whoever had the bags before keeps the flag boxes' old order and folds
     [2] = function(saved)
       local hadBagsBefore = saved.global ~= nil
       saved.global = saved.global or {}
       local global = saved.global
-      if type(global.customSections) ~= "table" then global.customSections = {} end
+      if type(global.customSections) ~= "table" then
+        global.customSections = {}
+      end
+
       if type(global.containers) ~= "table" then
         global.containers = { Core.Copy(OLD_FLAGS_CONTAINER) }
-        if hadBagsBefore then global.containers[1].parts = Core.Copy(OLD_FLAGS_ORDER) end
-      end
-      if hadBagsBefore then
-        -- (what a new install starts folded is saved as "opened" for them, so nothing folds on its own)
-        for setting, startsFolded in pairs({ collapsed = OLD_FOLDED, bankCollapsed = OLD_BANK_FOLDED }) do
-          if type(global[setting]) ~= "table" then global[setting] = {} end
-          for unitKey in pairs(startsFolded) do
-            if global[setting][unitKey] == nil then global[setting][unitKey] = false end
-          end
+        if hadBagsBefore then
+          global.containers[1].parts = Core.Copy(OLD_FLAGS_ORDER)
         end
       end
+
+      if hadBagsBefore then
+        SaveOldFoldsOpen(global)
+      end
     end,
-    -- 3: the sections follow TSM's group tree and the eye on each group (RT Group Picker's sidebar), so there's
-    -- no list to build any more. A group that had a section keeps its eye on; the saved sections, containers,
-    -- order and names are put aside in layoutBefore. A new install (startedAt 0) starts without Other.
+    -- The sections follow TSM's groups and their eyes. A group that had a section keeps its eye on
     [3] = function(saved, startedAt)
       saved.global = saved.global or {}
       local global = saved.global
-      local shown = type(global.shown) == "table" and global.shown or {}
-      for _, custom in ipairs(type(global.customSections) == "table" and global.customSections or {}) do
-        if type(custom) == "table" and type(custom.group) == "string" then shown[custom.group:lower()] = true end
+      local shownGroups = type(global.shown) == "table" and global.shown or {}
+      for _, customSection in ipairs(type(global.customSections) == "table" and global.customSections or {}) do
+        if type(customSection) == "table" and type(customSection.group) == "string" then
+          shownGroups[customSection.group:lower()] = true
+        end
       end
-      global.shown = shown
+
+      global.shown = shownGroups
       if (startedAt or 0) > 0 then
-        global.layoutBefore = { customSections = global.customSections, containers = global.containers,
-          order = global.order, labels = global.labels, nextId = global.nextId }
+        global.layoutBefore = {
+          customSections = global.customSections,
+          containers = global.containers,
+          order = global.order,
+          labels = global.labels,
+          nextId = global.nextId,
+        }
       else
-        if type(global.hidden) ~= "table" then global.hidden = {} end
+        if type(global.hidden) ~= "table" then
+          global.hidden = {}
+        end
+
         global.hidden.other = true
       end
+
       global.customSections, global.containers, global.order, global.labels, global.nextId = nil, nil, nil, nil, nil
     end,
-    -- 4: a new install starts with Other on after all. Anyone whose settings were already here keeps Other as
-    -- they had it.
+    -- On a new install, turns "other" (now No Suggestion) on, which 3 left off. 5 turns it off again
     [4] = function(saved, startedAt)
-      if (startedAt or 0) > 0 then return end
+      if (startedAt or 0) > 0 then
+        return
+      end
+
       local global = saved.global
-      if type(global) == "table" and type(global.hidden) == "table" then global.hidden.other = nil end
+      if type(global) == "table" and type(global.hidden) == "table" then
+        global.hidden.other = nil
+      end
     end,
-    -- 5: ...and off again: a new install starts with Other off (Full Inventory already shows those items). Anyone
-    -- whose settings were already here keeps it as is.
+    -- On a new install, turns "other" off, and that's how it starts today
     [5] = function(saved, startedAt)
-      if (startedAt or 0) > 0 then return end
+      if (startedAt or 0) > 0 then
+        return
+      end
+
       saved.global = saved.global or {}
-      if type(saved.global.hidden) ~= "table" then saved.global.hidden = {} end
+      if type(saved.global.hidden) ~= "table" then
+        saved.global.hidden = {}
+      end
+
       saved.global.hidden.other = true
     end,
-    -- 6: the RT rename renamed the windows' frames, and global.sizes is keyed by frame name: move each saved size over
-    -- (a size already saved under the new name wins; the old key is cleared either way).
+    -- The window frames were renamed, and global.sizes goes by their names
     [6] = function(saved)
       local sizes = type(saved.global) == "table" and saved.global.sizes
-      if type(sizes) ~= "table" then return end
+      if type(sizes) ~= "table" then
+        return
+      end
+
       for oldName, newName in pairs(OLD_SIZE_KEYS) do
         if sizes[oldName] ~= nil then
-          if sizes[newName] == nil then sizes[newName] = sizes[oldName] end
+          if sizes[newName] == nil then
+            sizes[newName] = sizes[oldName]
+          end
+
           sizes[oldName] = nil
         end
       end
     end,
-    -- 7: a new install starts with every box folded except Suggest, the one you act on. Anyone whose settings were
-    -- already here keeps their bags as they are (foldNew off).
+    -- A new install starts with its kept boxes folded. Everyone else keeps theirs as it is
     [7] = function(saved, startedAt)
-      if (startedAt or 0) == 0 then return end
+      if (startedAt or 0) == 0 then
+        return
+      end
       saved.global = saved.global or {}
       saved.global.foldNew = false
     end,
-    -- 8: Junk starts off, for a new install and once for everyone who had it on. It can be turned back on on the
-    -- RT Bags page or with Junk's eye in the Group Picker.
+    -- Junk starts off, once for everyone
     [8] = function(saved)
       saved.global = saved.global or {}
-      if type(saved.global.hidden) ~= "table" then saved.global.hidden = {} end
+      if type(saved.global.hidden) ~= "table" then
+        saved.global.hidden = {}
+      end
       saved.global.hidden.junk = true
     end,
-    -- 9: saved keys with no way left to set them. A built-in section's own name (no window has had a name box since
-    -- 1.x) and the size of 1.x's "Add a section for a TSM group" popup (frozen here: the popup's frame name). Only
-    -- this table is touched. A new install has no global table yet.
+    -- Two keys nothing sets any more. Never reuse them
     [9] = function(saved)
       local global = saved.global
-      if type(global) ~= "table" then return end
+      if type(global) ~= "table" then
+        return
+      end
+
       global.names = nil
-      if type(global.sizes) == "table" then global.sizes.RoboToolsBagsGroupPopup = nil end
+      if type(global.sizes) == "table" then
+        global.sizes.RoboToolsBagsGroupPopup = nil
+      end
     end,
   },
   profiles = false,
-  -- (collapsed / bankCollapsed start empty: global.foldNew says what a box nothing is saved for starts as)
-  defaults = { global = { autoSort = "open", collapsed = {}, bankCollapsed = {}, sizes = {},
-    keptBagAddons = {}, foldNew = true },
-    profile = {} },
-  -- What Reset RoboTools Settings leaves alone (Core/Engine/Reset.lua): the old layout, the bags that refused the tidy,
-  -- and the other bag addons the player chose to keep (no new question after it). The groups the bags have seen
-  -- (knownGroups) go with the eyes (shown): a Reset starts both over as a new install does.
+  defaults = {
+    global = {
+      autoSort = "open",
+      collapsed = {},
+      bankCollapsed = {},
+      sizes = {},
+      keptBagAddons = {},
+      foldNew = true,
+    },
+    profile = {},
+  },
+  -- What Reset RoboTools Settings leaves alone
   keepGlobal = { "layoutBefore", "refusingBags", "keptBagAddons" },
-  -- (its page's Reset button says this in its ask: the boxes' switches and order are ours, the groups are TSM's)
-  resetNote = "Which groups show in your bags, the order of RoboTools' own boxes, and the bags' place and size go " ..
-    "back too. Your TSM groups keep their order.",
+  -- The page's Reset button says this when it asks
+  resetNote = "Which groups show in your bags, the order of RoboTools' own boxes, and the bags' place and size go "
+    .. "back too. Your TSM groups keep their order.",
 })
 ns.RTBags = M
 
--- A slot key names one bag slot as text, "bag:slot" ("0:5"): what every list of squares in this module holds
-function M.SlotKey(bag, slot)
+--- Name a bag slot as text, "0:5" for bag 0, slot 5. Every list of squares holds these
+function M.GetSlotKey(bag, slot)
   return bag .. ":" .. slot
 end
 
--- A slot key's bag and slot, as numbers (a bag ID can be negative: the old bank, the keyring)
-function M.BagAndSlot(slotKey)
+--- Split a slot key into its bag and slot. A bag can be negative (the old bank, the keyring)
+function M.SplitSlotKey(slotKey)
   local bag, slot = slotKey:match("^(-?%d+):(%d+)$")
   return tonumber(bag), tonumber(slot)
 end
@@ -203,86 +214,123 @@ end
 M.SORT_MODES = { "open", "button" }
 M.SORT_LABELS = { open = "When the bags open", button = "Only with the Sort button" }
 
--- The auto-sort setting ("open" for anything else, like the "live" mode earlier dev builds had)
-function M.SortMode()
-  return M.SORT_LABELS[M.db.global.autoSort] and M.db.global.autoSort or "open"
+--- Get the auto-sort setting, "open" when what's saved is unknown
+function M.GetSortMode()
+  if M.SORT_LABELS[M.db.global.autoSort] then
+    return M.db.global.autoSort
+  end
+
+  return "open"
 end
 
--- Other bag addons: RT Bags stays out of the way while one of these is on
-M.OTHER_BAG_ADDONS = { "Baganator", "Bagnon", "AdiBags", "ArkInventory", "BetterBags", "Combuctor", "Inventorian",
-  "LiteBag", "Sorted", "OneBag3", "ElvUI" }
--- A whole UI that only has bags as one part: it counts only while its bags are on, and it's never offered to be
--- turned off (its own bag setting is)
-local ELVUI = "ElvUI"
+-- RT Bags stays out of the way while one of these is on
+M.OTHER_BAG_ADDONS = {
+  "Baganator",
+  "Bagnon",
+  "AdiBags",
+  "ArkInventory",
+  "BetterBags",
+  "Combuctor",
+  "Inventorian",
+  "LiteBag",
+  "Sorted",
+  "OneBag3",
+  "ElvUI",
+}
 
--- Whether ElvUI's own bags are on (its settings: ElvUI[1].private.bags.enable; on when they can't be read)
-local function ElvUIBagsOn()
+--- Check whether ElvUI's own bags are on. Yes when its settings can't be read
+local function IsElvUIBagsOn()
   local engine = type(ElvUI) == "table" and ElvUI[1]
   local saved = type(engine) == "table" and type(engine.private) == "table" and engine.private.bags
-  if type(saved) ~= "table" or saved.enable == nil then return true end
+  if type(saved) ~= "table" or saved.enable == nil then
+    return true
+  end
+
   return saved.enable and true or false
 end
 
--- The name of another bag addon that's on, or nil
-function M.OtherBagAddon()
+--- Get the name of another bag addon that's on
+function M.GetOtherBagAddon()
   for _, name in ipairs(M.OTHER_BAG_ADDONS) do
-    if Core.IsAddOnLoaded(name) and (name ~= ELVUI or ElvUIBagsOn()) then return name end
+    if Core.IsAddOnLoaded(name) and (name ~= ELVUI or IsElvUIBagsOn()) then
+      return name
+    end
   end
 end
 
--- Whether that addon can be turned off from here (not ElvUI: its bag setting is the switch)
+--- Check whether RT Bags can turn that addon off
 function M.CanTurnOff(name)
   return name ~= nil and name ~= ELVUI
 end
 
--- What to tell a player whose bags didn't change: which addon has them, and what to do. nil when none does.
--- (what's on, then what to do)
-function M.OtherBagAddonNote()
-  local other = M.otherAddon or M.OtherBagAddon()
-  if not other then return nil end
-  if not M.CanTurnOff(other) then
-    return ("%s's bags are on. To use RT Bags, turn off %s's bags in its settings (/ec > Bags)."):format(other, other)
+--- Tell a player whose bags didn't change which addon has them, and what to do
+function M.GetOtherBagAddonNote()
+  local otherAddon = M.otherAddon or M.GetOtherBagAddon()
+  if not otherAddon then
+    return nil
   end
-  return ("%s is on. To use RT Bags, turn %s off."):format(other, other)
+
+  if not M.CanTurnOff(otherAddon) then
+    return ("%s's bags are on. To use RT Bags, turn off %s's bags in its settings (/ec > Bags)."):format(
+      otherAddon,
+      otherAddon
+    )
+  end
+
+  return ("%s is on. To use RT Bags, turn %s off."):format(otherAddon, otherAddon)
 end
 
-M.spec.statusNote = M.OtherBagAddonNote -- (the Suite page's module list adds it to this module's tooltip)
+M.spec.statusNote = M.GetOtherBagAddonNote -- shown in the Suite page's module list
 
--- Whether RT Bags asks to turn that addon off (in the setup) and names it at login: one it can turn off, not kept
--- before
+--- Check whether to ask about turning that addon off: RT Bags can, and the player didn't choose to keep it
 ---@param name string|nil
 ---@return boolean
 function M.ShouldAskToTurnOff(name)
   return M.CanTurnOff(name) and not M.db.global.keptBagAddons[name]
 end
 
--- Turns that addon off for every character on the account (the game's own switch, as in the AddOns list with
--- "All characters" picked). It takes effect after the reload the caller does. Returns whether it could.
+--- Turn that addon off for every character, from the next reload on
 function M.TurnOffOtherBagAddon(name)
-  if not M.CanTurnOff(name) then return false end
+  if not M.CanTurnOff(name) then
+    return false
+  end
+
   local disable = (C_AddOns and C_AddOns.DisableAddOn) or DisableAddOn
-  if not disable then return false end
-  disable(name) -- (no character given: every character)
+  if not disable then
+    return false
+  end
+
+  disable(name) -- no character given means all of them
   return true
 end
 
--- ============================================================================
--- Start up
--- ============================================================================
+--- Start up
 
+--- Make the page, take over the bags, and redraw them whenever something they show changes
 function M:OnEnable()
   M.CreateOptions()
   M.EnableBags()
-  -- An item's group changed inside the Suite (an RT Group Picker move, waiting for a reload): it shows in its new
-  -- section right away. The sections are packed again, so no empty square is left where it was (the player
-  -- moved it on purpose; nothing in the real bags moves).
-  TSM.OnItemGroupChanged(Core.Guard(M, "showing an item in its new group", function() M.RefreshAll(true) end))
-  -- A group's Do Not Sell turned on or off (or anything else in the file system changed): its items move to or
-  -- from the DNS box right away
+
+  -- Another account renamed or moved groups: they keep their eyes and folds. This runs before anything redraws
+  Core.SharedGroups.OnGroupsMoved(function(moves)
+    M.CarryEyes(moves)
+    M.CarryFolds(moves)
+  end)
+
+  -- An item moved to another group: sort again, so no empty square is left where it was
+  TSM.OnItemGroupChanged(Core.Guard(M, "showing an item in its new group", function()
+    M.RefreshAll(true)
+  end))
+
+  -- Something in the file system changed, like a group's Do Not Sell
   Core.FileSystem.OnChanged(function() M.RefreshAll(true) end)
-  -- ...and the same when an item is marked Equipment or taken off that list
+
+  -- An item was marked Equipment or taken off that list
   Core.EquipmentList.OnChanged(function() M.RefreshAll(true) end)
-  -- New prices for every window (the mailbox opening, Send: Core.Suggest.Refresh): an open window shows what RT Mail
-  -- lists
+
+  -- Another of the player's accounts sent a change
+  Core.AccountSync.OnSettingsArrived(function() M.RefreshAll(true) end)
+
+  -- New prices, so an open window shows what RT Mail lists
   Core.Suggest.OnRefreshed(function() M.RefreshAll(false) end)
 end

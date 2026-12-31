@@ -1,320 +1,393 @@
--- The Suite, part of Suite.lua: the setup (/rts setup: what the tour holds for its Finish and the one reload; the tour
--- through the settings window is Suite/Guide.lua) and the login lines (S.AddLoginLine). Loads after Suite.lua;
--- modules add their rows at load time with S.AddSetupRow (defined in Suite.lua) and draw them on the Suite's page
--- with S.SetupRowFrame.
+-- The setup behind the tour: what waits for its Finish and the one reload, and our lines in chat at login
 
 local _, ns = ...
 local Core = ns.Core
 local UI, Options = Core.UI, Core.Options
 local S = ns.Suite
 local IsOptional, IsOn = S.IsOptional, S.IsOn
-local HostOf, PartsOf = S.HostOf, S.PartsOf -- (S.ModuleList's)
+local GetHost, GetParts = S.GetHost, S.GetParts
 
--- ============================================================================
--- The modules in the setup's order
--- ============================================================================
+local MODULE_ON_LINE, MODULE_OFF_LINE = "Turn %s on.", "Turn %s off."
+-- Seconds after login: after TSM's own lines, and before login's sync check (S.LOGIN_DELAY + 2)
+S.LOGIN_LINES_DELAY = 4
+-- Goes out under the Suite's name, so it doesn't say that again
+local SETUP_LINE = "Type /rts setup to take the setup tour."
 
--- The optional modules in the one module order (Core.CompareModules: RT Bags, RT Tooltip, RT Mail, RT Mat Link),
--- each one's parts right under it (RT Group Picker under RT Bags)
+--- List the optional modules in the module order, each one's parts right under it
 ---@return table[] modules
-function S.ModuleList()
+function S.GetModuleList()
   local hosts = {}
   for _, M in ipairs(Core.moduleOrder) do
-    if IsOptional(M) and not HostOf(M) then hosts[#hosts + 1] = M end
+    if IsOptional(M) and not GetHost(M) then
+      hosts[#hosts + 1] = M
+    end
   end
-  table.sort(hosts, function(first, second) return Core.CompareModules(first, second) end)
-  local list = {}
+
+  table.sort(hosts, function(firstModule, secondModule)
+    return Core.CompareModules(firstModule, secondModule)
+  end)
+
+  local modules = {}
   for _, M in ipairs(hosts) do
-    list[#list + 1] = M
-    for _, part in ipairs(PartsOf(M)) do list[#list + 1] = part end
+    modules[#modules + 1] = M
+    for _, part in ipairs(GetParts(M)) do modules[#modules + 1] = part end
   end
-  return list
+
+  return modules
 end
 
--- ============================================================================
--- What the tour holds until its Finish (the setup rows, picked on the Suite's page: the TSM pick, another bag add-on
--- going off), done in one go with the one reload. Everything else on the tour saves as it changes.
--- ============================================================================
+--- What the tour holds until its Finish. Everything else on it saves as it changes
 
--- Whether a setup is still to do: a new install that hasn't answered the welcome yet (the login line points at
--- /rts setup)
+--- Check whether a new install still has its setup to do
 ---@return boolean
-function S.SetupPending()
+function S.IsSetupPending()
   return S.db ~= nil and S.db.global.setupDone == false
 end
 
--- The setup is over (the welcome answered no, Skip tour, or the tour's end). The Sync footers look again: while the
--- setup was pending they offered no repair of RoboTools' groups, now they may.
-function S.SetupOver()
+--- Mark the setup as over. The Sync footers look again, since they offer no repair of our groups before that
+function S.EndSetup()
   S.db.global.setupDone = true
-  Core.Sync.FooterChanged()
+  Core.Sync.TellFooterChanged()
 end
 
--- A new draft: each row's value as it is now (S.AddSetupRow's fill). Nothing of it is done until the tour's Finish.
--- `touched` holds the rows picked in on the tour: the others follow what is set now (S.FreshenSetupDraft).
+--- Make a new draft, with each row's value as it is now. touched has the rows picked on the tour
 ---@return table draft { rows = { [row key] = value }, touched = { rows } }
-function S.FillSetupDraft()
+function S.CreateSetupDraft()
   local draft = { rows = {}, touched = { rows = {} } }
   for _, row in ipairs(S.setupRows) do
-    draft.rows[row.key] = Core.SafeCall(row.module, "filling in the setup", row.fill)
+    draft.rows[row.key] = Core.RunSafely(row.module, "filling in the setup", row.fill)
   end
+
   return draft
 end
 
--- Every row not picked in on the tour, read again from what is set now (at the tour's Finish)
+--- Read every row again that wasn't picked on the tour
 ---@param draft table
-function S.FreshenSetupDraft(draft)
+function S.RefreshSetupDraft(draft)
   local touched = draft.touched or { rows = {} }
   draft.touched = touched
   for _, row in ipairs(S.setupRows) do
     if not touched.rows[row.key] then
-      draft.rows[row.key] = Core.SafeCall(row.module, "filling in the setup", row.fill)
+      draft.rows[row.key] = Core.RunSafely(row.module, "filling in the setup", row.fill)
     end
   end
 end
 
--- The open setup's draft (made the first time it's asked for; kept across the pages' redraws until the setup closes)
+--- Get the open setup's draft. It's kept until the setup closes
 ---@return table draft
-function S.SetupDraft()
-  S.setupDraft = S.setupDraft or S.FillSetupDraft()
+function S.GetSetupDraft()
+  S.setupDraft = S.setupDraft or S.CreateSetupDraft()
   return S.setupDraft
 end
 
--- A row's value picked in the setup
+--- Pick a row's value in the draft
 ---@param draft table
 ---@param key string the row's key
 function S.SetDraftRow(draft, key, value)
   draft.rows[key] = value
-  if draft.touched then draft.touched.rows[key] = true end
+  if draft.touched then
+    draft.touched.rows[key] = true
+  end
 end
 
 S.setupRowFrames = {}
 
--- A setup row drawn on a settings page, for that page to show while the tour runs (RT Setup's TSM box in TSM Sync
--- and Backups): the row's build, its get() reading the draft and its set(value, quiet) picking one there, then
--- onChange() unless quiet. Drawn once, as the page is made; the row is then one the tour's Finish runs (a row with
--- something to show runs only once it is on a page: S.SetupPlan). Returns the frame, or nil (no such
--- row, or its build failed). S.setupRowFrames = the drawn rows ({ row, frame }).
+--- Find the added row with this key
+local function FindSetupRow(key)
+  for _, row in ipairs(S.setupRows) do
+    if row.key == key then
+      return row
+    end
+  end
+end
+
+--- Draw a setup row. Call it once per row: Finish skips one with a build until it's drawn. Nil with nothing to draw
 ---@param key string the row's key
 ---@param parent Frame
 ---@param onChange fun()
 ---@return Frame|nil
-function S.SetupRowFrame(key, parent, onChange)
-  local row
-  for _, candidate in ipairs(S.setupRows) do
-    if candidate.key == key then row = candidate end
+function S.CreateSetupRowFrame(key, parent, onChange)
+  local row = FindSetupRow(key)
+  if not (row and row.build) then
+    return nil
   end
-  if not (row and row.build) then return nil end
-  local frame = Core.SafeCall(row.module, "drawing its setup row", row.build, parent,
-    -- (read without making a draft: a row's widgets may ask as the page is built, with no setup open)
-    function() return S.setupDraft and S.setupDraft.rows[row.key] end,
-    function(value, quiet)
-      S.SetDraftRow(S.SetupDraft(), row.key, value)
-      if not quiet then onChange() end
-    end)
-  if type(frame) ~= "table" then return nil end
-  row.drawn = true
+
+  --- Get the row's picked value. It makes no draft, since a row may ask while its page is built and no setup is open
+  local function GetValue()
+    return S.setupDraft and S.setupDraft.rows[row.key]
+  end
+
+  local function SetValue(value, isQuiet)
+    S.SetDraftRow(S.GetSetupDraft(), row.key, value)
+    if not isQuiet then
+      onChange()
+    end
+  end
+
+  local frame = Core.RunSafely(row.module, "drawing its setup row", row.build, parent, GetValue, SetValue)
+  if type(frame) ~= "table" then
+    return nil
+  end
+
+  row.isDrawn = true
   frame.setupRow = row
   S.setupRowFrames[#S.setupRowFrames + 1] = { row = row, frame = frame }
   return frame
 end
 
--- Whether a drawn row has something to show now (its row.shown; none = always: the TSM box folds away when TSM
--- isn't there or already holds RoboTools' settings). What it shows only: the setup's plan still decides.
----@param frame Frame from S.SetupRowFrame
+--- Check whether a drawn row has something to show. Its plan still decides whether it runs
+---@param frame Frame from S.CreateSetupRowFrame
 ---@return boolean
-function S.SetupRowShown(frame)
+function S.IsSetupRowShown(frame)
   local row = frame and frame.setupRow
-  if not row then return false end
-  return row.shown == nil or Core.SafeCall(row.module, "checking its setup row", row.shown) and true or false
+  if not row then
+    return false
+  end
+
+  if row.shown == nil then
+    return true
+  end
+  return Core.RunSafely(row.module, "checking its setup row", row.shown) and true or false
 end
 
--- The tour closes (Finish, Skip tour, a rerun's window closed: Suite/Guide.lua): the draft gone (the next tour starts
--- from what is set then), the guide ended
+--- Close the setup and end the guide. The next tour starts from what's set then
 function S.CloseSetup()
   S.setupDraft = nil
   S.StopGuide()
 end
 
--- Whether the tour's Finish runs a row: one with something to show (a build) only once a page drew it
--- (S.SetupRowFrame), so nothing happens that the player couldn't see first; a row with nothing to show always
-local function RowRuns(row)
-  return row.build == nil or row.drawn == true
+--[[
+  Check whether Finish runs a row: its module is on, and one that shows something has been on a page, so the player
+  could see it first
+]]
+local function DoesRowRun(row)
+  local isSeen = row.build == nil or row.isDrawn == true
+  return isSeen and (not IsOptional(row.module) or IsOn(row.module))
 end
 
-local MODULE_ON_LINE, MODULE_OFF_LINE = "Turn %s on.", "Turn %s off."
+--- Add a row that has something to do, with its line and whether it needs the reload
+local function AddToPlan(plan, row, todo)
+  plan.rows[#plan.rows + 1] = row
+  if todo.reload then
+    plan.reload = true
+  end
 
--- What the tour's Finish would do with this draft, worked out without writing anything: the rows with
--- something to do (RowRuns, their module on), whether a reload is needed (a row says so, or a module switched on
--- this page, or elsewhere, still waits for its reload: the boxes save at once, M.enabled is what runs), and what the
--- ask before that reload lists (a row's `line`, a line per module switch).
----@return table plan { rows = { row, ... }, lines = { string, ... }, reload = boolean, empty = boolean }
-function S.SetupPlan(draft)
-  local plan = { rows = {}, lines = {}, reload = false }
+  if type(todo.line) == "string" then
+    plan.lines[#plan.lines + 1] = todo.line
+  end
+end
+
+--- Ask every row that runs what it has to do
+local function PlanRows(plan, draft)
   for _, row in ipairs(S.setupRows) do
-    if RowRuns(row) and (row.module == S or not IsOptional(row.module) or IsOn(row.module)) then
-      local todo = Core.SafeCall(row.module, "checking what the setup changes", row.plan, draft.rows[row.key])
+    if DoesRowRun(row) then
+      local todo = Core.RunSafely(row.module, "checking what the setup changes", row.plan, draft.rows[row.key])
       if type(todo) == "table" then
-        plan.rows[#plan.rows + 1] = row
-        if todo.reload then plan.reload = true end
-        if type(todo.line) == "string" then plan.lines[#plan.lines + 1] = todo.line end
+        AddToPlan(plan, row, todo)
       end
     end
   end
-  for _, M in ipairs(S.ModuleList()) do
-    local on = IsOn(M)
-    if on ~= (M.enabled == true) then
+end
+
+--- Add the modules that wait for a reload: a switch saves at once, but its module only follows after one
+local function PlanModuleSwitches(plan)
+  for _, M in ipairs(S.GetModuleList()) do
+    local isOn = IsOn(M)
+    if isOn ~= (M.enabled == true) then
       plan.reload = true
-      plan.lines[#plan.lines + 1] = (on and MODULE_ON_LINE or MODULE_OFF_LINE):format(M.title)
+      plan.lines[#plan.lines + 1] = (isOn and MODULE_ON_LINE or MODULE_OFF_LINE):format(M.title)
     end
   end
-  plan.empty = #plan.rows == 0 and not plan.reload
+end
+
+--- Work out what Finish would do with a draft, without writing anything
+---@return table plan { rows = { row, ... }, lines = { string, ... }, reload = boolean, isEmpty = boolean }
+function S.PlanSetup(draft)
+  local plan = { rows = {}, lines = {}, reload = false }
+  PlanRows(plan, draft)
+  PlanModuleSwitches(plan)
+  plan.isEmpty = #plan.rows == 0 and not plan.reload
   return plan
 end
 
--- The setup's work: each row on its own, so one that fails leaves the others done. Returns what the rows said.
-local function DoSetup(draft, plan)
+--- Run the rows, each on its own, so one that fails leaves the others done. Returns what they said
+local function ApplySetupRows(draft, plan)
   local lines = {}
   for _, row in ipairs(plan.rows) do
-    local line = Core.SafeCall(row.module, "doing the setup", row.apply, draft.rows[row.key])
-    if type(line) == "string" and line ~= "" then lines[#lines + 1] = line end
+    local line = Core.RunSafely(row.module, "doing the setup", row.apply, draft.rows[row.key])
+    if type(line) == "string" and line ~= "" then
+      lines[#lines + 1] = line
+    end
   end
+
   S.db.global.setupDone = true
   return lines
 end
 
--- The tour's Finish: does what the setup's rows hold and reloads only when that, or a module switch, needs it, the
--- reload asked for first (UI.Reload: the click's work runs after it, so nothing redrawn on the way can block it);
--- beforeReload() runs in that click too (the tour forgets its place). Returns "reloading", "saved" (no reload
--- needed, and the rows' lines are said now), "nothing" (nothing to do) or "combat" (not in a fight: a reload and an
--- add-on switch from a click in combat are unproven). Ending the tour is the caller's.
----@param draft table from S.FillSetupDraft
+--[[
+  Do what the draft holds, for the tour's Finish. It only reloads when a row or a module switch needs it. The reload is
+  asked for first and the work runs after it in the same click, or a redraw on the way could block the reload.
+  Returns "reloading", "saved", "nothing" or "combat". After "saved" and "nothing" the caller ends the tour
+  (S.FinishTour). In a fight it does nothing: nobody has proven that a reload or an add-on switch works from a click
+  there.
+]]
+---@param draft table from S.CreateSetupDraft
 ---@param beforeReload (fun())|nil
 ---@return string
 function S.RunSetup(draft, beforeReload)
-  if InCombatLockdown() then return "combat" end
-  local first = S.SetupPending()
-  local plan = S.SetupPlan(draft)
-  if plan.empty then
+  if InCombatLockdown() then
+    return "combat"
+  end
+
+  local isFirstSetup = S.IsSetupPending()
+  local plan = S.PlanSetup(draft)
+  if plan.isEmpty then
     S.db.global.setupDone = true
     return "nothing"
   end
+
   if not plan.reload then
-    local lines = DoSetup(draft, plan)
-    if #lines > 0 then S:Print(table.concat(lines, " ")) end
+    local lines = ApplySetupRows(draft, plan)
+    if #lines > 0 then
+      S:Print(table.concat(lines, " "))
+    end
+
     return "saved"
   end
+
   UI.Reload(nil, function()
-    S.db.global.setupRan = { first = first, lines = DoSetup(draft, plan) }
-    if beforeReload then beforeReload() end
+    S.db.global.setupRan = { first = isFirstSetup, lines = ApplySetupRows(draft, plan) }
+    if beforeReload then
+      beforeReload()
+    end
   end)
+
   return "reloading"
 end
 
--- (S.StartGuide is Suite/Guide.lua's, which loads after this file: looked up when the command runs)
-S.AddCommand("setup", S, "take the setup tour", function() S.StartGuide() end)
-S.AddCommand("runsetup", S, "set up RoboTools", function() S.StartGuide() end, true)
+-- Suite/Guide.lua loads after this file, so RunSetupCommand is looked up when the command runs
+S.AddCommand("setup", S, "take the setup tour", function()
+  S.RunSetupCommand()
+end)
+S.AddCommand("runsetup", S, "set up RoboTools", function()
+  S.RunSetupCommand()
+end, true)
 
--- ============================================================================
--- Login lines: what the modules say in chat at login, together, a few seconds in (TSM's own lines come first).
--- Nothing of ours pops up on its own: a problem found at login is one of these lines. Two logins are quiet: while
--- the setup is pending ("Type /rts setup ..." is said; the pages show the rest) and right after the tour's reload
--- (what its Finish did, then the tour's closing lines). On those, a line added with skipWhenQuiet isn't asked for:
---   a repeat, said at every login until the player acts (another bag add-on, App Helper missing): it comes at the
---     next login anyway;
---   a line the setup's own line covers (this character moved to the profile the tour's Apply made).
--- Every other line is news, said once (what an Apply did, what a reload cancelled): asked and said at every login,
--- the quiet ones too, so it's never said a login late about the wrong reload.
--- Not through here: the core's own lines (a second copy, settings from a newer version: no Suite to ask), the
--- Do Not Sell upgrade's lines (said by the sync check that does it, login or not), a profile switch that failed
--- (said at once), and the dev lines (debug on, a dev build's start, the measure tool).
--- ============================================================================
-
--- seconds after login before our lines: TSM loads its groups and says its own first; before the login sync check
--- (S.LOGIN_DELAY + 2), so what TSM picked up is said before anything compares with it
-S.LOGIN_LINES_DELAY = 4
--- (each line goes out under the Suite's name, so it never names the Suite again)
-local SETUP_LINE = "Type /rts setup to take the setup tour."
+--[[
+  Login lines: what the modules say in chat at login, together. Nothing of ours pops up on its own. A few lines print
+  without this, like settings from a newer version, or a TSM profile switch that failed.
+  Two logins are quiet: one while the setup is still to do, and the one after the tour's reload. A line with
+  skipWhenQuiet isn't asked for there. That's for a line that comes at every login until the player acts, or one the
+  setup's own line covers. Any other line is news, so it's said even at a quiet login.
+]]
 
 S.loginLines = {}
 
--- A module's line at login: say() returns a line, a list of lines or nil, and is asked at the time the lines are
--- said (call this from M:OnEnable, so a module that's off says nothing). context = what it does, for the error
--- log. skipWhenQuiet = true: not asked on the two quiet logins (a repeat, or a line the setup's own line covers);
--- left out, it's news (said once, on any login).
+--- Add a module's login line, from its OnEnable. getLine() is asked as the lines go out: a line, a list or nil
 ---@param M table the module
 ---@param context string
----@param say function
+---@param getLine function
 ---@param skipWhenQuiet boolean|nil
-function S.AddLoginLine(M, context, say, skipWhenQuiet)
-  S.loginLines[#S.loginLines + 1] = { module = M, context = context, say = say,
-    skipWhenQuiet = skipWhenQuiet == true }
+function S.AddLoginLine(M, context, getLine, skipWhenQuiet)
+  S.loginLines[#S.loginLines + 1] =
+    { module = M, context = context, getLine = getLine, skipWhenQuiet = skipWhenQuiet == true }
 end
 
--- What the tour's Finish did, in one line after its reload: whatever the rows said (what the Apply did, or why it
--- couldn't, or that TSM was left as it is); nil when they said nothing
+--- Join what the setup's rows said into one line, or nil when they said nothing
 ---@param lines table|nil what the rows said
 ---@return string|nil
-function S.SetupLine(lines)
+function S.JoinSetupLines(lines)
   local parts = {}
   for _, line in ipairs(type(lines) == "table" and lines or {}) do
-    if type(line) == "string" and line ~= "" then parts[#parts + 1] = line end
+    if type(line) == "string" and line ~= "" then
+      parts[#parts + 1] = line
+    end
   end
-  if #parts > 0 then return table.concat(parts, " ") end
+
+  if #parts > 0 then
+    return table.concat(parts, " ")
+  end
 end
 
--- The modules' lines, in the order they were added, each asked on its own (one that breaks stops nothing else);
--- quiet = the skipWhenQuiet ones aren't asked
-local function SayModuleLines(quiet)
+--- Ask a module for its login line and print what it returns
+local function SayEntryLines(entry)
+  local saidLines = Core.RunSafely(entry.module, entry.context, entry.getLine)
+  if type(saidLines) == "string" then
+    saidLines = { saidLines }
+  end
+
+  for _, line in ipairs(type(saidLines) == "table" and saidLines or {}) do
+    if type(line) == "string" and line ~= "" then
+      entry.module:Print(line)
+    end
+  end
+end
+
+--- Say the modules' lines. Each is asked on its own, so one that breaks stops nothing else
+local function SayModuleLines(isQuiet)
   for _, entry in ipairs(S.loginLines) do
-    if not (quiet and entry.skipWhenQuiet) then
-      local said = Core.SafeCall(entry.module, entry.context, entry.say)
-      if type(said) == "string" then said = { said } end
-      for _, line in ipairs(type(said) == "table" and said or {}) do
-        if type(line) == "string" and line ~= "" then entry.module:Print(line) end
-      end
+    if not (isQuiet and entry.skipWhenQuiet) then
+      SayEntryLines(entry)
     end
   end
 end
 
--- At login (after every module's OnEnable): the setup's line after its reload (read and cleared now, so it's said
--- once) and the tour's closing lines (S.SayTourEnd, Suite/Guide.lua: that reload was the tour's Finish), else the
--- pending setup's line, then the modules' lines (on those two logins, only their news)
-function S.StartLoginLines()
-  local ran = S.db.global.setupRan
-  S.db.global.setupRan = nil
-  C_Timer.After(S.LOGIN_LINES_DELAY, Core.Guard(S, "saying what RoboTools found at login", function()
-    local quiet = true
-    if type(ran) == "table" then
-      local line = S.SetupLine(ran.lines)
-      if line then S:Print(line) end
-      S.SayTourEnd()
-    elseif S.SetupPending() then
-      S:Print(SETUP_LINE)
-    else
-      quiet = false
+--- Say what the Suite itself has to tell. Returns whether that makes this a quiet login
+local function SaySetupNews(lastRun)
+  if type(lastRun) == "table" then
+    local line = S.JoinSetupLines(lastRun.lines)
+    if line then
+      S:Print(line)
     end
-    SayModuleLines(quiet)
-  end))
+
+    S.SayTourEnd()
+    return true
+  end
+
+  if S.IsSetupPending() then
+    S:Print(SETUP_LINE)
+    return true
+  end
+
+  return false
 end
 
--- After one of our reloads that ran while the settings showed a page (UI.Reload): that page opens again (once). With
--- a tour in the middle (a module's Reset on the way), the window opens on the step it carries on at instead.
+--- Say what login has to tell, a few seconds in: the setup's line and the tour's closing ones, then the modules'
+function S.StartLoginLines()
+  -- Read and cleared now, so it's only said once
+  local lastRun = S.db.global.setupRan
+  S.db.global.setupRan = nil
+
+  C_Timer.After(
+    S.LOGIN_LINES_DELAY,
+    Core.Guard(S, "saying what RoboTools found at login", function()
+      SayModuleLines(SaySetupNews(lastRun))
+    end)
+  )
+end
+
+--- Open the settings page again that was up before our reload. With a tour in the middle, it's the tour's page
 function S.ReopenPage()
-  local page = S.reopenPage and Options.PageNamed(S.reopenPage)
+  local page = S.reopenPage and Options.FindPage(S.reopenPage)
   S.reopenPage = nil
-  if not page then return end
-  if S.db.global.tour and S.BeginGuide() then page = S.GuidePage() or page end
-  -- (no click of the player's opens it: a pending setup's welcome popup stays down, Guide.lua's starter)
-  S.reopening = true
-  Core.SafeCall(S, "opening the settings page again", page.Open, page)
-  S.reopening = nil
+  if not page then
+    return
+  end
+
+  if S.db.global.tour and S.BeginTour() then
+    page = S.GetGuidePage() or page
+  end
+
+  -- The player didn't click for this one, so a new player's welcome popup stays away (Suite/Guide.lua)
+  S.isReopening = true
+  Core.RunSafely(S, "opening the settings page again", page.Open, page)
+  S.isReopening = nil
 end
 
--- Our reloads remember the settings page that was up (not the player's own /reload, which isn't ours; nor the
--- tour's Finish, S.guideReloading: the tour is over, so the game comes back with no window and chat says the rest)
+-- Our reloads remember the page that was up. The tour's Finish doesn't: the tour is over, and chat says the rest
 UI.OnReload(function()
-  if not S.db then return end
-  S.db.global.reopenPage = not S.guideReloading and Options.ShownPageName() or nil
+  if not S.db then
+    return
+  end
+  S.db.global.reopenPage = not S.isTourReloading and Options.GetShownPageName() or nil
 end)
-

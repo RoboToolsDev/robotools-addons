@@ -1,198 +1,245 @@
--- RT Mat Link (RoboTools: TSM Enhancement Suite module; was Craft Links): Shift-click a craft line and its mats go
--- into the chat box as links with counts, after the recipe's own link. A line in TSM's crafting queue: the queued
--- amount. A recipe in TSM's Crafting window: one craft (the game's profession window keeps its own Shift-click).
--- Nothing is sent for you: you press Enter.
--- Long lists are split into 255-character parts; Shift-click again for each part.
--- Was the standalone TSM Craft Links addon (1.x - 2.1.0).
--- Files: RTMatLink.lua (this: settings, the queue, building the chat messages; no frames), Click.lua (the
--- Shift-clicks), Options.lua (its page).
+-- RT Mat Link: Shift-click a craft line and its mats go in the chat box. Nothing is sent: the player presses Enter
 
 local _, ns = ...
 local Core, S = ns.Core, ns.Suite
 local TSM, Item = Core.TSM, Core.Item
 
--- ============================================================================
--- Saved settings, through M.db (RoboTools_TSMSuiteDB.modules.RTMatLink; the key was CraftLinks until the RT rename, the
--- root migration 2 in Suite.lua moves it)
---   schema = 3 (1: v2.0 first saved settings; 2: v2.1 shared core layout; 3: the side window is gone)
---   global.linkMats = false when Shift-click on a recipe links the recipe, not its mats (nothing saved = mats)
---   profiles / assign: per realm + faction profiles (none used yet)
--- ============================================================================
+-- Saved settings: global.linkMats is false when Shift-click on a recipe links the recipe itself
 
 local M = Core:NewModule("RTMatLink", {
   title = "RT Mat Link",
-  order = 5, -- (every module list: last of the five)
-  -- (its one line: on its page, in the setup and in its tips)
+  order = 5, -- its place in every module list
   description = "RT Mat Link allows you to Shift-click a craft and link its mats in chat.",
   schema = 3,
   migrations = {
     [1] = function(saved) saved.collapsed = saved.collapsed or false end,
-    [2] = function(saved) -- v2.1: account-wide settings live under global
+    -- Account-wide settings live under global
+    [2] = function(saved)
       saved.global = saved.global or {}
       saved.global.collapsed = saved.collapsed or false
       saved.collapsed = nil
     end,
-    [3] = function(saved) -- the side window (and its collapsed state) is gone: Shift-click on craft lines instead
-      if type(saved.global) == "table" then saved.global.collapsed = nil end
+    -- The side window is gone, and whether it was collapsed goes with it
+    [3] = function(saved)
+      if type(saved.global) == "table" then
+        saved.global.collapsed = nil
+      end
     end,
   },
+  profiles = false,
   defaults = { global = {}, profile = {} },
 })
 ns.RTMatLink = M
 
--- ============================================================================
--- TSM's crafting queue. A "craft" below is one queued entry, or one craft of a recipe:
--- { recipe = "r:123", item = "i:456" (nil for an enchant), quantity = 3 }
--- ============================================================================
+--- TSM's crafting queue. A craft is { recipe = "r:123", item = "i:456" (nil for an enchant), quantity = 3 }
 
-local function FindQueued(recipe)
-  for _, craft in ipairs(TSM.Queue()) do
-    if craft.recipe == recipe then return craft end
+--- Find a queued craft by its recipe string
+local function FindQueuedCraft(recipe)
+  for _, craft in ipairs(TSM.GetQueue()) do
+    if craft.recipe == recipe then
+      return craft
+    end
   end
 end
 
--- The queued craft for a recipe's spell ID (TSM's recipe string can carry more after the ID), or nil
-local function FindQueuedSpell(spellID)
-  for _, craft in ipairs(TSM.Queue()) do
-    if TSM.RecipeSpellID(craft.recipe) == spellID then return craft end
+--- Find a queued craft by its spell ID, since TSM's recipe string can carry more after the ID
+local function FindQueuedCraftBySpell(spellID)
+  for _, craft in ipairs(TSM.GetQueue()) do
+    if TSM.GetRecipeSpellID(craft.recipe) == spellID then
+      return craft
+    end
   end
 end
 
--- The recipe's spell name (used for enchants, which have no crafted item)
-local function RecipeName(recipe)
-  local spellID = TSM.RecipeSpellID(recipe)
-  return spellID and ((C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(spellID))
-    or (GetSpellInfo and GetSpellInfo(spellID)))
+--- Find a recipe's spell name
+local function FindRecipeName(recipe)
+  local spellID = TSM.GetRecipeSpellID(recipe)
+  if not spellID then
+    return
+  end
+
+  local name
+  if C_Spell and C_Spell.GetSpellName then
+    name = C_Spell.GetSpellName(spellID)
+  end
+
+  if not name and GetSpellInfo then
+    name = GetSpellInfo(spellID)
+  end
+
+  return name
 end
 
--- The item a recipe makes, as an item string, or nil (enchants make none)
-local function RecipeItem(spellID)
-  local GetOutput = C_TradeSkillUI and C_TradeSkillUI.GetRecipeOutputItemData
-  local output = GetOutput and GetOutput(spellID)
-  return Item.Key(type(output) == "table" and tonumber(output.itemID) or nil)
+--- Find the item a recipe makes, nil for an enchant
+local function FindRecipeItem(spellID)
+  local GetRecipeOutputItemData = C_TradeSkillUI and C_TradeSkillUI.GetRecipeOutputItemData
+  local output = GetRecipeOutputItemData and GetRecipeOutputItemData(spellID)
+
+  local itemID
+  if type(output) == "table" then
+    itemID = tonumber(output.itemID)
+  end
+
+  return Item.GetKey(itemID)
 end
 
--- TSM's Crafting window: fn(shown, frame) runs when it opens (true, the frame) and closes (false). Click.lua is
--- the one watcher (TSM takes one callback per name).
-function M.WatchCraftingWindow(fn)
-  local ok, err = TSM.RegisterUICallback("CRAFTING", "RoboToolsSuite:RTMatLink",
-    Core.Guard(M, "opening or closing with TSM's Crafting window", fn))
-  if not ok then M:Print("Couldn't attach to TSM's Crafting window: " .. tostring(err)) end
+--- Watch TSM's Crafting window. TSM keeps one callback per name, so only Click.lua may call this
+function M.WatchCraftingWindow(callback)
+  local ok, reason = TSM.RegisterUICallback(
+    "CRAFTING",
+    "RoboToolsSuite:RTMatLink",
+    Core.Guard(M, "opening or closing with TSM's Crafting window", callback)
+  )
+
+  if not ok then
+    M:Print("Couldn't attach to TSM's Crafting window: " .. tostring(reason))
+  end
 end
 
--- The line of TSM's crafting queue under the mouse and its queued craft, or nil (Core.TSM.QueueRowAt; describe =
--- also what it looked at, for the probe)
-function M.QueueRowAt(describe)
-  return TSM.QueueRowAt(describe)
+--- Find TSM's queue line under the mouse and its craft
+function M.FindQueueRow(shouldDescribe)
+  return TSM.FindQueueRow(shouldDescribe)
 end
 
--- Whether Shift-click on a recipe links its mats (on unless turned off) instead of the recipe itself
-function M.LinkMatsOn()
+--- Check whether Shift-click on a recipe links its mats
+function M.IsLinkMatsOn()
   return M.db.global.linkMats ~= false
 end
 
--- ============================================================================
--- The chat message
--- ============================================================================
+--- The chat message
 
--- The recipes' own chat links, as the game or TSM put them in chat on a Shift-click: [spellID] = link
+-- Recipe links the game or TSM put in chat on a Shift-click: [spellID] = link
 local seenRecipeLinks = {}
 
--- A recipe's clickable chat link ("[Tailoring: Brightcloth Cloak]"), so whoever reads the line can open the recipe
--- and see you really craft it; nil when the game can't make one
-local function RecipeChatLink(recipe)
-  local spellID = TSM.RecipeSpellID(recipe)
-  if not spellID then return end
-  if seenRecipeLinks[spellID] then return seenRecipeLinks[spellID] end
+local function IsFilledText(value)
+  return type(value) == "string" and value ~= ""
+end
+
+--- Ask the game for a recipe's link, or else its spell's link
+local function FindGameRecipeLink(spellID)
   local link = C_TradeSkillUI and C_TradeSkillUI.GetRecipeLink and C_TradeSkillUI.GetRecipeLink(spellID)
-  if type(link) ~= "string" or link == "" then
-    link = (C_Spell and C_Spell.GetSpellLink and C_Spell.GetSpellLink(spellID))
-      or (GetSpellLink and GetSpellLink(spellID))
+  if IsFilledText(link) then
+    return link
   end
-  return type(link) == "string" and link ~= "" and link or nil
+
+  link = nil
+  if C_Spell and C_Spell.GetSpellLink then
+    link = C_Spell.GetSpellLink(spellID)
+  end
+
+  if not link and GetSpellLink then
+    link = GetSpellLink(spellID)
+  end
+
+  if IsFilledText(link) then
+    return link
+  end
 end
 
--- "[Tailoring: Brightcloth Cloak]x3: " leading with the recipe's link (the craft count only when it's more than 1).
--- No recipe link: "Mats for [Item]x3: " (an enchant, which has no item, uses the recipe name). Second return: item
--- info still loading.
-local function MessagePrefix(craft, crafts)
-  local timesText = crafts > 1 and ("x" .. crafts) or ""
-  local recipeLink = RecipeChatLink(craft.recipe)
-  if recipeLink then return recipeLink .. timesText .. ": ", false end
-  local label, loading
+--- Find a recipe's chat link, one seen on a Shift-click first
+local function FindRecipeChatLink(recipe)
+  local spellID = TSM.GetRecipeSpellID(recipe)
+  if not spellID then
+    return
+  end
+
+  return seenRecipeLinks[spellID] or FindGameRecipeLink(spellID)
+end
+
+--- Build the start of the message: "[Tailoring: Brightcloth Cloak]x3: "
+local function BuildMessagePrefix(craft, craftCount)
+  local timesText = craftCount > 1 and ("x" .. craftCount) or ""
+  local recipeLink = FindRecipeChatLink(craft.recipe)
+  if recipeLink then
+    return recipeLink .. timesText .. ": ", false
+  end
+
+  local label, isLabelLoading
   if craft.item then
-    local link, name, isLoading = Item.ChatLink(craft.item)
-    label, loading = link or name, isLoading
+    local link, name, isLoading = Item.GetChatLink(craft.item)
+    label, isLabelLoading = link or name, isLoading
   end
-  label = label or RecipeName(craft.recipe) or "this craft"
-  return "Mats for " .. label .. timesText .. ": ", loading
+
+  label = label or FindRecipeName(craft.recipe) or "this craft"
+  return "Mats for " .. label .. timesText .. ": ", isLabelLoading
 end
 
--- Total mats for `crafts` crafts of a recipe (everything needed, regardless of what you own):
--- { { link = its chat link (or its name), name, quantity }, ... } a-z.
--- Second return is true if some item info is still loading (try again in a moment).
-local function CollectMats(craft, crafts)
-  local perCraft = TSM.QueueMats(craft.recipe) -- { [itemString] = how many one craft takes }
-  if not perCraft then return {}, false end
-  local mats, loading = {}, false
-  for itemString, quantityPerCraft in pairs(perCraft) do
-    local quantity = math.ceil(quantityPerCraft * crafts)
+--- Add up the mats for this many crafts, whatever the player owns
+local function CollectMats(craft, craftCount)
+  local matsPerCraft = TSM.GetQueueMats(craft.recipe)
+  if not matsPerCraft then
+    return {}, false
+  end
+
+  local mats, areMatsLoading = {}, false
+  for itemString, quantityPerCraft in pairs(matsPerCraft) do
+    local quantity = math.ceil(quantityPerCraft * craftCount)
     if quantity > 0 then
-      local link, name, isLoading = Item.ChatLink(itemString)
-      if isLoading then loading = true end
-      name = name or TSM.ItemName(itemString) or itemString
-      -- Unlinkable (not a normal item): plain text, which chat always accepts
+      local link, name, isLoading = Item.GetChatLink(itemString)
+      if isLoading then
+        areMatsLoading = true
+      end
+
+      name = name or TSM.GetItemName(itemString) or itemString
       mats[#mats + 1] = { link = link or name, name = name, quantity = quantity }
     end
   end
+
   table.sort(mats, function(a, b) return a.name:lower() < b.name:lower() end)
-  return mats, loading
+
+  return mats, areMatsLoading
 end
 
-local function Fits(text, visibleLimit, rawLimit)
-  return #text <= rawLimit and #Item.VisibleText(text) <= visibleLimit
+local function DoesFitInChat(text, visibleLimit, rawLimit)
+  return #text <= rawLimit and #Item.GetVisibleText(text) <= visibleLimit
 end
 
--- "Mats for [Item]x3: [Mat]x4, [Mat]x1" split into chat-sized parts.
--- Every mat shows its count, even x1. Later parts start with "(cont.)".
-local function BuildParts(mats, prefix)
-  local visibleLimit, rawLimit = Item.ChatLimits()
-  local parts, line, matsOnLine = {}, prefix or "", 0
+--- Split "Mats for [Item]x3: [Mat]x4, [Mat]x1" into parts that fit in the chat box
+local function BuildMessageParts(mats, prefix)
+  local visibleLimit, rawLimit = Item.GetChatLimits()
+  local parts, line, matsOnLine = {}, prefix, 0
   for _, mat in ipairs(mats) do
     local piece = mat.link .. "x" .. mat.quantity
     local candidate = matsOnLine == 0 and (line .. piece) or (line .. ", " .. piece)
-    if matsOnLine > 0 and not Fits(candidate, visibleLimit, rawLimit) then
+    if matsOnLine > 0 and not DoesFitInChat(candidate, visibleLimit, rawLimit) then
       parts[#parts + 1] = line
       line, matsOnLine = "(cont.) " .. piece, 1
     else
       line, matsOnLine = candidate, matsOnLine + 1
     end
   end
-  if matsOnLine > 0 then parts[#parts + 1] = line end
+
+  if matsOnLine > 0 then
+    parts[#parts + 1] = line
+  end
+
   return parts
 end
 
--- The chat-sized parts for a craft: its quantity, or 1x when single.
--- Returns nil, "loading" while item info is still coming from the server; nil, "none" if no mats.
-function M.BuildMessage(craft, single)
-  local crafts = single and 1 or craft.quantity
-  local mats, loading = CollectMats(craft, crafts)
-  local prefix, prefixLoading = MessagePrefix(craft, crafts)
-  if loading or prefixLoading then return nil, "loading" end
-  if #mats == 0 then return nil, "none" end
-  return BuildParts(mats, prefix)
+--- Build the message's parts for a craft
+function M.BuildMessage(craft, isSingle)
+  local craftCount = isSingle and 1 or craft.quantity
+  local mats, areMatsLoading = CollectMats(craft, craftCount)
+  local prefix, isPrefixLoading = BuildMessagePrefix(craft, craftCount)
+  if areMatsLoading or isPrefixLoading then
+    return nil, "loading"
+  end
+
+  if #mats == 0 then
+    return nil, "none"
+  end
+
+  return BuildMessageParts(mats, prefix)
 end
 
--- ============================================================================
--- Chat box (never sends: you check it and press Enter)
--- ============================================================================
+--- The chat box
 
-local GetActiveChat = ChatEdit_GetActiveWindow or (ChatFrameUtil and ChatFrameUtil.GetActiveWindow)
+local GetActiveWindow = ChatEdit_GetActiveWindow or (ChatFrameUtil and ChatFrameUtil.GetActiveWindow)
 local OpenChat = ChatFrame_OpenChat or (ChatFrameUtil and ChatFrameUtil.OpenChat)
 
--- Drop the text in the chat box (opening it if needed) and let you press Enter. The chat box keeps its channel.
+--- Put text in the chat box, opening it if needed
 local function PutInChatBox(text)
-  local editBox = GetActiveChat and GetActiveChat()
+  local editBox = GetActiveWindow and GetActiveWindow()
   if editBox then
     editBox:SetText(text)
   elseif OpenChat then
@@ -202,85 +249,108 @@ local function PutInChatBox(text)
   end
 end
 
--- ============================================================================
--- Shift-click on a craft line (Click.lua): one part of its message per click. The chat box is the preview, so
--- only a problem or a split message gets a chat line.
--- ============================================================================
+--- Shift-clicks on a craft line: each click puts in one part of the message
 
--- The multi-part message being clicked through: its parts, which craft and mode it's for ("r:123:queued:3"),
--- and how many parts have gone into the chat box so far
+-- The message being clicked through, by craft and mode ("r:123:queued:3")
 local pendingParts, pendingKey, pendingIndex = nil, nil, 0
 
--- Start any multi-part message over (TSM's Crafting window closed)
+--- Forget the message being clicked through
 function M.ResetPending()
   pendingParts, pendingKey, pendingIndex = nil, nil, 0
 end
 
--- The next part of a craft's message goes into the chat box. key keeps each craft and mode's parts apart (queued
--- amount and 1x never mix). Says in chat when it's a problem or the message has more parts.
-local function NextPart(craft, single, key)
-  if pendingKey ~= key or not pendingParts or pendingIndex >= #pendingParts then
-    local parts, why = M.BuildMessage(craft, single)
-    if not parts then
-      M.ResetPending()
-      M:Print(why == "loading" and "Loading item info from the server. Shift-click again in a second."
-        or "No materials found.")
-      return
-    end
-    pendingParts, pendingKey, pendingIndex = parts, key, 0
+--- Build a craft's message, ready for its first part. Says in chat why when there's none
+local function StartMessage(craft, isSingle, messageKey)
+  local parts, reason = M.BuildMessage(craft, isSingle)
+  if not parts then
+    M.ResetPending()
+    M:Print(
+      reason == "loading" and "Loading item info from the server. Shift-click again in a second."
+        or "No materials found."
+    )
+    return false
+  end
+
+  pendingParts, pendingKey, pendingIndex = parts, messageKey, 0
+  return true
+end
+
+--- Say which part is in the chat box, when the message has more than one
+local function PrintPartProgress(craft, isSingle)
+  local partCount = #pendingParts
+  if partCount == 1 then
+    return
+  end
+
+  local amount = isSingle and "1x" or ("x" .. craft.quantity)
+  if pendingIndex < partCount then
+    M:Print(
+      ("Part %d of %d in the chat box (%s). Shift-click again for part %d."):format(
+        pendingIndex,
+        partCount,
+        amount,
+        pendingIndex + 1
+      )
+    )
+  else
+    M:Print(("Last part (%d of %d) in the chat box (%s)."):format(pendingIndex, partCount, amount))
+  end
+end
+
+--- Put the next part of a craft's message in the chat box
+local function PutNextPart(craft, isSingle, messageKey)
+  local needsNewMessage = pendingKey ~= messageKey or not pendingParts or pendingIndex >= #pendingParts
+  if needsNewMessage and not StartMessage(craft, isSingle, messageKey) then
+    return
   end
 
   pendingIndex = pendingIndex + 1
   PutInChatBox(pendingParts[pendingIndex])
-  local total = #pendingParts
-  if total == 1 then return end
-  local amount = single and "1x" or ("x" .. craft.quantity)
-  if pendingIndex < total then
-    M:Print(("Part %d of %d in the chat box (%s). Shift-click again for part %d.")
-      :format(pendingIndex, total, amount, pendingIndex + 1))
-  else
-    M:Print(("Last part (%d of %d) in the chat box (%s)."):format(pendingIndex, total, amount))
-  end
+  PrintPartProgress(craft, isSingle)
 end
 
--- Shift-click on a queue line: the next part of the mats for the queued amount
-function M.LinkQueued(recipe)
-  local craft = FindQueued(recipe)
+--- Put in the next part of the mats for the queued amount
+function M.LinkQueuedCraft(recipe)
+  local craft = FindQueuedCraft(recipe)
   if not craft then
     M.ResetPending()
     M:Print("That's no longer in the queue.")
     return
   end
-  NextPart(craft, false, recipe .. ":queued:" .. craft.quantity) -- (a new amount starts over)
+
+  -- With the amount in the key, a new amount starts over
+  PutNextPart(craft, false, recipe .. ":queued:" .. craft.quantity)
 end
 
--- Shift-click on a recipe line in TSM's Crafting window: the next part of the mats for one craft. link = the
--- recipe's own chat link, which leads the line (and later lines for that recipe's queue line)
+--- Put in the next part of the mats for one craft
 function M.LinkRecipe(spellID, link)
-  if type(link) == "string" and link ~= "" then seenRecipeLinks[spellID] = link end
-  local queued = FindQueuedSpell(spellID)
-  local craft = queued or { recipe = TSM.RecipeString(spellID), item = RecipeItem(spellID), quantity = 1 }
-  NextPart(craft, true, craft.recipe .. ":1x")
-end
+  if IsFilledText(link) then
+    seenRecipeLinks[spellID] = link
+  end
 
--- ============================================================================
--- /rts debug chat
--- ============================================================================
+  local craft = FindQueuedCraftBySpell(spellID)
+    or { recipe = TSM.BuildRecipeString(spellID), item = FindRecipeItem(spellID), quantity = 1 }
+  PutNextPart(craft, true, craft.recipe .. ":1x")
+end
 
 S.AddDebugCommand("chat", M, "chat box limits", function()
   local editBox = (DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.editBox) or ChatFrame1EditBox
-  local function Ask(method) return editBox and editBox[method] and editBox[method](editBox) end
-  local visible, raw = Item.ChatLimits()
-  M:Print(("Chat box: visibleLimit=%s maxBytes=%s maxLetters=%s -> using visible %d, raw %d")
-    :format(tostring(Ask("GetVisibleTextByteLimit")), tostring(Ask("GetMaxBytes")),
-      tostring(Ask("GetMaxLetters")), visible, raw))
+  local function ReadChatBoxLimit(methodName)
+    return editBox and editBox[methodName] and editBox[methodName](editBox)
+  end
+
+  local visibleLimit, rawLimit = Item.GetChatLimits()
+  M:Print(
+    ("Chat box: visibleLimit=%s maxBytes=%s maxLetters=%s -> using visible %d, raw %d"):format(
+      tostring(ReadChatBoxLimit("GetVisibleTextByteLimit")),
+      tostring(ReadChatBoxLimit("GetMaxBytes")),
+      tostring(ReadChatBoxLimit("GetMaxLetters")),
+      visibleLimit,
+      rawLimit
+    )
+  )
 end)
 
--- ============================================================================
--- Start up
--- ============================================================================
-
--- Its page (Options.lua) and Shift-click on craft lines (Click.lua)
 function M:OnEnable()
   M.CreateOptions()
   M.EnableClicks()

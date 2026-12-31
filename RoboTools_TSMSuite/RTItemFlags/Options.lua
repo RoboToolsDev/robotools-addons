@@ -1,29 +1,43 @@
--- RT Item Flags: options page (a child of the Suite's page).
+-- RT Item Flags: options page
 
 local _, ns = ...
 local Core, M, S = ns.Core, ns.RTItemFlags, ns.Suite
 local Options = Core.Options
 
--- From M:OnEnable (RTItemFlags.lua)
+-- {key} stands for the player's TSM key color, on the things to press or type
+local HOW_TO_USE = [[
+- Pick a flag on the left. The three RoboTools flags and what they read are read-only.
+- {key}Shift-click|r an item: every line shows its value. Branches TSM didn't take are dimmed.
+- {key}Copy to my own|r makes a source of yours with the same logic. Edit it, then {key}Run|r.
+- Or type {key}/rts flags|r.]]
+
+--- Write the how-to list, with the things to press or type in the player's TSM key color
+local function BuildHowToText()
+  -- From the player's TSM theme, so it's read as the page is built
+  return (HOW_TO_USE:gsub("{key}", Options.GetCode("key")))
+end
+
+--- Build the settings page
 function M.CreateOptions()
   local page = Options.NewPage(M, { parent = S.page })
   M.optionsPage = page
+  local anchor = page:AddText(page.title, M.spec.description, nil, -8)
 
-  local anchor = page:Text(page.title, M.spec.description, nil, -8)
-  local open = Options.SmallButton(page.panel, "Open Flag Editor", 200)
-  open:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10)
-  open:SetScript("OnClick", Core.Guard(M, "opening the Flag Editor", function() M.Open() end))
-  page.openButton = open
-  anchor = page:Header(open, "How to use it")
-  local GOLD = Options.Code("key") -- (a color code: the key words in the lines below show in gold)
-  local howTo = page:Text(anchor,
-    "- Pick a flag on the left. The three RoboTools flags and what they read are read-only.\n" ..
-    "- " .. GOLD .. "Shift-click|r an item: every line shows its value. Branches TSM didn't take are dimmed.\n" ..
-    "- " .. GOLD .. "Copy to my own|r makes a source of yours with the same logic. Edit it, then " .. GOLD ..
-    "Run|r.\n" ..
-    "- Or type " .. GOLD .. "/rts flags|r.")
-  page:TipOver(howTo, nil,"Defaults never change, so every item gets the same suggest " ..
-    "everywhere. Your own sources are yours to tune.")
+  local openButton = Options.CreateSmallButton(page.panel, "Open Flag Editor", 200)
+  openButton:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10)
+  openButton:SetScript(
+    "OnClick",
+    Core.Guard(M, "opening the Flag Editor", function() M.Open() end)
+  )
+  page.openButton = openButton
+
+  anchor = page:AddHeader(openButton, "How to use it")
+  local howTo = page:AddText(anchor, BuildHowToText())
+  page:AddTextTip(
+    howTo,
+    nil,
+    "Defaults never change, so every item gets the same suggest everywhere. Your own sources are yours to tune."
+  )
 
   page:Register()
 end

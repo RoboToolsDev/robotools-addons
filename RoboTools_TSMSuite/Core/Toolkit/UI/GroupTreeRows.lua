@@ -1,6 +1,4 @@
--- RoboToolsCore, front end: a group tree's rows (part of UI/GroupTree.lua, split off for room): each row's button, its
--- switch (an eye, or a checkbox on a settings page), its columns, its right-click menu and its dev tooltip lines.
--- Every function here takes the tree it works on; the tree keeps the options it was made with in tree.opts.
+-- A group tree's rows: each one's button, switch, columns, right-click menu and dev tooltip lines
 
 local _, ns = ...
 local Core = ns.Core
@@ -8,536 +6,816 @@ local Theme = Core.Theme
 local UI, Tooltip = Core.UI, Core.Tooltip
 local SIZE = Theme.SIZE
 
+--- Settings
+
 local ROW_HEIGHT = SIZE.tsmRow
-local TREE_TOGGLE_GAP = 4 -- the switch column to the tree right of it
-local TREE_INDENT, TREE_EXPANDER_WIDTH = 13, 16 -- TSM's GroupTree
-local TREE_EDGE = 4 -- a top-level row's caret to the tree's left edge
-local TREE_TSM_TAG = "TSM" -- the tag on a TSM group's row in a tree that also shows other folders
-local TREE_FILE_ICON = 16 -- a file row's item icon
--- opts.columns: right to left, the sync mark and the Type mark, Sell or Do Not Sell (their widths, the mark's size and
--- the gap between), and the heading line. No Items column and narrow columns, so the names show (kitchen T62, N34,
--- N35).
-local COL_SYNC, COL_TYPE, TYPE_ICON, COL_GAP = 16, 30, 14, 2
-local COLUMNS_WIDTH = COL_SYNC + COL_TYPE + 2 * COL_GAP
-local SYNC_MARK_TIP = "Green: synced with TSM. Gray: waiting for Sync." -- each row's sync mark (kitchen T62, N36)
-UI.GROUP_TREE_EDGE = TREE_EDGE -- (UI/GroupTree.lua lines its note up with the rows)
--- The eye's words by state: the row menu's entry, and a switch tip's title by state (a module's titleFor)
+local TREE_TOGGLE_GAP = 4 -- from the switch to the tree
+local TREE_INDENT, TREE_EXPANDER_WIDTH = 13, 16 -- as TSM's GroupTree
+local TREE_EDGE = 4 -- from a top-level row's caret to the tree's left edge
+local TREE_TSM_TAG = "TSM" -- on a TSM group's row, in a tree that also shows other folders
+local TREE_FILE_ICON = 16 -- an item's icon
+-- The columns, right to left, with the Type mark's size and the gap. They're narrow, so the names show
+local SYNC_COLUMN_WIDTH, TYPE_COLUMN_WIDTH = 16, 30
+local TYPE_ICON_SIZE, COLUMN_GAP = 14, 2
+local COLUMNS_WIDTH = SYNC_COLUMN_WIDTH + TYPE_COLUMN_WIDTH + 2 * COLUMN_GAP
+local SYNC_MARK_TIP = "Green: synced with TSM. Gray: waiting for Sync."
+UI.GROUP_TREE_EDGE = TREE_EDGE -- lines the tree's note up with the rows
+-- The eye's words, in a group's menu and a switch tip's title
 UI.SHOW_IN_BAGS, UI.HIDE_IN_BAGS = "Show in bags", "Hide in bags"
 
--- Puts the two columns (the sync mark's frame or icon, the Type mark's frame or the heading's "Type") on a row or the
--- heading line, right to left from its right edge
+--- The columns
+
+--- Place the sync and Type columns at the right end of a row or the heading line
 local function PlaceColumns(frame, sync, sellMark)
-  sellMark:SetWidth(COL_TYPE)
-  if sellMark.SetJustifyH then sellMark:SetJustifyH("CENTER") end
-  sellMark:SetPoint("RIGHT", frame, "RIGHT", -(2 * COL_GAP + COL_SYNC), 0)
-  sync:SetPoint("RIGHT", frame, "RIGHT", -COL_GAP, 0)
+  sellMark:SetWidth(TYPE_COLUMN_WIDTH)
+  if sellMark.SetJustifyH then
+    sellMark:SetJustifyH("CENTER")
+  end
+
+  sellMark:SetPoint("RIGHT", frame, "RIGHT", -(2 * COLUMN_GAP + SYNC_COLUMN_WIDTH), 0)
+  sync:SetPoint("RIGHT", frame, "RIGHT", -COLUMN_GAP, 0)
 end
 
--- (the Type mark and the "(RT)" tag are UI/GroupMarks.lua's: RT Bags' box headings show the tag too)
-
--- ============================================================================
--- The switch on each row: opts.groupToggle's. A table is the module's own (UI.SetGroupToggle's shape), true is the
--- one a module offers (UI.groupToggle). opts.toggleStyle = "checkbox" draws it as a checkbox instead of the eye.
--- ============================================================================
+--- The switch on each row
 
 local function IsCheckbox(tree)
-  return tree.opts.toggleStyle == "checkbox"
+  return tree.options.toggleStyle == "checkbox"
 end
 
-local function ToggleSize(tree)
+local function GetToggleSize(tree)
   return IsCheckbox(tree) and UI.CHECKBOX_SIZE or UI.EYE_SIZE
 end
 
--- The switch the rows show: the tree's own, else the one a module offers, else none
-local function GroupToggle(tree)
-  local offered = tree.opts.groupToggle
-  if type(offered) == "table" then return offered end
-  return offered and UI.groupToggle or nil
+--- Get the tree's own switch, else the one a module offers
+local function GetGroupToggle(tree)
+  local offeredToggle = tree.options.groupToggle
+  if type(offeredToggle) == "table" then
+    return offeredToggle
+  end
+
+  if offeredToggle then
+    return UI.groupToggle
+  end
 end
 
--- The room the switch column takes on the left (none while there's no switch)
-local function ToggleRoom(tree)
-  return GroupToggle(tree) and (ToggleSize(tree) + TREE_TOGGLE_GAP) or 0
+--- Get the room the switch column takes on the left
+local function GetToggleRoom(tree)
+  return GetGroupToggle(tree) and (GetToggleSize(tree) + TREE_TOGGLE_GAP) or 0
 end
 
--- Where a row's name starts at depth 0 (the heading line's Name sits over it)
-local function NameLeft(tree)
-  return TREE_EDGE + ToggleRoom(tree) + TREE_EXPANDER_WIDTH + 2
+--- Get where a top-level row's name starts
+local function GetNameLeft(tree)
+  return TREE_EDGE + GetToggleRoom(tree) + TREE_EXPANDER_WIDTH + 2
 end
 
--- Whether a group's switch is on (nil while there's no switch)
-local function GroupEyeOn(tree, path)
-  local toggle = GroupToggle(tree)
-  if not toggle then return nil end
-  return Core.SafeCall(toggle.module, "checking a group's switch", toggle.isOn, path) and true or false
+--- Check if a group's switch is on, nil when there's no switch
+local function IsGroupToggleOn(tree, path)
+  local toggle = GetGroupToggle(tree)
+  if not toggle then
+    return nil
+  end
+  return Core.RunSafely(toggle.module, "checking a group's switch", toggle.isOn, path) and true or false
 end
 
--- Flips a group's switch (it takes the groups under it along when the module offers that: setBranch)
-local function FlipGroupEye(tree, path)
-  local toggle = GroupToggle(tree)
-  if not toggle then return end
+--- Check if a group has a switch: every one, unless the module's hasEye says no
+local function HasGroupToggle(toggle, path)
+  return not toggle.hasEye or Core.RunSafely(toggle.module, "checking a group's switch", toggle.hasEye, path) ~= false
+end
+
+--- Check if a group's or a view's switch is on
+local function IsRowToggleOn(tree, node)
+  if node.isView then
+    return UI.IsViewRowOn(node)
+  end
+  return IsGroupToggleOn(tree, node.path)
+end
+
+--- Flip a group's switch, and the ones under it when the module offers setBranch
+local function FlipGroupToggle(tree, path)
+  local toggle = GetGroupToggle(tree)
+  if not toggle then
+    return
+  end
+
   local flip = toggle.setBranch or toggle.set
-  Core.SafeCall(toggle.module, toggle.title or "switching a group", flip, path, not GroupEyeOn(tree, path))
+  Core.RunSafely(toggle.module, toggle.title or "switching a group", flip, path, not IsGroupToggleOn(tree, path))
   tree:Refresh()
 end
 
--- The switch's tip: its title (the module's titleFor by the switch's state, else its title), and what it does for
--- this group (its tipFor, else its tip); a view row's says what a view is. Gives the title, the lines under it, and
--- the module that offers the switch.
-local function ToggleTip(tree, node)
-  if node.isView then return UI.ViewTip(node) end
-  local toggle = GroupToggle(tree)
-  if not toggle then return nil, {}, nil end
-  local tip = toggle.tipFor and Core.SafeCall(toggle.module, "explaining a group's switch", toggle.tipFor, node.path)
-  if type(tip) ~= "string" or tip == "" then tip = toggle.tip end
-  local title = toggle.titleFor and Core.SafeCall(toggle.module, "explaining a group's switch", toggle.titleFor,
-    node.path, GroupEyeOn(tree, node.path))
-  if type(title) ~= "string" or title == "" then title = toggle.title end
+--- Get a row's switch tip: its title, its lines and the module it's from
+local function GetToggleTip(tree, node)
+  if node.isView then
+    return UI.GetViewTip(node)
+  end
+
+  local toggle = GetGroupToggle(tree)
+  if not toggle then
+    return nil, {}, nil
+  end
+
+  local tip = toggle.tipFor and Core.RunSafely(toggle.module, "explaining a group's switch", toggle.tipFor, node.path)
+  if type(tip) ~= "string" or tip == "" then
+    tip = toggle.tip
+  end
+
+  local title = toggle.titleFor
+    and Core.RunSafely(
+      toggle.module,
+      "explaining a group's switch",
+      toggle.titleFor,
+      node.path,
+      IsGroupToggleOn(tree, node.path)
+    )
+  if type(title) ~= "string" or title == "" then
+    title = toggle.title
+  end
+
   return title, { tip }, toggle.module
 end
 
+--- Give a switch its hover tip, worded for the row it's on
 local function AddToggleTip(tree, toggleButton)
   UI.AddTip(toggleButton, {
-    -- (why a view's row is gray, no group in TSM yet, stays when help tooltips are off)
-    data = function(self)
-      local node = self.row.node
-      return node ~= nil and node.isView == true and not node.noGroup
-    end,
     lines = function(tooltip, self)
-      if not self.row.node then return end
-      local title, lines = ToggleTip(tree, self.row.node)
-      if title and title ~= "" then tooltip:AddLine(title, Theme.Color("accent")) end
+      if not self.row.node then
+        return
+      end
+
+      local title, lines = GetToggleTip(tree, self.row.node)
+      if title and title ~= "" then
+        tooltip:AddLine(title, Theme.GetColor("accent"))
+      end
+
       for _, line in ipairs(lines) do Tooltip.AddWrapped(tooltip, line) end
     end,
     module = function(self)
       local node = self.row.node
-      if node and node.isView then return select(3, UI.ViewTip(node)) end
-      local toggle = GroupToggle(tree)
-      return toggle and toggle.module or tree.opts.module
+      if node and node.isView then
+        return select(3, UI.GetViewTip(node))
+      end
+
+      local toggle = GetGroupToggle(tree)
+      return toggle and toggle.module or tree.options.module
     end,
     context = "explaining a group's switch",
   })
 end
 
--- A click on a row's switch. A checkbox flips its own mark before OnClick: the setting follows the mark, and a mark
--- that already matches it changes nothing. An eye flips the setting.
+--- Handle a click on a switch. A checkbox has flipped its mark already, so the setting follows the mark
 local function OnToggleClick(tree, button)
   local node = button.row.node
-  local isOn
-  if node.isView then isOn = UI.ViewRowOn(node) else isOn = GroupEyeOn(tree, node.path) end
-  if IsCheckbox(tree) and (button:GetChecked() and true or false) == isOn then return tree:Refresh() end
+  local isOn = IsRowToggleOn(tree, node)
+  if IsCheckbox(tree) and (button:GetChecked() and true or false) == isOn then
+    return tree:Refresh()
+  end
+
   if node.isView then
     UI.FlipViewRow(node)
     tree:Refresh()
   else
-    FlipGroupEye(tree, node.path)
+    FlipGroupToggle(tree, node.path)
   end
 end
 
--- Gives a row its switch: an eye (lit while the group is shown, dim while it isn't) or a checkbox; a click flips it
+--- Add a switch's dev tooltip lines
+local function AddToggleDevInfo(tree, toggleButton)
+  local toggleKind = IsCheckbox(tree) and "Checkbox" or "Eye"
+  UI.AddDevInfo(toggleButton, "group " .. toggleKind:lower(), tree.options.module, function(self)
+    local node = self.row.node
+    local toggle = GetGroupToggle(tree)
+    local owner = toggle and type(toggle.module) == "table" and toggle.module.title or "none offers one"
+    return {
+      { "Group path", node and node.path or "none" },
+      { toggleKind .. " on", node and tostring(IsGroupToggleOn(tree, node.path)) or "unknown" },
+      { toggleKind .. " offered by", owner },
+    }
+  end, "Group " .. toggleKind:lower())
+end
+
+--- Add a row's switch, an eye or a checkbox
 local function AddToggle(tree, row)
-  local module, isCheckbox, toggleSize = tree.opts.module, IsCheckbox(tree), ToggleSize(tree)
+  local module, isCheckbox, toggleSize = tree.options.module, IsCheckbox(tree), GetToggleSize(tree)
   if isCheckbox then
-    row.toggle = UI.Checkbox(row, toggleSize, module)
+    row.toggle = UI.CreateCheckbox(row, toggleSize, module)
   else
     row.toggle = CreateFrame("Button", nil, row)
     row.toggle:SetSize(toggleSize, toggleSize)
     row.toggle.icon = row.toggle:CreateTexture(nil, "ARTWORK")
     row.toggle.icon:SetPoint("CENTER")
   end
-  row.toggle:SetPoint("LEFT", row, "LEFT", TREE_EDGE, 0) -- (one column on the far left, at every depth)
+
+  row.toggle:SetPoint("LEFT", row, "LEFT", TREE_EDGE, 0) -- one column on the far left, at every depth
   row.toggle.row = row
-  local what = isCheckbox and "Checkbox" or "Eye" -- (the dev tooltip's words for the switch)
-  UI.AddDevInfo(row.toggle, "group " .. what:lower(), module, function(self)
-    local node = self.row.node
-    local toggle = GroupToggle(tree)
-    local owner = toggle and type(toggle.module) == "table" and toggle.module.title or "none offers one"
-    return {
-      { "Group path", node and node.path or "none" },
-      { what .. " on", node and tostring(GroupEyeOn(tree, node.path)) or "unknown" },
-      { what .. " offered by", owner },
-    }
-  end, "Group " .. what:lower())
-  row.toggle:SetScript("OnClick", Core.Guard(module, "switching a group", function(self)
-    OnToggleClick(tree, self)
-  end))
+
+  AddToggleDevInfo(tree, row.toggle)
+  row.toggle:SetScript(
+    "OnClick",
+    Core.Guard(module, "switching a group", function(self)
+      OnToggleClick(tree, self)
+    end)
+  )
   AddToggleTip(tree, row.toggle)
 end
 
--- Paints a row's switch on or off
+--- Paint a row's switch on or off
 local function PaintToggle(tree, row, isOn)
-  if IsCheckbox(tree) then row.toggle:SetChecked(isOn) else UI.PaintEye(row.toggle.icon, isOn) end
+  if IsCheckbox(tree) then
+    row.toggle:SetChecked(isOn)
+  else
+    UI.PaintEye(row.toggle.icon, isOn)
+  end
 end
 
--- The switch on a row: shown or not, and on or off
+--- Check if a row has a switch: a group or a view does, "Top level" and an item don't
+local function HasRowToggle(toggle, node)
+  if not toggle or node.isTopLevel or node.isFile then
+    return false
+  end
+
+  -- None on a box that's always shown
+  if node.isView then
+    return not node.fixed
+  end
+
+  return HasGroupToggle(toggle, node.path)
+end
+
+--- Show or hide a row's switch, and paint it
 local function PaintRowToggle(tree, row, node)
-  local toggle = GroupToggle(tree)
-  local hasEye = toggle ~= nil and not node.isTopLevel and not node.isFile
-  -- (no switch on a box that's always shown, as a view or as its group)
-  if hasEye and node.isView then hasEye = not node.fixed end
-  if hasEye and not node.isView and toggle.hasEye then
-    hasEye = Core.SafeCall(toggle.module, "checking a group's switch", toggle.hasEye, node.path) ~= false
-  end
-  row.toggle:SetShown(hasEye)
-  if hasEye and node.isView then
-    PaintToggle(tree, row, UI.ViewRowOn(node))
-  elseif hasEye then
-    PaintToggle(tree, row, Core.SafeCall(toggle.module, "checking a group's switch", toggle.isOn, node.path) and true
-      or false)
+  local hasToggle = HasRowToggle(GetGroupToggle(tree), node)
+  row.toggle:SetShown(hasToggle)
+  if hasToggle then
+    PaintToggle(tree, row, IsRowToggleOn(tree, node))
   end
 end
 
--- ============================================================================
--- Picking, dropping an item, and the right-click menus
--- ============================================================================
+--- Picking, dropping an item, and the right-click menus
 
-local function Pick(tree, path)
-  local opts = tree.opts
-  if not opts.onPick then return end -- (a tree that only shows its groups: a click picks nothing)
-  Core.SafeCall(opts.module, opts.context or "picking a TSM group", opts.onPick, path)
+--- Tell options.onPick which group was clicked
+local function PickGroup(tree, path)
+  local options = tree.options
+  -- A tree that only shows its groups
+  if not options.onPick then
+    return
+  end
+  Core.RunSafely(options.module, options.context or "picking a TSM group", options.onPick, path)
 end
 
--- An item held on the cursor lands on a group's row: it goes back to its bag slot, and opts.onDrop hears
--- which item and which group. Returns whether there was an item to drop.
-local function Drop(tree, path)
-  local opts = tree.opts
-  local link = opts.onDrop and Core.Item.CursorLink()
-  if not link then return false end
+--- Drop the item on the cursor into a group, once it's back in its bag slot. Returns whether there was one
+local function DropCursorItem(tree, path)
+  local options = tree.options
+  local link = options.onDrop and Core.Item.GetCursorLink()
+  if not link then
+    return false
+  end
+
   Core.Item.ClearCursor()
-  Core.SafeCall(opts.module, "dropping an item on a TSM group", opts.onDrop, path, link)
+  Core.RunSafely(options.module, "dropping an item on a TSM group", options.onDrop, path, link)
   return true
 end
 
--- Opens a row's menu; the row stays lit until it shuts
+--- Open a row's menu, and keep the row lit until it shuts
 local function OpenMenuOn(tree, row, entries, context)
-  if #entries == 0 then return end
-  row.menuOpen = true
+  if #entries == 0 then
+    return
+  end
+
+  row.isMenuOpen = true
   UI.SetHover(row, true)
-  UI.OpenMenu(row, entries, tree.opts.module, context, function()
-    row.menuOpen = nil
+  UI.OpenMenu(row, entries, tree.options.module, context, function()
+    row.isMenuOpen = nil
     UI.SetHover(row, row.IsMouseOver ~= nil and row:IsMouseOver() == true)
   end)
 end
 
--- A right-click on a group's row: the module's own entries (opts.rowMenu), its switch in words (Hide / Show), and
--- TSM's Groups page (unless opts.tsmEntry is false)
-local function OpenRowMenu(tree, row)
-  local opts, path = tree.opts, row.node.path
-  local isOn = GroupEyeOn(tree, path)
-  local toggle = GroupToggle(tree)
-  if isOn ~= nil and toggle and toggle.hasEye
-      and Core.SafeCall(toggle.module, "checking a group's switch", toggle.hasEye, path) == false then
-    isOn = nil -- (a group with no switch: no Hide / Show in bags either)
+--- Build a group's Hide / Show in bags entry, or nil when it has no switch
+local function BuildEyeEntry(tree, path)
+  local isOn = IsGroupToggleOn(tree, path)
+  local toggle = GetGroupToggle(tree)
+  if isOn == nil or (toggle and not HasGroupToggle(toggle, path)) then
+    return nil
   end
-  local eyeEntry = isOn ~= nil and { label = isOn and UI.HIDE_IN_BAGS or UI.SHOW_IN_BAGS,
-    onPick = function() FlipGroupEye(tree, path) end } or nil
-  local entries, eyePlaced = {}, false
-  local own = opts.rowMenu and Core.SafeCall(opts.module, "building a group's menu", opts.rowMenu, path)
-  for _, entry in ipairs(type(own) == "table" and own or {}) do
+
+  return {
+    label = isOn and UI.HIDE_IN_BAGS or UI.SHOW_IN_BAGS,
+    onPick = function() FlipGroupToggle(tree, path) end,
+  }
+end
+
+--- Build a group's menu: the module's entries, Hide / Show in bags, and TSM's Groups page
+local function BuildRowMenu(tree, path)
+  local options = tree.options
+  local eyeEntry = BuildEyeEntry(tree, path)
+
+  local entries, isEyePlaced = {}, false
+  local ownEntries = options.rowMenu
+    and Core.RunSafely(options.module, "building a group's menu", options.rowMenu, path)
+  for _, entry in ipairs(type(ownEntries) == "table" and ownEntries or {}) do
     if entry.eye then
-      eyePlaced = true
+      isEyePlaced = true
       entries[#entries + 1] = eyeEntry
     else
       entries[#entries + 1] = entry
     end
   end
-  if not eyePlaced then entries[#entries + 1] = eyeEntry end
-  if opts.tsmEntry ~= false then
-    entries[#entries + 1] = { label = "Open in TSM Groups", onPick = function() UI.OpenTSMGroups() end }
+
+  if not isEyePlaced then
+    entries[#entries + 1] = eyeEntry
   end
-  OpenMenuOn(tree, row, entries, "using a group's menu")
+
+  if options.tsmEntry ~= false then
+    entries[#entries + 1] = {
+      label = "Open in TSM Groups",
+      onPick = function() UI.OpenTSMGroups() end,
+    }
+  end
+
+  return entries
 end
 
--- A right-click on a file's row: opts.fileMenu's entries
+--- Open a group's menu
+local function OpenRowMenu(tree, row)
+  OpenMenuOn(tree, row, BuildRowMenu(tree, row.node.path), "using a group's menu")
+end
+
+--- Open an item's menu
 local function OpenFileMenu(tree, row)
-  local opts = tree.opts
-  local entries = opts.fileMenu and Core.SafeCall(opts.module, "building an item's menu", opts.fileMenu, row.node)
+  local options = tree.options
+  local entries = options.fileMenu
+    and Core.RunSafely(options.module, "building an item's menu", options.fileMenu, row.node)
   OpenMenuOn(tree, row, type(entries) == "table" and entries or {}, "using an item's menu")
 end
 
--- A right-click on the list's empty room: opts.emptyMenu's entries (New group at the top level, ...)
+--- Open the menu of the list's empty room
 local function OpenEmptyMenu(tree, anchor)
-  local opts = tree.opts
-  if not opts.emptyMenu then return end
-  local entries = Core.SafeCall(opts.module, "building the group list's menu", opts.emptyMenu)
+  local options = tree.options
+  if not options.emptyMenu then
+    return
+  end
+
+  local entries = Core.RunSafely(options.module, "building the group list's menu", options.emptyMenu)
   if type(entries) == "table" and #entries > 0 then
-    UI.OpenMenu(anchor, entries, opts.module, "using the group list's menu")
+    UI.OpenMenu(anchor, entries, options.module, "using the group list's menu")
   end
 end
 
--- A click on a row. With an item in hand it drops it here; any other left click picks the group or the file; a
--- right-click opens its menu.
+--- Handle a click on a row: drop the item on the cursor, else pick the row, or open its menu on a right-click
 local function OnRowClick(tree, row, mouseButton)
-  local opts, node = tree.opts, row.node
-  -- (the row that glows was found: a right-click on it, or a click on the item itself)
-  if tree.glowIndex == row.rowIndex and (mouseButton == "RightButton" or node.isFile) then tree:StopLocating() end
-  if node.isTopLevel or node.isView then return end -- (the drag's "Top level" row and a view aren't groups)
+  local options, node = tree.options, row.node
+  -- The player found the glowing row, with a right-click on it or a click on the item itself
+  if tree.glowIndex == row.rowIndex and (mouseButton == "RightButton" or node.isFile) then
+    tree:StopLocating()
+  end
+
+  -- "Top level" and the views aren't groups
+  if node.isTopLevel or node.isView then
+    return
+  end
+
   if mouseButton == "RightButton" then
-    if node.isFile then OpenFileMenu(tree, row) else OpenRowMenu(tree, row) end
-  elseif not Drop(tree, node.path) then
-    if not node.isFile then
-      Pick(tree, node.path)
-    elseif opts.onPickFile then
-      Core.SafeCall(opts.module, "picking an item in a group", opts.onPickFile, node)
+    if node.isFile then
+      OpenFileMenu(tree, row)
+    else
+      OpenRowMenu(tree, row)
+    end
+    return
+  end
+
+  if DropCursorItem(tree, node.path) then
+    return
+  end
+
+  if not node.isFile then
+    PickGroup(tree, node.path)
+  elseif options.onPickFile then
+    Core.RunSafely(options.module, "picking an item in a group", options.onPickFile, node)
+  end
+end
+
+--- Making a row
+
+--- Count a group's subgroups, and the items shown in it
+local function CountChildren(node)
+  local groupCount, fileCount = 0, 0
+  for _, child in ipairs(node.children) do
+    if child.isFile then
+      fileCount = fileCount + 1
+    else
+      groupCount = groupCount + 1
     end
   end
+
+  return groupCount, fileCount
 end
 
--- ============================================================================
--- Making a row
--- ============================================================================
-
--- The row's dev tooltip lines
-local function RowFields(tree, row)
+--- Get a row's dev tooltip lines
+local function GetRowFields(tree, row)
   local node = row.node
-  if not node then return {} end
-  if node.isView then return UI.ViewRowFields(node) end
+  if not node then
+    return {}
+  end
+
+  if node.isView then
+    return UI.GetViewRowFields(node)
+  end
+
   if node.isFile then
     return { { "Item", node.itemString }, { "In group", node.path }, { "Synced", tostring(node.synced) } }
   end
-  local groups, files = 0, 0
-  for _, child in ipairs(node.children) do
-    if child.isFile then files = files + 1 else groups = groups + 1 end
-  end
+
+  local groupCount, fileCount = CountChildren(node)
   local fields = {
     { "Group path", node.path ~= "" and node.path or "(top level)" },
-    { "Subgroups", tostring(groups) },
-    { "Items shown", tostring(files) },
+    { "Subgroups", tostring(groupCount) },
+    { "Items shown", tostring(fileCount) },
     { "Open", tostring(not tree.collapsed[node.path]) },
     { "Marked as current", tostring(row.check:IsShown() and true or false) },
   }
-  -- (a tree with columns: what the Items column and the sync mark add up, the group alone and its whole branch)
+  -- What the sync mark adds up: the whole branch, and the group alone
   if node.itemCount then
     fields[#fields + 1] = { "Items", ("%d (%d its own)"):format(node.itemCount, node.ownItemCount or 0) }
     fields[#fields + 1] = { "Synced", ("%s (its own: %s)"):format(tostring(node.synced), tostring(node.ownSynced)) }
   end
-  local own = tree.opts.rowFields and not node.isTopLevel and tree.opts.rowFields(node.path)
-  if type(own) == "table" then
-    for _, field in ipairs(own) do fields[#fields + 1] = field end
+
+  local ownFields = tree.options.rowFields and not node.isTopLevel and tree.options.rowFields(node.path)
+  if type(ownFields) == "table" then
+    for _, field in ipairs(ownFields) do fields[#fields + 1] = field end
   end
+
   return fields
 end
 
--- A mark in a row's column, in a frame of its own for its hover, its icon (mark.icon) in the middle. Clicks, drops and
--- the row's hover go on to the row.
+--- Make a mark in a row's column, in a frame of its own for its hover. A drop on it goes on to the row
 local function AddMark(row, width)
   local mark = CreateFrame("Frame", nil, row)
   mark:SetSize(width, ROW_HEIGHT)
   mark:SetScript("OnReceiveDrag", function()
     local onDrop = row:GetScript("OnReceiveDrag")
-    if onDrop then onDrop(row) end
+    if onDrop then
+      onDrop(row)
+    end
   end)
+
   mark.icon = mark:CreateTexture(nil, "ARTWORK")
   mark.icon:SetPoint("CENTER")
   return mark
 end
 
--- A row's columns (opts.columns): the Type mark (row.sellMark) and the sync mark (row.syncMark; its icon row.sync),
--- each with its hover
+--- Add a row's Type mark and sync mark
 local function AddColumns(tree, row)
-  local module = tree.opts.module
-  row.syncMark = AddMark(row, COL_SYNC)
-  row.sync = row.syncMark.icon
+  local module = tree.options.module
+  row.syncMark = AddMark(row, SYNC_COLUMN_WIDTH)
+  row.syncIcon = row.syncMark.icon
   UI.AddTip(row.syncMark, { text = SYNC_MARK_TIP, module = module, context = "explaining the sync mark" })
-  row.sellMark = AddMark(row, COL_TYPE)
-  row.sellMark.icon:SetSize(TYPE_ICON, TYPE_ICON)
+
+  row.sellMark = AddMark(row, TYPE_COLUMN_WIDTH)
+  row.sellMark.icon:SetSize(TYPE_ICON_SIZE, TYPE_ICON_SIZE)
   UI.AddSellTip(row.sellMark, module)
-  -- (last: a row made in combat keeps the mouse off its marks until combat ends)
+
+  -- Last, once their scripts are set
   UI.PassMouseThrough(row.syncMark)
   UI.PassMouseThrough(row.sellMark)
   PlaceColumns(row, row.syncMark, row.sellMark)
 end
 
--- A row's clicks, hover, drops and drags, and its caret's click
-local function AddRowScripts(tree, row)
-  local module = tree.opts.module
-  row:SetScript("OnEnter", function(self) UI.SetHover(self, true) end)
-  row:SetScript("OnLeave", function(self) UI.SetHover(self, self.menuOpen or false) end)
-  row:SetScript("OnClick", Core.Guard(module, "clicking a group", function(self, mouseButton)
-    OnRowClick(tree, self, mouseButton)
-  end))
-  row:SetScript("OnReceiveDrag", function(self)
-    if not (self.node.isTopLevel or self.node.isView) then Drop(tree, self.node.path) end
-  end)
-  if tree.StartRowDrag then -- (a drag from the row itself moves the group or the file)
-    row:RegisterForDrag("LeftButton")
-    row:SetScript("OnDragStart", Core.Guard(module, "dragging a row", function(self) tree.StartRowDrag(self) end))
-    row:SetScript("OnDragStop", Core.Guard(module, "dropping a row", function() tree.FinishRowDrag() end))
-  end
-  row.expander:SetScript("OnClick", Core.Guard(module, "opening a group in the list", function(self)
-    local path = self.row.node.path
-    tree:SetFolded(path, not tree.collapsed[path]) -- (and everywhere else, with opts.folds)
-    tree:Refresh()
-  end))
+--- Let a row be dragged, in a tree whose rows move
+local function AddDragScripts(tree, row)
+  local module = tree.options.module
+  row:RegisterForDrag("LeftButton")
+  row:SetScript(
+    "OnDragStart",
+    Core.Guard(module, "dragging a row", function(self)
+      tree.StartRowDrag(self)
+    end)
+  )
+
+  row:SetScript(
+    "OnDragStop",
+    Core.Guard(module, "dropping a row", function() tree.FinishRowDrag() end)
+  )
 end
 
--- The tree's index-th row button, made the first time it's needed (tree.rowPool keeps it)
-local function CreateRow(tree, index)
-  local opts = tree.opts
-  local module = opts.module
-  local row = CreateFrame("Button", nil, tree.child)
-  row:SetSize(tree.listWidth, ROW_HEIGHT)
-  row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-  UI.HoverFill(row)
-  row.expander = CreateFrame("Button", nil, row) -- the caret that opens / closes its subgroups
-  row.expander:SetSize(TREE_EXPANDER_WIDTH, ROW_HEIGHT)
-  row.expander.row = row
-  UI.AddDevInfo(row, "group row", module, function(self) return RowFields(tree, self) end,
-    function(self) return self.node and self.node.name end)
+--- Set a row's clicks, hover, drops and drags, and its caret's click
+local function AddRowScripts(tree, row)
+  local module = tree.options.module
+  row:SetScript("OnEnter", function(self) UI.SetHover(self, true) end)
+  row:SetScript("OnLeave", function(self)
+    UI.SetHover(self, self.isMenuOpen or false)
+  end)
+
+  row:SetScript(
+    "OnClick",
+    Core.Guard(module, "clicking a group", function(self, mouseButton)
+      OnRowClick(tree, self, mouseButton)
+    end)
+  )
+
+  row:SetScript("OnReceiveDrag", function(self)
+    if not (self.node.isTopLevel or self.node.isView) then
+      DropCursorItem(tree, self.node.path)
+    end
+  end)
+
+  if tree.StartRowDrag then
+    AddDragScripts(tree, row)
+  end
+
+  row.expander:SetScript(
+    "OnClick",
+    Core.Guard(module, "opening a group in the list", function(self)
+      local path = self.row.node.path
+      tree:SetFolded(path, not tree.collapsed[path]) -- and everywhere else, with options.folds
+      tree:Refresh()
+    end)
+  )
+end
+
+--- Add the dev tooltip lines of a row and its caret
+local function AddRowDevInfo(tree, row)
+  local module = tree.options.module
+  UI.AddDevInfo(row, "group row", module, function(self)
+    return GetRowFields(tree, self)
+  end, function(self)
+    return self.node and self.node.name
+  end)
+
   UI.AddDevInfo(row.expander, "group caret", module, function(self)
     local node = self.row.node
     return node and { { "Group path", node.path }, { "Open", tostring(not tree.collapsed[node.path]) } } or {}
   end, "Open or close the subgroups")
+end
+
+--- Add a row's pictures: the caret, an item's icon, the check and with options.columns the marks
+local function AddRowMarks(tree, row)
+  local hasColumns = tree.options.columns
   row.expander.texture = row.expander:CreateTexture(nil, "ARTWORK")
   row.expander.texture:SetPoint("CENTER")
-  row.icon = row:CreateTexture(nil, "ARTWORK") -- (a file's row: the item's icon where a group's caret is)
+
+  row.icon = row:CreateTexture(nil, "ARTWORK") -- an item's icon, where a group's caret is
   row.icon:SetSize(TREE_FILE_ICON, TREE_FILE_ICON)
+
   row.check = row:CreateTexture(nil, "ARTWORK")
-  row.check:SetPoint("RIGHT", row, "RIGHT", opts.columns and -(COLUMNS_WIDTH + 2) or -6, 0)
+  row.check:SetPoint("RIGHT", row, "RIGHT", hasColumns and -(COLUMNS_WIDTH + 2) or -6, 0)
   UI.SetIcon(row.check, "check", "accent")
-  if opts.columns then AddColumns(tree, row) end
-  -- (a dim "TSM" on a TSM group's row, when other folders are shown too)
-  row.tag = Theme.Text(row:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
-  row.tag:SetPoint("RIGHT", row.check, "LEFT", -2, 0)
-  row.tag:SetText(TREE_TSM_TAG)
-  row.rtTag = UI.RTTag(row, module) -- (on a default RT group: PaintRow places and shows it)
-  row.text = Theme.Text(row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
+  if hasColumns then
+    AddColumns(tree, row)
+  end
+end
+
+--- Add a row's texts: the "TSM" tag, the "(RT)" tag and the name
+local function AddRowTexts(tree, row)
+  -- Shows when the tree has other folders too
+  row.tsmTag = Theme.StyleText(row:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
+  row.tsmTag:SetPoint("RIGHT", row.check, "LEFT", -2, 0)
+  row.tsmTag:SetText(TREE_TSM_TAG)
+
+  row.rtTag = UI.CreateRTTag(row, tree.options.module) -- PaintRow places and shows it
+
+  row.text = Theme.StyleText(row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
   row.text:SetJustifyH("LEFT")
   row.text:SetWordWrap(false)
-  AddRowScripts(tree, row)
-  -- (the name's hover: only a default RT group whose name fits has one, "Default RT Item Group" and what
-  -- opts.nameTip says of it. A name cut to fit, a default RT group's too, spells out in place on a pause, no tip
-  -- box (its "(RT)" tag still says what it is). Neither while a row is dragged over it. On the row
-  -- itself, so the row's drag and clicks stay its own.)
-  local function HasNameTip(self) return self.isRTDefault and not UI.IsCut(self.text) end
+end
+
+--[[
+  Check if a row's name has a tip here: a default RT group's or a view's that fits.
+  A cut name shows in full on a pause instead
+]]
+local function HasNameTip(row)
+  return row.hasRTTag and not UI.IsCut(row.text)
+end
+
+--- Give a row the hover tip of a default RT group's or a view's name
+local function AddNameTip(tree, row)
+  local options = tree.options
+  local module = options.module
+  -- On the row, not its text: a text's tip gets a frame of its own, which would take the drops meant for the row
   UI.AddTip(row, {
-    title = function(self) if HasNameTip(self) then return UI.RT_TAG_TIP end end,
-    lines = function(tooltip, self)
-      if not HasNameTip(self) then return end
-      local line = opts.nameTip and Core.SafeCall(module, "explaining a default RT group", opts.nameTip, self.node)
-      if type(line) == "string" and line ~= "" then Tooltip.AddWrapped(tooltip, line) end -- (a view's too)
+    title = function(self)
+      if HasNameTip(self) then
+        return UI.RT_TAG_TIP
+      end
     end,
-    data = true, reveals = row.text, when = function() return not tree.dragged end,
-    module = module, context = "showing a group's name" })
-  if opts.groupToggle then AddToggle(tree, row) end
+    lines = function(tooltip, self)
+      if not HasNameTip(self) then
+        return
+      end
+
+      local line = options.nameTip
+        and Core.RunSafely(module, "explaining a default RT group", options.nameTip, self.node)
+      if type(line) == "string" and line ~= "" then
+        Tooltip.AddWrapped(tooltip, line)
+      end
+    end,
+    data = true,
+    reveals = row.text,
+    when = function() return not tree.dragged end,
+    module = module,
+    context = "showing a group's name",
+  })
+end
+
+--- Make a row's button for the pool
+local function CreateRow(tree, index)
+  local row = CreateFrame("Button", nil, tree.child)
+  row:SetSize(tree.listWidth, ROW_HEIGHT)
+  row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  UI.AddHoverFill(row)
+
+  row.expander = CreateFrame("Button", nil, row) -- the caret
+  row.expander:SetSize(TREE_EXPANDER_WIDTH, ROW_HEIGHT)
+  row.expander.row = row
+
+  AddRowDevInfo(tree, row)
+  AddRowMarks(tree, row)
+  AddRowTexts(tree, row)
+  AddRowScripts(tree, row)
+  AddNameTip(tree, row)
+  if tree.options.groupToggle then
+    AddToggle(tree, row)
+  end
+
   tree.rowPool[index] = row
   return row
 end
 
--- ============================================================================
--- Drawing a row
--- ============================================================================
+--- Drawing a row
 
--- A row's columns (opts.columns): the Type mark and the sync mark (the group's whole branch); none on the "Top level"
--- row. A group's Type is Sell or Do Not Sell (its node's isDNS); an item's row shows only the X, when it is Do Not
--- Sell (a coin on every item would only be noise). A view row (a box whose group TSM hasn't got) has no Type yet, only
--- its sync mark, gray: out of sync until a resync makes it; one that never gets a group (No Suggestion) no sync mark
+--- Check if a row's Type mark is the coin (true), the X (false) or none (nil)
+local function GetSellsMark(node)
+  if node.isTopLevel or node.isView then
+    return nil
+  end
+
+  if not node.isFile then
+    return node.isDNS ~= true
+  end
+
+  -- An item's is only ever the X, since a coin on each would be noise
+  if node.isDNS then
+    return false
+  end
+end
+
+--- Paint a row's Type and sync marks
 local function PaintColumns(row, node)
-  local shown = not (node.isTopLevel or node.isView)
-  local hasSync = shown or (node.isView == true and not node.noGroup)
+  local isGroupOrItem = not (node.isTopLevel or node.isView)
+  local hasSync = isGroupOrItem or (node.isView == true and not node.noGroup)
   row.syncMark:SetShown(hasSync)
-  row.sync:SetShown(hasSync)
+  row.syncIcon:SetShown(hasSync)
   if hasSync then
-    UI.SetIcon(row.sync, "sync", (node.isView or node.synced == false) and "textDim" or "positive")
+    UI.SetIcon(row.syncIcon, "sync", (node.isView or node.synced == false) and "textDim" or "positive")
   end
-  local sells
-  if shown and node.isFile then
-    if node.isDNS then sells = false end
-  elseif shown then
-    sells = node.isDNS ~= true
-  end
+
+  local sells = GetSellsMark(node)
   row.sellMark.sells = sells
   row.sellMark:SetShown(UI.SetSellMark(row.sellMark.icon, sells))
 end
 
--- Draws one row: a group's (caret, switch, name, check) or a file's (icon, name). shown = { node, depth, label }
-local function PaintRow(tree, row, shown, searching)
-  local opts, node = tree.opts, shown.node
-  local isTopLevelRow, isFile = node.isTopLevel, node.isFile
-  -- (with the switch column on the left, the tree itself starts right of it)
-  local indent = TREE_EDGE + (row.toggle and ToggleRoom(tree) or 0) + shown.depth * TREE_INDENT
-  local hasSubgroups = #node.children > 0 and not searching
+--- Show a group's caret while it has subgroups to open, and an item's icon in the same place
+local function PaintCaretAndIcon(tree, row, node, indent, isSearching)
+  local hasSubgroups = #node.children > 0 and not isSearching
   row.expander:ClearAllPoints()
   row.expander:SetPoint("LEFT", row, "LEFT", indent, 0)
   row.expander:SetShown(hasSubgroups)
   if hasSubgroups then
     UI.SetIcon(row.expander.texture, tree.collapsed[node.path] and "caretRight" or "caretDown", "textDim")
   end
+
+  local isFile = node.isFile
   row.icon:SetShown(isFile and true or false)
   if isFile then
     row.icon:ClearAllPoints()
     row.icon:SetPoint("LEFT", row, "LEFT", indent, 0)
-    row.icon:SetTexture(Core.Item.Icon(node.itemString))
+    row.icon:SetTexture(Core.Item.GetIcon(node.itemString))
   end
-  if row.toggle then PaintRowToggle(tree, row, node) end
-  if row.syncMark then PaintColumns(row, node) end
-  -- (with other folders shown too, a TSM group: tagged "TSM". A view row has no tag: it's a normal row, gray, its
-  -- sync mark gray until TSM has its group)
-  local tagged = tree.mixed and node.isTSM and not isTopLevelRow and not node.isView
-  row.tag:SetShown(tagged and true or false)
-  row.tag:SetText(TREE_TSM_TAG)
-  -- (a default RT group, or a view row, which is one TSM hasn't got yet or never gets (No Suggestion): "(RT)" left of
-  -- the TSM tag or the check)
-  local rightOf = tagged and row.tag or row.check
-  row.isRTDefault = node.isView == true
-    or (not (isTopLevelRow or isFile) and Core.DNSGroup.IsDefault(node.path))
-  row.rtTag:ClearAllPoints()
-  row.rtTag:SetPoint("RIGHT", rightOf, "LEFT", -2, 0)
-  row.rtTag:SetShown(row.isRTDefault)
-  row.text:ClearAllPoints()
-  row.text:SetPoint("LEFT", row, "LEFT", indent + TREE_EXPANDER_WIDTH + 2, 0)
-  row.text:SetPoint("RIGHT", row.isRTDefault and row.rtTag or rightOf, "LEFT", -4, 0)
-  row.text:SetText(row.isRTDefault and UI.TaggedName(shown.label) or shown.label) -- (the tag says "(RT)" once)
-  -- The current group and the groups above it in gold (TSM's accent), the rest in its text color; a file in
-  -- gold while it's the one picked
-  local role = "text"
-  if isTopLevelRow or node.isView then
-    role = "dim"
-  elseif isFile then
-    role = opts.isPickedFile and opts.isPickedFile(node) and "header" or "text"
-  elseif tree.model.IsUnder(tree.current, node.path) then
-    role = "header"
-  end
-  Theme.Text(row.text, role)
-  local checked = not isFile and not node.isView and node.path == tree.current
-  if opts.isChecked and not isFile then checked = opts.isChecked(node.path) and true or false end
-  row.check:SetShown(checked and not isTopLevelRow)
 end
 
--- The heading line over the list (opts.columns): Name, Type and the sync mark, no hover of its own (each row's marks
--- have theirs; kitchen T62, N33). The caller places it.
+--- Show the "TSM" tag when the tree has other folders too. Returns what "(RT)" goes left of
+local function PaintTSMTag(tree, row, node)
+  local isTagged = tree.hasNonTSMGroup and node.isTSM and not node.isTopLevel and not node.isView
+  row.tsmTag:SetShown(isTagged and true or false)
+  row.tsmTag:SetText(TREE_TSM_TAG)
+  return isTagged and row.tsmTag or row.check
+end
+
+--- Check if a row wears the "(RT)" tag: a view, or a default RT group
+local function HasRTTag(node)
+  if node.isView then
+    return true
+  end
+
+  if node.isTopLevel or node.isFile then
+    return false
+  end
+
+  return Core.DNSGroup.IsDefault(node.path)
+end
+
+--- Place a row's name and its "(RT)" tag, left of the TSM tag or the check
+local function PaintName(row, shownRow, rightNeighbor, indent)
+  row.hasRTTag = HasRTTag(shownRow.node)
+  row.rtTag:ClearAllPoints()
+  row.rtTag:SetPoint("RIGHT", rightNeighbor, "LEFT", -2, 0)
+  row.rtTag:SetShown(row.hasRTTag)
+
+  row.text:ClearAllPoints()
+  row.text:SetPoint("LEFT", row, "LEFT", indent + TREE_EXPANDER_WIDTH + 2, 0)
+  row.text:SetPoint("RIGHT", row.hasRTTag and row.rtTag or rightNeighbor, "LEFT", -4, 0)
+  -- The tag says "(RT)" already
+  row.text:SetText(row.hasRTTag and UI.GetNameWithoutTag(shownRow.label) or shownRow.label)
+end
+
+--- Get a name's color: gold ("header") for the current group, the ones above it and the picked item
+local function GetNameRole(tree, node)
+  local options = tree.options
+  if node.isTopLevel or node.isView then
+    return "dim"
+  end
+
+  if node.isFile then
+    if options.isPickedFile and options.isPickedFile(node) then
+      return "header"
+    end
+  elseif tree.model.IsUnder(tree.current, node.path) then
+    return "header"
+  end
+
+  return "text"
+end
+
+--- Check if a row has the check: options.isChecked's answer, else it's the current group
+local function IsRowChecked(tree, node)
+  if tree.options.isChecked and not node.isFile then
+    return tree.options.isChecked(node.path) and true or false
+  end
+  return not node.isFile and not node.isView and node.path == tree.current
+end
+
+--- Paint a row, a group's or an item's
+local function PaintRow(tree, row, shownRow, isSearching)
+  local node = shownRow.node
+  -- The tree starts right of the switch column
+  local indent = TREE_EDGE + (row.toggle and GetToggleRoom(tree) or 0) + shownRow.depth * TREE_INDENT
+  PaintCaretAndIcon(tree, row, node, indent, isSearching)
+  if row.toggle then
+    PaintRowToggle(tree, row, node)
+  end
+
+  if row.syncMark then
+    PaintColumns(row, node)
+  end
+
+  local rightNeighbor = PaintTSMTag(tree, row, node)
+  PaintName(row, shownRow, rightNeighbor, indent)
+  Theme.StyleText(row.text, GetNameRole(tree, node))
+  row.check:SetShown(IsRowChecked(tree, node) and not node.isTopLevel)
+end
+
+--- Make the heading line over the list. It has no hover, since each row's marks have theirs
 local function CreateHeading(tree, height)
-  local module = tree.opts.module
+  local module = tree.options.module
   local header = CreateFrame("Frame", nil, tree)
   header:SetSize(tree.listWidth, height)
   UI.AddDevInfo(header, "group tree heading", module, nil, "Your groups")
-  header.name = Theme.Text(header:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
+
+  header.name = Theme.StyleText(header:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
   header.name:SetText("Name")
-  header.sync = header:CreateTexture(nil, "ARTWORK")
-  UI.SetIcon(header.sync, "sync", "textDim")
-  header.sellMark = Theme.Text(header:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
+
+  header.syncIcon = header:CreateTexture(nil, "ARTWORK")
+  UI.SetIcon(header.syncIcon, "sync", "textDim")
+
+  header.sellMark = Theme.StyleText(header:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
   header.sellMark:SetText("Type")
-  PlaceColumns(header, header.sync, header.sellMark)
+  PlaceColumns(header, header.syncIcon, header.sellMark)
   return header
 end
 
--- Gives a UI.GroupTree its rows: tree.RowButton(index), tree.PaintRow(row, shown, searching), tree.Pick(path),
--- tree.NameLeft() (where a row's name starts at depth 0, for the heading line), tree.OpenEmptyMenu(anchor), and with
--- opts.columns its heading line (tree.header, height headerHeight, placed by the caller). Reads tree.opts.
----@param tree Frame a UI.GroupTree, its opts set
+--- Give a group tree its rows, and with options.columns a heading line for the caller to place
+---@param tree Frame a UI.CreateGroupTree, its options set
 ---@param headerHeight number
 function UI.AddGroupTreeRows(tree, headerHeight)
-  local opts = tree.opts
-  if opts.columns then tree.header = CreateHeading(tree, headerHeight) end
-  function tree.NameLeft() return NameLeft(tree) end
-  function tree.Pick(path) Pick(tree, path) end
+  local options = tree.options
+  if options.columns then
+    tree.header = CreateHeading(tree, headerHeight)
+  end
+
+  function tree.GetNameLeft() return GetNameLeft(tree) end
+  function tree.PickGroup(path) PickGroup(tree, path) end
   function tree.OpenEmptyMenu(anchor) OpenEmptyMenu(tree, anchor) end
-  function tree.RowButton(index) return tree.rowPool[index] or CreateRow(tree, index) end
-  function tree.PaintRow(row, shown, searching) PaintRow(tree, row, shown, searching) end
-  -- (a switch changed somewhere else, like the Group Picker's eye for the RT Bags page: this tree shows it too)
-  if opts.groupToggle then
+  function tree.GetRowButton(index)
+    return tree.rowPool[index] or CreateRow(tree, index)
+  end
+
+  function tree.PaintRow(row, shownRow, isSearching)
+    PaintRow(tree, row, shownRow, isSearching)
+  end
+
+  -- Follow a switch changed somewhere else, like on the RT Bags page
+  if options.groupToggle then
     UI.OnGroupToggleChanged(function()
-      if tree:IsShown() and tree.nodes then tree:Refresh() end
+      if tree:IsShown() and tree.nodes then
+        tree:Refresh()
+      end
     end)
   end
 end

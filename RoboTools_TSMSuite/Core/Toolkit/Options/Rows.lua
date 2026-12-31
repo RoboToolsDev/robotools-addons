@@ -1,18 +1,29 @@
--- RoboToolsCore, front end: options pages, part of Options.lua: a page's rows (tips, text, headers and groups,
--- edit / info / check / slider rows; the dropdown is Options/Dropdown.lua, the profile section Options/Profiles.lua).
+-- The settings pages: a page's rows (tips, text, notes, headers, groups, and the edit, info, check and slider rows)
 
 local _, ns = ...
 local Core = ns.Core
 local UI, Options = Core.UI, Core.Options
-local Page, Safe = Options.Page, Options.Safe
+local Page, RunSafely = Options.Page, Options.RunSafely
 local SECTION, GROUP = Options.SECTION, Options.GROUP
-local SectionBox, PickArrow = Options.SectionBox, Options.PickArrow
+local CreateSectionBox, AddPickArrow = Options.CreateSectionBox, Options.AddPickArrow
 
-local TEXT_WIDTH = 600 -- a paragraph on a page, unless its caller says otherwise
-local BUTTON_TEXT_PAD = 12 -- the room each side of a button's text when the button is fitted to it
+local TEXT_WIDTH = 600 -- a paragraph's, unless its caller says otherwise
+local BUTTON_TEXT_PAD = 12 -- each side of a fitted button's text
+-- The columns of a row's label, control and status, so rows line up down the page
+local LABEL_WIDTH, CONTROL_WIDTH, STATUS_WIDTH = 170, 180, 240
+local PICK_ARROW_ROOM = 22 -- at a text box's right end, for its pick arrow
+local HEADER_GAP = -16 -- above a section's or a group's header, unless told
+local HOW_TO_GAP = -8 -- between two of a how-to's bullets
+local CHECKBOX_ROW = UI.CHECKBOX_SIZE + 4 -- the box and a little air
 
--- Widens a settings-page button (Options.SmallButton) to fit its text (a name in it: an add-on's, a module's),
--- never under minWidth
+Options.LABEL_WIDTH, Options.CONTROL_WIDTH = LABEL_WIDTH, CONTROL_WIDTH
+Options.PICK_ARROW_ROOM = PICK_ARROW_ROOM -- a module's own box with a pick arrow keeps the same room
+Options.SECTION_SPACE = SECTION.space -- the extra room to leave above a header a page places itself
+Options.CHECKBOX_ROW = CHECKBOX_ROW -- the Enable row on a module's page is as tall
+
+--- Tips, text and notes
+
+--- Widen a button to fit its text, never under minWidth
 ---@param button Button
 ---@param minWidth number
 function Options.FitButton(button, minWidth)
@@ -20,64 +31,57 @@ function Options.FitButton(button, minWidth)
   button:SetWidth(math.max(minWidth, textWidth + 2 * BUTTON_TEXT_PAD))
 end
 
--- The columns every label + control + status row shares, so rows line up down the page
-local LABEL_WIDTH, CONTROL_WIDTH, STATUS_WIDTH = 170, 180, 240
-Options.LABEL_WIDTH, Options.CONTROL_WIDTH = LABEL_WIDTH, CONTROL_WIDTH -- (the dropdown row's: Options/Dropdown.lua)
-local PICK_ARROW_ROOM = 22 -- room kept at a text box's right end for its pick arrow (Page:EditRow's choices)
-Options.PICK_ARROW_ROOM = PICK_ARROW_ROOM -- (a box of a module's own with Options.PickArrow keeps the same room)
-
--- A hover tooltip on a frame (help lives here, not in gray text on the page). title in the theme's gold (nil for
--- none: a settings row's tip never repeats its label), text in its text color; either may be a function, read each
--- time it shows. M = the page's module, for error messages. anchor = the frame it sits beside (default frame): a
--- settings row's tips sit at the row's end, so they never cover the row's own box. data = true (or a function giving
--- it) where it says what's true of the player's own entry, so it stays when help tooltips are off (UI.AddTip).
+--- Add a hover tip to a frame, beside anchor when given. isData keeps it when help tooltips are off
 ---@param frame Frame
 ---@param title string|(fun(): string|nil)|nil
 ---@param text string|(fun(): string)|nil
 ---@param M RoboTools.Module
 ---@param anchor Frame|nil
----@param data boolean|(fun(): boolean)|nil
-function Options.AddTip(frame, title, text, M, anchor, data)
-  UI.AddTip(frame, { title = title, text = text, module = M, context = "showing a setting's tip", anchor = anchor,
-    data = data })
+---@param isData boolean|(fun(): boolean)|nil
+function Options.AddTip(frame, title, text, M, anchor, isData)
+  UI.AddTip(
+    frame,
+    { title = title, text = text, module = M, context = "showing a setting's tip", anchor = anchor, data = isData }
+  )
 end
 
--- The dev tooltip's lines for a settings row's control (checkbox, text box, slider): the setting's saved key and
--- its value right now. savedKey = where it's kept, in words a dev can find ("profile.alts.banker"); nil says it
--- isn't named.
+--- Give a row's control its dev tooltip lines: the setting's saved key and its value now
 local function TagSetting(control, savedKey, getter)
   UI.AddDevFields(control, function()
     return { { "Saves to", savedKey or "(not named)" }, { "Value", tostring(getter()) } }
   end)
 end
 
--- A see-through frame over a font string, so hovering the text shows a tooltip. A title that only repeats the
--- text is left out. anchor = the frame the tip sits beside (default: the text). data: as Options.AddTip's.
+--- Add a hover tip to a text on the page. A title that only repeats the text is left out
 ---@param fontString FontString
 ---@param title string|nil
 ---@param text string|(fun(): string)|nil
 ---@param anchor Frame|nil
----@param data boolean|(fun(): boolean)|nil
+---@param isData boolean|(fun(): boolean)|nil
 ---@return Frame hoverArea
-function Page:TipOver(fontString, title, text, anchor, data)
+function Page:AddTextTip(fontString, title, text, anchor, isData)
   local hoverArea = CreateFrame("Frame", nil, self.panel)
   hoverArea:SetAllPoints(fontString)
-  fontString.rtTipHover = hoverArea -- (as UI.AddTip names a bare text's hover frame)
-  local function Title() if title ~= fontString:GetText() then return title end end
-  Options.AddTip(hoverArea, Title, text, self.M, anchor, data)
+  fontString.rtTipHover = hoverArea -- the name UI.AddTip gives a bare text's hover frame
+  local function GetTitle()
+    if title ~= fontString:GetText() then
+      return title
+    end
+  end
+
+  Options.AddTip(hoverArea, GetTitle, text, self.M, anchor, isData)
   return hoverArea
 end
 
--- Text under anchor. role is how it's styled (a Theme text role; default "text", the page's normal text; "header"
--- is the gold one), gap (the space under anchor, a negative number) to -6, width to TEXT_WIDTH.
+--- Add text under anchor. gap is a negative number, -6 unless given
 ---@param anchor RoboTools.Anchor
 ---@param text string
 ---@param role RoboTools.TextRole|nil
 ---@param gap number|nil
 ---@param width number|nil
 ---@return FontString
-function Page:Text(anchor, text, role, gap, width)
-  local fontString = Core.Theme.Text(self.panel:CreateFontString(nil, "ARTWORK"), role or "text")
+function Page:AddText(anchor, text, role, gap, width)
+  local fontString = Core.Theme.StyleText(self.panel:CreateFontString(nil, "ARTWORK"), role or "text")
   fontString:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, gap or -6)
   fontString:SetWidth(width or TEXT_WIDTH)
   fontString:SetJustifyH("LEFT")
@@ -85,349 +89,454 @@ function Page:Text(anchor, text, role, gap, width)
   return fontString
 end
 
--- A state note (ui-design.md, "Colors"): `text`-colored words on a strip tinted with the state's color and a bar of
--- that color on its left (Theme.NOTE), so a note never reads as a gold section header. Options.Note(parent, width)
--- makes one on any frame (a setup step's box); Page:Note puts one under anchor on a page. note:Set(text, state):
--- state "good" / "warn" / "bad" (Options.COLORS), or nil for a plain line (no strip, the words at the page's edge,
--- like Page:Text); empty text folds it to 1 px, so what hangs under it moves up. note.text is its FontString (a
--- hover over it: Page:TipOver(note.text, ...)).
----@param parent Frame
----@param width number|nil
----@return Frame note
-function Options.Note(parent, width)
-  local NOTE = Core.Theme.NOTE
-  width = width or TEXT_WIDTH
+--- Make a note's parts: the frame, the tinted strip and its bar, and the words
+local function CreateNoteParts(parent, width, barWidth)
   local note = CreateFrame("Frame", nil, parent)
   note:SetSize(width, 1)
+
   note.fill = note:CreateTexture(nil, "BACKGROUND")
   note.fill:SetAllPoints()
+
   note.bar = note:CreateTexture(nil, "BORDER")
   note.bar:SetPoint("TOPLEFT", note, "TOPLEFT", 0, 0)
   note.bar:SetPoint("BOTTOMLEFT", note, "BOTTOMLEFT", 0, 0)
-  note.bar:SetWidth(NOTE.bar)
-  note.text = Core.Theme.Text(note:CreateFontString(nil, "ARTWORK"), "text")
+  note.bar:SetWidth(barWidth)
+
+  note.text = Core.Theme.StyleText(note:CreateFontString(nil, "ARTWORK"), "text")
   note.text:SetJustifyH("LEFT")
+  return note
+end
+
+--- Make a note. Fill it with note:Set(text, state): "good", "warn", "bad" or nil for plain. Empty, it folds to 1 px
+---@param parent Frame
+---@param width number|nil
+---@return Frame note
+function Options.CreateNote(parent, width)
+  local NOTE = Core.Theme.NOTE
+  width = width or TEXT_WIDTH
+  local note = CreateNoteParts(parent, width, NOTE.bar)
+
   function note:Set(text, state)
     text = text or ""
-    local inset = state and NOTE.bar + NOTE.pad or 0 -- (the words' left edge; the strip's top and bottom: NOTE.pad)
+    local inset = state and NOTE.bar + NOTE.pad or 0 -- the words' left edge
     local pad = state and NOTE.pad or 0
+
     self.text:ClearAllPoints()
     self.text:SetPoint("TOPLEFT", self, "TOPLEFT", inset, -pad)
     self.text:SetWidth(width - inset - pad)
     self.text:SetText(text)
     self.state = state
-    local striped = state ~= nil and text ~= ""
-    if striped then
-      local r, g, b = Options.RGB(state)
+
+    local isStriped = state ~= nil and text ~= ""
+    if isStriped then
+      local r, g, b = Options.GetRGB(state)
       self.bar:SetColorTexture(r, g, b, 1)
       self.fill:SetColorTexture(r, g, b, NOTE.fillAlpha)
     end
-    self.bar:SetShown(striped)
-    self.fill:SetShown(striped)
+
+    self.bar:SetShown(isStriped)
+    self.fill:SetShown(isStriped)
+
     local height = 1
-    if text ~= "" then height = math.max(1, (tonumber(self.text:GetStringHeight()) or 0) + 2 * pad) end
+    if text ~= "" then
+      height = math.max(1, (tonumber(self.text:GetStringHeight()) or 0) + 2 * pad)
+    end
+
     self:SetHeight(height)
-    if self.Place then self:Place(text == "") end
+    if self.Place then
+      self:Place(text == "")
+    end
   end
+
   note:Set("")
   return note
 end
 
--- A state note under anchor (Options.Note), gap (negative) to -6 like Page:Text, text and state to start with.
--- Folded (empty) it drops its gap too, so what hangs under it sits where it would without the note.
+--- Add a state note under anchor. gap is a negative number, -6 unless given, and folds away with an empty note
 ---@param anchor RoboTools.Anchor
 ---@param text string|nil
 ---@param state "good"|"warn"|"bad"|nil
 ---@param gap number|nil
 ---@param width number|nil
 ---@return Frame note
-function Page:Note(anchor, text, state, gap, width)
-  local note = Options.Note(self.panel, width)
-  function note:Place(folded)
+function Page:AddNote(anchor, text, state, gap, width)
+  local note = Options.CreateNote(self.panel, width)
+  function note:Place(isFolded)
     self:ClearAllPoints()
-    self:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, folded and 0 or (gap or -6))
+    self:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, isFolded and 0 or (gap or -6))
   end
+
   note:Set(text, state)
   return note
 end
 
--- The page's Enable row (Options.EnableRow) sits under the title and description, just above the first
--- section: the first header or group goes under it. Returns the anchor to put that header under.
-local function PlaceEnableRow(page, anchor)
-  local row = page.enableRow
-  if not row or page.enablePlaced then return anchor end
-  page.enablePlaced = true
+--- Sections and groups
+
+--- Put the Enable row under anchor, once. The first section calls it; a page with none calls it itself
+---@param anchor RoboTools.Anchor
+---@return RoboTools.Anchor lastRow what the next thing goes under
+function Page:PlaceEnableRow(anchor)
+  local row = self.enableRow
+  if not row or self.isEnableRowPlaced then
+    return anchor
+  end
+
+  self.isEnableRowPlaced = true
   row:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -8)
   return row
 end
 
--- For a page with no sections (a turned-off module's): puts the Enable row under anchor. Returns what to
--- anchor the next thing under.
----@param anchor RoboTools.Anchor
----@return RoboTools.Anchor
-function Page:EnableUnder(anchor)
-  return PlaceEnableRow(self, anchor)
-end
-
-local HEADER_GAP = -16 -- the space a section's or group's header leaves under what's above it, unless told
-
-local HOW_TO_GAP = -8 -- the air between two of a how-to's bullets
-
--- A module page's how-to: its own section under the one title every page shares (Options.HOW_TO_USE), then one
--- bullet per line with air between them. lines = the bullets' words, without the "- ". Returns the last bullet.
+--- Add a module page's how-to, a bullet for each line. The lines come without their "- "
 ---@param anchor RoboTools.Anchor
 ---@param lines string[]
 ---@return FontString
-function Page:HowToUse(anchor, lines)
-  anchor = self:Header(anchor, Options.HOW_TO_USE)
+function Page:AddHowToUse(anchor, lines)
+  anchor = self:AddHeader(anchor, Options.HOW_TO_USE)
   for index, line in ipairs(lines) do
-    anchor = self:Text(anchor, "- " .. line, nil, index == 1 and -6 or HOW_TO_GAP)
+    anchor = self:AddText(anchor, "- " .. line, nil, index == 1 and -6 or HOW_TO_GAP)
   end
   return anchor
 end
 
--- A section's header. Everything from here to the next header is that section and gets a box around it
--- (Page:LayoutSections), so every page is laid out in the same boxed sections. gap = the space under anchor.
--- Inside a group (Page:Group), its first header steps in by GROUP.indent; everything after chains from there.
+--- Start a section, down to the next header. It gets a box, or in a group a line between it and the one before
 ---@param anchor RoboTools.Anchor
 ---@param text string
 ---@param gap number|nil
 ---@return FontString header
-function Page:Header(anchor, text, gap)
-  anchor = PlaceEnableRow(self, anchor)
+function Page:AddHeader(anchor, text, gap)
+  anchor = self:PlaceEnableRow(anchor)
   local group = self.openGroup
-  local header = Core.Theme.Text(self.panel:CreateFontString(nil, "ARTWORK"), "header")
-  local place = { anchor = anchor, x = (group and anchor == group.header) and GROUP.indent or 0,
-    y = (gap or HEADER_GAP) - SECTION.space }
+  local header = Core.Theme.StyleText(self.panel:CreateFontString(nil, "ARTWORK"), "header")
+
+  -- A group's first header steps in, and everything after chains from it
+  local indent = 0
+  if group and anchor == group.header then
+    indent = GROUP.indent
+  end
+
+  local place = { anchor = anchor, x = indent, y = (gap or HEADER_GAP) - SECTION.space }
   header:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", place.x, place.y)
   header:SetText(text)
   return self:AddSection(header, place)
 end
 
--- A header a page places itself (inside a frame that lays itself out, like RT Tooltip's line editor) that
--- starts a section like Page:Header's. Leave Options.SECTION_SPACE extra room above it for the box edges.
--- place = { anchor, x, y }: where Page:Header hung the header (TOPLEFT under the anchor's BOTTOMLEFT), kept so the
--- tour can start the section lower for a while (Options/Guided.lua); a header a page placed itself has none.
-Options.SECTION_SPACE = SECTION.space
+--- Start a section at this header. place is where Page:AddHeader hung it, or nil for one the page placed itself
 ---@param header FontString
 ---@param place table|nil
 ---@return FontString header
 function Page:AddSection(header, place)
   self.sections = self.sections or {}
-  local section = { header = header, box = SectionBox(self.panel), group = self.openGroup, place = place }
+  local section = { header = header, box = CreateSectionBox(self.panel), group = self.openGroup, place = place }
   self.sections[#self.sections + 1] = section
-  -- (page.units: the sections outside a group and the groups, top to bottom: what a step of the tour lights)
-  if not section.group then self.units = self.units or {}; self.units[#self.units + 1] = section end
+  -- What a step of the tour can light: a group, or a section outside one
+  if not section.group then
+    self.units = self.units or {}
+    self.units[#self.units + 1] = section
+  end
+
   return header
 end
 
--- A group: a bigger box around the sections (Page:Header) that come after it, up to Page:EndGroup, so the
--- page shows which settings belong together. Its header is a size up from a section's. Returns the header.
+--- Start a group: a bigger box around the sections that follow, up to Page:EndGroup
 ---@param anchor RoboTools.Anchor
 ---@param text string
 ---@param gap number|nil
 ---@return FontString header
-function Page:Group(anchor, text, gap)
-  anchor = PlaceEnableRow(self, anchor)
-  local header = Core.Theme.Text(self.panel:CreateFontString(nil, "ARTWORK"), "title")
+function Page:StartGroup(anchor, text, gap)
+  anchor = self:PlaceEnableRow(anchor)
+
+  local header = Core.Theme.StyleText(self.panel:CreateFontString(nil, "ARTWORK"), "title")
   local place = { anchor = anchor, x = 0, y = (gap or HEADER_GAP) - SECTION.space - GROUP.space }
   header:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", place.x, place.y)
   header:SetText(text)
-  local group = { header = header, box = SectionBox(self.panel, GROUP.edgeAlpha), isGroup = true, place = place }
+
+  local group = { header = header, box = CreateSectionBox(self.panel, GROUP.edgeAlpha), isGroup = true, place = place }
   self.groups = self.groups or {}
   self.groups[#self.groups + 1] = group
+
   self.units = self.units or {}
   self.units[#self.units + 1] = group
   self.openGroup = group
   return header
 end
 
--- Ends the open group; returns an anchor back at the page's own left edge for what comes next
+--- End the open group. Returns an anchor back at the page's own left edge
 ---@param anchor RoboTools.Anchor
 ---@return RoboTools.Anchor
 function Page:EndGroup(anchor)
   local group = self.openGroup
   self.openGroup = nil
-  if not group or anchor == group.header then return anchor end
-  local marker = self:Marker(anchor, -GROUP.indent, 0) -- (stepped back out by the group's indent)
-  marker.rtAnchorOnly = true -- (no height of its own: a hidden last part mustn't keep its room)
+  if not group or anchor == group.header then
+    return anchor
+  end
+
+  local marker = self:AddMarker(anchor, -GROUP.indent, 0) -- back out of the group's indent
+  marker.rtAnchorOnly = true -- no height of its own, so a hidden last part doesn't keep its room
   return marker
 end
 
--- An unseen 1px frame at an offset from under `anchor`, for the next thing on the page to anchor under: where
--- a row has to start somewhere its neighbor's own edges don't give (below a dropdown, back out of an indent).
--- Without an anchor it's left unplaced, for a page that moves it around itself.
+--- Add an unseen 1px frame for the next thing to anchor to. Without an anchor, the page places it
 ---@param anchor RoboTools.Anchor|nil
 ---@param x number|nil
 ---@param y number|nil
 ---@return Frame marker
-function Page:Marker(anchor, x, y)
+function Page:AddMarker(anchor, x, y)
   local marker = CreateFrame("Frame", nil, self.panel)
   marker:SetSize(1, 1)
-  if anchor then marker:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", x or 0, y or 0) end
+  if anchor then
+    marker:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", x or 0, y or 0)
+  end
+
   return marker
 end
 
--- Green "OK" or a red error next to a box
+--- Edit rows
+
+--- Set a row's status text, green when it's ok and red when it isn't
 ---@param status FontString
 ---@param ok boolean
 ---@param text string|nil
 function Options.SetCheckStatus(status, ok, text)
   status:SetText(text or "")
-  status:SetTextColor(Options.RGB(ok and "good" or "bad"))
+  status:SetTextColor(Options.GetRGB(ok and "good" or "bad"))
 end
 
--- An edit row's small button right of its box (Page:EditRow's layout.button = spec): a click runs spec.onClick, then
--- the row loads again and the page's onChange runs; button.Refresh(rowShown) shows it while spec.shown() says so
-local function RowButton(page, box, label, spec, row)
-  local button = Options.SmallButton(page.panel, spec.text, spec.width)
+--- Make the button beside an edit row's box. A click runs spec.onClick, then loads the row again
+local function CreateRowButton(page, box, label, spec, row)
+  local button = Options.CreateSmallButton(page.panel, spec.text, spec.width)
   UI.SetDevName(button, spec.text .. " " .. label)
   button:SetPoint("LEFT", box, "RIGHT", 10, 0)
-  if spec.tip then Options.AddTip(button, nil, spec.tip, page.M) end
-  button:SetScript("OnClick", function()
-    Safe(page, spec.text .. " " .. label, spec.onClick)
-    row.Load()
-    Safe(page, "applying " .. label, page.onChange)
-  end)
-  function button.Refresh(rowShown)
-    button:SetShown(rowShown and Safe(page, "checking " .. label, spec.shown) and true or false)
+  if spec.tip then
+    Options.AddTip(button, nil, spec.tip, page.M)
   end
+
+  button:SetScript("OnClick", function()
+    RunSafely(page, spec.text .. " " .. label, spec.onClick)
+    row.Load()
+    RunSafely(page, "applying " .. label, page.onChange)
+  end)
+
+  function button.Refresh(isRowShown)
+    button:SetShown(isRowShown and RunSafely(page, "checking " .. label, spec.shown) and true or false)
+  end
+
   return button
 end
 
--- Label + edit box + status text (check(statusFontString) fills it). Saves on Enter or when you click away;
--- Esc puts the saved value back. tip = hover help on the label and box. Returns the label, for anchoring.
--- layout = the label and status look; layout.pickHint = a gray line under the pick arrow's choices (Options.PickArrow);
--- layout.hint = a gray hint in the box while it's empty (UI.SetHint); layout.width = the box's width.
--- layout.button = a small button right of the box, the status after it: { text, width, tip, onClick(), shown() }
--- (shown is asked each load; onClick runs, then the row loads again; the levers page's Reset).
+--- Make an edit row's label, blank in a list whose columns say what they are
+local function CreateEditLabel(panel, anchor, label, layout)
+  local text = Core.Theme.StyleText(panel:CreateFontString(nil, "ARTWORK"), "text")
+  text:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10)
+  text:SetWidth(layout and layout.labelWidth or LABEL_WIDTH)
+  text:SetJustifyH("LEFT")
+
+  if layout and layout.hideLabel then
+    label = ""
+  end
+
+  text:SetText(label)
+  return text
+end
+
+--- Put a row's status under its box, or after the box and its button
+local function PlaceStatus(status, box, button, layout)
+  if layout and layout.statusBelow then
+    status:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 2, -2)
+    status:SetWidth((layout.width or CONTROL_WIDTH) + STATUS_WIDTH / 2)
+  else
+    status:SetPoint("LEFT", button or box, "RIGHT", 10, 0)
+    status:SetWidth(STATUS_WIDTH - (button and layout.button.width + 10 or 0))
+  end
+
+  status:SetJustifyH("LEFT")
+end
+
+--[[
+  Put a pick arrow inside a row's box, so the player can type too.
+  Returns the arrow, and what hides it while its list has nothing to show
+]]
+local function AddRowPickArrow(page, row, getChoices, tip, layout)
+  local box = row.box
+  local arrow = AddPickArrow(box, getChoices, function(choice)
+    box:SetText(choice)
+    row.SaveTyped()
+  end, page.M, layout and layout.pickHint)
+
+  box:SetTextInsets(6, PICK_ARROW_ROOM, 0, 0)
+  if tip then
+    Options.AddTip(arrow, nil, tip, page.M, box)
+  end
+
+  local function RefreshPickArrow()
+    local hasPickHint = layout and layout.pickHint ~= nil
+    arrow:SetShown(hasPickHint or #(Core.RunSafely(page.M, "listing the choices", getChoices) or {}) > 0)
+  end
+
+  return arrow, RefreshPickArrow
+end
+
+--- Give an edit row its SetShown, which shows or hides the whole row. parts: its label, status and pick arrow
+local function AddShowToEditRow(row, parts)
+  local box, button = row.box, row.button
+  function row.SetShown(isShown)
+    parts.label:SetShown(isShown)
+    box:SetShown(isShown)
+    parts.status:SetShown(isShown)
+    if button then
+      button.Refresh(isShown)
+    end
+
+    if box.hint then
+      box.hint:SetShown(isShown and (box:GetText() or "") == "")
+    end
+
+    if parts.pickArrow then
+      if isShown then
+        parts.refreshPickArrow()
+      else
+        parts.pickArrow:SetShown(false)
+      end
+    end
+  end
+end
+
+--- Give an edit row its Load, which shows the saved value and what goes with it
+local function AddLoadToEditRow(row, parts, getter, check)
+  local box, button = row.box, row.button
+  function row.Load()
+    box:SetText(getter() or "")
+    if box.RefreshHint then
+      box.RefreshHint()
+    end
+
+    box:SetCursorPosition(0)
+    if check then
+      check(parts.status)
+    end
+
+    if parts.refreshPickArrow then
+      parts.refreshPickArrow()
+    end
+
+    if button then
+      button.Refresh(true)
+    end
+  end
+end
+
+--- Give an edit row its saving, and make its box save on Enter or a click away
+local function AddSaveToEditRow(page, row, label, getter, setter)
+  local box = row.box
+  function row.IsDirty()
+    return strtrim(box:GetText() or "") ~= strtrim(getter() or "")
+  end
+
+  --- Save what's typed, if it changed, and show the saved value back
+  function row.SaveTyped()
+    if not row.IsDirty() then
+      return
+    end
+
+    RunSafely(page, "saving " .. label, setter, box:GetText())
+    row.Load()
+    RunSafely(page, "applying " .. label, page.onChange)
+  end
+
+  box:SetScript("OnEnterPressed", function(self)
+    row.SaveTyped()
+    self:ClearFocus()
+  end)
+
+  box:SetScript("OnEscapePressed", function(self)
+    row.Load() -- back to the saved value, so leaving the box saves nothing
+    self:ClearFocus()
+  end)
+
+  box:SetScript("OnEditFocusLost", function() row.SaveTyped() end)
+end
+
+--[[
+  Add a row with a label, a text box and a status text. Returns the label, to anchor the next row to
+  layout.labelWidth, layout.width: the label's width and the box's
+  layout.hideLabel: no label, for a list whose columns say what they are
+  layout.statusBelow: the status goes under the box
+  layout.hint, layout.pickHint: a gray hint in the empty box, and one under the pick arrow's choices
+  layout.button: { text, width, tip, onClick(), shown() }, a button beside the box. shown is asked at each load
+]]
 ---@param anchor RoboTools.Anchor
 ---@param label string
 ---@param getter fun(): string
 ---@param setter fun(text: string)
 ---@param check (fun(status: FontString))|nil
 ---@param tip string|nil
----@param choices (fun(): string[])|nil a pick arrow inside the box: picking one fills the box and saves it
+---@param getChoices (fun(): string[])|nil a pick arrow inside the box: picking one fills the box and saves it
 ---@param savedKey string|nil where the setting is kept, for the dev tooltip
----@param layout table|nil { labelWidth, statusBelow, hideLabel, pickHint, hint, width, button } (all optional)
-function Page:EditRow(anchor, label, getter, setter, check, tip, choices, savedKey, layout)
-  local panel, page = self.panel, self
-  local text = Core.Theme.Text(panel:CreateFontString(nil, "ARTWORK"), "text")
-  text:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10)
-  text:SetWidth(layout and layout.labelWidth or LABEL_WIDTH)
-  text:SetJustifyH("LEFT")
-  text:SetText(layout and layout.hideLabel and "" or label) -- (hideLabel: a list whose columns say what they are)
+---@param layout table|nil
+---@return RoboTools.Anchor
+function Page:AddEditRow(anchor, label, getter, setter, check, tip, getChoices, savedKey, layout)
+  local panel = self.panel
+  local text = CreateEditLabel(panel, anchor, label, layout)
 
-  local boxWidth = layout and layout.width or CONTROL_WIDTH
-  local box = UI.TextBox(panel, boxWidth, nil, page.M)
+  local box = UI.CreateTextBox(panel, layout and layout.width or CONTROL_WIDTH, nil, self.M)
   UI.SetDevName(box, label)
   TagSetting(box, savedKey, getter)
   box:SetPoint("LEFT", text, "RIGHT", 8, 0)
-  if layout and layout.hint then UI.SetHint(box, layout.hint) end
-
-  -- (refreshPickArrow: the arrow only shows while there's a choice)
-  local row, refreshPickArrow, pickArrow = {}, nil, nil
-  local status = Core.Theme.Text(panel:CreateFontString(nil, "ARTWORK"), "text")
-  local button = layout and layout.button and RowButton(page, box, label, layout.button, row)
-  if layout and layout.statusBelow then
-    status:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 2, -2)
-    status:SetWidth(boxWidth + STATUS_WIDTH / 2)
-  else
-    status:SetPoint("LEFT", button or box, "RIGHT", 10, 0)
-    status:SetWidth(STATUS_WIDTH - (button and layout.button.width + 10 or 0))
-  end
-  status:SetJustifyH("LEFT")
-
-  if choices then -- one field: the pick arrow sits inside the box's right end (typing stays open)
-    local arrow = PickArrow(box, choices, function(choice)
-      box:SetText(choice)
-      row.Commit()
-    end, page.M, layout and layout.pickHint)
-    pickArrow = arrow
-    box:SetTextInsets(6, PICK_ARROW_ROOM, 0, 0)
-    if tip then Options.AddTip(arrow, nil, tip, page.M, box) end
-    refreshPickArrow = function()
-      arrow:SetShown(layout and layout.pickHint ~= nil
-        or #(Core.SafeCall(page.M, "listing the choices", choices) or {}) > 0)
-    end
+  if layout and layout.hint then
+    UI.SetHint(box, layout.hint)
   end
 
-  row.box = box -- (a page that puts something under the row anchors it to the box, which is taller than the label)
-  row.button = button -- (layout.button's, or nil)
-  -- Shows or hides the whole row (a page with a list of rows shows only as many as it needs)
-  function row.SetShown(shown)
-    text:SetShown(shown)
-    box:SetShown(shown)
-    status:SetShown(shown)
-    if button then button.Refresh(shown) end
-    if box.hint then box.hint:SetShown(shown and (box:GetText() or "") == "") end
-    if pickArrow then
-      if shown and refreshPickArrow then refreshPickArrow() else pickArrow:SetShown(false) end
-    end
+  local row = { box = box } -- a page anchors what's under the row to the box, which is taller than the label
+  local status = Core.Theme.StyleText(panel:CreateFontString(nil, "ARTWORK"), "text")
+  local button = layout and layout.button and CreateRowButton(self, box, label, layout.button, row)
+  row.button = button
+  PlaceStatus(status, box, button, layout)
+
+  local parts = { label = text, status = status }
+  if getChoices then
+    parts.pickArrow, parts.refreshPickArrow = AddRowPickArrow(self, row, getChoices, tip, layout)
   end
-  function row.Load()
-    box:SetText(getter() or "")
-    if box.RefreshHint then box.RefreshHint() end
-    box:SetCursorPosition(0)
-    if check then check(status) end
-    if refreshPickArrow then refreshPickArrow() end
-    if button then button.Refresh(true) end
+
+  AddShowToEditRow(row, parts)
+  AddLoadToEditRow(row, parts, getter, check)
+  AddSaveToEditRow(self, row, label, getter, setter)
+
+  if tip then
+    self:AddTextTip(text, nil, tip, box)
+    Options.AddTip(box, nil, tip, self.M)
   end
-  function row.IsDirty()
-    return strtrim(box:GetText() or "") ~= strtrim(getter() or "")
-  end
-  -- Saves what's typed (if it changed), shows the saved value back, and applies it
-  function row.Commit()
-    if not row.IsDirty() then return end
-    Safe(page, "saving " .. label, setter, box:GetText())
-    row.Load()
-    Safe(page, "applying " .. label, page.onChange)
-  end
-  box:SetScript("OnEnterPressed", function(self)
-    row.Commit()
-    self:ClearFocus()
-  end)
-  box:SetScript("OnEscapePressed", function(self)
-    row.Load() -- back to the saved value, so leaving the box saves nothing
-    self:ClearFocus()
-  end)
-  box:SetScript("OnEditFocusLost", function() row.Commit() end)
-  if tip then -- (the label's and the box's, both beside the box)
-    page:TipOver(text, nil, tip, box)
-    Options.AddTip(box, nil, tip, page.M)
-  end
-  return self:Add(text, row)
+
+  return self:AddRow(text, row)
 end
 
--- Label + a value the player can't edit + status text, lined up with EditRow's label, box and status:
--- for something found on its own (fill(value, status) fills both each time the page loads). tip = hover help
--- on the whole row. Returns the label, for anchoring.
+--- Info, check and slider rows
+
+--- Add a row with a value the player can't edit, lined up with the edit rows. fill runs each time the page loads
 ---@param anchor RoboTools.Anchor
 ---@param label string
 ---@param fill fun(value: FontString, status: FontString)
 ---@param tip string|(fun(): string)|nil
 ---@return RoboTools.Anchor
-function Page:InfoRow(anchor, label, fill, tip)
+function Page:AddInfoRow(anchor, label, fill, tip)
   local panel = self.panel
-  local text = Core.Theme.Text(panel:CreateFontString(nil, "ARTWORK"), "text")
+  local text = Core.Theme.StyleText(panel:CreateFontString(nil, "ARTWORK"), "text")
   text:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10)
   text:SetWidth(LABEL_WIDTH)
   text:SetJustifyH("LEFT")
   text:SetText(label)
 
-  -- (an edit box's typed text starts 6px inside the box: the value starts and ends where that text would)
-  local value = Core.Theme.Text(panel:CreateFontString(nil, "ARTWORK"), "text")
+  -- An edit box's text starts 6px inside the box, so the value starts there too
+  local value = Core.Theme.StyleText(panel:CreateFontString(nil, "ARTWORK"), "text")
   value:SetPoint("LEFT", text, "RIGHT", 14, 0)
   value:SetWidth(CONTROL_WIDTH - 6)
   value:SetJustifyH("LEFT")
   value:SetWordWrap(false)
 
-  local status = Core.Theme.Text(panel:CreateFontString(nil, "ARTWORK"), "text")
+  local status = Core.Theme.StyleText(panel:CreateFontString(nil, "ARTWORK"), "text")
   status:SetPoint("LEFT", value, "RIGHT", 10, 0)
   status:SetWidth(STATUS_WIDTH)
   status:SetJustifyH("LEFT")
 
-  -- (the row's tip, or else the value in full on a pause when it's cut)
+  -- With a tip, a cut value shows in full only when that tip doesn't, like with help tooltips off
   if tip then
     local hoverArea = CreateFrame("Frame", nil, panel)
     hoverArea:SetPoint("TOPLEFT", text, "TOPLEFT")
@@ -436,69 +545,83 @@ function Page:InfoRow(anchor, label, fill, tip)
   else
     UI.AddTip(value, { kind = "reveal", module = self.M, context = "showing a setting's full value" })
   end
+
   local page = self
-  return self:Add(text, { Load = function() Safe(page, "showing " .. label, fill, value, status) end })
+  return self:AddRow(text, {
+    Load = function()
+      RunSafely(page, "showing " .. label, fill, value, status)
+    end,
+  })
 end
 
-local CHECKBOX_ROW = UI.CHECKBOX_SIZE + 4 -- a checkbox row's height: the box and a little air
-Options.CHECKBOX_ROW = CHECKBOX_ROW -- (the Suite's Enable row on every module page is the same height)
+--- Add a check row's tip, on its box and on the label
+local function AddCheckTip(page, checkbox, text, tip, getter)
+  if type(tip) ~= "table" then
+    local labelArea = page:AddTextTip(text, nil, tip)
+    Options.AddTip(checkbox, nil, tip, page.M, labelArea)
+    return
+  end
 
--- Checkbox that saves on click. after() runs next (default: the page's onChange). tip = hover help on the
--- box and its label: a text, or { toggles = "<thing>", text = a line under it (or a function) } for the tip every
--- checkbox is moving to: "Enable <thing>" / "Disable <thing>" by the box's state (Options.ToggleTitle), sitting on
--- the box (its data = Options.AddTip's). Returns the row's holder frame (for anchoring); the checkbox is
--- holder.check, the row holder.row.
+  local function GetTitle()
+    return Options.BuildToggleTitle(tip.toggles, getter())
+  end
+
+  local labelArea = CreateFrame("Frame", nil, page.panel)
+  labelArea:SetAllPoints(text)
+  text.rtTipHover = labelArea
+
+  -- Both tips sit at the row's end, past the label, so neither covers the row
+  Options.AddTip(labelArea, GetTitle, tip.text, page.M, nil, tip.data)
+  Options.AddTip(checkbox, GetTitle, tip.text, page.M, labelArea, tip.data)
+end
+
+--- Add a checkbox that saves on click. A tip with toggles = "<thing>" says Enable or Disable by the box's state
 ---@param anchor RoboTools.Anchor
 ---@param label string
 ---@param getter fun(): boolean
----@param setter fun(on: boolean)
----@param after (fun())|nil
+---@param setter fun(isOn: boolean)
+---@param onSaved (fun())|nil
 ---@param tip string|(fun(): string)|{ toggles: string, text: string|fun(): string, data: fun(): boolean }|nil
 ---@param savedKey string|nil where the setting is kept, for the dev tooltip
 ---@return Frame holder
-function Page:CheckRow(anchor, label, getter, setter, after, tip, savedKey)
+function Page:AddCheckRow(anchor, label, getter, setter, onSaved, tip, savedKey)
   local panel = self.panel
-  after = after or self.onChange
+  onSaved = onSaved or self.onChange
   local holder = CreateFrame("Frame", nil, panel)
   holder:SetSize(CHECKBOX_ROW, CHECKBOX_ROW)
   holder:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -4)
   local row = {}
-  local checkbox = UI.Checkbox(holder, nil, self.M)
+
+  local checkbox = UI.CreateCheckbox(holder, nil, self.M)
   UI.SetDevName(checkbox, label)
   TagSetting(checkbox, savedKey, getter)
   checkbox:SetPoint("LEFT", holder, "LEFT", 0, 0)
   holder.check, holder.row = checkbox, row
-  local text = Core.Theme.Text(panel:CreateFontString(nil, "ARTWORK"), "text")
+
+  local text = Core.Theme.StyleText(panel:CreateFontString(nil, "ARTWORK"), "text")
   text:SetPoint("LEFT", checkbox, "RIGHT", 6, 0)
   text:SetText(label)
   holder.label = text
+
   local page = self
   function row.Load() checkbox:SetChecked(getter()) end
-  if type(tip) == "table" then
-    -- (the flipping tip: "Enable <thing>" / "Disable <thing>" by the box's state, tip.text under it; the box's
-    -- and the label's both sit at the row's end, past the label, so it never covers the row)
-    local function Title() return Options.ToggleTitle(tip.toggles, getter()) end
-    local labelArea = CreateFrame("Frame", nil, panel)
-    labelArea:SetAllPoints(text)
-    text.rtTipHover = labelArea
-    Options.AddTip(labelArea, Title, tip.text, page.M, nil, tip.data)
-    Options.AddTip(checkbox, Title, tip.text, page.M, labelArea, tip.data)
-  elseif tip then -- (the box's and the label's, both beside the label: the row's end)
-    local labelArea = page:TipOver(text, nil, tip)
-    Options.AddTip(checkbox, nil, tip, page.M, labelArea)
+
+  if tip then
+    AddCheckTip(page, checkbox, text, tip, getter)
   end
+
   checkbox:SetScript("OnClick", function(self)
-    local on = self:GetChecked() and true or false
-    Safe(page, "saving " .. label, function()
-      setter(on)
-      after()
+    local isOn = self:GetChecked() and true or false
+    RunSafely(page, "saving " .. label, function()
+      setter(isOn)
+      onSaved()
     end)
   end)
-  return self:Add(holder, row)
+
+  return self:AddRow(holder, row)
 end
 
--- Label + slider + percent text, saving as it moves. after() runs on each step (default: the page's
--- onChange). tip = hover help.
+--- Add a row with a slider and its percent, saving as it moves
 ---@param anchor RoboTools.Anchor
 ---@param label string
 ---@param minValue number
@@ -506,50 +629,56 @@ end
 ---@param step number
 ---@param getter fun(): number
 ---@param setter fun(value: number)
----@param after (fun())|nil
+---@param onSaved (fun())|nil
 ---@param tip string|nil
 ---@param savedKey string|nil where the setting is kept, for the dev tooltip
 ---@return RoboTools.Anchor
-function Page:SliderRow(anchor, label, minValue, maxValue, step, getter, setter, after, tip, savedKey)
+function Page:AddSliderRow(anchor, label, minValue, maxValue, step, getter, setter, onSaved, tip, savedKey)
   local panel = self.panel
-  after = after or self.onChange
+  onSaved = onSaved or self.onChange
   local row = {}
-  local text = Core.Theme.Text(panel:CreateFontString(nil, "ARTWORK"), "text")
+  local text = Core.Theme.StyleText(panel:CreateFontString(nil, "ARTWORK"), "text")
   text:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -12)
   text:SetWidth(LABEL_WIDTH)
   text:SetJustifyH("LEFT")
   text:SetText(label)
 
-  local slider = UI.Slider(panel, CONTROL_WIDTH, minValue, maxValue, step, self.M)
+  local slider = UI.CreateSlider(panel, CONTROL_WIDTH, minValue, maxValue, step, self.M)
   UI.SetDevName(slider, label)
   TagSetting(slider, savedKey, getter)
   slider:SetPoint("LEFT", text, "RIGHT", 8, 0)
 
-  local percentText = Core.Theme.Text(panel:CreateFontString(nil, "ARTWORK"), "header")
+  local percentText = Core.Theme.StyleText(panel:CreateFontString(nil, "ARTWORK"), "header")
   percentText:SetPoint("LEFT", slider, "RIGHT", 10, 0)
-  if tip then self:TipOver(text, nil, tip, percentText) end -- (at the row's end)
-  local function ShowPercent(value) percentText:SetText(("%d%%"):format(math.floor(value * 100 + 0.5))) end
+  if tip then
+    self:AddTextTip(text, nil, tip, percentText)
+  end
 
-  local loading, page = false, self -- loading = Load is setting the slider: show it, don't save it
+  local function ShowPercent(value)
+    percentText:SetText(("%d%%"):format(math.floor(value * 100 + 0.5)))
+  end
+
+  local isLoading, page = false, self -- isLoading: Load is setting the slider, so don't save it
   slider:SetScript("OnValueChanged", function(_, value)
-    value = math.floor(value / step + 0.5) * step -- (snapped to a step: dragging can land in between)
+    value = math.floor(value / step + 0.5) * step -- a drag can land between two steps
     ShowPercent(value)
-    if loading then return end
-    Safe(page, "saving " .. label, function()
+    if isLoading then
+      return
+    end
+
+    RunSafely(page, "saving " .. label, function()
       setter(value)
-      after()
+      onSaved()
     end)
   end)
+
   function row.Load()
-    loading = true
+    isLoading = true
     slider:SetValue(getter())
     ShowPercent(getter())
-    loading = false
+    isLoading = false
   end
-  text.row = row -- (the label is what comes back, for anchoring: its row rides on it)
-  return self:Add(text, row)
+
+  text.row = row -- callers get the label back, and its row goes along on it
+  return self:AddRow(text, row)
 end
-
--- (The dropdown, Options.Dropdown, is Options/Dropdown.lua's; the profile section, Page:ProfileSection, is
--- Options/Profiles.lua's.)
-

@@ -1,38 +1,35 @@
--- RT Item Flags (RoboTools: TSM Enhancement Suite module; its window is the Flag Editor): read the logic behind
--- every RoboTools flag as Python, one part per line, with each line's live value for a test item, and write your
--- own sources the same way. The three default flags and everything they read are read-only: a player copies
--- one into a source of their own to change it.
--- Values come from TSM itself (TSM_API.GetCustomPriceValue on each part's own TSM text), so they always match
--- TSM. The default logic's formulas TSM doesn't keep (RT Setup writes only a short list) are typed into that
--- text from the Suite's (Core.Prices), levers as numbers. Writing into TSM (Save, Delete, Undo last save) always
--- asks first, keeps a backup, then reloads.
--- Files, logic (they never make frames): Python.lua and Compile.lua (the language layer, on the core's
--- Logic/Lang.lua), this file (the defaults, values, the test item), Edit.lua (names, cells, Run, saving and undo).
--- Files, UI: Window.lua (what the window shows and does), Frame.lua (its frames), Options.lua (its settings page).
+--[[
+  RT Item Flags: the logic behind every RoboTools flag, shown as Python in the Flag Editor, and the player's own
+  sources. The defaults are read-only: a player copies one to change it.
+]]
 
 local _, ns = ...
 local Core = ns.Core
 local TSM = Core.TSM
 local Lang = ns.Core.Logic.Lang
 
--- ============================================================================
--- Saved settings: RoboTools_TSMSuiteDB.modules.RTItemFlags (account-wide, like TSM's custom sources; the key was
--- ItemLogic until the module took its RT name, the root migration 3 in Suite.lua moves it)
---   schema = 3 (1: first saved settings;
---     2: the window's saved size follows its new frame name;
---     3: Undo last save's backups move to their own saved table, Core.Backups' sources shelf: global.undo is set
---     aside as global.backupsToMove = { entries } and the login moves it there; never reuse undo)
---   global.testItem = the last test item's link
---   global.sizes = { [window name] = { width, height } } the window's grip keeps its size here
---   global.backupsToMove = the old undo list, until the login after the upgrade moves it (only while the backups'
---     table can't take it: one a newer version saved)
---   Undo last save's backups (not here since schema 3): the entries of Core.Backups' sources shelf, offered in
---     Edit.lua, newest first, 10 kept: { label, date, sources = { [name] = { text, format } or { gone = true } } },
---     what every source a save or delete touched held just before (the backup "Undo last save" puts back)
---   global.report = the chat line to say after the reload that wrote into TSM (said once, then cleared)
--- ============================================================================
+--[[
+  Saved settings, account-wide
+  global.testItem: the last test item's link
+  global.sizes: { [window name] = { width, height } }
+  global.report: the chat line to say after the reload that wrote into TSM
+  global.backupsToMove: the old undo list, until a login can move it to Core.Backups
+  global.undo: that list's name before schema 3. Never reuse it
+]]
 
--- What migration 2 renames (frozen: migrations never change): the window's old frame name, which keyed global.sizes
+local FORMAT_KINDS = { gold = true, number = true, pct = true }
+-- A source with one of these in its name shows as a number when it has no TSM format
+local NUMBER_SOURCE_WORDS = { "num", "rate", "sold", "quality", "level", "pct", "qty", "count" }
+local NO_VALUE_TEXT = "-"
+local COMPARE = {
+  [">="] = function(a, b) return a >= b end,
+  [">"] = function(a, b) return a > b end,
+  ["<="] = function(a, b) return a <= b end,
+  ["<"] = function(a, b) return a < b end,
+  ["=="] = function(a, b) return a == b end,
+}
+
+-- The window's frame name before and after migration 2 (frozen: a migration never changes)
 local OLD_SIZE_KEY, SIZE_KEY = "RoboToolsItemLogic", "RoboTools_RTItemFlagsWindow"
 
 local M = Core:NewModule("RTItemFlags", {
@@ -40,393 +37,565 @@ local M = Core:NewModule("RTItemFlags", {
   description = "Read the logic behind every RoboTools flag, and write your own, in Python.",
   schema = 3,
   migrations = {
-    -- 2: the window's saved size moves to its new frame name (a size already saved under the new name wins). A new
-    -- install has no global table yet.
+    -- The window's saved size moves to its new frame name
     [2] = function(saved)
       local sizes = type(saved.global) == "table" and saved.global.sizes
-      if type(sizes) ~= "table" or sizes[OLD_SIZE_KEY] == nil then return end
-      if sizes[SIZE_KEY] == nil then sizes[SIZE_KEY] = sizes[OLD_SIZE_KEY] end
+      if type(sizes) ~= "table" or sizes[OLD_SIZE_KEY] == nil then
+        return
+      end
+
+      if sizes[SIZE_KEY] == nil then
+        sizes[SIZE_KEY] = sizes[OLD_SIZE_KEY]
+      end
+
       sizes[OLD_SIZE_KEY] = nil
     end,
-    -- 3: Undo last save's backups leave the main settings for their own saved table. Here the list is only set
-    -- aside, as it was, under backupsToMove; the login moves it onto Core.Backups' sources shelf (Edit.lua,
-    -- M:OnSettingsLoaded). Never reuse undo. (A new install has none.)
+    -- The old undo list is set aside until a login moves it to Core.Backups
     [3] = function(saved)
       local global = saved.global
-      if type(global) ~= "table" then return end
+      if type(global) ~= "table" then
+        return
+      end
+
       if global.undo ~= nil then
         global.backupsToMove = { entries = type(global.undo) == "table" and global.undo or {} }
       end
+
       global.undo = nil
     end,
   },
   profiles = false,
-  devOnly = true, -- (not for players yet: only the dev copy runs it, Core.IsHidden)
+  devOnly = true, -- only the dev copy runs it for now
   defaults = { global = { sizes = {} }, profile = {} },
-  -- (Undo last save's older backups, while they still wait to move to their own table, stay through Reset RoboTools
-  -- Settings, Core/Engine/Reset.lua)
+  -- The old undo list stays through a settings reset while it waits to move
   keepGlobal = { Core.Backups.WAITING_KEY },
 })
 ns.RTItemFlags = M
 
-local FORMAT_KINDS = { gold = true, number = true, pct = true } -- the ways TSM shows a source's value
-
--- The default logic's formulas TSM doesn't keep (RT Setup writes only the short list into TSM; the Suite has the
--- rest, Core.Prices), as TSM text with the levers typed in: { [name] = string }. Then TSM's own custom sources.
-local function SuiteOnly()
-  local tsmSources, only = TSM.CustomSourceStrings(), {}
-  for name, text in pairs(Core.Prices.FormulaTexts()) do
-    if not tsmSources[name] then only[name] = text end
+--- Get the default logic's formulas that TSM doesn't keep, { [name] = text }, and TSM's own sources
+local function GetSuiteOnlySources()
+  local tsmSources, suiteOnlySources = TSM.GetCustomSourceStrings(), {}
+  for name, text in pairs(Core.Prices.GetFormulaTexts()) do
+    if not tsmSources[name] then
+      suiteOnlySources[name] = text
+    end
   end
-  return only, tsmSources
+
+  return suiteOnlySources, tsmSources
 end
 
--- Every custom source, { [name] = string }: TSM's, and the default logic's that TSM doesn't keep
-function M.Sources()
-  local only, tsmSources = SuiteOnly()
+--- Get every custom source, { [name] = text }, TSM's and the default logic's
+function M.GetSources()
+  local suiteOnlySources, tsmSources = GetSuiteOnlySources()
   local sources = {}
   for name, text in pairs(tsmSources) do sources[name] = text end
-  for name, text in pairs(only) do sources[name] = text end
+  for name, text in pairs(suiteOnlySources) do sources[name] = text end
   return sources
 end
 
-M.drafts = {} -- new sources not saved yet: name -> true, or the cell text it was copied from
-M.cells = {} -- this session's edited cell text per source (kept while you switch between sources)
+-- New sources not saved yet: [name] = true, or the cell text it was copied from
+M.drafts = {}
 
-local parsedByText = {} -- source text -> { tree } or { err, position }
+-- This session's edited cell text per source
+M.cells = {}
 
--- The parsed tree for a source's text: { tree }, or { err, position } when it doesn't read (kept per text, so a
--- source is parsed once a session)
-function M.Tree(text)
+-- [source text] = { tree } or { reason, position }
+local parsedByText = {}
+
+--- Parse a source's text: { tree }, or { reason, position } when it doesn't read
+function M.ParseTree(text)
   local entry = parsedByText[text]
   if not entry then
-    local tree, err, position = Lang.Parse(text)
-    entry = { tree = tree, err = err, position = position }
+    local tree, reason, position = Lang.Parse(text)
+    entry = { tree = tree, reason = reason, position = position }
     parsedByText[text] = entry
   end
+
   return entry
 end
 
--- Sources that read `name` directly, a-z
-function M.UsedBy(name)
-  local users = {}
-  for other, text in pairs(M.Sources()) do
-    local entry = M.Tree(text)
-    if other ~= name and entry.tree and Lang.Names(entry.tree)[name] then users[#users + 1] = other end
+--- List the sources that read this one directly
+function M.GetSourceReaders(name)
+  local readers = {}
+  for otherName, text in pairs(M.GetSources()) do
+    local entry = M.ParseTree(text)
+    if otherName ~= name and entry.tree and Lang.CollectNames(entry.tree)[name] then
+      readers[#readers + 1] = otherName
+    end
   end
-  table.sort(users)
-  return users
+
+  table.sort(readers)
+  return readers
 end
 
--- ============================================================================
--- Defaults: the RoboTools flags and everything they read, all the way down, and the rest of the default logic
--- (read-only)
--- ============================================================================
+--- Defaults
 
--- { [name] = "flag" or "helper" } for every default source: the three flags (under their new or old name), then
--- every source they read, and those read, and so on, then the default logic's other formulas.
-function M.Defaults()
-  local sources = M.Sources()
-  local defaults, queue = {}, {}
-  for _, flagKey in ipairs(Core.Flags.Keys()) do
-    for _, name in ipairs(Core.Flags.Names(flagKey)) do
+--- Add every flag's own source, under each name it goes by, to the defaults and the queue
+local function AddFlagSources(defaults, queue, sources)
+  for _, flagKey in ipairs(Core.Flags.GetKeys()) do
+    for _, name in ipairs(Core.Flags.GetNames(flagKey)) do
       if sources[name] and not defaults[name] then
         defaults[name] = "flag"
         queue[#queue + 1] = name
       end
     end
   end
+end
+
+--- Add the sources one of the defaults reads
+local function AddReadSources(defaults, queue, sources, name)
+  local entry = M.ParseTree(sources[name])
+  if not entry.tree then
+    return
+  end
+
+  for dependency in pairs(Lang.CollectNames(entry.tree)) do
+    if sources[dependency] and not defaults[dependency] then
+      defaults[dependency] = "helper"
+      queue[#queue + 1] = dependency
+    end
+  end
+end
+
+--- Find every default source: { [name] = "flag" or "helper" }
+function M.GetDefaults()
+  local sources = M.GetSources()
+  local defaults, queue = {}, {}
+  AddFlagSources(defaults, queue, sources)
+
+  -- Every source they read, what those read, and so on
   local index = 1
   while queue[index] do
-    local entry = M.Tree(sources[queue[index]])
-    if entry.tree then
-      for dependency in pairs(Lang.Names(entry.tree)) do
-        if sources[dependency] and not defaults[dependency] then
-          defaults[dependency] = "helper"
-          queue[#queue + 1] = dependency
-        end
-      end
-    end
+    AddReadSources(defaults, queue, sources, queue[index])
     index = index + 1
   end
-  -- (every other name of the default logic too: the Suite's formulas are defaults whether a flag reads them or not)
-  for name in pairs(Core.Prices.FormulaTexts()) do
-    if sources[name] and not defaults[name] then defaults[name] = "helper" end
+
+  -- The default logic's other formulas
+  for name in pairs(Core.Prices.GetFormulaTexts()) do
+    if sources[name] and not defaults[name] then
+      defaults[name] = "helper"
+    end
   end
+
   return defaults
 end
 
--- Whether a source is a default (read-only: a player copies it instead of changing it)
 function M.IsDefault(name)
-  return M.Defaults()[name] ~= nil
+  return M.GetDefaults()[name] ~= nil
 end
 
--- The list for the window: { defaults = { flag names in suggestion order, then the helpers a-z },
--- yours = { every other source a-z, then new ones not saved yet } }
-function M.Listing()
-  local kinds, sources = M.Defaults(), M.Sources()
-  local flags, helpers, yours = {}, {}, {}
+--- List the window's sources: { defaults, yours }
+function M.GetListing()
+  local kinds, sources = M.GetDefaults(), M.GetSources()
+  local defaultNames, helpers, yourSources = {}, {}, {}
   for name in pairs(sources) do
     if kinds[name] == "helper" then
       helpers[#helpers + 1] = name
     elseif not kinds[name] then
-      yours[#yours + 1] = name
+      yourSources[#yourSources + 1] = name
     end
   end
+
   for name in pairs(M.drafts) do
-    if not sources[name] then yours[#yours + 1] = name end
-  end
-  for _, flagKey in ipairs(Core.Flags.Keys()) do
-    for _, name in ipairs(Core.Flags.Names(flagKey)) do
-      if kinds[name] == "flag" then flags[#flags + 1] = name end
+    if not sources[name] then
+      yourSources[#yourSources + 1] = name
     end
   end
-  table.sort(helpers)
-  table.sort(yours)
-  for _, name in ipairs(helpers) do flags[#flags + 1] = name end
-  return { defaults = flags, yours = yours }
-end
 
--- ============================================================================
--- Values
--- ============================================================================
-
--- With unsaved text (extra = { [name] = TSM text } from a cell being run): fn(name) -> the TSM text to use
--- instead of that source, for every unsaved one and every source that reads one (all the way down), so values
--- and checks see them before they're saved. The default logic's formulas TSM doesn't keep are typed in the same way,
--- so TSM can work them out. nil = nothing unsaved and nothing missing.
-function M.Subst(extra)
-  local pending = SuiteOnly()
-  for name, text in pairs(extra or {}) do pending[name] = text end
-  if not next(pending) then return nil end
-  local sources = M.Sources()
-  local memo, visiting = {}, {}
-  local function Text(name)
-    if memo[name] ~= nil then return memo[name] or nil end
-    if visiting[name] then return nil end
-    local sourceText = pending[name] or sources[name]
-    if not sourceText then return nil end
-    visiting[name] = true
-    local result = false
-    local entry = M.Tree(sourceText)
-    if pending[name] then
-      result = entry.tree and Lang.ToTSM(entry.tree, Text) or sourceText
-    elseif entry.tree then
-      for dependency in pairs(Lang.Names(entry.tree)) do
-        if (pending[dependency] or sources[dependency]) and Text(dependency) then
-          result = Lang.ToTSM(entry.tree, Text)
-          break
-        end
+  for _, flagKey in ipairs(Core.Flags.GetKeys()) do
+    for _, name in ipairs(Core.Flags.GetNames(flagKey)) do
+      if kinds[name] == "flag" then
+        defaultNames[#defaultNames + 1] = name
       end
     end
+  end
+
+  table.sort(helpers)
+  table.sort(yourSources)
+
+  for _, name in ipairs(helpers) do defaultNames[#defaultNames + 1] = name end
+  return { defaults = defaultNames, yours = yourSources }
+end
+
+--- Values
+
+--- Check whether a tree reads a source whose text has to be put in
+local function DoesReadSubstituted(tree, pendingSources, sources, getSubstituteText)
+  for dependency in pairs(Lang.CollectNames(tree)) do
+    if (pendingSources[dependency] or sources[dependency]) and getSubstituteText(dependency) then
+      return true
+    end
+  end
+
+  return false
+end
+
+--[[
+  Create callback(name), which gives the TSM text to put in for a source: one TSM lacks or has older text of, or one
+  that reads such a source. It's nil when nothing needs putting in
+]]
+function M.CreateSubstitute(extraSources)
+  local pendingSources = GetSuiteOnlySources()
+  for name, text in pairs(extraSources or {}) do pendingSources[name] = text end
+  if not next(pendingSources) then
+    return nil
+  end
+
+  local sources = M.GetSources()
+  -- false for a source that needs nothing put in
+  local textByName, visiting = {}, {}
+  local function GetSubstituteText(name)
+    if textByName[name] ~= nil then
+      return textByName[name] or nil
+    end
+
+    -- Sources that read each other would go round for ever
+    if visiting[name] then
+      return nil
+    end
+
+    local sourceText = pendingSources[name] or sources[name]
+    if not sourceText then
+      return nil
+    end
+
+    visiting[name] = true
+    local substituteText = false
+    local tree = M.ParseTree(sourceText).tree
+    if pendingSources[name] then
+      substituteText = sourceText
+      if tree then
+        substituteText = Lang.WriteTSM(tree, GetSubstituteText)
+      end
+    elseif tree and DoesReadSubstituted(tree, pendingSources, sources, GetSubstituteText) then
+      substituteText = Lang.WriteTSM(tree, GetSubstituteText)
+    end
+
     visiting[name] = nil
-    memo[name] = result
-    return result or nil
+    textByName[name] = substituteText
+    return substituteText or nil
   end
-  return Text
+
+  return GetSubstituteText
 end
 
--- What kind of value a part gives, for showing it: "gold", "pct" or "number"
-local NUMBER_SOURCE_WORDS = { "num", "rate", "sold", "quality", "level", "pct", "qty", "count" }
-function M.Kind(node, formats)
-  local kind = node.kind
-  if kind == "money" then return "gold" end
-  if kind == "num" then return "number" end
-  if kind == "neg" then return M.Kind(node.arg, formats) end
-  if kind == "var" then
-    local format = formats and formats[node.value]
-    if format then return format == "pct" and "pct" or (format == "number" and "number" or "gold") end
-    for _, word in ipairs(NUMBER_SOURCE_WORDS) do
-      if node.value:find(word, 1, true) then return "number" end
+--- Work out a source's kind from its TSM format, else from the words in its name
+local function GetSourceKind(name, formats)
+  local format = formats and formats[name]
+  if format then
+    return FORMAT_KINDS[format] and format or "gold"
+  end
+
+  for _, word in ipairs(NUMBER_SOURCE_WORDS) do
+    if name:find(word, 1, true) then
+      return "number"
     end
-    return "gold"
   end
-  if kind == "op" then
-    if node.operator == "%" then return M.Kind(node.right, formats) end
-    if node.operator == "^" then return "number" end
-    if node.operator == "*" or node.operator == "/" then
-      if node.left.kind == "num" then return M.Kind(node.right, formats) end
-      return M.Kind(node.left, formats)
-    end
-    return M.Kind(node.left, formats)
-  end
-  if Lang.IsIf(node) then
-    local segments = Lang.Chain(node)
-    return M.Kind(segments[1].value, formats)
-  end
-  if node.value == "convert" then return "gold" end
-  if Lang.FUNCTIONS[node.value] then return M.Kind(node.args[1], formats) end
-  return M.Kind({ kind = "var", value = node.value }, formats) -- a source with an item argument
-end
 
--- A value as text: whole, or two decimals with no trailing zeros. (The Python view has a NumberText of its own that
--- keeps six: it writes a number into code, this one shows a value.)
-local function NumberText(number)
-  if number == math.floor(number) then return tostring(number) end
-  return (("%.2f"):format(number):gsub("0+$", ""):gsub("%.$", ""))
-end
-
--- Every source's TSM format ("gold" / "number" / "pct"), with extra = { [name] = format } on top
-function M.Formats(extra)
-  local formats = TSM.CustomSources()
-  local suiteFormats = Core.Prices.Formats()
-  for name in pairs(SuiteOnly()) do formats[name] = suiteFormats[name] or "gold" end
-  for name, format in pairs(extra or {}) do formats[name] = format end
-  return formats
-end
-
--- A source's format: TSM's, or the Suite's for a default TSM doesn't keep (gold when there's none); for a new one,
--- what its formula gives when tree is passed ("30" -> number), else gold like TSM
-function M.FormatOf(name, tree)
-  if M.Sources()[name] then return M.Formats()[name] or "gold" end
-  if tree then
-    local kind = M.Kind(tree, M.Formats())
-    if FORMAT_KINDS[kind] then return kind end
-  end
   return "gold"
 end
 
--- A value as text for its kind (gold: 12g 34s, pct: 93%, number: 30), or "-" when there's none
-local NO_VALUE_TEXT = "-"
-function M.Format(value, kind)
-  if type(value) ~= "number" then return NO_VALUE_TEXT end
-  if kind == "gold" then return Core.Item.MoneyText(value) end
-  if kind == "pct" then return NumberText(value) .. "%" end
-  return NumberText(value)
+--- Work out what kind of value two sides and their operator give
+local function GetOperationKind(node, formats)
+  if node.operator == "%" then
+    return M.GetValueKind(node.right, formats)
+  end
+
+  if node.operator == "^" then
+    return "number"
+  end
+
+  -- In 2 * dbmarket the plain number only scales the other side
+  if (node.operator == "*" or node.operator == "/") and node.left.kind == "num" then
+    return M.GetValueKind(node.right, formats)
+  end
+
+  return M.GetValueKind(node.left, formats)
 end
 
-local COMPARE = {
-  [">="] = function(a, b) return a >= b end, [">"] = function(a, b) return a > b end,
-  ["<="] = function(a, b) return a <= b end, ["<"] = function(a, b) return a < b end,
-  ["=="] = function(a, b) return a == b end,
-}
+--- Work out what kind of value a part gives: "gold", "pct" or "number"
+function M.GetValueKind(node, formats)
+  local kind = node.kind
+  if kind == "money" then
+    return "gold"
+  end
 
--- A source's lines for the window: Lang's Python lines plus, with a test item, each line's value text
--- (empty = true when TSM has no value), for "if" lines the comparison as text and verdict = "yes" / "no" /
--- "none" (a side has no value), and dim = true for branches TSM didn't take.
--- Returns lines, or nil + error + position when the source can't be read.
--- text may also be a tree (a cell's compiled formula); extra = a cell's unsaved text (see M.Subst);
--- rename = how names read (Python.rename); extraFormats = a cell's formats for names TSM doesn't have yet
-function M.View(text, itemString, extra, rename, extraFormats)
-  local tree
-  if type(text) == "table" then
-    tree = text
+  if kind == "num" then
+    return "number"
+  end
+
+  if kind == "neg" then
+    return M.GetValueKind(node.arg, formats)
+  end
+
+  if kind == "var" then
+    return GetSourceKind(node.value, formats)
+  end
+
+  if kind == "op" then
+    return GetOperationKind(node, formats)
+  end
+
+  if Lang.IsIf(node) then
+    local segments = Lang.GetChain(node)
+    return M.GetValueKind(segments[1].value, formats)
+  end
+
+  if node.value == "convert" then
+    return "gold"
+  end
+
+  if Lang.FUNCTIONS[node.value] then
+    return M.GetValueKind(node.args[1], formats)
+  end
+
+  return GetSourceKind(node.value, formats)
+end
+
+--- Write a number whole, or with up to two decimals
+local function WriteNumber(number)
+  if number == math.floor(number) then
+    return tostring(number)
+  end
+  return (("%.2f"):format(number):gsub("0+$", ""):gsub("%.$", ""))
+end
+
+--- Get every source's TSM format, with extraFormats on top
+function M.GetFormats(extraFormats)
+  local formats = TSM.GetCustomSources()
+  local suiteFormats = Core.Prices.GetFormats()
+  for name in pairs(GetSuiteOnlySources()) do
+    formats[name] = suiteFormats[name] or "gold"
+  end
+
+  for name, format in pairs(extraFormats or {}) do formats[name] = format end
+  return formats
+end
+
+--- Get a source's format. A new one's comes from tree, its formula, when given, and gold is the fallback
+function M.GetFormat(name, tree)
+  if M.GetSources()[name] then
+    return M.GetFormats()[name] or "gold"
+  end
+
+  if tree then
+    local kind = M.GetValueKind(tree, M.GetFormats())
+    if FORMAT_KINDS[kind] then
+      return kind
+    end
+  end
+
+  return "gold"
+end
+
+--- Write a value as text for its kind
+function M.FormatValue(value, kind)
+  if type(value) ~= "number" then
+    return NO_VALUE_TEXT
+  end
+
+  if kind == "gold" then
+    return Core.Item.GetMoneyText(value)
+  end
+
+  if kind == "pct" then
+    return WriteNumber(value) .. "%"
+  end
+
+  return WriteNumber(value)
+end
+
+--[[
+  The values for one test item, worked out as the lines ask for them. reader = { itemString, substitute, formats,
+  chains, values = { [node] = value or false }, takenBranches = { [node] = branch } }
+]]
+
+--- Get a node's value for the test item, asking the price provider once
+local function GetNodeValue(reader, node)
+  if reader.values[node] == nil then
+    local text = Lang.WriteTSM(node, reader.substitute)
+    reader.values[node] = Core.Prices.GetProvidedValue(text, reader.itemString) or false
+  end
+
+  return reader.values[node] or nil
+end
+
+--- Find which comparison is true first: one past the last for else, 0 when a side has no value
+local function FindTakenSegment(reader, segments)
+  for branch, segment in ipairs(segments) do
+    local left, right = GetNodeValue(reader, segment.left), GetNodeValue(reader, segment.right)
+    if not (left and right) then
+      return 0
+    end
+
+    if COMPARE[segment.operator](left, right) then
+      return branch
+    end
+  end
+
+  return #segments + 1
+end
+
+--- Find which of first()'s arguments TSM takes, the first with a value, or 0
+local function FindTakenArgument(reader, arguments)
+  for branch, argument in ipairs(arguments) do
+    if GetNodeValue(reader, argument) then
+      return branch
+    end
+  end
+
+  return 0
+end
+
+--- Find the branch TSM takes in a condition or first(). 0 means nothing taken, so TSM gives no value
+local function FindTakenBranch(reader, owner)
+  if reader.takenBranches[owner] ~= nil then
+    return reader.takenBranches[owner]
+  end
+
+  local takenBranch = 0
+  if Lang.IsIf(owner) then
+    takenBranch = FindTakenSegment(reader, reader.chains[owner] or Lang.GetChain(owner))
+  elseif owner.value == "first" then
+    takenBranch = FindTakenArgument(reader, owner.args)
+  end
+
+  reader.takenBranches[owner] = takenBranch
+  return takenBranch
+end
+
+--- Dim a line that sits in a branch TSM didn't take
+local function MarkDimLine(reader, line)
+  for _, guard in ipairs(line.guards or {}) do
+    if FindTakenBranch(reader, guard.node) ~= guard.branch then
+      line.isDim = true
+      return
+    end
+  end
+end
+
+--- Give an "if" line its two values and whether it's true
+local function AddComparisonResult(reader, line)
+  local segment = line.comparison.segment
+  local left, right = GetNodeValue(reader, segment.left), GetNodeValue(reader, segment.right)
+
+  -- A plain number wins over gold: a uvar with no TSM format shows as gold, so 30 would read "30c"
+  local kind = M.GetValueKind(segment.left, reader.formats)
+  if kind == "gold" then
+    kind = M.GetValueKind(segment.right, reader.formats)
+  end
+
+  if not (left and right) then
+    line.comparisonResult = "none"
   else
-    local entry = M.Tree(text)
-    if not entry.tree then return nil, entry.err, entry.position end
+    local isTrue = COMPARE[segment.operator](left, right)
+    line.comparisonResult = isTrue and "yes" or "no"
+  end
+
+  line.value = ("%s %s %s"):format(M.FormatValue(left, kind), segment.operator, M.FormatValue(right, kind))
+end
+
+--- Give a line its dimming, its value and whether its comparison is true
+local function AddLineValues(reader, line)
+  MarkDimLine(reader, line)
+
+  if line.node then
+    local value = GetNodeValue(reader, line.node)
+    line.value = M.FormatValue(value, M.GetValueKind(line.node, reader.formats))
+    line.hasNoValue = value == nil
+  end
+
+  if line.comparison then
+    AddComparisonResult(reader, line)
+  end
+end
+
+--- Build a source's lines for the window, from its text or its tree, each with its value for the test item
+function M.BuildView(textOrTree, itemString, extraSources, findShortName, extraFormats)
+  local tree = textOrTree
+  if type(textOrTree) ~= "table" then
+    local entry = M.ParseTree(textOrTree)
+    if not entry.tree then
+      return nil, entry.reason, entry.position
+    end
+
     tree = entry.tree
   end
-  Lang.Python.rename = rename
-  local lines, chains = Lang.Python.Lines(tree)
-  Lang.Python.rename = nil
-  if not itemString then return lines end
-  local substitute = M.Subst(extra)
-  local formats = M.Formats(extraFormats)
-  local values = {}
-  local function ValueOf(node)
-    if values[node] == nil then
-      values[node] = Core.Prices.Provided(Lang.ToTSM(node, substitute), itemString) or false
-    end
-    return values[node] or nil
+
+  Lang.Python.findShortName = findShortName
+  local lines, chains = Lang.Python.WriteLines(tree)
+  Lang.Python.findShortName = nil
+
+  if not itemString then
+    return lines
   end
-  local taken = {}
-  local function Taken(owner)
-    if taken[owner] ~= nil then return taken[owner] end
-    local result = 0 -- nothing taken (TSM gives no value)
-    if Lang.IsIf(owner) then
-      local segments = chains[owner] or Lang.Chain(owner)
-      result = #segments + 1
-      for branch, segment in ipairs(segments) do
-        local left, right = ValueOf(segment.left), ValueOf(segment.right)
-        if not (left and right) then
-          result = 0
-          break
-        end
-        if COMPARE[segment.operator](left, right) then
-          result = branch
-          break
-        end
-      end
-    elseif owner.value == "first" then
-      for branch, argument in ipairs(owner.args) do
-        if ValueOf(argument) then
-          result = branch
-          break
-        end
-      end
-    end
-    taken[owner] = result
-    return result
-  end
-  for _, line in ipairs(lines) do
-    for _, guard in ipairs(line.guards or {}) do
-      if Taken(guard.node) ~= guard.branch then
-        line.dim = true
-        break
-      end
-    end
-    if line.node then
-      local value = ValueOf(line.node)
-      line.value, line.empty = M.Format(value, M.Kind(line.node, formats)), value == nil
-    end
-    if line.cond then
-      local segment = line.cond.segment
-      local left, right = ValueOf(segment.left), ValueOf(segment.right)
-      -- Both sides in one kind: a plain number on either side (a rate, a count) wins over gold, since a uvar
-      -- without a TSM format shows as gold by default ("30" would read "30c")
-      local leftKind, rightKind = M.Kind(segment.left, formats), M.Kind(segment.right, formats)
-      local kind = (leftKind ~= "gold" and leftKind) or (rightKind ~= "gold" and rightKind) or "gold"
-      if not (left and right) then
-        line.verdict = "none"
-      else
-        line.verdict = COMPARE[segment.operator](left, right) and "yes" or "no"
-      end
-      line.value = ("%s %s %s"):format(M.Format(left, kind), segment.operator, M.Format(right, kind))
-    end
-  end
+
+  local reader = {
+    itemString = itemString,
+    substitute = M.CreateSubstitute(extraSources),
+    formats = M.GetFormats(extraFormats),
+    chains = chains,
+    values = {},
+    takenBranches = {},
+  }
+  for _, line in ipairs(lines) do AddLineValues(reader, line) end
+
   return lines
 end
 
--- ============================================================================
--- Test item
--- ============================================================================
+--- Test item
 
--- The test item's link and TSM item string, or nil
-function M.TestItem()
+--- Get the test item's link and its TSM item string
+function M.GetTestItem()
   local link = M.db.global.testItem
-  if type(link) ~= "string" then return nil end
-  return link, TSM.ItemString(link)
+  if type(link) ~= "string" then
+    return nil
+  end
+  return link, TSM.GetItemString(link)
 end
 
--- Sets the test item (a link; anything else clears it) and refreshes the window
+--- Set the test item, or clear it when link isn't an item's
 function M.SetTestItem(link)
-  if Core.Item.LinkItemID(link) then
+  if Core.Item.GetLinkItemID(link) then
     M.db.global.testItem = link
   else
     M.db.global.testItem = nil
   end
-  if M.Refresh then M.Refresh() end
+
+  if M.Refresh then
+    M.Refresh()
+  end
 end
 
--- ============================================================================
--- Start up
--- ============================================================================
+--- Start up
 
-local function OpenFlagEditor(rest)
-  M.Open(Lang.Trim(rest or ""):lower())
+local function OpenFlagEditor(typedName)
+  M.Open(Lang.Trim(typedName or ""):lower())
 end
-ns.Suite.AddCommand("flags", M, "RT Item Flags: open the Flag Editor (\"flags <flag>\" opens on that flag)",
-  OpenFlagEditor)
+
+ns.Suite.AddCommand(
+  "flags",
+  M,
+  'RT Item Flags: open the Flag Editor ("flags <flag>" opens on that flag)',
+  OpenFlagEditor
+)
 ns.Suite.AddCommand("logic", M, "RT Item Flags: the old name of /rts flags", OpenFlagEditor, true)
 
+--- Start the module: its settings page, the chat line a reload left, and the test item's two pickers
 function M:OnEnable()
   M.CreateOptions()
   M.SayReport()
-  M.OfferToOthers() -- (Window.lua: what it follows from other modules through the core)
-  -- Shift-click an item while the window is open: it becomes the test item
+  M.FollowPickedItem()
+
+  -- Shift-click an item while the window is open, and it becomes the test item
   if hooksecurefunc then
-    hooksecurefunc("HandleModifiedItemClick", Core.Guard(M, "picking a test item", function(link)
-      if M.IsOpen and M.IsOpen() and IsShiftKeyDown and IsShiftKeyDown() then M.SetTestItem(link) end
-    end))
+    hooksecurefunc(
+      "HandleModifiedItemClick",
+      Core.Guard(M, "picking a test item", function(link)
+        if M.IsOpen and M.IsOpen() and IsShiftKeyDown and IsShiftKeyDown() then
+          M.SetTestItem(link)
+        end
+      end)
+    )
   end
 end

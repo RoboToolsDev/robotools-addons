@@ -1,14 +1,7 @@
--- RoboToolsCore, front end: the Suite's own settings window.
---
--- Every options page (Core/Toolkit/Options.lua) draws into its own frame; this window just hosts them: one button per
--- page in a list down the left, the page itself filling the rest. The game's Options > AddOns shows one small
--- page of ours instead, with a button that opens this window (Options.RegisterLink).
---
--- Settings keep saving right away; closing the window doesn't undo or apply anything. The window's size is
--- kept like the other core windows' (UI.SavedSizes); which page was open is not (the Suite reopens a page after
--- one of our own reloads). It opens centered whatever its saved size; dragging its corner keeps the top-left
--- corner where it is. It never gets narrower than the side list plus a page's width, or shorter than its default
--- height.
+--[[
+  The Suite's own settings window: a list of the pages down the left, and the open page beside it.
+  The game's Options > AddOns only has a button of ours that opens it (Options.RegisterLink).
+]]
 
 local _, ns = ...
 local Core = ns.Core
@@ -18,397 +11,550 @@ local SIZE = Theme.SIZE
 local WINDOW_NAME = "RoboToolsOptions"
 local EDGE = SIZE.edge -- the window's edge to what's in it
 local BODY_GAP = SIZE.pad -- between the two boxes: page list, page area
-local BODY_TOP = UI.WINDOW_BODY_TOP -- the boxes start right under the title strip (UI.WindowChrome)
+local BODY_TOP = UI.WINDOW_BODY_TOP -- the boxes start right under the title strip
 local PAGE_LIST_WIDTH = 172 -- the side list of page buttons
 local LIST_PAD = SIZE.pad -- in from the page list's box to its buttons
 local LIST_BOX_WIDTH = PAGE_LIST_WIDTH + 2 * LIST_PAD
 local CONTENT_PAD = SIZE.pad -- in from the page area's box to the page, each side
--- the page's own width (Options.PAGE_WIDTH) plus its scrollbar's room, in its box, beside the list's box: the
--- window never goes narrower
-local WINDOW_MIN_WIDTH = EDGE + LIST_BOX_WIDTH + BODY_GAP + CONTENT_PAD + Options.PAGE_WIDTH + SIZE.gutter
-  + CONTENT_PAD + EDGE
--- (it opens at its narrowest; wider is the player's call)
+-- The narrowest the window goes: the page list, and a page with its scrollbar
+local WINDOW_MIN_WIDTH = EDGE
+  + LIST_BOX_WIDTH
+  + BODY_GAP
+  + CONTENT_PAD
+  + Options.PAGE_WIDTH
+  + SIZE.gutter
+  + CONTENT_PAD
+  + EDGE
 local WINDOW_WIDTH, WINDOW_HEIGHT = WINDOW_MIN_WIDTH, SIZE.windows.settings.height
 local WINDOW_MIN_HEIGHT = WINDOW_HEIGHT
 local TITLE_SUFFIX = " - Settings Panel"
--- The tour's guide bubble, in the page list: its pad, the air under its words and between its buttons
+-- The tour's guide bubble: its pad, the air under its words, and between its buttons
 local BUBBLE_PAD, BUBBLE_GAP, BUBBLE_BUTTON_GAP = SIZE.pad, 10, 6
 local BUBBLE_LEVEL = 30 -- frame levels above the page list's own buttons
-local BUBBLE_PULSE_ROLE = "text" -- what the bubble's edge and its Skip tour pulse to, and back to their own gray
+local BUBBLE_PULSE_ROLE = "text" -- what the bubble's edge and Skip tour pulse to
 local BACK_TEXT = "Back to the tour"
 local AWAY_LINE = "The tour carries on at %s."
 local AHEAD_TAB_TIP, OFF_TAB_TIP = "Comes later in the tour.", "Not part of the tour: open it after."
-local LINK_TEXT_WIDTH = 600 -- the text on the game's settings page, and its button's width
+-- On our page in the game's settings: the text and the button
+local LINK_TEXT_WIDTH = 600
 local LINK_BUTTON_WIDTH = 220
 
-local win -- the window, made the first time it opens (every page is registered by then)
+local settingsWindow -- made the first time it opens, when every page is registered
+local guideStarter -- may start a tour as the window opens (Options.SetGuideStarter)
+local openedListeners = Core.Listeners.NewList(nil, "telling who wanted to know the window opened")
+local closedListeners = Core.Listeners.NewList(nil, "telling who wanted to know the window closed")
 
--- ============================================================================
--- Tabs and pages
--- ============================================================================
+--- Tabs and pages
 
--- Where a page is in the tab order
+--- Find a page's place in the list
 ---@param page RoboTools.Page
 ---@return number|nil index
-local function TabIndex(page)
-  for index, other in ipairs(Options.windowPages) do
-    if other == page then return index end
+local function FindTabIndex(page)
+  for index, otherPage in ipairs(Options.windowPages) do
+    if otherPage == page then
+      return index
+    end
   end
 end
 
--- The page area: beside the page list, or the whole width when a page shows alone (no list: a page not in it)
----@param alone boolean
-local function PlaceContent(alone)
-  win.pageList:SetShown(not alone)
-  if win.tabBar then win.tabBar:SetShown(not alone) end
-  win.content:ClearAllPoints()
-  win.content:SetPoint("TOPLEFT", win, "TOPLEFT", alone and EDGE or (EDGE + LIST_BOX_WIDTH + BODY_GAP), -BODY_TOP)
-  win.content:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -EDGE, EDGE)
+--- Place the page area beside the list, or across the whole window for a page that isn't in the list
+---@param isAlone boolean
+local function PlaceContent(isAlone)
+  settingsWindow.pageList:SetShown(not isAlone)
+  if settingsWindow.tabBar then
+    settingsWindow.tabBar:SetShown(not isAlone)
+  end
+
+  settingsWindow.content:ClearAllPoints()
+  settingsWindow.content:SetPoint(
+    "TOPLEFT",
+    settingsWindow,
+    "TOPLEFT",
+    isAlone and EDGE or (EDGE + LIST_BOX_WIDTH + BODY_GAP),
+    -BODY_TOP
+  )
+  settingsWindow.content:SetPoint("BOTTOMRIGHT", settingsWindow, "BOTTOMRIGHT", -EDGE, EDGE)
 end
 
--- Shows a page in the window (the one before it steps aside). A page that isn't in the list shows alone, with the
--- list hidden.
+--- Show a page in the window. One that isn't in the list shows alone
 ---@param page RoboTools.Page
 local function ShowPage(page)
-  if win.page and win.page ~= page then win.page.outer:Hide() end
-  win.page = page
-  local index = TabIndex(page)
+  if settingsWindow.page and settingsWindow.page ~= page then
+    settingsWindow.page.outer:Hide()
+  end
+
+  settingsWindow.page = page
+  local index = FindTabIndex(page)
   PlaceContent(index == nil)
-  local outer = page.outer
-  outer:SetParent(win.content)
-  outer:ClearAllPoints()
-  outer:SetAllPoints(win.content)
-  outer:Show()
-  if index then win.tabBar:Select(index) end
+
+  local outerFrame = page.outer
+  outerFrame:SetParent(settingsWindow.content)
+  outerFrame:ClearAllPoints()
+  outerFrame:SetAllPoints(settingsWindow.content)
+  outerFrame:Show()
+
+  if index then
+    settingsWindow.tabBar:Select(index)
+  end
+
   Options.RefreshGuideWindow()
 end
 
--- Asked as the window opens with no tour running: it may begin one (Options.SetGuideStarter)
-local guideStarter
+--- Make the page list: a button for every listed page
+local function CreateTabs()
+  if settingsWindow.tabBar then
+    settingsWindow.tabBar:Hide()
+  end
 
--- One button for every registered page, in the order they were registered (the Suite, Profiles, the modules in
--- the Suite's order: Core.CompareModules), in a list down the window's left; each one's tip says what it opens
-local function BuildTabs()
-  if win.tabBar then win.tabBar:Hide() end
   local tabs = {}
   for index, page in ipairs(Options.windowPages) do
-    local label = page.opts.shortTitle or page.outer.name
-    tabs[index] = { key = index, label = label, heading = page.listHeading, tip = UI.OpenSettingsTip(label) }
+    local label = page.options.shortTitle or page.outer.name
+    tabs[index] = { key = index, label = label, heading = page.listHeading, tip = UI.GetSettingsTip(label) }
   end
-  win.tabBar = UI.TabBar(win, tabs, function(index)
+
+  settingsWindow.tabBar = UI.CreateTabBar(settingsWindow, tabs, function(index)
     local page = Options.windowPages[index]
-    if page then ShowPage(page) end
+    if page then
+      ShowPage(page)
+    end
   end, nil, true)
-  -- (at the top of the list's box)
-  win.tabBar:SetPoint("TOPLEFT", win.pageList, "TOPLEFT", LIST_PAD, -LIST_PAD)
-  win.tabBar:SetWidth(PAGE_LIST_WIDTH)
-  win.tabCount = #Options.windowPages
+
+  settingsWindow.tabBar:SetPoint("TOPLEFT", settingsWindow.pageList, "TOPLEFT", LIST_PAD, -LIST_PAD)
+  settingsWindow.tabBar:SetWidth(PAGE_LIST_WIDTH)
+  settingsWindow.tabCount = #Options.windowPages
 end
 
--- Sizes the window around its center when it opens, so it starts centered whatever its saved size. The corner grip
--- doesn't use it: a drag keeps the top-left corner fixed and the opposite corner follows the cursor, like RT Bags.
+--- Size the window around its center as it opens. The grip doesn't: a drag keeps the top-left corner still
 local function SizeWindow(width, height)
-  UI.PinCenter(win)
-  win:SetSize(width, height)
+  UI.PinCenter(settingsWindow)
+  settingsWindow:SetSize(width, height)
 end
 
--- ============================================================================
--- The window
--- ============================================================================
+--- The window
 
--- Under the title strip (UI.WindowChrome), two boxes with the theme's outline split the window: the page list down
--- the left, the page area filling the rest. (Made before what goes in them, so they sit behind it.)
+--- Add the boxes for the page list and the page. Made before what goes in them, so they sit behind it
 local function AddBoxes(window)
   window.pageList = CreateFrame("Frame", nil, window, UI.BACKDROP_TEMPLATE)
   window.pageList:SetPoint("TOPLEFT", window, "TOPLEFT", EDGE, -BODY_TOP)
   window.pageList:SetPoint("BOTTOMLEFT", window, "BOTTOMLEFT", EDGE, EDGE)
   window.pageList:SetWidth(LIST_BOX_WIDTH)
-  UI.SectionBox(window.pageList)
+  UI.AddSectionBox(window.pageList)
+
   window.content = CreateFrame("Frame", nil, window, UI.BACKDROP_TEMPLATE)
   window.content:SetPoint("TOPLEFT", window, "TOPLEFT", EDGE + LIST_BOX_WIDTH + BODY_GAP, -BODY_TOP)
   window.content:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -EDGE, EDGE)
-  UI.SectionBox(window.content)
+  UI.AddSectionBox(window.content)
 end
 
-local function CreateWindow()
-  UI.Window(WINDOW_NAME, { width = WINDOW_WIDTH, height = WINDOW_HEIGHT,
-    strata = "HIGH", -- (under the game's popups and the color picker, which sit on DIALOG)
-    onCreate = function(window)
-      win = window
-      UI.settingsWindow = window -- (popups raised from a page center on it: UI.PopupOwner)
-    end,
+--- Keep the new window where the pages and popups can reach it
+local function KeepWindow(window)
+  settingsWindow = window
+  UI.settingsWindow = window -- popups raised from a page center on it
+end
+
+--- Hide the page along with the window, so its next open is a fresh one that reads its saved values
+local function HidePageOnClose(window)
+  window:SetScript("OnHide", function(self)
+    if self.page then
+      self.page.outer:Hide()
+    end
+
+    Options.TellWindowClosed()
+  end)
+end
+
+--- Create the settings window, empty: the page list and the pages go in later
+local function CreateSettingsWindow()
+  UI.CreateWindow(WINDOW_NAME, {
+    width = WINDOW_WIDTH,
+    height = WINDOW_HEIGHT,
+    strata = "HIGH", -- under the game's popups and the color picker, which sit on DIALOG
+    onCreate = KeepWindow,
     behind = AddBoxes,
     chrome = { context = "closing the settings window" },
-    -- (a page that was showing when the window closed shows again as a fresh open, so it reads its saved values;
-    -- then whoever wanted to know it closed is told, Options.OnWindowClosed)
-    build = function(window)
-      window:SetScript("OnHide", function(self)
-        if self.page then self.page.outer:Hide() end
-        Options.TellWindowClosed()
-      end)
-    end,
-    grip = { context = "resizing the settings window", minWidth = WINDOW_MIN_WIDTH, minHeight = WINDOW_MIN_HEIGHT,
-      defaultWidth = WINDOW_WIDTH, defaultHeight = WINDOW_HEIGHT } })
+    build = HidePageOnClose,
+    grip = {
+      context = "resizing the settings window",
+      minWidth = WINDOW_MIN_WIDTH,
+      minHeight = WINDOW_MIN_HEIGHT,
+      defaultWidth = WINDOW_WIDTH,
+      defaultHeight = WINDOW_HEIGHT,
+    },
+  })
 end
 
--- ============================================================================
--- The tour's part of the window (Options.SetGuide; a page's part is Options/Guided.lua): pages ahead, and pages with
--- no step, are locked in the list; the step's page glows in the list while another page shows; the guide bubble
--- sits in the list, level with the lit section and linked to it; a page that is locked opens the step's page instead
--- ============================================================================
+--- The tour's part of the window: locked pages, a glow on the step's page, and the guide bubble
 
--- The page to show for `page` while guided: itself when it is done or current, else the step's page
-local function GuidedPage(page)
-  local guide = Options.Guide()
-  if not guide then return page end
-  local state = page and Options.GuidePageState(page)
-  if state == "done" or state == "current" then return page end
-  return Core.SafeCall(nil, "finding the setup's page", guide.CurrentPage) or page
+--- Get the page to show when this one is asked for: itself if the tour is past it or on it, else the step's page
+local function GetGuidedPage(page)
+  local guide = Options.GetGuide()
+  if not guide then
+    return page
+  end
+
+  local state = page and Options.GetGuidePageState(page)
+  if state == "done" or state == "current" then
+    return page
+  end
+
+  return Core.RunSafely(nil, "finding the tour's page", guide.GetCurrentPage) or page
 end
 
--- The guide bubble: a small box in the page list, level with the lit section and linked to it by a short gold line,
--- that says what the section is for, with Skip tour under the words (Continue is inside the lit section itself:
--- Options/Guided.lua). Its edge and Skip tour's pulse white and back. It may cover the list's page buttons. While
--- another page shows than the one the tour is on, it sits under those buttons instead, says where the tour is and
--- has a button back there. Made the first time a guide shows. bubble.text, .back, .skip, .link.
-local function GuideBubble()
-  if win.guideBubble then return win.guideBubble end
-  local bubble = CreateFrame("Frame", nil, win.pageList, UI.BACKDROP_TEMPLATE)
-  bubble:SetFrameLevel(win.pageList:GetFrameLevel() + BUBBLE_LEVEL)
-  bubble:SetWidth(PAGE_LIST_WIDTH)
-  UI.PopupBox(bubble)
-  UI.AddWindowMouse(bubble)
-  local text = Theme.Text(bubble:CreateFontString(nil, "ARTWORK"), "text")
-  text:SetPoint("TOPLEFT", bubble, "TOPLEFT", BUBBLE_PAD, -BUBBLE_PAD)
-  text:SetWidth(PAGE_LIST_WIDTH - 2 * BUBBLE_PAD)
-  text:SetJustifyH("LEFT")
-  local back = Options.SmallButton(bubble, BACK_TEXT, PAGE_LIST_WIDTH - 2 * BUBBLE_PAD)
-  back:SetPoint("TOPLEFT", text, "BOTTOMLEFT", 0, -BUBBLE_GAP)
-  local skip = Options.SmallButton(bubble, "Skip tour", PAGE_LIST_WIDTH - 2 * BUBBLE_PAD)
-  Options.AddTip(skip, nil, "Ends the tour. What you changed stays. /rts setup brings it back.", nil)
-  back:SetScript("OnClick", Core.Guard(nil, "going back to the tour's page", function()
-    local guide = Options.Guide()
-    local page = guide and guide.CurrentPage()
-    if page then page:Open() end
-  end))
-  skip:SetScript("OnClick", Core.Guard(nil, "skipping the tour", function()
-    local guide = Options.Guide()
-    if guide then guide.Skip() end
-  end))
-  -- (from the bubble's side to the lit section's edge, at the height of the section's header)
+--- Go to the page the tour is on
+local function OpenTourPage()
+  local guide = Options.GetGuide()
+  local page = guide and guide.GetCurrentPage()
+  if page then
+    page:Open()
+  end
+end
+
+local function SkipTour()
+  local guide = Options.GetGuide()
+  if guide then
+    guide.Skip()
+  end
+end
+
+--- Add the bubble's two buttons, Back to the tour and Skip tour. They're placed at each refresh
+local function CreateBubbleButtons(bubble)
+  local backButton = Options.CreateSmallButton(bubble, BACK_TEXT, PAGE_LIST_WIDTH - 2 * BUBBLE_PAD)
+  backButton:SetPoint("TOPLEFT", bubble.text, "BOTTOMLEFT", 0, -BUBBLE_GAP)
+
+  local skipButton = Options.CreateSmallButton(bubble, "Skip tour", PAGE_LIST_WIDTH - 2 * BUBBLE_PAD)
+  Options.AddTip(skipButton, nil, "Ends the tour. What you changed stays. /rts setup brings it back.", nil)
+
+  backButton:SetScript("OnClick", Core.Guard(nil, "going back to the tour's page", OpenTourPage))
+  skipButton:SetScript("OnClick", Core.Guard(nil, "skipping the tour", SkipTour))
+  bubble.back, bubble.skip = backButton, skipButton
+end
+
+--- Add the line from the bubble's side to the lit section's edge
+local function AddBubbleLink(bubble)
   local link = bubble:CreateTexture(nil, "OVERLAY")
   link:SetHeight(Options.GUIDE_LINE)
   link:SetPoint("TOPLEFT", bubble, "TOPRIGHT", 0, -BUBBLE_PAD)
   link:Hide()
-  -- (the lit section moves as the page scrolls or the window is resized: the bubble follows it)
+  bubble.link = link
+end
+
+--- Get the guide bubble: a small box in the page list with the lit section's line and Skip tour
+local function GetGuideBubble()
+  if settingsWindow.guideBubble then
+    return settingsWindow.guideBubble
+  end
+
+  local bubble = CreateFrame("Frame", nil, settingsWindow.pageList, UI.BACKDROP_TEMPLATE)
+  bubble:SetFrameLevel(settingsWindow.pageList:GetFrameLevel() + BUBBLE_LEVEL)
+  bubble:SetWidth(PAGE_LIST_WIDTH)
+  UI.AddPopupBox(bubble)
+  UI.AddWindowMouse(bubble)
+
+  local text = Theme.StyleText(bubble:CreateFontString(nil, "ARTWORK"), "text")
+  text:SetPoint("TOPLEFT", bubble, "TOPLEFT", BUBBLE_PAD, -BUBBLE_PAD)
+  text:SetWidth(PAGE_LIST_WIDTH - 2 * BUBBLE_PAD)
+  text:SetJustifyH("LEFT")
+  bubble.text = text
+
+  CreateBubbleButtons(bubble)
+  AddBubbleLink(bubble)
+
+  -- The lit section moves as the page scrolls or the window resizes, and the bubble follows
   bubble:SetScript("OnUpdate", function() Options.PlaceGuideBubble() end)
-  bubble.text, bubble.back, bubble.skip, bubble.link = text, back, skip, link
-  -- (the note's own edge and Skip tour's pulse to the text color and back, in step, at the lit section's pace: the
-  -- section and its Continue pulse gold, the note beside them white)
+
+  -- They pulse in the text color, in step with the lit section's gold
   UI.PulseEdge(bubble, BUBBLE_PULSE_ROLE, Options.GLOW.pulse)
-  UI.PulseEdge(skip, BUBBLE_PULSE_ROLE, Options.GLOW.pulse)
+  UI.PulseEdge(bubble.skip, BUBBLE_PULSE_ROLE, Options.GLOW.pulse)
   bubble:Hide()
-  win.guideBubble = bubble
+  settingsWindow.guideBubble = bubble
   return bubble
 end
 
--- Where the bubble sits now: level with the lit section's top, over the list's page buttons when that is where the
--- section is, never past the list's top or foot; with no lit section to stand beside (another page shows, or the
--- page isn't laid out yet), under the page buttons. Its link shows only while it is level with the section. Called
--- as a page is laid out (Options.PlaceGuide) and while the bubble shows.
-function Options.PlaceGuideBubble()
-  local bubble = win and win.guideBubble
-  if not (bubble and bubble:IsShown()) then return end
-  local edge = not bubble.away and win.page and win.page.guideEdge
-  local listTop, edgeTop = win.pageList:GetTop(), edge and edge:IsShown() and edge:GetTop()
-  local tabsBottom = win.tabBar and win.tabBar:GetBottom()
-  if type(listTop) ~= "number" then return end
-  local beside = type(edgeTop) == "number"
-  local underTabs = type(tabsBottom) == "number" and (listTop - tabsBottom + BUBBLE_GAP) or LIST_PAD
-  local least = beside and LIST_PAD or underTabs
-  local most = (tonumber(win.pageList:GetHeight()) or 0) - (tonumber(bubble:GetHeight()) or 0) - LIST_PAD
-  local level = beside and (listTop - edgeTop) or underTabs
-  local offset = math.max(least, math.min(level, math.max(most, least)))
-  if bubble.offset == offset then return end
-  bubble.offset = offset
-  bubble:ClearAllPoints()
-  bubble:SetPoint("TOPLEFT", win.pageList, "TOPLEFT", LIST_PAD, -offset)
-  local edgeLeft, bubbleRight = beside and offset == level and edge:GetLeft(), bubble:GetRight()
-  local reach = type(edgeLeft) == "number" and type(bubbleRight) == "number" and (edgeLeft - bubbleRight) or 0
-  bubble.link:SetShown(reach > 0)
-  if reach > 0 then
-    bubble.link:SetWidth(reach)
-    bubble.link:SetColorTexture(Options.RGB("key"))
+--- Draw the line to the lit section. edgeLeft is only a number while the bubble is level with it
+local function PlaceBubbleLink(bubble, edgeLeft)
+  local bubbleRight = bubble:GetRight()
+  local linkWidth = 0
+  if type(edgeLeft) == "number" and type(bubbleRight) == "number" then
+    linkWidth = edgeLeft - bubbleRight
+  end
+
+  bubble.link:SetShown(linkWidth > 0)
+  if linkWidth > 0 then
+    bubble.link:SetWidth(linkWidth)
+    bubble.link:SetColorTexture(Options.GetRGB("key"))
   end
 end
 
--- The bubble's words and buttons for where the tour stands, then its place
-local function RefreshGuideBubble(guide)
-  if not (guide or win.guideBubble) then return end
-  local bubble = GuideBubble()
-  bubble:SetShown(guide ~= nil)
-  if not guide then return end
-  local current = Core.SafeCall(nil, "finding the tour's page", guide.CurrentPage)
-  bubble.away = win.page ~= current
-  if bubble.away then
-    local name = current and (current.opts.shortTitle or current.outer.name) or ""
-    bubble.text:SetText(AWAY_LINE:format(name))
-  else
-    bubble.text:SetText(Core.SafeCall(nil, "reading the tour's line", guide.Text) or "")
-    -- (the place or the flow may have changed since the page loaded: its lit section, and the Continue in it, which
-    -- reads Finish on the last step; the page is fitted again when Continue's room moved)
-    if win.page and Options.RefreshGuide(win.page) then win.page:Relayout() end
+--- Calculate how far down the page list the bubble goes, and if that's level with the lit section
+local function CalculateBubbleOffset(bubble, listTop, edgeTop)
+  local tabsBottom = settingsWindow.tabBar and settingsWindow.tabBar:GetBottom()
+  local isBeside = type(edgeTop) == "number"
+  local offsetUnderTabs = type(tabsBottom) == "number" and (listTop - tabsBottom + BUBBLE_GAP) or LIST_PAD
+  local leastOffset = isBeside and LIST_PAD or offsetUnderTabs
+  local listHeight = tonumber(settingsWindow.pageList:GetHeight()) or 0
+  local mostOffset = listHeight - (tonumber(bubble:GetHeight()) or 0) - LIST_PAD
+  local wantedOffset = isBeside and (listTop - edgeTop) or offsetUnderTabs
+  local offset = math.max(leastOffset, math.min(wantedOffset, math.max(mostOffset, leastOffset)))
+  return offset, isBeside and offset == wantedOffset
+end
+
+--- Place the bubble level with the lit section, or under the page buttons when no lit section shows
+function Options.PlaceGuideBubble()
+  local bubble = settingsWindow and settingsWindow.guideBubble
+  if not (bubble and bubble:IsShown()) then
+    return
   end
-  -- (Back to the tour only away from the step's page; Skip tour under it, or right under the words)
-  bubble.back:SetShown(bubble.away)
+
+  local edge = not bubble.isAway and settingsWindow.page and settingsWindow.page.guideEdge
+  local listTop, edgeTop = settingsWindow.pageList:GetTop(), edge and edge:IsShown() and edge:GetTop()
+  if type(listTop) ~= "number" then
+    return
+  end
+
+  local offset, isLevel = CalculateBubbleOffset(bubble, listTop, edgeTop)
+
+  -- The link only shows while the bubble is level with the section. A wider window moves only the section's side
+  local edgeLeft = nil
+  if isLevel then
+    edgeLeft = edge:GetLeft()
+  end
+
+  if bubble.offset == offset and bubble.edgeLeft == edgeLeft then
+    return
+  end
+
+  bubble.offset, bubble.edgeLeft = offset, edgeLeft
+  bubble:ClearAllPoints()
+  bubble:SetPoint("TOPLEFT", settingsWindow.pageList, "TOPLEFT", LIST_PAD, -offset)
+  PlaceBubbleLink(bubble, edgeLeft)
+end
+
+--- Write the lit section's line, or away from the step's page where the tour carries on
+local function SetBubbleText(bubble, guide, currentPage)
+  if bubble.isAway then
+    local name = currentPage and (currentPage.options.shortTitle or currentPage.outer.name) or ""
+    bubble.text:SetText(AWAY_LINE:format(name))
+    return
+  end
+
+  bubble.text:SetText(Core.RunSafely(nil, "reading the tour's line", guide.GetText) or "")
+end
+
+--- Place the buttons under the words and size the bubble to them
+local function LayoutBubble(bubble)
+  -- Back to the tour shows only away from the step's page
+  bubble.back:SetShown(bubble.isAway)
   bubble.skip:ClearAllPoints()
-  if bubble.away then
+  if bubble.isAway then
     bubble.skip:SetPoint("TOPLEFT", bubble.back, "BOTTOMLEFT", 0, -BUBBLE_BUTTON_GAP)
   else
     bubble.skip:SetPoint("TOPLEFT", bubble.text, "BOTTOMLEFT", 0, -BUBBLE_GAP)
   end
-  local buttons = bubble.away and (2 * Options.BUTTON_HEIGHT + BUBBLE_BUTTON_GAP) or Options.BUTTON_HEIGHT
-  bubble:SetHeight(BUBBLE_PAD + (tonumber(bubble.text:GetStringHeight()) or 0) + BUBBLE_GAP + buttons + BUBBLE_PAD)
+
+  local buttonsHeight = bubble.isAway and (2 * Options.BUTTON_HEIGHT + BUBBLE_BUTTON_GAP) or Options.BUTTON_HEIGHT
+  local textHeight = tonumber(bubble.text:GetStringHeight()) or 0
+  bubble:SetHeight(BUBBLE_PAD + textHeight + BUBBLE_GAP + buttonsHeight + BUBBLE_PAD)
+end
+
+--- Set the bubble's words and buttons for where the tour stands, and light that section on the page
+local function RefreshGuideBubble(guide)
+  if not (guide or settingsWindow.guideBubble) then
+    return
+  end
+
+  local bubble = GetGuideBubble()
+  bubble:SetShown(guide ~= nil)
+  if not guide then
+    return
+  end
+
+  local currentPage = Core.RunSafely(nil, "finding the tour's page", guide.GetCurrentPage)
+  bubble.isAway = settingsWindow.page ~= currentPage
+  SetBubbleText(bubble, guide, currentPage)
+
+  -- The tour may have changed since the page loaded: another section lit, or this Continue now the last one
+  if not bubble.isAway and settingsWindow.page and Options.RefreshGuide(settingsWindow.page) then
+    settingsWindow.page:LayoutAgain()
+  end
+
+  LayoutBubble(bubble)
+
   bubble.link:Hide()
   bubble.offset = nil
   Options.PlaceGuideBubble()
 end
 
--- Shows the guide's state in the window: the list's locks and glow, the bubble (or takes them away with no guide)
-function Options.RefreshGuideWindow()
-  if not win then return end
-  local guide = Options.Guide()
-  local locked, states = {}, {}
+--- Lock the pages the tour hasn't reached and glow on the step's page
+local function RefreshPageList(guide)
+  local lockReasons, states = {}, {}
   for index, page in ipairs(Options.windowPages) do
-    states[index] = Options.GuidePageState(page)
+    states[index] = Options.GetGuidePageState(page)
     if guide and states[index] ~= "done" and states[index] ~= "current" then
-      locked[index] = states[index] == "ahead" and AHEAD_TAB_TIP or OFF_TAB_TIP
+      lockReasons[index] = states[index] == "ahead" and AHEAD_TAB_TIP or OFF_TAB_TIP
     end
   end
-  if win.tabBar then
-    win.tabBar:SetLockedTabs(guide and locked or nil)
-    win.tabBar:Select(win.tabBar.selected)
-    for index, button in ipairs(win.tabBar.buttons) do
-      Options.Glow(button, states[index] == "current" and not button.selected, true)
-    end
-  end
-  if guide and win:IsShown() and win.page and GuidedPage(win.page) ~= win.page then
-    ShowPage(GuidedPage(win.page)) -- (which comes back here for the bubble)
+
+  if not settingsWindow.tabBar then
     return
   end
+
+  settingsWindow.tabBar:SetLockedTabs(guide and lockReasons or nil)
+  settingsWindow.tabBar:Select(settingsWindow.tabBar.selected)
+  for index, button in ipairs(settingsWindow.tabBar.buttons) do
+    Options.SetGlow(button, states[index] == "current" and not button.isSelected, true)
+  end
+end
+
+--- Show where the tour stands: the list's locks and glow, and the bubble. With no guide they go away
+function Options.RefreshGuideWindow()
+  if not settingsWindow then
+    return
+  end
+
+  local guide = Options.GetGuide()
+  RefreshPageList(guide)
+
+  local shownPage = settingsWindow.page
+  if guide and settingsWindow:IsShown() and shownPage then
+    local guidedPage = GetGuidedPage(shownPage)
+    if guidedPage ~= shownPage then
+      ShowPage(guidedPage) -- comes back here for the bubble
+      return
+    end
+  end
+
   RefreshGuideBubble(guide)
 end
 
+--- Opening and closing
+
+--- Open the window, build what it needs and show a page: the one asked for, the tour's, or the first
 local function OpenWindowNow(page)
-  Theme.Refresh() -- picks up a theme switched in TSM since the last time
-  if not win then CreateWindow() end
-  if win.tabCount ~= #Options.windowPages then BuildTabs() end
-  local first = Options.windowPages[1]
-  win.title:SetText(first and (first.outer.name .. TITLE_SUFFIX) or "")
-  -- (centered as it opens; already up, it stays where the player put it)
-  if not win:IsShown() then SizeWindow(win.grip:SavedSize()) end
-  win:Show()
-  win:Raise()
-  if not Options.Guide() and guideStarter then Core.SafeCall(nil, "starting the tour", guideStarter) end
-  -- (no page asked for while a tour runs: the page it stands on, not the first one)
-  local guide = Options.Guide()
-  local toured = not page and guide and Core.SafeCall(nil, "finding the tour's page", guide.CurrentPage)
-  ShowPage(GuidedPage(page or toured or first))
+  Theme.Refresh() -- for a theme switched in TSM since the last time
+  if not settingsWindow then
+    CreateSettingsWindow()
+  end
+
+  if settingsWindow.tabCount ~= #Options.windowPages then
+    CreateTabs()
+  end
+
+  local firstPage = Options.windowPages[1]
+  settingsWindow.title:SetText(firstPage and (firstPage.outer.name .. TITLE_SUFFIX) or "")
+  -- Already open, it stays where the player put it
+  if not settingsWindow:IsShown() then
+    SizeWindow(settingsWindow.grip:GetSavedSize())
+  end
+
+  settingsWindow:Show()
+  settingsWindow:Raise()
+
+  if not Options.GetGuide() and guideStarter then
+    Core.RunSafely(nil, "starting the tour", guideStarter)
+  end
+
+  -- No page asked for while a tour runs: show the one it's on
+  local guide = Options.GetGuide()
+  local tourPage = not page and guide and Core.RunSafely(nil, "finding the tour's page", guide.GetCurrentPage)
+  ShowPage(GetGuidedPage(page or tourPage or firstPage))
 end
 
--- Asked each time the window opens with no tour running (every way in: a command, the minimap, the game's AddOns
--- button, a module's gear, a page reopened after a reload): fn() may begin one (Options.SetGuide), and the window
--- then shows the step's page instead of the one asked for when that one is ahead or has no step. One asker (the
--- Suite: a tour saved in the middle carries on; a new player's setup still to do gets the welcome popup).
----@param fn fun()
-function Options.SetGuideStarter(fn)
-  guideStarter = fn
+--- Set who is asked each time the window opens with no tour running, and may start one. Only one at a time
+---@param callback fun()
+function Options.SetGuideStarter(callback)
+  guideStarter = callback
 end
 
-local openedListeners = Core.Listeners.New(nil, "telling who wanted to know the window opened")
-local closedListeners = Core.Listeners.New(nil, "telling who wanted to know the window closed")
-
--- Whoever needs to know the settings window was opened (the Suite's sync check)
----@param fn fun()
-function Options.OnWindowOpened(fn)
-  openedListeners.Add(fn)
+--- Add someone to tell when the settings window is opened
+---@param callback fun()
+function Options.OnWindowOpened(callback)
+  openedListeners.Add(callback)
 end
 
--- Whoever needs to know the settings window closed, by Esc, its X or anything else that hid it (the Suite: a rerun
--- of the setup closed that way is cancelled)
----@param fn fun()
-function Options.OnWindowClosed(fn)
-  closedListeners.Add(fn)
+--- Add someone to tell when the settings window closes, whatever closed it
+---@param callback fun()
+function Options.OnWindowClosed(callback)
+  closedListeners.Add(callback)
 end
 
--- Tells them (the window's OnHide)
 function Options.TellWindowClosed()
   closedListeners.Tell()
 end
 
--- Opens the settings window on a page (the Suite's first page when none is given). Not blocked in combat:
--- it's our own window.
+--- Open the settings window on a page or the first one, in combat too. A running tour may show its own page instead
 ---@param page RoboTools.Page|nil
 function Options.OpenWindow(page)
-  Core.SafeCall(page and page.M, "opening the settings window", OpenWindowNow, page)
+  Core.RunSafely(page and page.M, "opening the settings window", OpenWindowNow, page)
   openedListeners.Tell()
 end
 
--- The name of the page the settings window shows (its name in the page list), or nil when the window is closed
+--- Get the name of the page the settings window shows, or nil while it's closed
 ---@return string|nil
-function Options.ShownPageName()
-  if not (win and win:IsShown() and win.page) then return nil end
-  return win.page.outer.name
+function Options.GetShownPageName()
+  if not (settingsWindow and settingsWindow:IsShown() and settingsWindow.page) then
+    return nil
+  end
+  return settingsWindow.page.outer.name
 end
 
--- The page with that name in the page list, or nil
+--- Find a listed page by its name
 ---@param name string
 ---@return RoboTools.Page|nil
-function Options.PageNamed(name)
+function Options.FindPage(name)
   for _, page in ipairs(Options.windowPages) do
-    if page.outer.name == name then return page end
+    if page.outer.name == name then
+      return page
+    end
   end
 end
 
--- Puts the settings window away (a page that sends the player to a game window, like Keybindings, calls this)
+--- Close the settings window, for a page that sends the player to a game window like Keybindings
 function Options.CloseWindow()
-  if win then win:Hide() end
+  if settingsWindow then
+    settingsWindow:Hide()
+  end
 end
 
--- ============================================================================
--- The game's Options > AddOns: one page of ours with a button that opens the window
--- ============================================================================
+--- Our page in the game's Options > AddOns
 
--- The page's button: opens the window, and puts the game's settings window away (not in combat: it's the
--- game's, and protected then)
+--- Open our window and put the game's away, except in combat, where the game's is protected
 local function OpenFromLink()
   Options.OpenWindow()
-  if SettingsPanel and SettingsPanel.IsShown and SettingsPanel:IsShown() and HideUIPanel
-      and not (InCombatLockdown and InCombatLockdown()) then
+  local isGameWindowOpen = SettingsPanel and SettingsPanel.IsShown and SettingsPanel:IsShown()
+  if not (isGameWindowOpen and HideUIPanel) then
+    return
+  end
+
+  if not (InCombatLockdown and InCombatLockdown()) then
     pcall(HideUIPanel, SettingsPanel)
   end
 end
 
--- Adds the page to the game's settings (once): `name` is the entry's name
+--- Add our page to the game's settings, once
 ---@param name string
 function Options.RegisterLink(name)
-  if Options.linkPage then return end
+  if Options.linkPage then
+    return
+  end
+
   local frame = CreateFrame("Frame")
   frame.name = name
   Options.linkPage = frame
-  local text = Theme.Text(frame:CreateFontString(nil, "ARTWORK", "GameFontHighlight"), "text")
-  text:SetPoint("BOTTOM", frame, "CENTER", 0, 6) -- (the text and the button sit in the middle of the page)
+
+  local text = Theme.StyleText(frame:CreateFontString(nil, "ARTWORK", "GameFontHighlight"), "text")
+  text:SetPoint("BOTTOM", frame, "CENTER", 0, 6)
   text:SetWidth(LINK_TEXT_WIDTH)
   text:SetJustifyH("CENTER")
   text:SetText("The settings have their own window.")
-  -- (the game's own red button: this page sits in the game's settings window, where our look would stand out.
-  -- The only stock Blizzard widget in the Suite; test_layout allows it in this file alone)
+
+  -- The game's own red button, since our look would stand out in the game's settings
   local button = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
   button:SetSize(LINK_BUTTON_WIDTH, SIZE.button)
   button:SetText("Open RoboTools settings")
   button:SetPoint("TOP", frame, "CENTER", 0, -6)
   button:SetScript("OnClick", Core.Guard(nil, "opening the RoboTools settings", OpenFromLink))
   frame.button = button
+
   if Settings and Settings.RegisterCanvasLayoutCategory then
     local category = Settings.RegisterCanvasLayoutCategory(frame, name)
     Settings.RegisterAddOnCategory(category)
