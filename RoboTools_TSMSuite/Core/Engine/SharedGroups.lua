@@ -4,10 +4,13 @@
   SharedGroups/Shown.lua, SharedGroups/Account.lua saves this account's, SharedGroups/Edits.lua has the player's
   edits, and SharedGroups/Crossing.lua sends them. Nothing here is sent or read from TSM.
 
-  A tree is plain data: { latestAt, groups = { [group ID] = group }, items = { [itemString] = item text } }
-    group: { name, parent, number, job, deleted, stamps = { [field] = stamp } }. Each field has a stamp of its own, so a
-      new number never beats another account's new name. A deleted group stays in the tree, or it would come back
+  A tree is plain data: { latestAt, groups, items, operations, sources }
+    groups: { [group ID] = { name, parent, number, job, deleted, operations, kept, stamps = { [field] = stamp } } }
+      Each field has a stamp of its own, so a new number never beats another account's new name
+      A deleted group stays in the tree, or it would come back
       name: without its number. parent: a group ID, or TOP. number, job: false for none
+      operations, kept: SharedGroups/Operations.lua's texts. TSM's Base Group is the group BASE, with only operations
+    items: { [itemString] = item text }, and operations and sources the same way, by SharedGroups/Operations.lua's keys
     item text: "<stamp>=<group ID>", TOP for an item taken out of its group
     stamp: "<server time>:<account ID>", so of two stamps the later one is also the higher text. Time 0 and 1:
       nobody's change
@@ -23,11 +26,13 @@ local DataText = Core.DataText
 local SharedGroups = {}
 Core.SharedGroups = SharedGroups
 
+SharedGroups.BASE = "base" -- the group that stands for TSM's Base Group. It never shows
 SharedGroups.TOP = "" -- the parent of a top-level group, and the group of an item in none
 SharedGroups.UNCHANGED = 1 -- the time of what no player changed
 SharedGroups.GIVEN_UP = 0 -- that of what an unlinked account changed after it was out: anything else wins
-SharedGroups.KINDS = { "groups", "items" } -- what a tree is made of
-local FIELDS = { "name", "parent", "number", "job", "deleted" }
+SharedGroups.KINDS = { "groups", "items", "operations", "sources" } -- what a tree is made of
+SharedGroups.TEXT_KINDS = { "items", "operations", "sources" } -- those with one stamp and one value for each key
+local FIELDS = { "name", "parent", "number", "job", "deleted", "operations", "kept" }
 SharedGroups.FIELDS = FIELDS
 local STAMP_ACCOUNT = ":(.*)$"
 local STAMP_FORMAT, STAMP_TIME = "%010d:%s", "^%d+" -- the zeros keep every time as long as the next, to compare as text
@@ -109,7 +114,7 @@ end
 
 --- Reading and changing
 
---- Build an item's text
+--- Build an item's text, or an operation's or a source's: their value takes the group ID's place
 ---@param stamp string
 ---@param groupID string
 ---@return string itemText
@@ -117,7 +122,7 @@ function SharedGroups.BuildItemText(stamp, groupID)
   return ITEM_FORMAT:format(stamp, groupID)
 end
 
---- Split an item's text
+--- Split an item's text, or an operation's or a source's
 ---@param itemText string
 ---@return string stamp, string groupID
 function SharedGroups.SplitItemText(itemText)
@@ -137,7 +142,7 @@ end
 
 local watchSets -- callback(tree, kind, key)
 
---- Run callback(tree, kind, key) after each change of any tree: kind is "groups" or "items", key a group ID or an item
+--- Run callback(tree, kind, key) after each change of any tree: kind is one of KINDS, key what it goes by there
 ---@param callback fun(tree: table, kind: string, key: string)
 function SharedGroups.WatchSets(callback)
   watchSets = callback
@@ -184,6 +189,17 @@ function SharedGroups.SetItem(tree, itemString, groupID, stamp)
   NoteSet(tree, stamp, "items", itemString)
 end
 
+--- Change an operation or a source, or add it. The stamp: as for SetGroup
+---@param tree table
+---@param kind string one of TEXT_KINDS
+---@param key string
+---@param value string
+---@param stamp string
+function SharedGroups.SetText(tree, kind, key, value, stamp)
+  tree[kind][key] = SharedGroups.BuildItemText(stamp, value)
+  NoteSet(tree, stamp, kind, key)
+end
+
 --- Merging
 
 --- Check whether another account's value wins over ours. The hash only decides when one stamp has two values
@@ -222,24 +238,24 @@ local function MergeGroup(tree, groupID, theirGroup)
   return isChanged
 end
 
---- Take another account's item when it is later than ours. Returns whether it was
-local function MergeItem(tree, itemString, theirText)
-  local ownText = tree.items[itemString]
+--- Take another account's item, operation or source when it is later than ours. Returns whether it was
+local function MergeText(tree, kind, key, theirText)
+  local ownText = tree[kind][key]
   if theirText == ownText then
     return false
   end
 
-  local theirStamp, theirGroupID = SharedGroups.SplitItemText(theirText)
-  local ownStamp, ownGroupID
+  local theirStamp, theirValue = SharedGroups.SplitItemText(theirText)
+  local ownStamp, ownValue
   if ownText then
-    ownStamp, ownGroupID = SharedGroups.SplitItemText(ownText)
+    ownStamp, ownValue = SharedGroups.SplitItemText(ownText)
   end
 
-  if not IsLater(theirStamp, theirGroupID, ownStamp, ownGroupID) then
+  if not IsLater(theirStamp, theirValue, ownStamp, ownValue) then
     return false
   end
 
-  SharedGroups.SetItem(tree, itemString, theirGroupID, theirStamp)
+  SharedGroups.SetText(tree, kind, key, theirValue, theirStamp)
   return true
 end
 
@@ -253,8 +269,10 @@ function SharedGroups.Merge(tree, theirTree)
     isChanged = MergeGroup(tree, groupID, theirGroup) or isChanged
   end
 
-  for itemString, theirText in pairs(theirTree.items or {}) do
-    isChanged = MergeItem(tree, itemString, theirText) or isChanged
+  for _, kind in ipairs(SharedGroups.TEXT_KINDS) do
+    for key, theirText in pairs(theirTree[kind] or {}) do
+      isChanged = MergeText(tree, kind, key, theirText) or isChanged
+    end
   end
 
   return isChanged

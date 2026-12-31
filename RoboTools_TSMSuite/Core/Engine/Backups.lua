@@ -22,6 +22,9 @@ local fileRefusal -- why there's no file this session
 Backups.SETUP = "setup" -- the shelf of TSM setups, offered by RT Setup
 Backups.SOURCES = "sources" -- the shelf of custom sources, offered by RT Item Flags
 Backups.MOVES_KIND = "moves" -- the kind made before group moves. One is kept, and it isn't counted
+Backups.GROUPS_KIND = "groups" -- before a reload or logout wrote the shared groups, one a day
+Backups.JOINED_KIND = "joined" -- before this account took another one's groups. The player deletes those
+local KIND_MAX = { [Backups.GROUPS_KIND] = 3, [Backups.JOINED_KIND] = 20 } -- how many are kept, 1 of any other kind
 -- For a write that stopped on an error. Its backup is kept
 Backups.WHY_STOPPED = "it stopped on an error (type /rts errors to see it)"
 -- Where an upgrade leaves a module's old list until login. It has to be in its keepGlobal, or a reset deletes it
@@ -210,13 +213,17 @@ local function IsListed(list, entry)
   return false
 end
 
---- Take every entry of a kind off the list
-local function RemoveKind(list, kind)
-  for index = #list, 1, -1 do
-    if list[index].kind == kind then
-      table.remove(list, index)
+--- Take the oldest entries of a kind off the list, until one more fits
+local function RemoveOldestOfKind(list, kind)
+  local places, maxCount = {}, KIND_MAX[kind] or 1
+  for index, entry in ipairs(list) do
+    if entry.kind == kind then
+      places[#places + 1] = index
     end
   end
+
+  -- They're listed newest first
+  for place = #places, maxCount, -1 do table.remove(list, places[place]) end
 end
 
 --- Make a new backup that isn't on its shelf yet (Backups.CommitBackup puts it there)
@@ -238,7 +245,7 @@ function Backups.TakeBackup(name, kind, options)
   return entry
 end
 
---- Put a backup on its shelf. It takes the place of an older one of its kind, and the oldest over the max go
+--- Put a backup on its shelf. It takes the place of the oldest of its kind, and the oldest over the max go
 ---@param name string
 ---@param entry table
 ---@return table|nil entry, string|nil reason
@@ -259,7 +266,7 @@ function Backups.CommitBackup(name, entry)
   end
 
   if entry.kind then
-    RemoveKind(list, entry.kind)
+    RemoveOldestOfKind(list, entry.kind)
   end
 
   table.insert(list, 1, entry)

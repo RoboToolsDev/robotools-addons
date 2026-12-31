@@ -32,8 +32,11 @@ local MEET_SECONDS = 1 -- after meeting an account, until we compare
 local PASS_ON_SECONDS = 5 -- after taking something, until we compare with the others: they mostly have it by then
 local ASKED_SECONDS = 60 -- how long an exchange may be silent before we start another
 local BUSY_SECONDS = 1 -- between two looks whether the player is still in the middle of something
-local PIECE_LENGTH = 4000 -- bytes of groups and items in one message, about
+local PIECE_LENGTH = 8000 -- bytes of groups and items in one message, about. Packed it's a handful of whispers
 local GROUP_LENGTH = 300 -- bytes one group takes, about
+-- Items in one message: taking them costs a frame's time, but one that joins takes them bit by bit (TAKE_ITEMS a frame)
+local PIECE_ITEMS, JOIN_PIECE_ITEMS, TAKE_ITEMS = 100, 600, 50
+local ITEM_SEPARATOR = "," -- between items on their way
 local HAVE_KEYS = 200 -- hashes in one "have", about: a frame has time for no more
 
 -- The kinds of message
@@ -42,8 +45,8 @@ local STATE, LOTS, HAVE, GIVE = "groupState", "groupLots", "groupHave", "groupGi
 local SESSION = math.random(1, 2 ^ 16) -- tells the others that we start over after a reload
 
 --[[
-  This session's, by account ID: { set, state, isJoining, session, saidAt = the number of when it said so }. No set: its
-  shared groups are off. No saidAt: we haven't heard
+  This session's, by account ID: { set, state, isJoining, session, groups, items = how many it has, saidAt = the
+  number of when it said so }. No set: its shared groups are off. No saidAt: we haven't heard
 ]]
 local heardAccounts = {}
 local askedAt = {} -- when we asked it how it stands, until it answers
@@ -51,9 +54,12 @@ local activeAt = {} -- when we last asked it that, or something of the exchange 
 local comparedStates = {} -- our state and its state when we last heard that they still differ
 local lotsToSend = {} -- the lots it still has to hear our hashes of: { name, ... }
 local sendingHaves = {} -- the "have" on its way to it
--- What it still has to get, as it was then: { groups = { [ID] = group }, items = { [key] = text } }
+--[[
+  What it still has to get, as it was then: { groups = { [ID] = group }, items = { [key] = text }, ... }, and
+  itemsByText = { [text] = { key, ... } }, so the items that say the same go in one message and pack well
+]]
 local owedEntries = {}
-local wantedKeys = {} -- what we still have to ask it for: { groups = { [ID] = true }, items = { [key] = true } }
+local wantedKeys = {} -- what we still have to ask it for: { groups = { [ID] = true }, items = { [key] = true }, ... }
 local sendingGives = {} -- the "give" on its way to it
 
 local waitingParts = {} -- what came while the player was busy, in order: { { id, part }, ... }
@@ -142,6 +148,9 @@ end
 
 --- How we stand
 
+local offerListeners = Core.Listeners.NewList("TSM groups", "offering your other account's groups")
+local offeredSet -- the set the listeners were told of last
+
 --- Add which shared groups this account has and how they stand to a message
 local function AddState(saved, message)
   -- Two messages can arrive in either order: the higher number is the later one, after a new login too
@@ -162,7 +171,13 @@ local function SendState(link, saved, id, isAnswer)
     askedAt[id] = Core.GetNow()
   end
 
-  Send(link, id, STATE, AddState(saved, { isAnswer = isAnswer }))
+  local message = AddState(saved, { isAnswer = isAnswer })
+  -- One that can take them is told how many there are, for its question
+  if saved and not saved.joining and (heardAccounts[id] or {}).set ~= saved.set then
+    message.groups, message.items = SharedGroups.CountShown(saved)
+  end
+
+  Send(link, id, STATE, message)
 end
 
 --- Note how an account says it stands
@@ -179,6 +194,8 @@ local function NoteHeard(id, message)
     heardAccount.session = message.session
     heardAccount.saidAt, heardAccount.set, heardAccount.state = message.saidAt, message.set, message.state
     heardAccount.isJoining = message.isJoining == true
+    heardAccount.groups = tonumber(message.groups) or heardAccount.groups
+    heardAccount.items = tonumber(message.items) or heardAccount.items
   end
 end
 
@@ -228,15 +245,61 @@ local function FindGiver(link, saved)
   return giverID
 end
 
---- Find a set of shared groups to join, of an account in the game that has all of it
+--- Find a set of shared groups to join, of an account in the game that has all of it. Not the one we have
 ---@return string|nil set
+---@return string|nil id the account's
 function Crossing.FindSet()
-  local link = AccountSync.IsLinked() and AccountSync.GetSavedLink()
+  local link, saved = AccountSync.IsLinked() and AccountSync.GetSavedLink(), SharedGroups.GetSaved()
   for _, id in ipairs(link and ListMetAccounts(link) or {}) do
     local set = heardAccounts[id] and heardAccounts[id].set
-    if set and CanGive(id, set) then
-      return set
+    if set and CanGive(id, set) and not (saved and saved.profile and saved.set == set) then
+      return set, id
     end
+  end
+end
+
+--- Check whether the account we join from is in the game
+---@return boolean
+function Crossing.HasGiver()
+  local link, saved = GetShared()
+  return saved ~= nil and FindGiver(link, saved) ~= nil
+end
+
+--[[
+  Get the groups another account has for this one to take, or nil. One that shares its own already only takes others
+  after it was linked to an account whose settings were kept: { set, character, groups, items }
+]]
+---@return table|nil offer
+function SharedGroups.GetOffer()
+  local saved, link = SharedGroups.GetSaved(), AccountSync.GetSavedLink()
+  if saved and saved.profile and not (link and link.takesGroups) then
+    return nil
+  end
+
+  local set, id = Crossing.FindSet()
+  if set then
+    local heardAccount = heardAccounts[id]
+    return {
+      set = set,
+      character = Meeting.GetMetCharacter(id),
+      groups = heardAccount.groups or 0,
+      items = heardAccount.items or 0,
+    }
+  end
+end
+
+--- Run callback(offer) once when there are groups to take (SharedGroups.GetOffer)
+---@param callback fun(offer: table)
+function SharedGroups.OnOffered(callback)
+  offerListeners.Add(callback)
+end
+
+--- Tell the listeners about a set that can be taken, once
+local function TellOffer()
+  local saved, offer = SharedGroups.GetSaved(), SharedGroups.GetOffer()
+  if offer and offer.set ~= offeredSet and not (saved and saved.joining) then
+    offeredSet = offer.set
+    offerListeners.Tell(offer)
   end
 end
 
@@ -307,17 +370,55 @@ local function AddOwed(saved, id, kind, key, isChanged)
     return
   end
 
-  local owed = EnsureList(owedEntries, id)[kind]
-  if isChanged or not owed[key] then
-    owed[key] = kind == "groups" and Core.Copy(entry) or entry
+  local owed = EnsureList(owedEntries, id)
+  if not isChanged and owed[kind][key] then
+    return
   end
+
+  owed[kind][key] = kind == "groups" and Core.Copy(entry) or entry
+  if kind == "items" then
+    owed.itemsByText = owed.itemsByText or {}
+    owed.itemsByText[entry] = owed.itemsByText[entry] or {}
+    table.insert(owed.itemsByText[entry], key)
+  end
+end
+
+--[[
+  Take owed items off a list until a message is full, as { [text] = "item,item,..." }. Returns them, how long they are,
+  and whether that was all
+]]
+local function TakeItems(owed, length, maxItems)
+  local itemLists, itemCount = {}, 0
+  for text, keys in pairs(owed.itemsByText or {}) do
+    local taken = {}
+    while #keys > 0 and length < PIECE_LENGTH and itemCount < maxItems do
+      local key = table.remove(keys)
+      -- Else the player changed it since, and it's under its new text
+      if owed.items[key] == text then
+        taken[#taken + 1], owed.items[key] = key, nil
+        length, itemCount = length + #key, itemCount + 1
+      end
+    end
+
+    if #taken > 0 then
+      itemLists[text], length = table.concat(taken, ITEM_SEPARATOR), length + #text
+    end
+
+    if #keys > 0 then
+      return itemLists, length, false
+    end
+
+    owed.itemsByText[text] = nil
+  end
+
+  return itemLists, length, true
 end
 
 --- Take entries off a list until a message is full. Returns them, how long they are, and whether that was all
 local function TakePiece(list, length)
   local piece = SharedGroups.NewPart()
   for _, kind in ipairs(SharedGroups.KINDS) do
-    for key, entry in pairs(list[kind]) do
+    for key, entry in pairs(kind == "items" and list.itemsByText and {} or list[kind]) do
       if length >= PIECE_LENGTH then
         return piece, length, false
       end
@@ -354,6 +455,11 @@ local function Give(link, id)
 
   if owed and isAll then
     message, length, isAll = TakePiece(owed, length)
+    if isAll then
+      local isJoining = heardAccounts[id] and heardAccounts[id].isJoining
+      message.itemLists, length, isAll = TakeItems(owed, length, isJoining and JOIN_PIECE_ITEMS or PIECE_ITEMS)
+    end
+
     owedEntries[id] = not isAll and owed or nil
   end
 
@@ -394,6 +500,7 @@ end
 
 SharedGroups.WatchSets(function(tree, kind, key)
   Lots.NoteChange(tree, kind, key)
+  SharedGroups.ForgetWaiting()
   local saved = SharedGroups.GetSaved()
   if isTaking or not saved or saved.tree ~= tree then
     return
@@ -589,6 +696,7 @@ local function OnState(link, id, message)
       JoinWithout(link, saved, id, giverBefore)
     end
 
+    TellOffer()
     return true
   end
 
@@ -732,38 +840,63 @@ local function OnHave(link, id, message)
   return true
 end
 
---- Take what an account gives, and give it what it asks for
-local function OnGive(link, id, message)
-  local saved, wanted = SharedGroups.GetSaved(), message.wanted
-  if wanted ~= nil and not IsKeyList(wanted) then
-    return
+--- Put the items of a give back in its part, as { [item] = text }. Returns whether they are what they should be
+local function ReadItemLists(message)
+  local itemLists = message.itemLists or {}
+  if type(itemLists) ~= "table" or type(message.items) ~= "table" then
+    return false
   end
 
-  local part = SharedGroups.ReadPart(link, message)
-  if not part then
-    return
+  for text, list in pairs(itemLists) do
+    if type(text) ~= "string" or type(list) ~= "string" then
+      return false
+    end
+
+    for key in list:gmatch("[^" .. ITEM_SEPARATOR .. "]+") do
+      message.items[key] = text
+    end
   end
 
-  NoteHeard(id, message)
-  -- It gives no more once it hears that ours are off or others
-  if not saved or message.set ~= saved.set then
-    SendState(link, saved, id, true)
-    return true
+  return true
+end
+
+--[[
+  Take the groups an account gives while we join, some items each frame, then run callback(). Nobody sees them yet, so
+  they needn't all be there at once
+]]
+local function TakeBitByBit(link, message, callback)
+  local items, key, text = message.items, nil, nil
+  message.items = {}
+
+  local function TakeSome()
+    local linkNow, savedNow = GetShared()
+    -- It ended meanwhile, or others are being joined
+    if linkNow ~= link or not savedNow or savedNow.set ~= message.set or not savedNow.joining then
+      return
+    end
+
+    local part, itemCount = SharedGroups.NewPart(), 0
+    repeat
+      key, text = next(items, key)
+      if key then
+        part.items[key], itemCount = text, itemCount + 1
+      end
+    until not key or itemCount >= TAKE_ITEMS
+
+    TakeParts(savedNow, { SharedGroups.ReadPart(link, part) })
+    if key then
+      C_Timer.After(0, Core.Guard(OWNER, "taking the groups from your other account", TakeSome))
+    else
+      callback(savedNow)
+    end
   end
 
-  -- As they are before this one is merged: what loses to it is what Cancel goes back to over there
-  for _, kind in ipairs(wanted and SharedGroups.KINDS or {}) do
-    for key in pairs(wanted[kind]) do AddOwed(saved, id, kind, key) end
-  end
+  TakeParts(SharedGroups.GetSaved(), { SharedGroups.ReadPart(link, message) })
+  TakeSome()
+end
 
-  -- Nobody sees the groups we join yet, so those never wait
-  if AccountSync.IsPlayerBusy() and not saved.joining then
-    waitingParts[#waitingParts + 1] = { id = id, part = part }
-    PlanTake()
-  else
-    TakeParts(saved, { part })
-  end
-
+--- Go on once a give is in: give what we still owe, or say how we stand
+local function GoOnAfterGive(link, id, message)
   if message.isMore then
     NoteActive(id)
   end
@@ -780,7 +913,48 @@ local function OnGive(link, id, message)
       SendState(link, savedNow, id, true)
     end)
   end
+end
 
+--- Take what an account gives, and give it what it asks for
+local function OnGive(link, id, message)
+  local saved, wanted = SharedGroups.GetSaved(), message.wanted
+  if (wanted ~= nil and not IsKeyList(wanted)) or not ReadItemLists(message) then
+    return
+  end
+
+  -- A joining one reads them bit by bit, so here only whether it's a part at all
+  local isJoining = saved ~= nil and saved.joining == true and message.set == saved.set
+  local part = isJoining and SharedGroups.NewPart() or SharedGroups.ReadPart(link, message)
+  if not part or (isJoining and not SharedGroups.IsPart(message)) then
+    return
+  end
+
+  NoteHeard(id, message)
+  -- It gives no more once it hears that ours are off or others
+  if not saved or message.set ~= saved.set then
+    SendState(link, saved, id, true)
+    return true
+  end
+
+  -- As they are before this one is merged: what loses to it is what Cancel goes back to over there
+  for _, kind in ipairs(wanted and SharedGroups.KINDS or {}) do
+    for key in pairs(wanted[kind]) do AddOwed(saved, id, kind, key) end
+  end
+
+  -- Nobody sees the groups we join yet, so those never wait
+  if saved.joining then
+    TakeBitByBit(link, message, function() GoOnAfterGive(link, id, message) end)
+    return true
+  end
+
+  if AccountSync.IsPlayerBusy() then
+    waitingParts[#waitingParts + 1] = { id = id, part = part }
+    PlanTake()
+  else
+    TakeParts(saved, { part })
+  end
+
+  GoOnAfterGive(link, id, message)
   return true
 end
 
@@ -857,6 +1031,14 @@ Meeting.OnListLearned(function(link)
 end)
 
 --- For the page
+
+--- Check whether an account in the game has the same shared groups as this one, but not all of the changes yet
+---@param id string
+---@return boolean
+function Crossing.IsBehind(id)
+  local saved = SharedGroups.GetSaved()
+  return saved ~= nil and not saved.joining and HasSameSet(saved, id) and not Crossing.IsUpToDate(id)
+end
 
 --- Check whether an account in the game has the same shared groups as this one, all of them
 ---@param id string

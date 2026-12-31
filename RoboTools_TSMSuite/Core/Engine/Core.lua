@@ -156,12 +156,6 @@ function Core.GetVersion()
   return Core.GetMeta("Version") or "?"
 end
 
---- Check whether this is a build for testers: the dev copy, or an alpha, whose version its release workflow writes in
----@return boolean
-function Core.IsTestBuild()
-  return ns.devStart == true or Core.GetVersion():find("-alpha", 1, true) ~= nil
-end
-
 --- Check whether an addon is loaded, by its folder name
 ---@param name string
 ---@return boolean

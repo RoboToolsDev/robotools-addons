@@ -242,6 +242,15 @@ function DNSGroup.CanTakeJob(path, role, waitingToo, profile, heldToo)
     return false
   end
 
+  local view = not profile and Core.SharedGroups.GetView()
+  if view then
+    if IS_ROLE[role] then
+      return not Core.SharedGroups.DoesBranchHaveOperations(view, path)
+    end
+
+    return BLANK_NAMES[role] ~= nil and not Core.SharedGroups.HasOwnOperations(view, path) and not HasItems(path)
+  end
+
   local savedPath = FindSavedPath(path, profile)
   if savedPath ~= path and not waitingToo then
     return false
@@ -686,7 +695,7 @@ end
   Queue what's missing of the shape for Sync, then number it, put the kept items in and take items out of the blank
   groups. A batch's first change backs up your TSM setup (TSM/Moves.lua). The player's groups are never renamed. Gives
   counts, or nil + why. What was queued before it failed still waits, and Cancel takes it back.
-  Not while the shared groups are on yet: they can't take the Do Not Sell part, and would be left with half a shape.
+  In the shared groups it's a change like any other, but not while those are still coming in.
 ]]
 ---@return table|nil counts, string|nil reason
 function DNSGroup.Build()
@@ -695,7 +704,7 @@ function DNSGroup.Build()
     return nil, NOT_LOADED
   end
 
-  local whyShared = Core.SharedGroups.GetRefusal()
+  local whyShared = Core.SharedGroups.GetWriteRefusal()
   if whyShared then
     return nil, whyShared
   end

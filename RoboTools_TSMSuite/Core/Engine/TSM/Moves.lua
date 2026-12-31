@@ -210,6 +210,13 @@ function TSM.GetWaitingMove(itemString)
   return store.pending[key]
 end
 
+--- Check whether TSM doesn't have an item where it shows yet
+---@param itemString string
+---@return boolean
+function TSM.IsItemWaiting(itemString)
+  return TSM.GetWaitingMove(itemString) ~= nil or SharedGroups.IsItemWaiting(itemString)
+end
+
 --- Count the items waiting to move into the group shown at a path
 ---@param path string
 ---@return integer
@@ -274,6 +281,11 @@ end
 ---@param path string
 ---@return boolean
 function TSM.HasWaitingChange(path)
+  local sharedWaiting = SharedGroups.GetWaiting()
+  if sharedWaiting then
+    return sharedWaiting.paths[path] == true
+  end
+
   local store = GetShownStore()
   if not store or type(path) ~= "string" then
     return false
@@ -305,6 +317,11 @@ end
 --- List the groups a group was moved, renamed or deleted out of, so their branch can still show that a change waits
 ---@return table<string, boolean>
 function TSM.GetParentsLeftByMoves()
+  local sharedWaiting = SharedGroups.GetWaiting()
+  if sharedWaiting then
+    return sharedWaiting.parentPaths
+  end
+
   local store, parentPaths = GetShownStore(), {}
   for index, move in ipairs(store and store.groupMoves or {}) do
     -- A move's own path has the names from the moves before it. The ones after it give today's

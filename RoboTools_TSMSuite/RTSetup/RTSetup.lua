@@ -274,11 +274,11 @@ function M.CanUseTSMData()
   return true
 end
 
---- Check that the groups linked accounts share don't stand in a write's way
+--- Check that the groups linked accounts share don't stand in a write's way: they do while they're still coming in
 ---@param isPreferred boolean|nil whether it's an Apply of the Preferred settings, which goes into our own TSM profile
 ---@return boolean ok, string|nil reason
 function M.CanChangeGroups(isPreferred)
-  local reason = Core.SharedGroups.GetRefusal(isPreferred and M.GetTargetProfile() or nil)
+  local reason = Core.SharedGroups.GetWriteRefusal(isPreferred and M.GetTargetProfile() or nil)
   return reason == nil, reason
 end
 

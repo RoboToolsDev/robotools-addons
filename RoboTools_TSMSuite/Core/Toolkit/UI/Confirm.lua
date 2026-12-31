@@ -258,6 +258,8 @@ end
   options.editBox: true for a text box, popup.editBox
   options.copy: true to show data as a text to copy, with an X and no buttons
   options.onCancel(popup, data): runs on a no, or on Esc
+  options.isPatient: true for a question that can stay up a long time, so it doesn't count as being busy (UI.IsAsking)
+  options.isChoice: true when a no is an answer of its own, so Esc only closes it
   options.devFields(popup): more { name, value } lines for the dev tooltip
   options.module, options.context: for error messages
 ]]
@@ -285,6 +287,8 @@ function UI.CreateConfirm(name, text, onAccept, options)
     title = options.title or DEFAULT_TITLE,
     module = options.module,
     devFields = options.devFields,
+    isChoice = options.isChoice,
+    isPatient = options.isPatient,
     OnAccept = GuardAnswer(options, onAccept),
   }
 
@@ -452,7 +456,14 @@ local function CreatePopup(name, definition)
   end
 
   -- Not on the game's Esc list, which would close every window in it at once
-  UI.CloseOnEscapeAlone(popup, function(self) Answer(self, false) end)
+  UI.CloseOnEscapeAlone(popup, function(self)
+    if self.definition and self.definition.isChoice then
+      self:Hide()
+      ReleaseDims(self)
+    else
+      Answer(self, false)
+    end
+  end)
   popup:SetScript("OnHide", function(self) ReleaseDims(self) end)
   popups[name] = popup
   return popup
@@ -555,11 +566,11 @@ function UI.HideConfirm(name)
   end
 end
 
---- Check if any confirm popup is up
+--- Check if any confirm popup is up that waits for an answer now
 ---@return boolean
 function UI.IsAsking()
-  for _, popup in pairs(popups) do
-    if popup:IsShown() then
+  for name, popup in pairs(popups) do
+    if popup:IsShown() and not confirms[name].isPatient then
       return true
     end
   end

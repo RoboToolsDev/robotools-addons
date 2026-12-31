@@ -8,6 +8,8 @@
   A message goes in parts. One of more than one part asks first what the other side misses of it, so an account that is
   offline, or isn't linked back, costs one short whisper. The answer is the parts it misses, "taken" or "refused", and
   the question is asked again until it comes. So a part that is lost, late, twice or out of order does no harm
+  A long message is packed first, by the game itself. A client that can't pack sends it as it is, and one that refuses
+  a packed message gets it once more unpacked
   What arrives is read as data, never run as code (Core.DataText), and the reader checks everything it is handed
   Two messages can arrive in either order, and one can, rarely, be read twice: a reader must be fine with both
 ]]
@@ -51,6 +53,9 @@ local MAX_PARTS = 2000
 local PART_LENGTH = MAX_WHISPER - #LINE_FORMAT:format(PART, ("f"):rep(MAX_ID), MAX_PARTS, MAX_PARTS, "")
 local MAX_LISTED = 40 -- missing parts named in one answer: it has to fit in a whisper. The next answer names more
 local CHECKSUM_LENGTH = 8 -- in front of the message's text
+local PACKED = "=" -- in front of a text that is packed: no other one starts with it
+local PACK_FROM = 400 -- bytes: a shorter one is two whispers at most anyway
+local MAX_UNPACKED = 2 ^ 21 -- bytes: a short text can unpack into a huge one
 
 local ANSWER_SECONDS = 5 -- how long an answer may take before we ask again
 local MAX_TRIES = 5 -- questions in a row that bring nothing new, before giving up
@@ -143,6 +148,35 @@ local function SendWhisper(character, line, onSent)
   else
     -- The game drops what is over its limit, and the next question finds out
     OnHandedOver(nil, nil, C_ChatInfo.SendAddonMessage(PREFIX, line, CHANNEL, character))
+  end
+end
+
+--- Packing
+
+--- Get a message's text packed, or as it is when that's no longer or the game can't
+local function PackText(text)
+  local encoder = C_EncodingUtil
+  if #text < PACK_FROM or not (encoder and encoder.CompressString and encoder.EncodeBase64) then
+    return text
+  end
+
+  local packedText = PACKED .. encoder.EncodeBase64(encoder.CompressString(text))
+  return #packedText < #text and packedText or text
+end
+
+--- Unpack a packed text. nil: it isn't one after all
+local function UnpackText(packedText)
+  local encoder = C_EncodingUtil
+  if not (encoder and encoder.DecompressString and encoder.DecodeBase64) then
+    return nil
+  end
+
+  -- The game can raise an error on a text that isn't packed right
+  local isRead, text = pcall(function()
+    return encoder.DecompressString(encoder.DecodeBase64(packedText:sub(#PACKED + 1)))
+  end)
+  if isRead and type(text) == "string" and #text <= MAX_UNPACKED then
+    return text
   end
 end
 
@@ -309,23 +343,8 @@ local function OnMissing(message, round, missingText)
   SendRound(message, ListAskedParts(message, numbers), true)
 end
 
---[[
-  Send data (tables, strings, numbers, true / false) to a character of another account. Messages.SetReader says who
-  reads its kind there. onDone(ok, reason) runs once, and can run before this returns. When it can't be sent at all,
-  this returns false and the reason, and onDone never runs
-]]
----@param character string its full name, spelled as the game does (it tells an e from an accented one)
----@param kind string
----@param data any
----@param onDone fun(ok: boolean, reason: string|nil)|nil
----@return boolean ok
----@return string|nil reason
-function Messages.Send(character, kind, data, onDone)
-  if not canRead then
-    return false, Messages.NOT_STARTED
-  end
-
-  local body = DataText.Serialize({ kind = kind, data = data })
+--- Send a message's text, packed or not
+local function SendBody(character, body, onDone)
   local text = DataText.CalculateChecksum(body) .. body
   local total = math.ceil(#text / PART_LENGTH)
   if total > MAX_PARTS then
@@ -358,6 +377,40 @@ function Messages.Send(character, kind, data, onDone)
   end
 
   return true
+end
+
+--[[
+  Send data (tables, strings, numbers, true / false) to a character of another account. Messages.SetReader says who
+  reads its kind there. onDone(ok, reason) runs once, and can run before this returns. When it can't be sent at all,
+  this returns false and the reason, and onDone never runs
+]]
+---@param character string its full name, spelled as the game does (it tells an e from an accented one)
+---@param kind string
+---@param data any
+---@param onDone fun(ok: boolean, reason: string|nil)|nil
+---@return boolean ok
+---@return string|nil reason
+function Messages.Send(character, kind, data, onDone)
+  if not canRead then
+    return false, Messages.NOT_STARTED
+  end
+
+  local body = DataText.Serialize({ kind = kind, data = data })
+  local packedBody = PackText(body)
+  if packedBody == body then
+    return SendBody(character, body, onDone)
+  end
+
+  return SendBody(character, packedBody, function(ok, reason)
+    -- An older version can't unpack it, so it gets it as it is
+    if reason == Messages.REFUSED and SendBody(character, body, onDone) then
+      return
+    end
+
+    if onDone then
+      onDone(ok, reason)
+    end
+  end)
 end
 
 --- Check whether the game said this character isn't there, and nothing came from them since
@@ -444,6 +497,11 @@ local function ReadText(text, kindReaders, character)
   local body = text:sub(CHECKSUM_LENGTH + 1)
   if DataText.CalculateChecksum(body) ~= text:sub(1, CHECKSUM_LENGTH) then
     return nil
+  end
+
+  -- Only what a linked account sends is ever long enough to be packed
+  if body:sub(1, #PACKED) == PACKED then
+    body = kindReaders == readers and UnpackText(body) or ""
   end
 
   local message = DataText.Deserialize(body)

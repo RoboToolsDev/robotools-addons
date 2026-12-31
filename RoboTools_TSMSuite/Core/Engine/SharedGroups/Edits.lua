@@ -154,7 +154,8 @@ local function KeepGroupsInUse(saved, plan)
   end
 
   for groupID, group in pairs(tree.groups) do
-    if not IsPlannedDeleted(tree, plan, groupID) then
+    -- Base Group is in none, and one that is only half here has nothing to say
+    if group.stamps.parent and not IsPlannedDeleted(tree, plan, groupID) then
       local parentID, movedAt = GetFieldBefore(edits, groupID, group, "parent")
       local _, shownSince = GetFieldBefore(edits, groupID, group, "deleted")
       KeepAbove(parentID, movedAt)
@@ -311,25 +312,6 @@ local function ChangeGroup(view, shownID, fields)
   ForgetView()
 end
 
---- Find the shown group with this name in a group: the same full name first, else the oldest with the same plain name
-local function FindChild(shown, parentID, fullName)
-  local plainName, childID = Order.GetPlainName(fullName):lower(), nil
-  for groupID, group in pairs(shown.groups) do
-    if group.parent == parentID then
-      if group.fullName == fullName then
-        return groupID
-      end
-
-      local isSameName = Order.GetPlainName(group.fullName):lower() == plainName
-      if isSameName and (not childID or groupID < childID) then
-        childID = groupID
-      end
-    end
-  end
-
-  return childID
-end
-
 --- Make a group, and the ones above it that aren't there. Gives the path it shows under
 ---@param levels string[] its path's levels, from the top. A number in front of a name is taken as its order number
 ---@return string path
@@ -338,7 +320,7 @@ function SharedGroups.AddGroup(levels)
   local tree, edits = view.saved.tree, GetEdits(view.saved)
   local stamp, parentID = SharedGroups.NewStamp(tree, view.saved.account), TOP
   for _, level in ipairs(levels) do
-    local groupID = FindChild(view.shown, parentID, level)
+    local groupID = SharedGroups.FindChild(view.shown, parentID, level)
     if not groupID then
       groupID = SharedGroups.NewGroupID(tree, stamp)
       SharedGroups.SetGroup(tree, groupID, {
@@ -347,6 +329,8 @@ function SharedGroups.AddGroup(levels)
         number = Order.GetNumber(level) or false,
         job = false,
         deleted = false,
+        operations = "",
+        kept = "",
       }, stamp)
       edits.madeGroups[groupID] = true
     end
@@ -403,6 +387,24 @@ end
 function SharedGroups.DeleteGroup(path)
   local view = SharedGroups.GetView()
   ChangeGroup(view, view.shown.ids[path], { deleted = true })
+  TellWaitingChanged()
+end
+
+--- Give a group a job, or take it away with false
+---@param path string
+---@param job string|false
+function SharedGroups.SetGroupJob(path, job)
+  local view = SharedGroups.GetView()
+  ChangeGroup(view, view.shown.ids[path], { job = job })
+  TellWaitingChanged()
+end
+
+--- Turn Do Not Sell on or off for a group
+---@param path string
+---@param isOn boolean
+function SharedGroups.SetGroupDNS(path, isOn)
+  local view = SharedGroups.GetView()
+  ChangeGroup(view, view.shown.ids[path], SharedGroups.BuildDNSFields(view, path, isOn))
   TellWaitingChanged()
 end
 

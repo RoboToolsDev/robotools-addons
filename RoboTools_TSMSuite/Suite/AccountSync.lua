@@ -10,13 +10,14 @@ local S = ns.Suite
 local LINKING = AccountSync.LINKING
 
 local HEADER = "Linked Accounts"
-local WHAT_IT_DOES = "Mail lines, Equipment marks, levers and RT Tooltip's settings stay the same on every linked "
-  .. "account."
+local WHAT_IT_DOES = "TSM groups, mail lines, Equipment marks, levers and RT Tooltip's settings stay the same on every "
+  .. "linked account."
 local NO_ACCOUNTS = "No accounts linked yet."
 local HINT = "Name of a character logged in on the other account"
 local LINK_TIP = "On the other account, type this character's name."
 local BOTH_SIDES = "Then do the same on your other account."
-local REPLACES = "If that account is already linked to others, their settings replace this account's for good."
+local REPLACES = "If that account is already linked to others, their settings replace this account's for good. You're "
+  .. "asked before their TSM groups do."
 local OWN_NAME = "That's the character you're on. Type one on your other account."
 local LINK_BUTTON, CANCEL_BUTTON = "Link", "Cancel"
 local BOX_WIDTH, LINK_WIDTH, CHOICE_WIDTH, CANCEL_WIDTH = 360, 80, 120, 80
@@ -36,7 +37,8 @@ local LINKING_LINES = {
   [LINKING.WAITING] = { text = "Now type {this} under Linked Accounts on {other}'s account.", state = "warn" },
   [LINKING.OFFLINE] = { text = "{other} isn't in the game. Log in there, then link again.", state = "bad" },
   [LINKING.CHOOSE] = {
-    text = "Which account's settings should both use? The other one's are replaced for good.",
+    text = "Which account's settings and TSM groups should both use? The other one's settings are replaced for good. "
+      .. "It's asked before its groups are.",
     state = "warn",
   },
   [LINKING.CHOOSE_THERE] = { text = "Now pick on {other}'s account whose settings both should use.", state = "warn" },
@@ -48,17 +50,22 @@ local LINKING_LINES = {
   [LINKING.FAILED] = { text = "{other}'s account stopped answering. Link again on both accounts.", state = "bad" },
 }
 
-UI.CreateConfirm(UNLINK_POPUP, "Unlink %s?\n\nIt keeps its settings, but changes no longer cross.", function(_, id)
-  AccountSync.Unlink(id)
+UI.CreateConfirm(
+  UNLINK_POPUP,
+  "Unlink %s?\n\nIt keeps its settings and groups, but changes no longer cross.",
+  function(_, id)
+    AccountSync.Unlink(id)
 
-  -- Linking asked for this unlink, so its note goes
-  local _, state = AccountSync.GetLinking()
-  if state == LINKING.TWO_LINKS then
-    AccountSync.StopLinking()
-  end
+    -- Linking asked for this unlink, so its note goes
+    local _, state = AccountSync.GetLinking()
+    if state == LINKING.TWO_LINKS then
+      AccountSync.StopLinking()
+    end
 
-  S.page:Reload()
-end, { accept = "Unlink", module = S, context = "unlinking an account" })
+    S.page:Reload()
+  end,
+  { accept = "Unlink", module = S, context = "unlinking an account" }
+)
 
 --- What the section says
 
@@ -81,6 +88,10 @@ local function GetAccountStatus(account)
   end
 
   if account.isUpToDate then
+    if Core.SharedGroups.Crossing.IsBehind(account.id) then
+      return "Updating " .. account.character, "warn", "TSM groups are on their way."
+    end
+
     return "Connected to " .. account.character, "good", "Up to date"
   end
 
@@ -407,7 +418,7 @@ local function AddRefresh(page)
   local wasAsking = false
 
   local function RefreshSection()
-    local shownText = page.RefreshAccounts() .. "\n" .. page.RefreshLinking()
+    local shownText = table.concat({ page.RefreshAccounts(), page.RefreshGroups(), page.RefreshLinking() }, "\n")
     if shownText ~= lastShownText then
       page:LayoutAgain()
     end
@@ -446,6 +457,7 @@ function S.AddLinkedAccounts(page, anchor)
   anchor = page:AddHeader(anchor, HEADER)
   anchor = page:AddText(anchor, WHAT_IT_DOES)
   anchor = AddAccounts(page, anchor)
+  anchor = S.AddSharedGroups(page, anchor)
   anchor = AddLinking(page, anchor)
   AddRefresh(page)
   return anchor

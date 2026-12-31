@@ -14,7 +14,8 @@ local DataText, SharedGroups = Core.DataText, Core.SharedGroups
 local Lots = {}
 SharedGroups.Lots = Lots
 
-local LOT_COUNTS = { groups = 16, items = 128 } -- the same on every account, or no two of them ever agree
+-- The same on every account, or no two of them ever agree
+local LOT_COUNTS = { groups = 16, items = 128, operations = 8, sources = 4 }
 local NAME_FORMAT, NAME_PATTERN = "%s %d", "^(%l+) (%d+)$" -- kind, number
 local SUM_MODULUS = 2 ^ 32
 local NOTHING = 0 -- the sum of a lot with nothing in it, and the hash of what isn't in the tree
@@ -28,7 +29,7 @@ end
 
 local followedTree -- the tree the lots are of
 local lots = {} -- [name] = { sum, hashes = { [key] = its hash } }
-local waitingKeys, waitingGroupCount = {}, 0 -- what still has to go in: that many group IDs, then items
+local waitingKeys, waitingKinds = {}, {} -- what still has to go in, and what kind each is
 local waitingFrom = 1 -- the first of those that isn't in yet
 local readyListeners -- told once all are in
 
@@ -53,7 +54,7 @@ local function CalculateEntryHash(kind, key)
     return NOTHING
   end
 
-  if kind == "items" then
+  if type(entry) == "string" then
     return tonumber(DataText.CalculateHash(key .. "=" .. entry), 16)
   end
 
@@ -86,7 +87,7 @@ end
 local function WorkOn()
   local startedAt, workedTree, keyCount = Clock(), followedTree, 0
   while waitingFrom <= #waitingKeys and keyCount < FRAME_KEYS and Clock() - startedAt < FRAME_MS do
-    NoteEntry(waitingFrom <= waitingGroupCount and "groups" or "items", waitingKeys[waitingFrom])
+    NoteEntry(waitingKinds[waitingFrom], waitingKeys[waitingFrom])
     waitingFrom, keyCount = waitingFrom + 1, keyCount + 1
   end
 
@@ -103,7 +104,7 @@ local function WorkOn()
     return
   end
 
-  waitingKeys, waitingFrom = {}, 1
+  waitingKeys, waitingKinds, waitingFrom = {}, {}, 1
   readyListeners.Tell()
 end
 
@@ -120,22 +121,20 @@ function Lots.Follow(tree, onReady)
     return
   end
 
-  followedTree, lots, waitingKeys, waitingFrom = tree, {}, {}, 1
+  followedTree, lots, waitingKeys, waitingKinds, waitingFrom = tree, {}, {}, {}, 1
   readyListeners = Core.Listeners.NewList(OWNER, "comparing the shared groups with another account's")
   readyListeners.Add(onReady)
-  for groupID in pairs(tree.groups) do
-    waitingKeys[#waitingKeys + 1] = groupID
-  end
-  waitingGroupCount = #waitingKeys
-  for itemString in pairs(tree.items) do
-    waitingKeys[#waitingKeys + 1] = itemString
+  for _, kind in ipairs(SharedGroups.KINDS) do
+    for key in pairs(tree[kind]) do
+      waitingKeys[#waitingKeys + 1], waitingKinds[#waitingKinds + 1] = key, kind
+    end
   end
   WorkOn()
 end
 
 --- Follow none, once the shared groups are off
 function Lots.Forget()
-  followedTree, lots, waitingKeys, waitingFrom = nil, {}, {}, 1
+  followedTree, lots, waitingKeys, waitingKinds, waitingFrom = nil, {}, {}, {}, 1
 end
 
 --- Keep up with a change of a tree
@@ -169,7 +168,7 @@ function Lots.GetState()
   return DataText.CalculateHash(DataText.Serialize(Lots.GetSums()))
 end
 
---- List the lots whose sum isn't the same as another account's, items first: they are sent from the end
+--- List the lots whose sum isn't the same as another account's, groups last: they are sent from the end
 ---@param theirSums table
 ---@return string[] names
 function Lots.ListDiffering(theirSums)
@@ -187,7 +186,7 @@ function Lots.ListDiffering(theirSums)
   return names
 end
 
---- Get what kind of thing a lot holds, "groups" or "items", or nil for a name no lot has
+--- Get what kind of thing a lot holds, one of KINDS, or nil for a name no lot has
 ---@param name any
 ---@return string|nil kind
 function Lots.GetKind(name)

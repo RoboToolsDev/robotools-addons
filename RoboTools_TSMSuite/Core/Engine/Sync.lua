@@ -118,6 +118,21 @@ local function ForEachItemInTSM(profile, callback, waitingIn)
   return true
 end
 
+--- Give each group in a snapshot the signature of its own items. forEachItem(callback) runs callback(itemString, path)
+local function AddSignatures(snapshot, forEachItem)
+  local counts, sums = {}, {}
+  forEachItem(function(itemString, path)
+    if snapshot.paths[path] then
+      counts[path] = (counts[path] or 0) + 1
+      sums[path] = ((sums[path] or 0) + GetItemNumber(itemString) % ITEM_NUMBER_LIMIT) % SUM_LIMIT
+    end
+  end)
+
+  for path, count in pairs(counts) do
+    snapshot.signature[path] = count .. ":" .. sums[path]
+  end
+end
+
 --[[
   Read what TSM's groups are now, or nil and why
   paths: { [path] = true }, as TSM has them, numbers and all
@@ -147,18 +162,27 @@ function Sync.Capture(profile, waitingIn)
     end
   end
 
-  local counts, sums = {}, {}
-  ForEachItemInTSM(profile, function(itemString, path)
-    if snapshot.paths[path] then
-      counts[path] = (counts[path] or 0) + 1
-      sums[path] = ((sums[path] or 0) + GetItemNumber(itemString) % ITEM_NUMBER_LIMIT) % SUM_LIMIT
-    end
-  end, waitingIn)
+  AddSignatures(snapshot, function(callback)
+    ForEachItemInTSM(profile, callback, waitingIn)
+  end)
+  return snapshot
+end
 
-  for path, count in pairs(counts) do
-    snapshot.signature[path] = count .. ":" .. sums[path]
+--- Create a snapshot of groups and items that were read before, with only what Sync.MatchGroups needs
+---@param groups table<string, any> by path
+---@param items table<string, string> itemString -> path
+---@return table snapshot { paths, signature }
+function Sync.CreateSnapshot(groups, items)
+  local snapshot = { paths = {}, signature = {} }
+  for path in pairs(groups) do
+    if path ~= TSM.BASE_GROUP then
+      snapshot.paths[path] = true
+    end
   end
 
+  AddSignatures(snapshot, function(callback)
+    for itemString, path in pairs(items) do callback(itemString, path) end
+  end)
   return snapshot
 end
 
@@ -407,7 +431,7 @@ end
 --- Check whether a RoboTools edit waits
 ---@return boolean
 function Sync.HasWaiting()
-  return TSM.CountWaiting() > 0
+  return TSM.CountWaiting() > 0 or Core.SharedGroups.HasWaiting()
 end
 
 --- Ask the Suite what the footer says, or count what waits when it can't say. nil = nothing waits and nothing to repair
@@ -436,7 +460,7 @@ end
 
 --[[
   Get what the footers show, or nil = in sync, no footer: { title, lines = { "2 group changes" }, canCancel, canSync }.
-  canSync is false when only the shared groups have changes: those aren't written into TSM yet
+  canSync is false when there's only something to cancel, or while nothing may be written yet
 ]]
 ---@return table|nil
 function Sync.GetFooterState()
@@ -587,6 +611,8 @@ local function FollowRenames(path, renamed)
   return path
 end
 
+Sync.FollowRenames = FollowRenames -- for SharedGroups/FromTSM.lua
+
 --- Find the first new group that nothing matched yet and that passes the test
 local function FindMatch(matching, test)
   for _, to in ipairs(matching.addedPaths) do
@@ -675,6 +701,8 @@ local function MatchGroups(oldSnapshot, currentSnapshot)
 
   return changes, matching
 end
+
+Sync.MatchGroups = MatchGroups -- for SharedGroups/FromTSM.lua, with two of Sync.CreateSnapshot's
 
 --[[
   List what changed in TSM since the last snapshot, as { side = "tsm", what, from, to, gained }

@@ -49,7 +49,7 @@ Mails groups of items to your other characters.
 - Pick which groups go to which character once (in `/rts setup` or on its settings page), then it's a click per mail
 - Works with Blizzard's mailbox or TSM's
 - Hit **-** to keep something, or **+** to send something it held back
-- Asks first if the character isn't one of yours
+- Asks first if the character isn't one of yours (or on an account you linked)
 
 ### RT Mat Link
 Shift-click a craft in TSM and all its mats go in your chat box, ready to send. Nothing's posted until you press Enter.
@@ -59,6 +59,13 @@ Sets TSM up to work with RoboTools, and keeps backups of your TSM setup.
 - **Keep my TSM groups** adds our groups next to yours
 - **Start fresh** gives you a clean TSM profile with only ours
 - Either way it uses its own profile, so the one you were on isn't changed
+
+### Linked Accounts
+Play on more than one WoW account? Link them once and RoboTools keeps them the same, so you only sort your stuff once!
+- Your TSM groups cross over, with their items and operations
+- So do your mail lines, Equipment marks, levers and RT Tooltip settings
+- Change something on one and it shows up on the others while they're in the game together. If one was away, it catches up later
+- To start, log in on both, open the settings (`/rts opt`) and look for **Linked Accounts** on the main page
 
 ## Commands
 
@@ -152,6 +159,21 @@ Every setting and odd case, for when you want to know exactly how something work
 - In TSM's crafting queue you get the mats for the whole line. In the Crafting window you get the mats for one craft.
 - Long lists come in parts, so shift-click again for the next one.
 - Want the plain recipe link back? Untick "Shift-click links mats instead of the recipe" on its settings page.
+
+</details>
+
+<details>
+<summary><b>Linked Accounts</b></summary>
+
+- Type the other character's name, click **Link**, then do the same on the other account. Got a third one? Link it to either of them.
+- The first time, you pick which account to keep. The other one's settings are replaced for good. It asks again before it replaces that account's TSM groups, and those get a backup.
+- The groups show in RoboTools right away. Click **Sync** to put them in TSM the first time, and after that any reload or logout does it too. It backs up first.
+- The newest change wins, and that goes for deletes too.
+- While accounts are linked, closing your bags or a /reload doesn't throw your group changes away. **Cancel** still takes back your own.
+- If most of your groups are suddenly gone from TSM, nothing's sent to your other accounts until you say if you meant to delete them.
+- Only the TSM profile you were on when you linked is shared.
+- Window sizes, how your bags look and which parts are on stay separate.
+- The trash can unlinks an account. It keeps its groups and settings.
 
 </details>
 

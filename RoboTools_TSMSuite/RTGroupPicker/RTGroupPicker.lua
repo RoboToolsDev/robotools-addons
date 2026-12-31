@@ -516,7 +516,8 @@ function M.SetGroupDNS(path, isOn)
   end
 
   -- TSM hears of it at Sync, unless this only took a waiting edit back
-  local isWaiting = TSM.GetDNSEdit(path) ~= nil
+  local isShared = Core.SharedGroups.GetView() ~= nil
+  local isWaiting = TSM.GetDNSEdit(path) ~= nil or (isShared and not Core.FileSystem.IsSynced(path))
   M:Print(
     ("%s is %s%s."):format(
       M.FormatPath(path),

@@ -267,9 +267,13 @@ local function CancelWaitingMoves()
   end
 end
 
---- Build the note that the waiting group moves get cancelled, for the asks
+--- Build the note that the waiting group moves get cancelled, for the asks. Or that linked accounts get the groups too
 ---@return string
 function M.BuildWaitingNote()
+  if Core.SharedGroups.GetView() and Core.AccountSync.IsLinked() then
+    return "\n\nThe groups change on your linked accounts too."
+  end
+
   local count = TSM.CountWaiting()
   if count == 0 then
     return ""
@@ -432,6 +436,7 @@ local function WriteApply(snapshot, applyPlan, mode, label)
   end
 
   M.SetAccountProfile(applyPlan.profile or M.GetProfile())
+  Core.SharedGroups.NoteApply(applyPlan.profile)
   M.db.global.report = report
   return true
 end
@@ -559,6 +564,7 @@ function M.Restore(index)
     local groupsBefore = Core.Copy(TSM.GetProfileTable("groups"))
     WriteSnapshot(snapshot, false, report)
     PutBackGroupData(save, groupsBefore, report)
+    Core.SharedGroups.NoteApply()
     M.db.global.report = report
     return true
   end)
