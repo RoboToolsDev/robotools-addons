@@ -118,9 +118,12 @@ local function SendHostList()
     link = { id = Members.NewID(), key = Members.NewID(), keyAt = GetServerTime(), members = {}, removed = {} }
     Members.Add(link, link.id, Core.GetOwnCharacterName())
     Meeting.NoteOwnCharacters(link)
-    -- Everything starts from this account, its TSM groups too when it doesn't share them yet (SharedGroups/Account.lua)
-    link.startsGroups = Core.SharedGroups.GetSaved() == nil or nil
     AccountSync.SaveLink(link)
+  end
+
+  if not AccountSync.IsLinked() then
+    -- Everything starts from here, unshared TSM groups too. Its link can be an old one, with all the others unlinked
+    link.startsGroups, link.takesGroups = Core.SharedGroups.GetSaved() == nil or nil, nil
   end
 
   local welcome = Members.GetList(link)
