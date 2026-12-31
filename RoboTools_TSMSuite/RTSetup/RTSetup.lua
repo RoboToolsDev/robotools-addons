@@ -34,7 +34,7 @@ local TSM = Core.TSM
     label, number: what it's called. One of a kind has no number when an older version made it
     auto: made by itself before an Apply, a Restore or group moves. Update TSM's isn't marked
     profile: the TSM profile it came from
-    kind: "moves" for the one before group moves, "reset" for an older version's
+    kind: "moves", "groups", "removed" or "joined" (Core/Engine/Backups.lua), "reset" for an older version's
     groupData: what RoboTools kept for that profile's groups. An older backup has none
     roboTools: every module's settings, in an older version's backup. Never read
 ]]

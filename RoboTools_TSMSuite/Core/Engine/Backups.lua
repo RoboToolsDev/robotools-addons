@@ -21,10 +21,12 @@ local fileRefusal -- why there's no file this session
 
 Backups.SETUP = "setup" -- the shelf of TSM setups, offered by RT Setup
 Backups.SOURCES = "sources" -- the shelf of custom sources, offered by RT Item Flags
-Backups.MOVES_KIND = "moves" -- the kind made before group moves. One is kept, and it isn't counted
-Backups.GROUPS_KIND = "groups" -- before a reload or logout wrote the shared groups, one a day
+Backups.MOVES_KIND = "moves" -- before group moves, or a Sync of the shared groups. One is kept, and it isn't counted
+Backups.GROUPS_KIND = "groups" -- before the day's first write of the shared groups
+Backups.REMOVED_KIND = "removed" -- before a write of the shared groups that took many groups or items out of TSM
 Backups.JOINED_KIND = "joined" -- before this account took another one's groups. The player deletes those
-local KIND_MAX = { [Backups.GROUPS_KIND] = 3, [Backups.JOINED_KIND] = 20 } -- how many are kept, 1 of any other kind
+-- How many are kept, 1 of any other kind
+local KIND_MAX = { [Backups.GROUPS_KIND] = 3, [Backups.REMOVED_KIND] = 5, [Backups.JOINED_KIND] = 20 }
 -- For a write that stopped on an error. Its backup is kept
 Backups.WHY_STOPPED = "it stopped on an error (type /rts errors to see it)"
 -- Where an upgrade leaves a module's old list until login. It has to be in its keepGlobal, or a reset deletes it

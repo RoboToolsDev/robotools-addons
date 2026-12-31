@@ -496,8 +496,10 @@ local function OnGameError(_, message, messageType, stack)
 
   message = tostring(Core.GetReadable(message) or "?")
   stack = tostring(Core.GetReadable(stack) or "")
-  if message:find(OUR_FILES, 1, true) or stack:find(OUR_FILES, 1, true) then
-    Errors.RecordError(nil, "running code its own error capture doesn't cover", message, stack)
+  local isInOurs = message:find(OUR_FILES, 1, true) ~= nil
+  if isInOurs or stack:find(OUR_FILES, 1, true) then
+    -- With ours only in the stack it can be another addon's error, so chat doesn't call it RoboTools'
+    Errors.RecordError(nil, "running code its own error capture doesn't cover", message, stack, not isInOurs)
     return
   end
 

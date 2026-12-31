@@ -311,7 +311,7 @@ end
 
 --[[
   Read what changed in TSM since the last snapshot, keep what RoboTools saves in step with it, and redraw our windows.
-  Nothing is written into TSM, and nothing asked but where groups went that are gone from it, once the bags open.
+  Nothing is written into TSM, and nothing asked but where groups went that are gone from it, though not at a login.
   reason: which check point this is
 ]]
 ---@param reason string
