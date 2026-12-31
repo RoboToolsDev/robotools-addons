@@ -15,6 +15,9 @@ local SHARED_TITLE = "You changed your groups." -- when TSM has it all already, 
 local SETUP_TITLE = "Changes wait for your setup. Type /rts setup."
 local LOSS_TITLE = "Changes wait for your answer." -- to the question about the groups that are gone from TSM
 local WRITES_ITSELF, FIRST_SYNC = "A reload or logout syncs too.", "Only Sync writes these the first time."
+-- On Cancel's hover while it's grayed out. The other account may have nothing to cancel either: it synced already
+local CANCEL_THERE = "Nothing to cancel on this account. "
+  .. "A new change from %s can be cancelled there, until that account syncs."
 local NOTHING_TO_WRITE = "RoboTools and TSM are in sync. Nothing to write."
 local BAGS_OPENED = "bags" -- the check point's name
 local WATCH_EVERY = 1 -- seconds between two looks at TSM while one of our windows is open
@@ -101,6 +104,23 @@ local function WriteCountLines(counts)
   return lines
 end
 
+--- Say on which account to cancel what another one changed
+local function GetWhyNoCancel()
+  local others = {}
+  for _, account in ipairs(Core.AccountSync.GetAccounts()) do
+    if not account.isThis then
+      others[#others + 1] = account
+    end
+  end
+
+  if #others > 1 then
+    return CANCEL_THERE:format("another account")
+  end
+
+  local character = others[1] and others[1].character
+  return CANCEL_THERE:format(character and character .. "'s account" or "your other account")
+end
+
 --- Get what the footer says for the shared groups, or nil when TSM has it all and there's nothing to cancel
 local function GetSharedFooter(counts)
   if #counts == 0 then
@@ -113,7 +133,8 @@ local function GetSharedFooter(counts)
   local lines, canSync, isAutomatic = WriteCountLines(counts), Core.SharedGroups.CanWrite()
   if canSync then
     lines[#lines + 1] = isAutomatic and WRITES_ITSELF or FIRST_SYNC
-    return { title = TITLE, lines = lines, canSync = true }
+    local whyNoCancel = Core.AccountSync.IsLinked() and GetWhyNoCancel or nil
+    return { title = TITLE, lines = lines, canSync = true, whyNoCancel = whyNoCancel }
   end
 
   return { title = S.IsSetupPending() and SETUP_TITLE or LOSS_TITLE, lines = lines, canSync = false }
@@ -193,6 +214,10 @@ local function CancelWaitingEdits()
 end
 
 Core.Sync.SetOffer({ sync = ReloadAndSync, cancel = CancelWaitingEdits, footer = GetSyncFooter })
+
+-- With nobody linked any more, the grayed out Cancel goes
+Core.AccountSync.Meeting.OnListLearned(Core.Sync.TellFooterChanged)
+Core.AccountSync.OnEnded(Core.Sync.TellFooterChanged)
 
 --- Run Sync from chat, for a player who can't see the footer
 local function RunSyncCommand()

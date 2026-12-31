@@ -160,6 +160,12 @@ local function BuildSyncTip()
   return table.concat(lines, "\n")
 end
 
+--- Get what Cancel says on hover: what it does, or why it's grayed out
+local function GetCancelTip()
+  local state = Core.Sync.GetFooterState()
+  return state and state.whyNoCancel and state.whyNoCancel() or Core.Config.CANCEL_TIP
+end
+
 --- Add Sync and Cancel. Sync's click does nothing before the reload: showing or hiding anything first blocks it
 local function AddSyncButtons(frame, options)
   local module = options.module
@@ -189,7 +195,9 @@ local function AddSyncButtons(frame, options)
     end)
   )
 
-  UI.AddTip(frame.cancel, { text = Core.Config.CANCEL_TIP, module = module })
+  -- The game gives a grayed out button no hover without this
+  frame.cancel:SetMotionScriptsWhileDisabled(true)
+  UI.AddTip(frame.cancel, { text = GetCancelTip, module = module })
 end
 
 --- Build the label's text: the title, then a line for each kind of change
@@ -208,11 +216,11 @@ local function AddFooterLabel(frame, options)
 end
 
 --- Place Sync and Cancel, or the only one there is alone in the middle
-local function PlaceSyncButtons(frame, isFoot, edge, canCancel, canSync)
+local function PlaceSyncButtons(frame, isFoot, edge, hasCancel, canSync)
   frame.confirm:ClearAllPoints()
   frame.cancel:ClearAllPoints()
 
-  if canCancel and canSync then
+  if hasCancel and canSync then
     if isFoot then
       UI.PlaceFooterRow(frame, frame.confirm, frame.cancel, { edge = edge })
       return
@@ -254,9 +262,13 @@ local function RefreshSyncFooter(frame, options, isFoot)
   frame.isGlowHidden = isShown and not canSync
 
   frame.confirm:SetShown(canSync)
-  frame.cancel:SetShown(isShown and state.canCancel == true)
+  local canCancel = isShown and state.canCancel == true
+  local hasCancel = canCancel or (isShown and state.whyNoCancel ~= nil)
+  frame.cancel:SetShown(hasCancel)
+  frame.cancel:SetEnabled(canCancel)
+  UI.RefreshTip(frame.cancel)
   if isShown then
-    PlaceSyncButtons(frame, isFoot, options.edge, state.canCancel == true, canSync)
+    PlaceSyncButtons(frame, isFoot, options.edge, hasCancel, canSync)
   end
 
   return isShown ~= wasShown or heightBefore ~= frame:GetHeight()
