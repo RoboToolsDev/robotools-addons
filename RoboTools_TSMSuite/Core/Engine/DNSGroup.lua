@@ -686,12 +686,17 @@ end
   Queue what's missing of the shape for Sync, then number it, put the kept items in and take items out of the blank
   groups. A batch's first change backs up your TSM setup (TSM/Moves.lua). The player's groups are never renamed. Gives
   counts, or nil + why. What was queued before it failed still waits, and Cancel takes it back.
+  Not while the shared groups are on yet: they can't take the Do Not Sell part, and would be left with half a shape.
 ]]
 ---@return table|nil counts, string|nil reason
 function DNSGroup.Build()
   local section = GetSection()
   if not section then
     return nil, NOT_LOADED
+  end
+
+  if Core.SharedGroups.GetView() then
+    return nil, Core.SharedGroups.WHY_NOT_YET
   end
 
   local profile = GetProfileName()

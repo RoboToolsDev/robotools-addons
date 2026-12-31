@@ -1,7 +1,8 @@
 --[[
   The groups and items a player's linked accounts share, kept beside TSM's own, and the one rule that merges
   two accounts' copies: the later change is right, whatever order the changes come in. What shows of it is worked out in
-  SharedGroups/Shown.lua, and SharedGroups/Account.lua saves this account's. Nothing here is sent or read from TSM.
+  SharedGroups/Shown.lua, SharedGroups/Account.lua saves this account's, and SharedGroups/Edits.lua has the player's
+  edits. Nothing here is sent or read from TSM.
 
   A tree is plain data: { latestAt, groups = { [group ID] = group }, items = { [itemString] = item text } }
     group: { name, parent, number, job, deleted, stamps = { [field] = stamp } }. Each field has a stamp of its own, so a
@@ -24,6 +25,7 @@ Core.SharedGroups = SharedGroups
 SharedGroups.TOP = "" -- the parent of a top-level group, and the group of an item in none
 SharedGroups.UNCHANGED = 0 -- the time of what no player changed
 local FIELDS = { "name", "parent", "number", "job", "deleted" }
+local STAMP_ACCOUNT = ":(.*)$"
 local STAMP_FORMAT, STAMP_TIME = "%010d:%s", "^%d+" -- the zeros keep every time as long as the next, to compare as text
 local GROUP_ID_FORMAT = "%s:%05d" -- a stamp, count
 local ITEM_FORMAT, ITEM_PATTERN = "%s=%s", "^(.-)=(.*)$" -- stamp, group ID
@@ -76,7 +78,30 @@ function SharedGroups.NewGroupID(tree, madeAt, lastCount)
   return groupID, count
 end
 
+--- Check whether a change was made on an account
+---@param stamp string
+---@param account string
+---@return boolean
+function SharedGroups.IsStampOf(stamp, account)
+  return stamp:match(STAMP_ACCOUNT) == account
+end
+
 --- Reading and changing
+
+--- Build an item's text
+---@param stamp string
+---@param groupID string
+---@return string itemText
+function SharedGroups.BuildItemText(stamp, groupID)
+  return ITEM_FORMAT:format(stamp, groupID)
+end
+
+--- Split an item's text
+---@param itemText string
+---@return string stamp, string groupID
+function SharedGroups.SplitItemText(itemText)
+  return itemText:match(ITEM_PATTERN)
+end
 
 --- Get the group an item was put in: TOP when it was taken out of one, nil when the tree doesn't know the item
 ---@param tree table
@@ -85,7 +110,7 @@ end
 function SharedGroups.GetItemGroupID(tree, itemString)
   local itemText = tree.items[itemString]
   if itemText then
-    return (select(2, itemText:match(ITEM_PATTERN)))
+    return (select(2, SharedGroups.SplitItemText(itemText)))
   end
 end
 
@@ -123,7 +148,7 @@ end
 ---@param groupID string
 ---@param stamp string
 function SharedGroups.SetItem(tree, itemString, groupID, stamp)
-  tree.items[itemString] = ITEM_FORMAT:format(stamp, groupID)
+  tree.items[itemString] = SharedGroups.BuildItemText(stamp, groupID)
   NoteStamp(tree, stamp)
 end
 
@@ -172,10 +197,10 @@ local function MergeItem(tree, itemString, theirText)
     return false
   end
 
-  local theirStamp, theirGroupID = theirText:match(ITEM_PATTERN)
+  local theirStamp, theirGroupID = SharedGroups.SplitItemText(theirText)
   local ownStamp, ownGroupID
   if ownText then
-    ownStamp, ownGroupID = ownText:match(ITEM_PATTERN)
+    ownStamp, ownGroupID = SharedGroups.SplitItemText(ownText)
   end
 
   if not IsLater(theirStamp, theirGroupID, ownStamp, ownGroupID) then

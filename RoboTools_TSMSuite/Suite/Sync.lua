@@ -10,6 +10,7 @@ local TSM = Core.TSM
 local S = ns.Suite
 
 local TITLE = "Changes wait for Sync."
+local SHARED_TITLE = "You changed your shared groups." -- when that is all there is, so nothing waits
 local WATCH_EVERY = 1 -- seconds between two looks at TSM while one of our windows is open
 
 --- What waits for Sync
@@ -60,11 +61,15 @@ function S.CountWaitingChanges()
   return TSM.CountWaiting()
 end
 
---- Get what the footer says, or nil when nothing waits
+--- Get what the footer says, or nil when nothing waits and there's nothing to cancel
 ---@return table|nil
 local function GetSyncFooter()
-  local lines = {}
-  for _, entry in ipairs(CountSync()) do
+  local lines, counts = {}, CountSync()
+  local canSync = #counts > 0
+  local sharedGroupCount, sharedItemCount = Core.SharedGroups.CountEdits()
+  AddCount(counts, "shared group", sharedGroupCount)
+  AddCount(counts, "shared item", sharedItemCount)
+  for _, entry in ipairs(counts) do
     lines[#lines + 1] = ("%d %s %s"):format(entry.count, entry.kind, entry.count == 1 and "change" or "changes")
   end
 
@@ -72,7 +77,7 @@ local function GetSyncFooter()
     return nil
   end
 
-  return { title = TITLE, lines = lines }
+  return { title = canSync and TITLE or SHARED_TITLE, lines = lines, canSync = canSync }
 end
 
 --- Get the footer as one text, for the tests
@@ -115,14 +120,18 @@ local function ReloadAndSync()
   end)
 end
 
---- Drop the waiting edits. TSM stays as it is and nothing reloads
+--- Drop the waiting edits, and take back the ones in the shared groups. TSM stays as it is and nothing reloads
 local function CancelWaitingEdits()
   -- First, or after a rename in TSM the edits still name the old profile, and no item goes back
   Core.ProfileMatch.Run()
 
-  -- Cancel also answers the Do Not Sell edits the upgrade queued, so those aren't queued again
-  Core.FileSystem.AnswerDNSUpgrade()
-  TSM.CancelWaiting()
+  if TSM.CountWaiting() > 0 or not Core.SharedGroups.GetView() then
+    -- Cancel also answers the Do Not Sell edits the upgrade queued, so those aren't queued again
+    Core.FileSystem.AnswerDNSUpgrade()
+    TSM.CancelWaiting()
+  end
+
+  Core.SharedGroups.CancelEdits()
   Core.FileSystem.Refresh()
 end
 
@@ -140,8 +149,14 @@ local function RunSyncCommand()
 
   -- This reads TSM first, and works out the footer again
   Core.Sync.Check("command")
-  if Core.Sync.GetFooterState() then
+  local footerState = Core.Sync.GetFooterState()
+  if footerState and footerState.canSync then
     Core.Sync.RunSync()
+    return
+  end
+
+  if footerState then
+    S:Print("Your changes are in the shared groups. RoboTools doesn't write those into TSM yet.")
     return
   end
 
@@ -294,13 +309,16 @@ watchFrame:SetScript(
 )
 S.syncWatcher = watchFrame -- for the tests
 
--- Sync's reload also numbers what it made or moved. The player's own groups are never renamed
+--[[
+  Sync's reload also numbers what it made or moved. The player's own groups are never renamed, and the shared ones only
+  by the player: a number is a change there.
+]]
 UI.OnReload(function()
   if not Core.Sync.IsReloading() then
     return
   end
 
-  if HasEquipmentGroup() then
+  if HasEquipmentGroup() and not Core.SharedGroups.GetView() then
     local plan = Core.Order.PlanOrder()
     if #plan.renames > 0 then
       Core.Order.Apply(plan)

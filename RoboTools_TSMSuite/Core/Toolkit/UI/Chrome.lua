@@ -207,20 +207,27 @@ local function AddFooterLabel(frame, options)
   frame.label:SetJustifyH("LEFT")
 end
 
---- Place Sync and Cancel, or Sync alone in the middle when there is nothing of the player's to cancel
-local function PlaceSyncButtons(frame, isFoot, edge, canCancel)
+--- Place Sync and Cancel, or the only one there is alone in the middle
+local function PlaceSyncButtons(frame, isFoot, edge, canCancel, canSync)
   frame.confirm:ClearAllPoints()
+  frame.cancel:ClearAllPoints()
 
-  if isFoot and canCancel then
-    UI.PlaceFooterRow(frame, frame.confirm, frame.cancel, { edge = edge })
-  elseif isFoot then
-    frame.confirm:SetPoint("BOTTOM", frame, "BOTTOM", 0, edge)
-  elseif canCancel then
+  if canCancel and canSync then
+    if isFoot then
+      UI.PlaceFooterRow(frame, frame.confirm, frame.cancel, { edge = edge })
+      return
+    end
+
     frame.confirm:SetPoint("RIGHT", frame, "CENTER", -SIZE.gap, 0)
-    frame.cancel:ClearAllPoints()
     frame.cancel:SetPoint("LEFT", frame, "CENTER", SIZE.gap, 0)
+    return
+  end
+
+  local onlyButton = canSync and frame.confirm or frame.cancel
+  if isFoot then
+    onlyButton:SetPoint("BOTTOM", frame, "BOTTOM", 0, edge)
   else
-    frame.confirm:SetPoint("CENTER", frame, "CENTER", 0, 0)
+    onlyButton:SetPoint("CENTER", frame, "CENTER", 0, 0)
   end
 end
 
@@ -236,11 +243,20 @@ local function RefreshSyncFooter(frame, options, isFoot)
     frame:SetHeight(math.max(options.height, labelHeight + options.height - options.lineHeight))
   end
 
+  local canSync = isShown and state.canSync == true
+  -- Before the frame shows, since that starts the pulse on it
+  frame.glow:SetShown(canSync or not isShown)
   frame:SetShown(isShown)
-  frame.confirm:SetShown(isShown)
+  if canSync and frame.isGlowHidden and frame.pulse then
+    frame.pulse:Play()
+  end
+
+  frame.isGlowHidden = isShown and not canSync
+
+  frame.confirm:SetShown(canSync)
   frame.cancel:SetShown(isShown and state.canCancel == true)
   if isShown then
-    PlaceSyncButtons(frame, isFoot, options.edge, state.canCancel == true)
+    PlaceSyncButtons(frame, isFoot, options.edge, state.canCancel == true, canSync)
   end
 
   return isShown ~= wasShown or heightBefore ~= frame:GetHeight()
@@ -267,7 +283,7 @@ function UI.CreateSyncFooter(frame, options)
   end
 
   AddSyncButtons(frame, options)
-  PlaceSyncButtons(frame, isFoot, options.edge, true)
+  PlaceSyncButtons(frame, isFoot, options.edge, true, true)
   AddSyncPulse(frame)
 
   local isBuilt = false -- no onResize for the first draw: the module doesn't have its frame back yet

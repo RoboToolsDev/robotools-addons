@@ -2,8 +2,9 @@
   The waiting group moves: every change to TSM's groups made in a RoboTools window goes through here (RT Setup's Apply
   and Restore write whole tables instead, after cancelling these). TSM doesn't see a write to its saved groups until it
   loads them again, so a change waits for Sync. A reload or logout without it cancels all but the Do Not Sell changes.
-  Nothing in here prints. A call that can't do it returns why. While the shared groups are on there is no batch, and
-  the reads of what shows answer from those (SharedGroups/Account.lua).
+  Nothing in here prints. A call that can't do it returns why. While the shared groups are on, a change is checked
+  here and then goes into those instead of the batch (SharedGroups/Edits.lua), and the reads of what shows answer from
+  them.
 
   The batch is what changed since the last reload, saved where the Suite says (Core.UseMovesStore). dnsStash and
   dnsGiven are saved beside it and stay when it's cleared: the stash is the only copy of those operations.
@@ -384,11 +385,14 @@ local function CreateSetupBackup()
   )
 end
 
---- Get the batch a change goes into, or nil + why. A new one backs up the TSM setup first: no backup, no change
+--[[
+  Get the batch a change goes into, or nil + why. A new one backs up the TSM setup first: no backup, no change.
+  Nil too while the shared groups are on, for a change those can't take yet
+]]
 ---@return table|nil store, string|nil reason
 local function OpenBatch()
   if SharedGroups.GetView() then
-    return nil, SharedGroups.WHY_READ_ONLY
+    return nil, SharedGroups.WHY_NOT_YET
   end
 
   local store = GetStore()
@@ -466,6 +470,15 @@ function TSM.AssignGroup(itemString, path, link)
     return false, ("TSM has no group %s any more. Nothing was changed."):format(TSM.FormatGroup(path))
   end
 
+  if SharedGroups.GetView() then
+    if TSM.GetGroupPath(itemString) == path then
+      return false
+    end
+
+    SharedGroups.MoveItem(itemString, path)
+    return true
+  end
+
   local key = TSM.GetStoredItemKey(itemString, items)
   local groupBefore = key and items[key] or nil
   if not key then
@@ -532,6 +545,10 @@ function TSM.AddWaitingGroup(name, parent)
     return nil, ("There's already a group %s."):format(TSM.FormatGroup(path))
   end
 
+  if SharedGroups.GetView() then
+    return SharedGroups.AddGroup(levels)
+  end
+
   local store, reason = OpenBatch()
   if not store then
     return nil, reason
@@ -581,6 +598,10 @@ function TSM.MoveWaitingGroup(from, toParent)
   local path, reason = TSM.CheckGroupMove(from, toParent)
   if not path then
     return nil, reason
+  end
+
+  if SharedGroups.GetView() then
+    return SharedGroups.MoveGroup(from, toParent)
   end
 
   local store, refusal = OpenBatch()
@@ -635,6 +656,11 @@ function TSM.RenameWaitingGroup(from, name, isExact)
     return nil, ("There's already a group %s."):format(TSM.FormatGroup(path))
   end
 
+  if SharedGroups.GetView() then
+    local levels = TSM.SplitGroupPath(path)
+    return SharedGroups.RenameGroup(from, levels[#levels])
+  end
+
   local store, reason = OpenBatch()
   if not store then
     return nil, reason
@@ -651,6 +677,11 @@ end
 function TSM.DeleteWaitingGroup(path)
   if not TSM.DoesGroupExist(path) then
     return false, GONE
+  end
+
+  if SharedGroups.GetView() then
+    SharedGroups.DeleteGroup(path)
+    return true
   end
 
   local store, reason = OpenBatch()

@@ -219,13 +219,20 @@ end
 
 FileSystem.IsUnder = TSM.IsUnder -- (path, folder)
 
---- Move the attributes of a group and the groups in it to a new path, in the profile in use
+--- Move the attributes of a group and the groups in it to a new path in TSM, in the profile in use
 local function RepathAttrs(oldPath, newPath)
   local jobs = FindOwnJobs()
   if jobs then
     RepathJobs(jobs, function(path)
       return TSM.GetPathAfterMove(path, oldPath, newPath)
     end)
+  end
+end
+
+--- Do that after a rename or a move here. A shared group's job goes with it, and TSM's own group stayed where it is
+local function RepathShownAttrs(oldPath, newPath)
+  if not SharedGroups.GetView() then
+    RepathAttrs(oldPath, newPath)
   end
 end
 
@@ -461,7 +468,7 @@ function FileSystem.RenameGroup(path, name, isExact)
     return nil, reason
   end
 
-  RepathAttrs(path, newPath)
+  RepathShownAttrs(path, newPath)
   TellChanged()
   return newPath
 end
@@ -481,7 +488,7 @@ function FileSystem.MoveGroupInto(path, toParent)
     return nil, reason
   end
 
-  RepathAttrs(path, newPath)
+  RepathShownAttrs(path, newPath)
   TellChanged()
   return newPath
 end
@@ -616,7 +623,7 @@ function FileSystem.SetGroupAttr(path, name, value)
   end
 
   if SharedGroups.GetView() then
-    return false, SharedGroups.WHY_READ_ONLY
+    return false, SharedGroups.WHY_NOT_YET
   end
 
   if value == false then
