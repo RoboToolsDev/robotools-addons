@@ -592,24 +592,7 @@ end
 
 --- Check whether a character is one of yours, or nil when TSM can't say
 function M.IsOwnCharacter(name)
-  -- "Name-Realm" counts as the name
-  local character = strtrim(strtrim(name or ""):match("^[^%-]+") or "")
-
-  -- The one you're on
-  if character:lower() == Core.GetPlayerFullName():lower() then
-    return true
-  end
-
-  if Core.AccountSync.IsOnLinkedAccount(character) then
-    return true
-  end
-
-  local myCharacters = TSM.GetCharacters(Core.GetRealmFaction())
-  if not myCharacters then
-    return nil
-  end
-
-  return myCharacters[character:lower()] ~= nil
+  return Core.AccountSync.IsOwnCharacter(name)
 end
 
 --- Check whether to ask before mailing this kind's character: only when TSM says it isn't one of yours

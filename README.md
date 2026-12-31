@@ -166,6 +166,7 @@ Every setting and odd case, for when you want to know exactly how something work
 <summary><b>Linked Accounts</b></summary>
 
 - Type the other character's name, click **Link**, then do the same on the other account. Got a third one? Link it to either of them.
+- Only link accounts that are yours. A linked account can change your TSM groups and who your mail goes to, so if someone asks you to type their name in there, don't.
 - The first time, you pick which account to keep. The other one's settings are replaced for good. It asks again before it replaces that account's TSM groups, and those get a backup.
 - The groups show in RoboTools right away. Click **Sync** to put them in TSM the first time, and after that any reload or logout does it too. It backs up first.
 - The newest change wins, and that goes for deletes too.

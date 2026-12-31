@@ -743,6 +743,30 @@ function AccountSync.IsOnLinkedAccount(character)
   return false
 end
 
+--- Check whether a character is one of yours, on this realm and faction or a linked account, or nil when TSM can't say
+---@param name string
+---@return boolean|nil
+function AccountSync.IsOwnCharacter(name)
+  -- "Name-Realm" counts as the name
+  local character = strtrim(strtrim(name or ""):match("^[^%-]+") or "")
+
+  -- The one you're on
+  if character:lower() == Core.GetPlayerFullName():lower() then
+    return true
+  end
+
+  if AccountSync.IsOnLinkedAccount(character) then
+    return true
+  end
+
+  local myCharacters = Core.TSM.GetCharacters(Core.GetRealmFaction())
+  if not myCharacters then
+    return nil
+  end
+
+  return myCharacters[character:lower()] ~= nil
+end
+
 --- At login
 
 --- Note this account's other characters in its entry, so the linked accounts know them before they log in
