@@ -33,12 +33,20 @@ function Order.GetPlainName(level)
   return plainLevel or level
 end
 
+--- Build a level from its plain name and its number. The name stays whole, also one that starts like a number
+---@param plainName string
+---@param number integer 0 to MAX
+---@return string
+function Order.BuildLevel(plainName, number)
+  return ("%03d - %s"):format(math.max(0, math.min(Order.MAX, math.floor(number))), plainName)
+end
+
 --- Put a number in front of a level's plain name. An old number is replaced, never stacked
 ---@param level string
 ---@param number integer 0 to MAX
 ---@return string
 function Order.AddNumber(level, number)
-  return ("%03d - %s"):format(math.max(0, math.min(Order.MAX, math.floor(number))), Order.GetPlainName(level))
+  return Order.BuildLevel(Order.GetPlainName(level), number)
 end
 
 --- Get a whole path without the numbers ("Sell`Mats" for "010 - Sell`020 - Mats")
