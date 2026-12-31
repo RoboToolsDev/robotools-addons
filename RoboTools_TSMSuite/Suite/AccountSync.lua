@@ -28,6 +28,7 @@ local BUTTON_GAP, BUTTONS_ABOVE = 10, 8 -- between two buttons; over the row of 
 local REFRESH_SECONDS = 1 -- how often the open page looks how the accounts stand
 local LOOK_SECONDS = 20 -- how often it asks whether the other accounts are still in the game
 local UNLINK_POPUP = "ROBOTOOLS_SUITE_UNLINK_ACCOUNT"
+local LINK_POPUP = "ROBOTOOLS_SUITE_LINK_ACCOUNT"
 
 --[[
   What each step of linking says, as { text, state }. {other} is the character typed, and {this} is the player's own.
@@ -343,7 +344,31 @@ local function AddNameBox(page, anchor)
   page.linkBox, page.linkButton = box, linkButton
 end
 
---- Link the typed character. Only Enter and the button do, never a click elsewhere: linking can replace settings
+--- Start linking to a character, or say it's the one you're on
+local function LinkCharacter(page, name)
+  local box = page.linkBox
+  page.isOwnName = not AccountSync.LinkTo(name)
+  if not page.isOwnName then
+    box:SetText("")
+    box.RefreshHint()
+  end
+
+  page:Reload()
+end
+
+-- A linked account can change your groups, and Send doesn't ask about its characters: a stranger could talk you into it
+UI.CreateConfirm(
+  LINK_POPUP,
+  "Is %s your own character?\n\nTSM doesn't know it as yours on this realm and faction. Only link your own: a "
+    .. "linked account can change your TSM groups and who your mail goes to.",
+  function(_, name) LinkCharacter(S.page, name) end,
+  { accept = "It's mine", module = S, context = "linking an account" }
+)
+
+--[[
+  Link the typed character, after asking when TSM doesn't know it as yours. Only Enter and the button do, never a click
+  elsewhere: linking can replace settings
+]]
 local function LinkTypedCharacter(page)
   local box = page.linkBox
   local name = strtrim((gsub(box:GetText() or "", "|", "")))
@@ -351,14 +376,12 @@ local function LinkTypedCharacter(page)
     return
   end
 
-  page.isOwnName = not AccountSync.LinkTo(name)
-  if not page.isOwnName then
-    box:SetText("")
-    box.RefreshHint()
+  box:ClearFocus()
+  if AccountSync.IsOwnCharacter(name) then
+    return LinkCharacter(page, name)
   end
 
-  box:ClearFocus()
-  page:Reload()
+  UI.ShowConfirm(LINK_POPUP, name, nil, name)
 end
 
 --- Make Enter and the Link button link the typed name
