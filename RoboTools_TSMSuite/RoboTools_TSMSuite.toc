@@ -68,6 +68,9 @@ Core\Engine\ProfileData.lua
 Core\Engine\ProfileMatch.lua
 Core\Engine\SharedGroups\Account.lua
 Core\Engine\SharedGroups\Edits.lua
+Core\Engine\SharedGroups\Check.lua
+Core\Engine\SharedGroups\Lots.lua
+Core\Engine\SharedGroups\Crossing.lua
 Core\Engine\OrderPlan.lua
 Core\Engine\Suggest.lua
 Core\Engine\MailTargets.lua

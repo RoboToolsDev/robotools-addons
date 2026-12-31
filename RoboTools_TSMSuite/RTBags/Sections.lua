@@ -235,6 +235,39 @@ local function NoteNewGroups(paths)
   end
 end
 
+--- Put the eyes of groups that another account renamed or moved on their new paths, before the bags see those as new
+---@param moves { from: string, to: string }[]
+function M.CarryEyes(moves)
+  local saved = GetSaved()
+  if not saved then
+    return
+  end
+
+  local shownGroups, eyes = GetShownGroups(), {}
+  for index, move in ipairs(moves) do
+    local key = GetShownKey(move.from)
+    eyes[index] = shownGroups[key]
+  end
+
+  -- All off first: one group can take the path another one had. But two that differ in their number share an eye
+  local usedKeys = {}
+  for _, path in ipairs(Core.FileSystem.GetGroupPaths()) do
+    usedKeys[GetShownKey(path)] = true
+  end
+  for _, move in ipairs(moves) do
+    local key = GetShownKey(move.from)
+    shownGroups[key] = usedKeys[key] and shownGroups[key] or nil
+  end
+
+  for index, move in ipairs(moves) do
+    local key = GetShownKey(move.to)
+    shownGroups[key] = eyes[index]
+    if type(saved.knownGroups) == "table" then
+      saved.knownGroups[key] = true
+    end
+  end
+end
+
 function M.GetAllSections()
   return sections
 end

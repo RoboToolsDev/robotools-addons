@@ -278,11 +278,8 @@ end
 ---@param isPreferred boolean|nil whether it's an Apply of the Preferred settings, which goes into our own TSM profile
 ---@return boolean ok, string|nil reason
 function M.CanChangeGroups(isPreferred)
-  if Core.SharedGroups.IsReadOnly(isPreferred and M.GetTargetProfile() or nil) then
-    return false, Core.SharedGroups.WHY_NOT_YET
-  end
-
-  return true
+  local reason = Core.SharedGroups.GetRefusal(isPreferred and M.GetTargetProfile() or nil)
+  return reason == nil, reason
 end
 
 --- Check whether a choice would change anything in TSM. No mode means Start fresh

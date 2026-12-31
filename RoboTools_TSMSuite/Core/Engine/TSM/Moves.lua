@@ -387,12 +387,13 @@ end
 
 --[[
   Get the batch a change goes into, or nil + why. A new one backs up the TSM setup first: no backup, no change.
-  Nil too while the shared groups are on, for a change those can't take yet
+  Nil too while the shared groups are on or coming in, for a change those can't take yet
 ]]
 ---@return table|nil store, string|nil reason
 local function OpenBatch()
-  if SharedGroups.GetView() then
-    return nil, SharedGroups.WHY_NOT_YET
+  local whyShared = SharedGroups.GetRefusal()
+  if whyShared then
+    return nil, whyShared
   end
 
   local store = GetStore()

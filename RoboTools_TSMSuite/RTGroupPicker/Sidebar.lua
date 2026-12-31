@@ -656,6 +656,16 @@ local function FollowChanges()
     end
   end)
 
+  -- Another of the player's accounts renamed or moved groups. RT Bags carries their eyes and folds
+  Core.SharedGroups.OnGroupsMoved(function(moves)
+    local newPaths = {}
+    for _, move in ipairs(moves) do newPaths[move.from] = move.to end
+    local function GetNewPath(path) return newPaths[path] or path end
+
+    panel.tree.collapsed = CopyOnNewPaths(panel.tree.collapsed, GetNewPath)
+    FollowGroups(GetNewPath)
+  end)
+
   Core.Bags.OnChanged(function()
     if IsPanelOpen() and M.HaveCarriedItemsChanged() then
       panel.RefreshTree()

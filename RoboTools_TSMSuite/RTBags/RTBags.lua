@@ -311,6 +311,12 @@ function M:OnEnable()
   M.CreateOptions()
   M.EnableBags()
 
+  -- Another account renamed or moved groups: they keep their eyes and folds. This runs before anything redraws
+  Core.SharedGroups.OnGroupsMoved(function(moves)
+    M.CarryEyes(moves)
+    M.CarryFolds(moves)
+  end)
+
   -- An item moved to another group: sort again, so no empty square is left where it was
   TSM.OnItemGroupChanged(Core.Guard(M, "showing an item in its new group", function()
     M.RefreshAll(true)

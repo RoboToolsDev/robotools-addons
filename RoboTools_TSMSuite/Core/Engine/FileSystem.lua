@@ -622,8 +622,9 @@ function FileSystem.SetGroupAttr(path, name, value)
     return false, GONE
   end
 
-  if SharedGroups.GetView() then
-    return false, SharedGroups.WHY_NOT_YET
+  local whyShared = SharedGroups.GetRefusal()
+  if whyShared then
+    return false, whyShared
   end
 
   if value == false then

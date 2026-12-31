@@ -18,7 +18,7 @@ local Order, SharedGroups = Core.Order, Core.SharedGroups
 local TOP = SharedGroups.TOP
 local MADE_AT = "^(.*):" -- a group ID without its count: the stamp it was made with
 local TIME = "^%d+" -- a stamp's time
-local NO_TIME = "^0+:" -- a stamp of nobody's change
+local NO_TIME = "^0+1?:" -- a stamp of nobody's change
 local NEVER_MOVED = "9999999999:" -- later than any move. Typed out: %d can't write a number this high on Windows
 
 --- Check whether a group is whole enough to show. A part of it can come in before the rest

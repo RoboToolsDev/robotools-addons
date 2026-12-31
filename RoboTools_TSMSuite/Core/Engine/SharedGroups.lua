@@ -1,15 +1,16 @@
 --[[
   The groups and items a player's linked accounts share, kept beside TSM's own, and the one rule that merges
   two accounts' copies: the later change is right, whatever order the changes come in. What shows of it is worked out in
-  SharedGroups/Shown.lua, SharedGroups/Account.lua saves this account's, and SharedGroups/Edits.lua has the player's
-  edits. Nothing here is sent or read from TSM.
+  SharedGroups/Shown.lua, SharedGroups/Account.lua saves this account's, SharedGroups/Edits.lua has the player's
+  edits, and SharedGroups/Crossing.lua sends them. Nothing here is sent or read from TSM.
 
   A tree is plain data: { latestAt, groups = { [group ID] = group }, items = { [itemString] = item text } }
     group: { name, parent, number, job, deleted, stamps = { [field] = stamp } }. Each field has a stamp of its own, so a
       new number never beats another account's new name. A deleted group stays in the tree, or it would come back
       name: without its number. parent: a group ID, or TOP. number, job: false for none
     item text: "<stamp>=<group ID>", TOP for an item taken out of its group
-    stamp: "<server time>:<account ID>", so of two stamps the later one is also the higher text. Time 0: nobody's change
+    stamp: "<server time>:<account ID>", so of two stamps the later one is also the higher text. Time 0 and 1:
+      nobody's change
     group ID: "<stamp>:<count>", the stamp it was made with, or the time its account's TSM groups were read. One reading
       gives all of them the same time
   Part of a tree (a message) has the same shape, and can leave out groups, items and fields
@@ -23,17 +24,30 @@ local SharedGroups = {}
 Core.SharedGroups = SharedGroups
 
 SharedGroups.TOP = "" -- the parent of a top-level group, and the group of an item in none
-SharedGroups.UNCHANGED = 0 -- the time of what no player changed
+SharedGroups.UNCHANGED = 1 -- the time of what no player changed
+SharedGroups.GIVEN_UP = 0 -- that of what an unlinked account changed after it was out: anything else wins
+SharedGroups.KINDS = { "groups", "items" } -- what a tree is made of
 local FIELDS = { "name", "parent", "number", "job", "deleted" }
+SharedGroups.FIELDS = FIELDS
 local STAMP_ACCOUNT = ":(.*)$"
 local STAMP_FORMAT, STAMP_TIME = "%010d:%s", "^%d+" -- the zeros keep every time as long as the next, to compare as text
 local GROUP_ID_FORMAT = "%s:%05d" -- a stamp, count
 local ITEM_FORMAT, ITEM_PATTERN = "%s=%s", "^(.-)=(.*)$" -- stamp, group ID
 
+--- Get a new part of a tree, or a list of what's in one: a table for each kind
+---@return table part
+function SharedGroups.NewPart()
+  local part = {}
+  for _, kind in ipairs(SharedGroups.KINDS) do part[kind] = {} end
+  return part
+end
+
 --- Get a new, empty tree
 ---@return table tree
 function SharedGroups.NewTree()
-  return { latestAt = SharedGroups.UNCHANGED, groups = {}, items = {} }
+  local tree = SharedGroups.NewPart()
+  tree.latestAt = SharedGroups.UNCHANGED
+  return tree
 end
 
 --- Stamps and IDs
@@ -78,6 +92,13 @@ function SharedGroups.NewGroupID(tree, madeAt, lastCount)
   return groupID, count
 end
 
+--- Get when a change was made
+---@param stamp string
+---@return number
+function SharedGroups.GetStampTime(stamp)
+  return tonumber(stamp:match(STAMP_TIME))
+end
+
 --- Check whether a change was made on an account
 ---@param stamp string
 ---@param account string
@@ -114,9 +135,20 @@ function SharedGroups.GetItemGroupID(tree, itemString)
   end
 end
 
---- Raise the tree's latest time to a stamp's
-local function NoteStamp(tree, stamp)
-  tree.latestAt = math.max(tree.latestAt, tonumber(stamp:match(STAMP_TIME)))
+local watchSets -- callback(tree, kind, key)
+
+--- Run callback(tree, kind, key) after each change of any tree: kind is "groups" or "items", key a group ID or an item
+---@param callback fun(tree: table, kind: string, key: string)
+function SharedGroups.WatchSets(callback)
+  watchSets = callback
+end
+
+--- Raise the tree's latest time to a stamp's, and tell what was changed with it
+local function NoteSet(tree, stamp, kind, key)
+  tree.latestAt = math.max(tree.latestAt, SharedGroups.GetStampTime(stamp))
+  if watchSets then
+    watchSets(tree, kind, key)
+  end
 end
 
 --[[
@@ -139,7 +171,7 @@ function SharedGroups.SetGroup(tree, groupID, fields, stamp)
     group[field], group.stamps[field] = value, stamp
   end
 
-  NoteStamp(tree, stamp)
+  NoteSet(tree, stamp, "groups", groupID)
 end
 
 --- Put an item in a group, or take it out of its group with TOP. The stamp: as for SetGroup
@@ -149,7 +181,7 @@ end
 ---@param stamp string
 function SharedGroups.SetItem(tree, itemString, groupID, stamp)
   tree.items[itemString] = SharedGroups.BuildItemText(stamp, groupID)
-  NoteStamp(tree, stamp)
+  NoteSet(tree, stamp, "items", itemString)
 end
 
 --- Merging

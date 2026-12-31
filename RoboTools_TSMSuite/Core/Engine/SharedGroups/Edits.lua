@@ -613,6 +613,9 @@ function SharedGroups.CancelEdits()
     return
   end
 
+  -- What came while the player was busy counts as there: a Cancel goes back to it
+  SharedGroups.Crossing.TakeNow()
+  view = SharedGroups.GetView()
   local saved, tree = view.saved, view.saved.tree
   local newStamp = SharedGroups.NewStamp(tree, saved.account)
   local plan = PlanCancel(view, newStamp)
