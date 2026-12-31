@@ -343,6 +343,86 @@ local function GetRelatedNames(text)
   return relatedNames[text]
 end
 
+--- Check that an operation and all it takes a setting from, near or far, are there
+---@param key string
+---@param getText fun(key: string): string|nil
+---@return boolean
+function SharedGroups.IsWholeOperation(key, getText)
+  local seenKeys = {}
+
+  local function IsThere(checkedKey)
+    if seenKeys[checkedKey] then
+      return true
+    end
+
+    seenKeys[checkedKey] = true
+    local kind, text = SharedGroups.SplitOperationKey(checkedKey), getText(checkedKey)
+    for _, relatedName in ipairs(text and GetRelatedNames(text) or {}) do
+      if not IsThere(BuildOperationKey(kind, relatedName)) then
+        return false
+      end
+    end
+
+    return text ~= nil
+  end
+
+  return IsThere(key)
+end
+
+--[[
+  Leave out of a group's own operations, as text, those TSM can't have yet. It drops a name it has no operation for as
+  it loads, and that would look like nothing is missing. The kind stays the group's own, so it does nothing meanwhile,
+  instead of what the group above does
+]]
+---@param ownText string
+---@param canName fun(key: string): boolean
+---@return string
+function SharedGroups.RemoveMissingOperations(ownText, canName)
+  local ownNames, isChanged = {}, false
+  for kind, names in pairs(ReadOwnText(ownText)) do
+    ownNames[kind] = {}
+    for _, name in ipairs(names) do
+      if canName(BuildOperationKey(kind, name)) then
+        table.insert(ownNames[kind], name)
+      else
+        isChanged = true
+      end
+    end
+  end
+
+  return isChanged and DataText.Serialize(ownNames) or ownText
+end
+
+--- Check whether two lists have the same names in the same order
+local function IsSameNames(names, otherNames)
+  return names ~= nil and otherNames ~= nil and DataText.Serialize(names) == DataText.Serialize(otherNames)
+end
+
+--[[
+  Put back what RemoveMissingOperations left out of a group, in each kind the player didn't touch since
+    ownText: what TSM has now. textBefore: the same at the last look. sharedText: the shared group's
+]]
+---@param ownText string
+---@param textBefore string
+---@param sharedText string
+---@param canName fun(key: string): boolean whether TSM had that operation at the last look
+---@return string
+function SharedGroups.KeepMissingOperations(ownText, textBefore, sharedText, canName)
+  local writtenText = SharedGroups.RemoveMissingOperations(sharedText, canName)
+  if writtenText == sharedText then
+    return ownText
+  end
+
+  local namesBefore, written, shared = ReadOwnText(textBefore), ReadOwnText(writtenText), ReadOwnText(sharedText)
+  local ownNames = {}
+  for kind, names in pairs(ReadOwnText(ownText)) do
+    local isUntouched = IsSameNames(names, namesBefore[kind]) and IsSameNames(names, written[kind])
+    ownNames[kind] = isUntouched and shared[kind] or names
+  end
+
+  return next(ownNames) and DataText.Serialize(ownNames) or FOLLOWS
+end
+
 --[[
   List the operations that groups use, and those these take a setting from, as { [key] = its text }
     ownTexts: the groups' own operations as text. getText(key): an operation's text, or nil when it isn't there

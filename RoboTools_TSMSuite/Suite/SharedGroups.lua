@@ -132,18 +132,20 @@ Core.Sync.OnCheck(ShareWhenPicked)
 --- Groups that are gone from TSM
 
 local lossText -- what the question says, while it waits for its answer
+local isLossSaid = false -- whether the player heard of it since it was found
 
---- Answer what the groups that are gone are, for every account
-local function DeleteLost()
+--- Answer what the groups that are gone are, for every account, and say what that did
+local function AnswerLoss(isDelete, text)
   lossText = nil
-  SharedGroups.AnswerLoss(true)
-  S:Print("Deleted on every linked account.")
+  S:Print(SharedGroups.AnswerLoss(isDelete) and text or "Those groups are back in TSM already.")
+end
+
+local function DeleteLost()
+  AnswerLoss(true, AccountSync.IsLinked() and "Deleted on every linked account." or "Deleted in RoboTools too.")
 end
 
 local function BringBackLost()
-  lossText = nil
-  SharedGroups.AnswerLoss(false)
-  S:Print("They go back into TSM when you click Sync, or with your next reload.")
+  AnswerLoss(false, "They go back into TSM when you click Sync, or with your next reload.")
 end
 
 UI.CreateConfirm(LOSS_POPUP, "%s", BringBackLost, {
@@ -157,12 +159,14 @@ UI.CreateConfirm(LOSS_POPUP, "%s", BringBackLost, {
 })
 
 SharedGroups.OnLoss(function(loss)
-  lossText = ("%s are gone from TSM on this account. Your linked accounts still have them."):format(
-    FormatCounts(loss.groups, loss.items)
+  lossText = ("%s are gone from TSM on this account. %s still %s them."):format(
+    FormatCounts(loss.groups, loss.items),
+    AccountSync.IsLinked() and "Your linked accounts" or "RoboTools",
+    AccountSync.IsLinked() and "have" or "has"
   )
 end)
 
---- Ask about the groups that are gone. The Suite does it when the player opens the bags or syncs
+--- Ask about the groups that are gone: once while playing, and each time the player opens the bags or syncs
 function S.AskAboutLoss()
   if lossText and not UI.IsConfirmShown(LOSS_POPUP) then
     UI.ShowConfirm(LOSS_POPUP, lossText .. "\n\nDelete them on every account, or bring them back?")
@@ -177,14 +181,30 @@ function S.AddGroupLoginLines()
   end)
 end
 
--- What the login's look at TSM found. It comes after the login lines, so these can't be among them
-Core.Sync.OnCheck(function(reason)
-  if reason ~= AT_LOGIN then
+--- Tell the player once about groups that are gone: a line in chat at a login, else the question
+local function TellLoss(reason)
+  if not SharedGroups.HasLoss() then
+    lossText, isLossSaid = nil, false
     return
   end
 
-  if lossText then
+  if isLossSaid or not lossText then
+    return
+  end
+
+  isLossSaid = true
+  if reason == AT_LOGIN then
     S:Print(lossText .. " Type /rts sync to say what to do.")
+  else
+    S.AskAboutLoss()
+  end
+end
+
+-- What a look at TSM found. It comes after the login lines, so these can't be among them
+Core.Sync.OnCheck(function(reason)
+  TellLoss(reason)
+  if reason ~= AT_LOGIN then
+    return
   end
 
   local count = SharedGroups.TakeRefusedCount()

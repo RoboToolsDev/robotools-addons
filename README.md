@@ -168,10 +168,10 @@ Every setting and odd case, for when you want to know exactly how something work
 - Type the other character's name, click **Link**, then do the same on the other account. Got a third one? Link it to either of them.
 - Only link accounts that are yours. A linked account can change your TSM groups and who your mail goes to, so if someone asks you to type their name in there, don't.
 - The first time, you pick which account to keep. The other one's settings are replaced for good. It asks again before it replaces that account's TSM groups, and those get a backup.
-- The groups show in RoboTools right away. Click **Sync** to put them in TSM the first time, and after that any reload or logout does it too. It backs up first.
+- The groups show in RoboTools right away. Click **Sync** to put them in TSM the first time, and after that any reload or logout does it too. It makes a backup before the first one each day, and before any that takes a lot out of TSM.
 - The newest change wins, and that goes for deletes too.
 - While accounts are linked, closing your bags or a /reload doesn't throw your group changes away. **Cancel** still takes back your own.
-- If most of your groups are gone from TSM when you log in, nothing's sent to your other accounts until you say if you meant to delete them.
+- If most of your groups are suddenly gone from TSM, like after resetting your TSM profile, nothing's sent to your other accounts until you say if you meant to delete them.
 - Only the TSM profile you were on when you linked is shared.
 - Window sizes, how your bags look and which parts are on stay separate.
 - The trash can unlinks an account. It keeps its groups and settings.

@@ -4,7 +4,7 @@
 
 **Suite**
 - Play on more than one WoW account? You can link them now! Your TSM groups, mail lines, Equipment marks, levers and tooltip settings stay the same on all of them. Look for Linked Accounts in the settings.
-- The Profiles page is gone. RoboTools goes by the realm and faction of the character you're on, and your mail lines come along as they were. Your TSM profiles aren't touched.
+- The Profiles page is gone. RoboTools goes by the realm and faction of the character you're on, and your mail lines come along as they were. If a few realms or factions shared one RoboTools profile, each has its own copy now. Your TSM profiles aren't touched.
 - Turning off help tooltips now also hides the ones that say why something is grayed out.
 - "Already applied" now tells you when an item in your bags is still waiting to go into one of RoboTools' groups.
 - When Apply would only change how a custom source shows its number, the preview now says so. It used to be blank.

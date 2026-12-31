@@ -6,9 +6,9 @@
   Looked at each check point and as the game closes, right before Write.lua writes. So at a login there is nothing new,
   but for these
     what the last write put in TSM and TSM didn't take: noted as refused, and never sent as a delete
-    most of the groups or items are gone, like with a new saved file. That is a loss: nothing is taken from TSM or
-      written until the player says what it is (SharedGroups.AnswerLoss)
     operations TSM itself brought up to date: taken as barely later than they were, so any edit still wins
+  Most of the groups or items gone, at a login or later, is a loss: a new saved file, or a TSM profile that was reset.
+  Nothing is taken from TSM or written until they're all back or the player says what it is (SharedGroups.AnswerLoss)
   An account that joined and hasn't written yet still has its own old groups in TSM. Deleting one of those is tidying
   up, so no delete is taken from it until the first write
 ]]
@@ -122,18 +122,34 @@ local function CountGone(entries, entriesNow)
   return count, goneCount
 end
 
---- Check whether so many are gone that it's no edit
-local function IsLoss(count, goneCount)
-  return goneCount > 0 and (goneCount == count or (goneCount >= LOSS_COUNT and goneCount > count * LOSS_SHARE))
+--- Count what a table has
+local function CountEntries(entries)
+  local count = 0
+  for _ in pairs(entries) do count = count + 1 end
+  return count
 end
 
---- Get what is gone when it's too much to be an edit, as { groups, items }, both counts, or nil. A rename is no loss
-local function FindLoss(before, now, matching)
-  local groupCount, goneGroups = CountGone(before.groups, now.groups)
-  local itemCount, goneItems = CountGone(before.items, now.items)
+--- Check whether so many are gone that it's no edit
+local function IsLoss(count, goneCount, isLogin)
+  -- While playing, the only one there is can be taken out on purpose
+  local isAll = goneCount == count and (isLogin or count > 1)
+  return goneCount > 0 and (isAll or (goneCount >= LOSS_COUNT and goneCount > count * LOSS_SHARE))
+end
+
+--[[
+  Get what is gone when it's too much to be an edit, as { groups, items }, both counts, or nil. A rename is no loss. One
+  that was found before stays one while anything is still gone
+]]
+local function FindLoss(saved, now, matching, isLogin)
+  local groupCount, goneGroups = CountGone(saved.read.groups, now.groups)
+  local itemCount, goneItems = CountGone(saved.read.items, now.items)
   for _ in pairs(matching.takenPaths) do goneGroups = goneGroups - 1 end
 
-  if IsLoss(groupCount, goneGroups) or IsLoss(itemCount, goneItems) then
+  local isStillGone = saved.loss and (goneGroups > 0 or goneItems > 0)
+  -- Empty groups can't be matched, so with every item still there a new group counts as one that was renamed
+  local newCount = goneItems == 0 and #matching.addedPaths - CountEntries(matching.takenPaths) or 0
+  local isGroupLoss = IsLoss(groupCount, goneGroups - newCount, isLogin)
+  if isStillGone or isGroupLoss or IsLoss(itemCount, goneItems, isLogin) then
     return { groups = math.max(goneGroups, 0), items = goneItems }
   end
 end
@@ -167,6 +183,7 @@ end
     ids: { [path now] = group ID }, pathsBefore: { [path now] = its path at the last look }
     isTaken: { [group ID] = true }, the ones a TSM group stands for. renamed: the matching's
     pathsGone: { [group ID] = its path at the last look }, those whose TSM group is gone, and what shows as one with it
+    ownTexts: the operations of the groups that were made or got others, as text
     isOwnDoing: TSM changed it itself, at a login. stamp: this take's, made with the first change
 ]]
 local function CreateTake(saved, now, matching, isOwnDoing)
@@ -180,6 +197,7 @@ local function CreateTake(saved, now, matching, isOwnDoing)
     pathsBefore = {},
     isTaken = {},
     pathsGone = {},
+    ownTexts = {},
     renamed = matching.renamed,
     isOwnDoing = isOwnDoing,
   }
@@ -274,6 +292,7 @@ local function EnsureGroup(take, path)
   local groupID = SharedGroups.FindChild(take.shown, parentID, level)
   if not groupID or IsAnyTaken(take, take.shown.groups[groupID].members) then
     groupID = SharedGroups.NewGroupID(take.tree, GetStamp(take))
+    take.ownTexts[#take.ownTexts + 1] = take.now.groups[path]
     SharedGroups.SetGroup(take.tree, groupID, {
       name = Order.GetPlainName(level),
       parent = parentID,
@@ -522,6 +541,18 @@ local function TakeGroups(take, changes, matching)
   end
 end
 
+--- Get a group's operations as TSM has them now, but keep those the last write had to leave out
+local function KeepLeftOut(take, group, textBefore, ownText)
+  if not group or not group.operations then
+    return ownText
+  end
+
+  return SharedGroups.KeepMissingOperations(ownText, textBefore, group.operations, function(key)
+    local text = take.before.operations[key]
+    return text ~= nil and text ~= ""
+  end)
+end
+
 --- Take other operations on a group that was there before, Base Group too. TSM's own doing: as for TakeTexts
 local function TakeGroupOperations(take)
   for path, ownText in pairs(take.now.groups) do
@@ -534,7 +565,8 @@ local function TakeGroupOperations(take)
     if groupID and textBefore and textBefore ~= ownText then
       local group = take.tree.groups[groupID]
       if not take.isOwnDoing then
-        SetFields(take, groupID, { operations = ownText })
+        take.ownTexts[#take.ownTexts + 1] = ownText
+        SetFields(take, groupID, { operations = KeepLeftOut(take, group, textBefore, ownText) })
       elseif not group or group.operations == textBefore then
         local stamp = GetOperationStamp(take, group and group.stamps.operations)
         SharedGroups.SetGroup(take.tree, groupID, { operations = ownText }, stamp)
@@ -594,12 +626,24 @@ local function TakeItems(take)
   end
 end
 
+--- List the operations and sources that the groups taken now use: an account that joined can have had them before
+local function ListTaken(take)
+  local operations = SharedGroups.ListUsedOperations(take.ownTexts or {}, function(key)
+    return take.now.operations[key]
+  end)
+  local sources = SharedGroups.ListUsedSources(operations, function(name)
+    return take.now.sources[name]
+  end)
+  return { operations = operations, sources = sources }
+end
+
 --[[
-  Take the operations and sources that say something else. One that wasn't there before only when nobody has it yet, and
-  TSM's own doing only when the shared one is what TSM had: another one waits to be written. None that others wouldn't
-  take (Check.lua)
+  Take the operations and sources that say something else. One that wasn't there before, or that a group taken now uses,
+  only when nobody has it yet, and TSM's own doing only when the shared one is what TSM had: another one waits to be
+  written. None that others wouldn't take (Check.lua)
 ]]
 local function TakeTexts(take, kinds)
+  local taken = ListTaken(take)
   for _, kind in ipairs(kinds) do
     for key, text in pairs(take.now[kind]) do
       local textBefore, entry = take.before[kind][key], take.tree[kind][key]
@@ -609,7 +653,7 @@ local function TakeTexts(take, kinds)
       end
 
       local isEdited = textBefore and textBefore ~= text and not (take.isOwnDoing and sharedText ~= textBefore)
-      local isNew = not textBefore and not entry
+      local isNew = not entry and (not textBefore or taken[kind][key] ~= nil)
       if (isEdited or isNew) and SharedGroups.CanCross(kind, key, text) then
         SharedGroups.SetText(take.tree, kind, key, text, GetOperationStamp(take, stampBefore))
       end
@@ -664,15 +708,20 @@ function SharedGroups.TakeFromTSM(saved, isLogin)
     return false
   end
 
-  -- Before the first write after joining, what is gone are this account's old groups
-  if (isLogin or saved.loss) and not saved.isExpected and not saved.hasJoined then
+  --[[
+    Before the first write after joining, what is gone are this account's old groups. An Apply or a Restore is no answer
+    to a loss from before it
+  ]]
+  local canBeLoss = saved.loss or not (saved.isExpected or saved.hasJoined)
+  if canBeLoss and not IsSameRead(saved.read, now) then
     local _, matching = MatchReads(saved.read, now)
-    saved.loss = FindLoss(saved.read, now, matching)
+    saved.loss = FindLoss(saved, now, matching, isLogin)
     if saved.loss then
       lossListeners.Tell(saved.loss)
       return false
     end
   end
+  saved.loss = nil
 
   if isLogin then
     TakeRefused(saved, now, ALL_KINDS)
@@ -728,28 +777,50 @@ function SharedGroups.HasLoss()
   return view ~= nil and view.saved.loss ~= nil
 end
 
+--[[
+  Leave out of the last look what is gone from TSM, so it waits to go back in. Only what the player made since then is
+  still different after this: new groups, and where items are now
+]]
+local function ForgetGone(saved, now)
+  local before, read = saved.read, SharedGroups.CopyRead(now)
+  for path in pairs(now.groups) do
+    if before.groups[path] == nil then
+      read.groups[path] = nil
+    end
+  end
+
+  for itemString in pairs(now.items) do
+    read.items[itemString] = before.items[itemString]
+  end
+
+  for path in pairs(saved.tsmGroups) do
+    if not now.groups[path] then
+      saved.tsmGroups[path] = nil
+    end
+  end
+
+  saved.read, saved.written = read, nil
+end
+
 --- Take the player's answer about a loss: gone on every account, or back into this TSM with the next write
 ---@param isDelete boolean
+---@return boolean isAnswered false when there was nothing left to answer
 function SharedGroups.AnswerLoss(isDelete)
   local saved = SharedGroups.GetSaved()
   local now = saved and saved.loss and SharedGroups.ReadTSMProfile(saved.profile, saved.tree)
   if not now then
-    return
+    return false
   end
 
-  if isDelete then
-    TakeEdits(saved, now, false, MatchReads(saved.read, now))
-  else
-    for path in pairs(saved.tsmGroups) do
-      if not now.groups[path] then
-        saved.tsmGroups[path] = nil
-      end
-    end
-
-    saved.read, saved.loss, saved.written = SharedGroups.CopyRead(now), nil, nil
+  local _, matching = MatchReads(saved.read, now)
+  local isGone = FindLoss(saved, now, matching, false) ~= nil
+  if isGone and not isDelete then
+    ForgetGone(saved, now)
   end
 
+  TakeEdits(saved, now, false, MatchReads(saved.read, now))
   SharedGroups.TellChanged()
+  return isGone
 end
 
 --[[

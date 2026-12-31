@@ -14,8 +14,7 @@ local ForgetView = SharedGroups.parts.ForgetView
 
 local TOP, BASE, BASE_GROUP = SharedGroups.TOP, SharedGroups.BASE, TSM.BASE_GROUP
 local DAY = "^%d+%-%d+%-%d+" -- a backup's date without its time
--- The backups made at a reload or logout, one a day, and before this account took another one's groups (Backups.lua)
-local DAILY_KIND, JOINED_KIND = Backups.GROUPS_KIND, Backups.JOINED_KIND
+local MANY_GONE = 5 -- groups or items a write takes out of TSM, or all of them, for a backup of its own
 
 local canWrite -- callback() -> whether RoboTools may write into TSM now
 
@@ -65,25 +64,69 @@ local function CalculateWantedItems(view)
   return items
 end
 
+--[[
+  Create what answers for operations while more may be on their way: getText(key), the text TSM should have, or nil, and
+  canName(key), whether a group in TSM can list it. A new text waits until all it takes a setting from is here
+]]
+local function CreateOperationReader(saved)
+  local tsmOperations = TSM.GetSetupPart("operations", saved.profile)
+  local wholeKeys = {}
+
+  local function IsInTSM(key)
+    local kind, name = SharedGroups.SplitOperationKey(key)
+    local kindOperations = type(tsmOperations) == "table" and tsmOperations[kind]
+    return type(kindOperations) == "table" and type(kindOperations[name]) == "table"
+  end
+
+  --- One that never crosses, like one that's too big, can still be in this TSM
+  local function FindText(key)
+    return GetText(saved, "operations", key) or (IsInTSM(key) and "") or nil
+  end
+
+  local function IsWhole(key)
+    if wholeKeys[key] == nil then
+      wholeKeys[key] = SharedGroups.IsWholeOperation(key, FindText)
+    end
+
+    return wholeKeys[key]
+  end
+
+  local function ReadText(key)
+    if IsWhole(key) then
+      return GetText(saved, "operations", key)
+    end
+
+    local readText = saved.read.operations[key]
+    return readText ~= "" and readText or nil
+  end
+
+  return ReadText, function(key) return IsWhole(key) or IsInTSM(key) end
+end
+
 --- Work out what TSM's profile should have: SharedGroups.ReadTSMProfile's shape
 local function CalculateWanted(view)
-  local tree, wanted = view.saved.tree, { groups = {} }
-  local base, baseText = tree.groups[BASE], view.saved.read.groups[BASE_GROUP]
-  if base and base.operations and not (baseText and IsRefused(view.saved, "groups", BASE_GROUP, base.operations)) then
-    baseText = base.operations
+  local saved, wanted = view.saved, { groups = {} }
+  local getOperationText, canName = CreateOperationReader(saved)
+
+  --- readText: what TSM has there. It stays when TSM refused the other before
+  local function GetOwnText(path, ownText, readText)
+    ownText = SharedGroups.RemoveMissingOperations(ownText, canName)
+    return readText and IsRefused(saved, "groups", path, ownText) and readText or ownText
+  end
+
+  local base, baseText = saved.tree.groups[BASE], saved.read.groups[BASE_GROUP]
+  if base and base.operations then
+    baseText = GetOwnText(BASE_GROUP, base.operations, baseText)
   end
   wanted.groups[BASE_GROUP] = baseText or ""
 
   for _, group in pairs(view.shown.groups) do
-    local readText = view.saved.read.groups[view.savedPaths[group.path]]
-    local isRefused = readText and IsRefused(view.saved, "groups", group.path, group.operations)
-    wanted.groups[group.path] = isRefused and readText or group.operations
+    local readText = saved.read.groups[view.savedPaths[group.path]]
+    wanted.groups[group.path] = GetOwnText(group.path, group.operations, readText)
   end
 
   wanted.items = CalculateWantedItems(view)
-  wanted.operations = SharedGroups.ListUsedOperations(wanted.groups, function(key)
-    return GetText(view.saved, "operations", key)
-  end)
+  wanted.operations = SharedGroups.ListUsedOperations(wanted.groups, getOperationText)
   wanted.sources = SharedGroups.ListUsedSources(wanted.operations, function(name)
     return GetText(view.saved, "sources", name)
   end)
@@ -116,9 +159,9 @@ local function IsInPlace(view, group)
 end
 
 --- Count the groups that are new, gone, or have another name or place than in TSM
-local function AddGroups(view, waiting)
+local function AddGroups(view, wanted, waiting)
   for _, group in pairs(view.shown.groups) do
-    if not IsInPlace(view, group) and not IsRefused(view.saved, "groups", group.path, group.operations) then
+    if not IsInPlace(view, group) and not IsRefused(view.saved, "groups", group.path, wanted.groups[group.path]) then
       AddWaiting(waiting, "groups", group.path)
     end
   end
@@ -193,7 +236,7 @@ function SharedGroups.GetWaiting()
   if not view.waiting then
     local wanted = CalculateWanted(view)
     local waiting = { groups = 0, items = 0, operations = 0, paths = {}, parentPaths = {}, itemStrings = {} }
-    AddGroups(view, waiting)
+    AddGroups(view, wanted, waiting)
     AddItems(view, wanted, waiting)
     AddOperations(view, wanted, waiting)
     view.waiting = waiting
@@ -323,7 +366,7 @@ end
 --- Check whether today's backup of this TSM profile is there already
 local function HasBackupOfToday(profile)
   for _, entry in ipairs(Backups.GetList(Backups.SETUP)) do
-    if entry.kind == DAILY_KIND then
+    if entry.kind == Backups.GROUPS_KIND then
       return entry.profile == profile and tostring(entry.date):match(DAY) == date("!%Y-%m-%d")
     end
   end
@@ -331,19 +374,48 @@ local function HasBackupOfToday(profile)
   return false
 end
 
---- Run write() with a backup first. The first write after joining and a Sync click always get one of their own
-local function RunWithBackup(saved, isSync, write)
+--- Check whether a write takes many groups or items out of TSM. One that moves or gets another name isn't taken out
+local function IsTakingMany(view, wanted)
+  local read = view.saved.read
+  local groupCount, goneGroups, itemCount, goneItems = 0, 0, 0, 0
+  for path in pairs(read.groups) do
+    if path ~= BASE_GROUP then
+      groupCount = groupCount + 1
+      goneGroups = goneGroups + (view.shownPaths[path] and 0 or 1)
+    end
+  end
+
+  for itemString in pairs(read.items) do
+    itemCount = itemCount + 1
+    goneItems = goneItems + (wanted.items[itemString] and 0 or 1)
+  end
+
+  return (goneGroups > 0 and goneGroups >= math.min(MANY_GONE, groupCount))
+    or (goneItems > 0 and goneItems >= math.min(MANY_GONE, itemCount))
+end
+
+--- Pick the kind of backup a write gets (Backups.lua), or nil when today's is enough. None uses a normal place
+local function PickBackupKind(view, wanted, isSync)
+  if view.saved.hasJoined then
+    return Backups.JOINED_KIND
+  end
+
+  if IsTakingMany(view, wanted) then
+    return Backups.REMOVED_KIND
+  end
+
+  if not HasBackupOfToday(view.saved.profile) then
+    return Backups.GROUPS_KIND
+  end
+
+  return isSync and Backups.MOVES_KIND or nil
+end
+
+--- Run write() with a backup of that kind first, or without one
+local function RunWithBackup(saved, kind, write)
   local options = { auto = true, profile = saved.profile, context = "writing the shared groups into TSM" }
-  if saved.hasJoined then
-    return Backups.RunWithBackup(Backups.SETUP, JOINED_KIND, options, write)
-  end
-
-  if isSync then
-    return Backups.RunWithBackup(Backups.SETUP, nil, options, write)
-  end
-
-  if not HasBackupOfToday(saved.profile) then
-    return Backups.RunWithBackup(Backups.SETUP, DAILY_KIND, options, write)
+  if kind then
+    return Backups.RunWithBackup(Backups.SETUP, kind, options, write)
   end
 
   local hasRun, isWritten, reason = Core.RunSafely("Sync", options.context, function()
@@ -412,7 +484,7 @@ function SharedGroups.WriteOnExit(isSync)
   end
 
   local wanted = CalculateWanted(view)
-  local isWritten, reason = RunWithBackup(saved, isSync, function()
+  local isWritten, reason = RunWithBackup(saved, PickBackupKind(view, wanted, isSync), function()
     return WriteWanted(saved, wanted)
   end)
   saved.whyNotWritten = not isWritten and tostring(reason) or nil
