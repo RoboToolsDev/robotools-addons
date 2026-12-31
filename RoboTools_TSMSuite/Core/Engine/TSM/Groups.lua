@@ -1,11 +1,12 @@
 --[[
   TSM's groups: reading them, with the changes that wait for a reload laid over what TSM has, and making, moving and
-  deleting them in TSM's saved data.
+  deleting them in TSM's saved data. While the shared groups are on (SharedGroups/Account.lua), the reads of what shows
+  answer from those instead.
 ]]
 
 local _, ns = ...
 local Core = ns.Core
-local TSM = Core.TSM
+local TSM, SharedGroups = Core.TSM, Core.SharedGroups
 local Call = TSM.parts.Call
 
 TSM.GROUP_SEPARATOR = "`" -- what TSM puts between the levels of a group path (typed here only)
@@ -130,6 +131,11 @@ function TSM.OnItemGroupChanged(callback)
   groupListeners.Add(callback)
 end
 
+--- Tell them the shared groups changed, which TSM and the waiting changes know nothing of
+function TSM.TellGroupsChanged()
+  groupListeners.Tell()
+end
+
 --[[
   Get an item's group path after one group move. A group's subgroups move with it. When its group is deleted, the item
   goes up to the group above, or out of every group (nil). TSM's own delete takes it out of every group.
@@ -208,15 +214,24 @@ function TSM.SetWaitingGroupMoves(moves)
 end
 
 --- Get the group TSM itself has an item in, or nil
-local function GetTSMGroupPath(itemString)
+---@param itemString string
+---@return string|nil
+function TSM.GetTSMGroupPath(itemString)
   local ok, path = Call("GetGroupPathByItem", itemString)
   return ok and path or nil
 end
+
+local GetTSMGroupPath = TSM.GetTSMGroupPath
 
 --- Get the group an item is in, waiting moves included, or nil when it's in none
 ---@param itemString string
 ---@return string|nil
 function TSM.GetGroupPath(itemString)
+  local view = SharedGroups.GetView()
+  if view then
+    return SharedGroups.GetItemPath(view, itemString)
+  end
+
   local isOverlayOn = IsOverlayOn()
   if isOverlayOn then
     local waitingGroup = waitingGroups[itemString]
@@ -243,11 +258,18 @@ end
 
 --[[
   Run callback(key, path) for every item in TSM's items table, path as TSM.GetGroupPath would give it but with no TSM
-  call per item. The base-item rule is copied from there, so change both. False when TSM's items aren't there.
+  call per item. The base-item rule is copied from there, so change both. False when TSM's items aren't there. With the
+  shared groups on, it's every item in one of those.
 ]]
 ---@param callback fun(key: string, path: string|nil)
 ---@return boolean read
 function TSM.ForEachGroupedItem(callback)
+  local view = SharedGroups.GetView()
+  if view then
+    SharedGroups.ForEachItem(view, callback)
+    return true
+  end
+
   local items = TSM.GetProfileTable("groupItems")
   if type(items) ~= "table" then
     return false
@@ -317,6 +339,11 @@ end
 --- List every group's path as shown now, waiting changes included
 ---@return string[]
 function TSM.GetGroupPaths()
+  local view = SharedGroups.GetView()
+  if view then
+    return Core.Copy(view.paths)
+  end
+
   local ok, paths
   local readProfile = TSM.parts.GetReadProfile()
   if readProfile then
@@ -359,16 +386,24 @@ function TSM.GetGroupPaths()
   return allPaths
 end
 
---- Get the path a saved group shows under now, or nil when a waiting delete took it. Ask before looking up its settings
+--[[
+  Get the path a saved group shows under now, or nil when a waiting delete took it. Ask before looking up its settings.
+  With a profile it's for that one's own jobs, which stay by TSM's paths while the shared groups are on
+]]
 ---@param path string
 ---@param profile string|nil the TSM profile the path was read from (the one in use when left out)
 ---@return string|nil
 function TSM.GetShownGroupPath(path, profile)
-  if #waitingMoves == 0 or not IsOverlayOn() then
+  if profile ~= nil and profile ~= TSM.GetProfileName() then
     return path
   end
 
-  if profile ~= nil and profile ~= TSM.GetProfileName() then
+  local view = SharedGroups.GetView()
+  if view then
+    return profile and path or view.shownPaths[path]
+  end
+
+  if #waitingMoves == 0 or not IsOverlayOn() then
     return path
   end
 
@@ -405,8 +440,10 @@ function TSM.GetSavedGroupPath(path)
     return nil
   end
 
-  local savedPath = path
-  if IsOverlayOn() then
+  local savedPath, view = path, SharedGroups.GetView()
+  if view then
+    savedPath = view.savedPaths[path]
+  elseif IsOverlayOn() then
     for _, waitingPath in ipairs(waitingPaths) do
       if waitingPath == path then
         return nil
@@ -417,7 +454,7 @@ function TSM.GetSavedGroupPath(path)
   end
 
   local groups = TSM.GetProfileTable("groups")
-  return groups and type(groups[savedPath]) == "table" and savedPath or nil
+  return savedPath and groups and type(groups[savedPath]) == "table" and savedPath or nil
 end
 
 --- Check for a group with the same plain name in the same place, whatever its number and letter case, except one path

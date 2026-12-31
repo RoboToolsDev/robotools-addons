@@ -2,7 +2,8 @@
   The waiting group moves: every change to TSM's groups made in a RoboTools window goes through here (RT Setup's Apply
   and Restore write whole tables instead, after cancelling these). TSM doesn't see a write to its saved groups until it
   loads them again, so a change waits for Sync. A reload or logout without it cancels all but the Do Not Sell changes.
-  Nothing in here prints. A call that can't do it returns why.
+  Nothing in here prints. A call that can't do it returns why. While the shared groups are on there is no batch, and
+  the reads of what shows answer from those (SharedGroups/Account.lua).
 
   The batch is what changed since the last reload, saved where the Suite says (Core.UseMovesStore). dnsStash and
   dnsGiven are saved beside it and stay when it's cleared: the stash is the only copy of those operations.
@@ -25,7 +26,7 @@
 
 local _, ns = ...
 local Core = ns.Core
-local TSM = Core.TSM
+local TSM, SharedGroups = Core.TSM, Core.SharedGroups
 local GONE, PARENT_GONE = Core.Config.WHY_GROUP_GONE, Core.Config.WHY_PARENT_GONE
 
 local NAME_SEPARATOR = ">" -- typed between a group and one inside it: "Food > Fish"
@@ -334,7 +335,7 @@ end
 ---@return string|nil
 function TSM.GetCurrentGroup(itemString)
   local items = TSM.GetProfileTable("groupItems")
-  if not items then
+  if not items or SharedGroups.GetView() then
     return TSM.GetGroupPath(itemString)
   end
 
@@ -345,7 +346,15 @@ end
 --- Count the items in each group as shown now, without its subgroups'
 ---@return table<string, number>
 function TSM.CountGroupItems()
-  local counts, items = {}, TSM.GetProfileTable("groupItems")
+  local counts, view = {}, SharedGroups.GetView()
+  if view then
+    SharedGroups.ForEachItem(view, function(_, path)
+      counts[path] = (counts[path] or 0) + 1
+    end)
+    return counts
+  end
+
+  local items = TSM.GetProfileTable("groupItems")
   if type(items) ~= "table" then
     return counts
   end
@@ -378,6 +387,10 @@ end
 --- Get the batch a change goes into, or nil + why. A new one backs up the TSM setup first: no backup, no change
 ---@return table|nil store, string|nil reason
 local function OpenBatch()
+  if SharedGroups.GetView() then
+    return nil, SharedGroups.WHY_READ_ONLY
+  end
+
   local store = GetStore()
   if not store then
     return nil, Core.Config.WHY_NOT_LOADED

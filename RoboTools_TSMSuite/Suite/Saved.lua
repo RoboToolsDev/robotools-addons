@@ -103,6 +103,7 @@ Core.SetSavedRoot("RoboTools_TSMSuiteDB", {
   global.tsmWrittenBefore: the writes before that one, newest first
   global.leverImport: the older TSM knobs that were read into levers, once
   global.accountSync: the link with the player's other accounts, once there is one (Core/Engine/AccountSync.lua)
+  global.sharedGroups: the groups linked accounts share, only while they're on (Core/Engine/SharedGroups/Account.lua)
   assign, and what's in profiles (both beside global): an older build's, until RT Mail's schema 14 clears them
   global.dns: the older hand-set Do Not Sell list. Nothing reads it
 
@@ -261,8 +262,8 @@ ns.SuiteSaved = {
   },
   --[[
     What Reset RoboTools Settings leaves alone: the setup and the tour, what keeps RoboTools and TSM in step, the
-    Equipment marks, the debug switches, and the link with other accounts. tsmWritten says what TSM holds, and a Reset
-    doesn't change TSM.
+    Equipment marks, the debug switches, and the link and the groups shared with other accounts. tsmWritten says what
+    TSM holds, and a Reset doesn't change TSM.
   ]]
   keepGlobal = {
     "setupDone",
@@ -279,6 +280,7 @@ ns.SuiteSaved = {
     "tsmWritten",
     "tsmWrittenBefore",
     "accountSync",
+    "sharedGroups",
   },
   -- A Reset clears this with the levers, so the next login reads TSM's knobs again. It's no change of settings
   loginRecords = { "leverImport" },

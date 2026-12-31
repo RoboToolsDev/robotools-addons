@@ -23,9 +23,10 @@ end
   Count what our groups need repaired on this profile: the ones that are missing, and items in a blank one. The footer,
   Sync and /rts sync all go by this count. It's for every profile, since RT Bags draws a box for each of our groups.
   While the setup is pending it's nothing: the tour's first step writes the groups the way the player picks there.
+  Nothing either while the shared groups are on: a repair by itself would cross as the player's change.
 ]]
 local function CountRepairs()
-  if S.IsSetupPending() then
+  if S.IsSetupPending() or Core.SharedGroups.GetView() then
     return { add = 0, strays = 0 }
   end
 
@@ -224,6 +225,7 @@ function S.CheckSync()
   -- TSM drops waiting items on a switch, so there was one, seen here or not
   hasSwitched = TSM.PutBackDropped() or hasSwitched
 
+  Core.SharedGroups.FollowTSM()
   -- Do Not Sell comes from what TSM lists for a group, so that's read again
   Core.FileSystem.ClearInferred()
   -- An older build's jobs go to their profiles, and a share that was held back once TSM can read it
