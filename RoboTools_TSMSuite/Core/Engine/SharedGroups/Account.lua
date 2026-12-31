@@ -335,10 +335,13 @@ local function MatchGroups(saved)
 end
 
 local hasLooked = false -- at TSM, since the login
+local hasLookedAtTexts = false -- the same, but only at what every TSM profile shares
 local isLookPlanned = false -- the first one, for once the shared groups' TSM profile is in use
 
+local PlanFirstLook
+
 --- Look at TSM as soon as the shared groups' profile is in use. Later, an edit would look like TSM's own doing
-local function PlanFirstLook()
+function PlanFirstLook()
   if isLookPlanned then
     return
   end
@@ -348,8 +351,15 @@ local function PlanFirstLook()
     FIRST_LOOK_SECONDS,
     Core.Guard("Sync", "looking at your TSM groups after another profile", function()
       isLookPlanned = false
-      if not hasLooked then
+      local saved = SharedGroups.GetSaved()
+      if hasLooked or not saved then
+        return
+      end
+
+      if saved.profile == TSM.GetProfile() then
         SharedGroups.FollowTSM()
+      else
+        PlanFirstLook()
       end
     end)
   )
@@ -373,11 +383,22 @@ function SharedGroups.FollowTSM(isLeaving)
       PlanFirstLook()
     end
 
-    return false
+    local isTextChanged = SharedGroups.TakeSharedTexts(saved, not hasLookedAtTexts)
+    hasLookedAtTexts = true
+    if isTextChanged then
+      SharedGroups.TellArrived(nil, isLeaving)
+    end
+
+    return isTextChanged
   end
 
-  local viewBefore = SharedGroups.GetView()
-  local isChanged = SharedGroups.TakeFromTSM(saved, not hasLooked)
+  local viewBefore, isChanged = SharedGroups.GetView(), false
+  if not hasLooked and hasLookedAtTexts then
+    -- Since the last look on the other profile these are the player's
+    isChanged = SharedGroups.TakeSharedTexts(saved, false)
+  end
+
+  isChanged = SharedGroups.TakeFromTSM(saved, not hasLooked) or isChanged
   hasLooked = true
   -- Not while a loss waits for its answer: the notes say which groups are gone
   if not saved.loss and MatchGroups(saved) then
@@ -539,6 +560,7 @@ function SharedGroups.Start()
     read = SharedGroups.CopyRead(read),
   }
   MatchGroups(saved)
+  hasLooked = true
   if link then
     link.startsGroups = nil
   end
