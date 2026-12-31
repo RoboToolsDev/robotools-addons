@@ -364,6 +364,15 @@ end
 local function NoteWritten(view, wanted)
   local saved = view.saved
   saved.written = ListWritten(saved.read, wanted)
+  -- TSM gets something else there now, so what it refused before can be tried again after this
+  for kind, refused in pairs(saved.refused or {}) do
+    for key in pairs(saved.written[kind] or {}) do
+      if refused[key] ~= wanted[kind][key] then
+        refused[key] = nil
+      end
+    end
+  end
+
   for _, kind in ipairs({ "operations", "sources" }) do
     for key, text in pairs(saved.read[kind]) do
       wanted[kind][key] = wanted[kind][key] or text
